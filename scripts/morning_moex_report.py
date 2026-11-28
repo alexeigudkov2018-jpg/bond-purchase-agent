@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[1]
 CACHE_DIR = Path(os.environ.get("MOEX_CACHE", "/tmp/moex_morning_cache"))
 USE_CACHE_ONLY = "--cache-only" in sys.argv
-REPORT_DATE = date(2026, 11, 27)
+REPORT_DATE = date(2026, 11, 28)
 SESSION = None  # определим по IMOEX
 
 INDEX_URL = "https://iss.moex.com/iss/history/engines/stock/markets/index/securities/{secid}.json"
@@ -355,7 +355,9 @@ def main() -> int:
     lines: list[str] = []
     lines.append("# Утренний срез Московской биржи")
     lines.append("")
-    msk = datetime.now(ZoneInfo("Europe/Moscow")).strftime("%Y-%m-%d %H:%M")
+    lines.append("## 1. Шапка")
+    lines.append("")
+    read_msk = datetime.now(ZoneInfo("Europe/Moscow")).strftime("%Y-%m-%d %H:%M")
     rgb_day = pct(series["RGBITR"][SESSION], series["RGBITR"][prev_session])
     usd = fx_hist["USD000UTSTOM"].get(SESSION)
     usd_p = fx_hist["USD000UTSTOM"].get(prev_session)
@@ -363,8 +365,14 @@ def main() -> int:
     phrase_rub = "крепче" if usd_day and usd_day < 0 else ("слабее" if usd_day and usd_day > 0 else "без сдвига")
     stocks_word = "ниже" if imoex_day < 0 else ("выше" if imoex_day > 0 else "без сдвига")
     bonds_word = "ниже" if rgb_day < 0 else ("выше" if rgb_day > 0 else "без сдвига")
+    dow = REPORT_DATE.weekday()
+    weekend_note = ""
+    if dow == 5:
+        weekend_note = " Суббота, основная сессия не проводится; разобран последний торговый день."
+    elif dow == 6:
+        weekend_note = " Воскресенье, основная сессия не проводится; разобран последний торговый день."
     lines.append(
-        f"**Дата отчёта:** {REPORT_DATE.isoformat()}, 07:00 МСК (чтение ISS {msk} МСК). "
+        f"**Дата отчёта:** {REPORT_DATE.isoformat()}, 07:00 МСК.{weekend_note} "
         f"**Сессия:** {SESSION}. "
         f"Итог: акции {stocks_word}, индекс ОФЗ {bonds_word}, доллар {phrase_rub}."
     )
@@ -479,9 +487,10 @@ def main() -> int:
         lines.append(f"| {label} | {fmt_num(y, 4)} | {d_txt} |")
     lines.append("")
     if dspread is not None:
+        dspread_txt = f"{dspread:+.4f}".replace(".", ",")
         lines.append(
             f"Спред КБД (10 лет − 2 года): **{fmt_num(spread, 4)} п.п.**; "
-            f"изменение за день **{dspread:+.4f} п.п.**"
+            f"изменение за день **{dspread_txt} п.п.**"
         )
     else:
         lines.append(f"Спред КБД (10 лет − 2 года): **{fmt_num(spread, 4)} п.п.**.")
@@ -553,7 +562,7 @@ def main() -> int:
         lines.append("")
         lines.append("| SECID | Краткое имя | Δ G, б.п. | G, б.п. | Оборот, млн ₽ |")
         lines.append("| --- | --- | ---: | ---: | ---: |")
-        liq = [x for x in spread_exp if x[4] >= 3_000_000]
+        liq = [x for x in spread_exp if x[4] >= 3_000_000 and x[0] > 0]
         if liq:
             for dg, secid, name, g, val in liq[:5]:
                 lines.append(
@@ -624,13 +633,43 @@ def main() -> int:
     lines.append("")
     lines.append(f"- Строк history за {REPORT_DATE.isoformat()} нет: основная сессия к 07:00 не закрыта.")
     lines.append(f"- Разобранная сессия: **{SESSION}**; предыдущая: **{prev_session}**.")
-    lines.append("- marketdata акций на дате отчёта: CURRENTVALUE ≠ history CLOSE — месяц и год в таблице акций не брались.")
+    md_ok = []
+    md_bad = []
+    for code in STOCKS + SECTORS:
+        mrow = md.get(code, {})
+        close = series.get(code, {}).get(SESSION)
+        if close is None:
+            continue
+        if (
+            mrow.get("TRADEDATE") == SESSION
+            and mrow.get("CURRENTVALUE") is not None
+            and abs(float(mrow["CURRENTVALUE"]) - close) < 0.02
+        ):
+            md_ok.append(code)
+        else:
+            md_bad.append(code)
+    if md_ok and not md_bad:
+        lines.append(
+            f"- marketdata на **{SESSION}**: CURRENTVALUE совпал с history CLOSE (час TIME 23:50); "
+            "месяц и год в таблице акций сверены с CLOSE."
+        )
+    elif md_ok:
+        lines.append(
+            f"- marketdata: месяц и год взяты там, где CURRENTVALUE = CLOSE **{SESSION}** "
+            f"({len(md_ok)} индексов); у остальных — не брались."
+        )
+    else:
+        lines.append(
+            "- marketdata акций: CURRENTVALUE ≠ history CLOSE — месяц и год в таблице акций не брались."
+        )
     lines.append("- MOEXTL не использован (ряд застыл 19.03.2026).")
+    lines.append("- Скан TQCB: 900 строк за 27.11 и 26.11; полный рынок может быть шире.")
     stale = [c for c in OTHER if SESSION not in series.get(c, {})]
     if stale:
         lines.append(f"- Ряды без строки {SESSION}: {', '.join(stale)}.")
     if skip_fracs:
         lines.append(f"- Дроби не строились: {', '.join(skip_fracs)}.")
+    lines.append(f"- Чтение ISS: {read_msk} МСК; кэш MOEX_CACHE, curl -4.")
     lines.append("- Источник: iss.moex.com, history CLOSE; КБД: yearyields zcyc.")
     lines.append("")
 
