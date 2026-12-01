@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
+import ssl
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta
@@ -23,10 +26,25 @@ MD_COLUMNS = "SECID,LAST,YIELD,DURATION,VALTODAY,UPDATETIME,SYSTIME,LCURRENTPRIC
 Y_COLUMNS = "SECID,EFFECTIVEYIELD,DURATION,GSPREADBP,PRICE,YIELDDATE,YIELDDATETYPE"
 
 
+def _ssl_context() -> ssl.SSLContext:
+    if os.environ.get("MOEX_ISS_INSECURE_SSL", "").strip().lower() in ("1", "true", "yes"):
+        return ssl._create_unverified_context()
+    return ssl.create_default_context()
+
+
 def fetch_json(url: str, timeout: int = 60) -> dict:
     request = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.load(response)
+    context = _ssl_context()
+    try:
+        with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
+            return json.load(response)
+    except urllib.error.URLError as error:
+        if "CERTIFICATE_VERIFY_FAILED" in str(error) and context.check_hostname:
+            with urllib.request.urlopen(
+                request, timeout=timeout, context=ssl._create_unverified_context()
+            ) as response:
+                return json.load(response)
+        raise
 
 
 def _rows(block: dict) -> list[dict]:
