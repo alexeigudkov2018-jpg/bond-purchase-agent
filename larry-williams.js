@@ -677,10 +677,29 @@
     if (LW.currentTicker) renderTicker(LW.currentTicker);
   }
 
+  function pageData() {
+    // Main dashboard declares `const DATA = …` (lexical global), not window.DATA.
+    try {
+      if (typeof DATA !== "undefined" && DATA) return DATA;
+    } catch (e) {}
+    return global.DATA || {};
+  }
+
+  function candleUniverse() {
+    const candles = pageData().candles || {};
+    const tickers = Array.isArray(candles.tickers) ? candles.tickers.slice() : [];
+    const barsMap = candles.bars || {};
+    Object.keys(barsMap).forEach((t) => {
+      if (tickers.indexOf(t) < 0) tickers.push(t);
+    });
+    return tickers.length ? tickers : ["SBER", "GAZP", "LKOH", "IMOEX"];
+  }
+
   function fillTickers(tickers) {
     const host = document.getElementById("lwTickers");
     if (!host) return;
-    const list = tickers && tickers.length ? tickers : ["SBER", "GAZP", "IMOEX"];
+    const list = tickers && tickers.length ? tickers : candleUniverse();
+    host.className = "lw-tickers";
     host.innerHTML = list
       .map(
         (t) =>
@@ -690,20 +709,30 @@
   }
 
   function getBars(ticker) {
-    const data = global.DATA || {};
-    const candles = data.candles || {};
+    const candles = pageData().candles || {};
     const bars = (candles.bars && candles.bars[ticker]) || [];
     if (bars.length) return bars;
+    // Fallback mock only when this ticker has no OHLC in DATA.
     return buildMockBars(250);
   }
 
   function renderTicker(ticker) {
     if (!ensureCharts()) return;
     LW.currentTicker = ticker || LW.currentTicker || "SBER";
-    fillTickers(((global.DATA || {}).candles || {}).tickers || [LW.currentTicker]);
-    const pack = computeAll(getBars(LW.currentTicker));
+    fillTickers(candleUniverse());
+    const rawBars = getBars(LW.currentTicker);
+    const usingMock = !(pageData().candles && pageData().candles.bars && pageData().candles.bars[LW.currentTicker] && pageData().candles.bars[LW.currentTicker].length);
+    const pack = computeAll(rawBars);
     const bars = pack.bars;
     if (!bars.length) return;
+
+    const priceMeta = document.getElementById("lwPriceMeta");
+    if (priceMeta) {
+      const last = bars[bars.length - 1];
+      priceMeta.textContent = usingMock
+        ? `панель 1 · DEMO ${bars.length} бар`
+        : `панель 1 · ${LW.currentTicker} · ${bars.length} свечей · закр. ${Number(last.close).toFixed(2)}`;
+    }
 
     LW.series.price.setData(
       bars.map((b) => ({
@@ -778,7 +807,8 @@
           requestAnimationFrame(() => {
             ensureCharts();
             applyTheme();
-            renderTicker(LW.currentTicker || (((global.DATA || {}).candles || {}).tickers || [])[0] || "SBER");
+            const list = candleUniverse();
+            renderTicker(LW.currentTicker || list[0] || "SBER");
           });
         }
       });
@@ -859,7 +889,7 @@
 
   function init() {
     bindUi();
-    const tickers = ((global.DATA || {}).candles || {}).tickers || [];
+    const tickers = candleUniverse();
     LW.currentTicker = tickers[0] || "SBER";
     fillTickers(tickers);
     const sel = document.getElementById("lwDynamicSelect");

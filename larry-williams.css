@@ -51,13 +51,19 @@
   background: var(--bg-color);
   color: var(--text-color);
 }
-#tab-larry #lwTickers {
+#tab-larry #lwTickers,
+#tab-larry .lw-tickers {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin: 8px 0 10px;
+  max-height: 140px;
+  overflow: auto;
+  position: relative;
+  z-index: 2;
 }
-#tab-larry #lwTickers button {
+#tab-larry #lwTickers button,
+#tab-larry .lw-tickers button {
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 11px;
   padding: 5px 8px;
@@ -66,7 +72,8 @@
   color: var(--text-color);
   cursor: pointer;
 }
-#tab-larry #lwTickers button.active {
+#tab-larry #lwTickers button.active,
+#tab-larry .lw-tickers button.active {
   background: var(--ink);
   color: var(--paper);
   border-color: var(--ink);

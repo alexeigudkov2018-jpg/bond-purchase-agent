@@ -3141,7 +3141,7 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
         </select>
       </div>
     </div>
-    <div id="lwTickers" class="tickers"></div>
+    <div id="lwTickers" class="lw-tickers"></div>
     <div class="lw-pane">
       <div class="lw-pane-h"><span>Цена OHLC</span><span id="lwPriceMeta">панель 1</span></div>
       <div class="lw-chart" id="lwPrice"></div>
