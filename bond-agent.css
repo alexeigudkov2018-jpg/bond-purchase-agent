@@ -59,6 +59,34 @@
   margin: 0;
 }
 
+#tab-bonds .ba-dur-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+#tab-bonds #baMaxDuration {
+  width: 4.5rem;
+  font: inherit;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  padding: 4px 6px;
+  border: 1px solid var(--rule, #b89856);
+  background: transparent;
+  color: inherit;
+}
+
+#tab-bonds .ba-double--bond {
+  border-left-color: #8a6a2f;
+  background: rgba(138, 106, 47, 0.12);
+}
+
+#tab-bonds .ba-double--stock {
+  border-left-color: #1b6b3a;
+  background: rgba(27, 107, 58, 0.12);
+}
+
 #tab-bonds .ba-table--debug th {
   background: rgba(138, 106, 47, 0.16);
 }

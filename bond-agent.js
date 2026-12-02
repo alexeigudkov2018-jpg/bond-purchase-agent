@@ -6,7 +6,7 @@
   "use strict";
 
   const BA = {
-    version: "1.2.0",
+    version: "1.3.0",
     lastScan: null,
     scanning: false,
     debugMode: false,
@@ -25,6 +25,8 @@
   const MIN_AVG_VOLUME_20D = 1_000_000_000;
   const AVG_VOL_CACHE_PREFIX = "ba:avgvol:v1:";
   const AVG_VOL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+  /** Макс. дюрация по умолчанию (лет). ISS DURATION — в днях. */
+  const DEFAULT_MAX_DURATION_YEARS = 10;
 
   /** Корпоративные AAA/AA (белый список). Alias: WHITELIST_AAA_AA. */
   const WHITE_AAA_AA = [
@@ -452,6 +454,8 @@
     const onProgress = typeof opts.onProgress === "function" ? opts.onProgress : null;
     const minAvg =
       num(opts.minAvgVolume20d) != null ? num(opts.minAvgVolume20d) : MIN_AVG_VOLUME_20D;
+    const maxDurYears =
+      num(opts.maxDurationYears) != null ? num(opts.maxDurationYears) : getMaxDurationYears();
     const debug =
       opts.debug === true ||
       BA.debugMode === true ||
@@ -564,6 +568,18 @@
           rejected.push({ SECID: row.SECID, reason: verdict.reason });
           continue;
         }
+        const durY = durationYears(row.DURATION);
+        if (durY == null) {
+          rejected.push({ SECID: row.SECID, reason: "DURATION null/NaN" });
+          continue;
+        }
+        if (durY > maxDurYears) {
+          rejected.push({
+            SECID: row.SECID,
+            reason: `дюрация ${durY.toFixed(2)} г > макс ${maxDurYears}`,
+          });
+          continue;
+        }
         passed.push(
           toDisplayRow(
             {
@@ -592,25 +608,18 @@
         bonds: passed,
         filteredBonds: passed,
         minAvgVolume20d: minAvg,
+        maxDurationYears: maxDurYears,
         warning:
           "Рейтинг (AAA/AA/A) определяется эвристически через белый список, так как MOEX ISS API не отдаёт рейтинги бесплатно. Для точного рейтинга нужна подписка ЦКИ (/iss/cci/rating/). Ликвидность: средний VALUE за торговые дни с оборотом > 0 (окно ~20 сессий), порог ≥ 1 млрд ₽/день.",
       };
       BA.lastScan = result;
       setStatus(
-        `Готово: ${passed.length} бумаг · YTM 14–20% · ср. оборот 20д ≥ ${(minAvg / 1e9).toFixed(1)} млрд · ${result.elapsedMs} мс`
+        `Готово: ${passed.length} бумаг · YTM 14–20% · ср. оборот ≥ ${(minAvg / 1e9).toFixed(1)} млрд · дюр. ≤ ${maxDurYears} г · ${result.elapsedMs} мс`
       );
       renderBondTable(passed);
       renderWarning(result.warning);
-      // Обновить двойной сигнал, если LW уже показал «Купить».
       try {
-        const tone =
-          global.LarryWilliams &&
-          LarryWilliams.scanResults &&
-          LarryWilliams.currentTicker &&
-          LarryWilliams.scanResults[LarryWilliams.currentTicker]
-            ? LarryWilliams.scanResults[LarryWilliams.currentTicker].tone
-            : "";
-        if (tone === "buy") applyDoubleSignalToUi("Купить");
+        applyCompareSignalsToUi();
       } catch (e) {}
       return result;
     } catch (err) {
@@ -625,9 +634,134 @@
     }
   }
 
+  function filteredBondList() {
+    const scan = BA.lastScan;
+    if (!scan || !scan.ok) return null;
+    if (scan.debug) return [];
+    if (Array.isArray(scan.filteredBonds)) return scan.filteredBonds;
+    if (Array.isArray(scan.bonds)) return scan.bonds;
+    return null;
+  }
+
+  function bestBondRow(bonds) {
+    const list = bonds || filteredBondList() || [];
+    let best = null;
+    for (const b of list) {
+      const y = num(b.EFFECTIVEYIELD);
+      if (y == null) continue;
+      if (!best || y > num(best.EFFECTIVEYIELD)) best = b;
+    }
+    return best;
+  }
+
+  function bestBondYtm(bonds) {
+    const b = bestBondRow(bonds);
+    return b ? num(b.EFFECTIVEYIELD) : null;
+  }
+
+  /** Лучший сигнал «Купить» из сканера акций (вкладка Larry Williams). */
+  function bestBuyStockSignal() {
+    const lw = global.LarryWilliams;
+    const map = lw && lw.scanResults ? lw.scanResults : null;
+    if (!map) return null;
+    let best = null;
+    Object.keys(map).forEach((ticker) => {
+      const sig = map[ticker];
+      if (!sig || sig.tone !== "buy") return;
+      const pot = num(sig.potentialPct);
+      const row = {
+        ticker: ticker || sig.ticker || "",
+        potentialPct: pot,
+        mfi: num(sig.mfi),
+        label: sig.label,
+        detail: sig.detail,
+      };
+      if (
+        !best ||
+        (row.potentialPct != null && (best.potentialPct == null || row.potentialPct > best.potentialPct)) ||
+        (row.potentialPct == null && best.potentialPct == null && (row.mfi == null || (best.mfi != null && row.mfi < best.mfi)))
+      ) {
+        best = row;
+      }
+    });
+    return best;
+  }
+
   /**
-   * Двойной сигнал: акция «Купить» vs безрисковая облигация с высоким YTM.
-   * Если фильтрованный скан вернул 0 бумаг — отдельное сообщение.
+   * Сравнение лучшего «Купить» по акциям с лучшей YTM облигаций.
+   * edge = потенциал акции (%) − YTM ОФЗ (%).
+   * edge < 5 → риск акции не оправдан; edge > 10 → акция интереснее по потенциалу.
+   */
+  function compareSignals(stockSignal, bondRow) {
+    const stock = stockSignal || bestBuyStockSignal();
+    const bond = bondRow || bestBondRow();
+    const filtered = filteredBondList();
+
+    if (!stock) {
+      return { active: false, mode: "none", hint: "", empty: false };
+    }
+
+    if (filtered && filtered.length === 0) {
+      return {
+        active: true,
+        mode: "empty",
+        empty: true,
+        hint: "Нет подходящих облигаций для сравнения (фильтры не пройдены)",
+        stock,
+        bond: null,
+        edge: null,
+      };
+    }
+
+    if (!bond) {
+      return { active: false, mode: "none", hint: "", empty: false, stock };
+    }
+
+    const stockPot = num(stock.potentialPct);
+    const bondYtm = num(bond.EFFECTIVEYIELD);
+    if (stockPot == null || bondYtm == null) {
+      // Fallback к простому двойному сигналу без численного потенциала.
+      if (bondYtm != null && bondYtm > 15) {
+        return {
+          active: true,
+          mode: "basic",
+          empty: false,
+          stock,
+          bond,
+          edge: null,
+          hint: `Сравните: акция дает потенциал роста, но ОФЗ с YTM ${bondYtm.toFixed(1)}% — безрисковая альтернатива`,
+        };
+      }
+      return { active: false, mode: "none", hint: "", empty: false, stock, bond };
+    }
+
+    const edge = stockPot - bondYtm;
+    let mode = "balanced";
+    let hint = `Сопоставимо: потенциал ${stock.ticker || "акции"} +${stockPot.toFixed(1)}% vs ОФЗ ${bondYtm.toFixed(1)}% (Δ ${edge >= 0 ? "+" : ""}${edge.toFixed(1)} п.п.)`;
+    if (edge < 5) {
+      mode = "bond_better";
+      hint = "Риск акции не оправдан: ОФЗ дает почти столько же, но без риска";
+    } else if (edge > 10) {
+      mode = "stock_better";
+      hint = "Акция интереснее ОФЗ по потенциалу, но требует мониторинга";
+    }
+
+    return {
+      active: true,
+      mode,
+      empty: false,
+      hint,
+      stock,
+      bond,
+      edge,
+      stockPotentialPct: stockPot,
+      bondYTM: bondYtm,
+    };
+  }
+
+  /**
+   * Двойной сигнал (совместимость): акция «Купить» vs YTM облигации.
+   * Делегирует в compareSignals() при наличии сканов.
    */
   function checkDoubleSignal(bondYTM, stockSignal) {
     const sig = String(stockSignal || "").toLowerCase();
@@ -637,48 +771,49 @@
       sig.includes("покуп") ||
       sig === "🟢";
 
-    if (!isBuy) return { active: false, hint: "", empty: false };
-
-    const scan = BA.lastScan;
-    const filtered =
-      scan && Array.isArray(scan.filteredBonds)
-        ? scan.filteredBonds
-        : scan && !scan.debug && Array.isArray(scan.bonds)
-          ? scan.bonds
-          : null;
-
-    if (scan && scan.ok && filtered && filtered.length === 0) {
-      return {
-        active: true,
-        empty: true,
-        hint: "Нет подходящих облигаций для сравнения (фильтры не пройдены)",
-      };
-    }
-
-    const ytm = num(bondYTM);
-    if (ytm == null || !(ytm > 15)) {
+    if (!isBuy && !bestBuyStockSignal()) {
       return { active: false, hint: "", empty: false };
     }
-    const hint = `Сравните: акция дает потенциал роста, но ОФЗ с YTM ${ytm.toFixed(1)}% — безрисковая альтернатива`;
-    return { active: true, empty: false, hint, bondYTM: ytm };
+
+    const cmp = compareSignals(
+      isBuy ? bestBuyStockSignal() || { potentialPct: null, ticker: "", tone: "buy" } : bestBuyStockSignal(),
+      bondYTM != null ? { EFFECTIVEYIELD: bondYTM } : bestBondRow()
+    );
+    return {
+      active: cmp.active,
+      empty: !!cmp.empty,
+      hint: cmp.hint,
+      bondYTM: cmp.bondYTM != null ? cmp.bondYTM : num(bondYTM),
+      mode: cmp.mode,
+      edge: cmp.edge,
+    };
   }
 
-  function bestBondYtm(bonds) {
-    const list =
-      bonds ||
-      (BA.lastScan && !BA.lastScan.debug && BA.lastScan.filteredBonds) ||
-      (BA.lastScan && !BA.lastScan.debug && BA.lastScan.bonds) ||
-      [];
-    let best = null;
-    for (const b of list) {
-      const y = num(b.EFFECTIVEYIELD);
-      if (y == null) continue;
-      if (best == null || y > best) best = y;
+  function applyCompareSignalsToUi() {
+    const el = document.getElementById("baDoubleSignal");
+    if (!el) return;
+    const cmp = compareSignals();
+    if (!cmp.active) {
+      el.hidden = true;
+      el.textContent = "";
+      el.classList.toggle("ba-double--empty", false);
+      el.classList.toggle("ba-double--bond", false);
+      el.classList.toggle("ba-double--stock", false);
+      return;
     }
-    return best;
+    el.hidden = false;
+    el.textContent = cmp.hint;
+    el.classList.toggle("ba-double--empty", cmp.mode === "empty");
+    el.classList.toggle("ba-double--bond", cmp.mode === "bond_better");
+    el.classList.toggle("ba-double--stock", cmp.mode === "stock_better");
   }
 
   function applyDoubleSignalToUi(stockSignal) {
+    // Предпочитаем полный compareSignals (лучший Buy + лучшая YTM).
+    if (bestBuyStockSignal() || (stockSignal && /куп|buy/i.test(String(stockSignal)))) {
+      applyCompareSignalsToUi();
+      return;
+    }
     const el = document.getElementById("baDoubleSignal");
     if (!el) return;
     const ytm = bestBondYtm();
@@ -709,12 +844,26 @@
     return n == null ? "—" : n.toFixed(2) + "%";
   }
 
+  /** DURATION ISS → годы. Значения > 40 считаем днями. */
+  function durationYears(duration) {
+    const d = num(duration);
+    if (d == null || !Number.isFinite(d) || d < 0) return null;
+    if (d > 40) return d / 365.25;
+    return d;
+  }
+
+  function getMaxDurationYears() {
+    if (typeof document === "undefined") return DEFAULT_MAX_DURATION_YEARS;
+    const el = document.getElementById("baMaxDuration");
+    const v = el ? num(el.value) : null;
+    if (v == null || !(v > 0)) return DEFAULT_MAX_DURATION_YEARS;
+    return v;
+  }
+
   function fmtDur(v) {
-    const n = num(v);
-    if (n == null) return "—";
-    // DURATION с ISS в днях.
-    if (n > 400) return (n / 365).toFixed(2) + " г";
-    return n.toFixed(0) + " д";
+    const y = durationYears(v);
+    if (y == null) return "—";
+    return y.toFixed(2) + " г";
   }
 
   /**
@@ -787,7 +936,10 @@
       btn.addEventListener("click", () => {
         const debugEl = document.getElementById("baDebugAll");
         BA.debugMode = !!(debugEl && debugEl.checked);
-        scanBonds({ debug: BA.debugMode }).catch(() => {});
+        scanBonds({
+          debug: BA.debugMode,
+          maxDurationYears: getMaxDurationYears(),
+        }).catch(() => {});
       });
     }
     const dbg = typeof document !== "undefined" ? document.getElementById("baDebugAll") : null;
@@ -795,6 +947,20 @@
       dbg._baWired = true;
       dbg.addEventListener("change", () => {
         BA.debugMode = !!dbg.checked;
+      });
+    }
+    const dur = typeof document !== "undefined" ? document.getElementById("baMaxDuration") : null;
+    if (dur && typeof dur.addEventListener === "function" && !dur._baWired) {
+      dur._baWired = true;
+      if (dur.value === "" || dur.value == null) dur.value = String(DEFAULT_MAX_DURATION_YEARS);
+      dur.addEventListener("change", () => {
+        // Перескан только если уже есть результаты — иначе просто запомним порог.
+        if (BA.lastScan && BA.lastScan.ok && !BA.scanning) {
+          scanBonds({
+            debug: BA.debugMode,
+            maxDurationYears: getMaxDurationYears(),
+          }).catch(() => {});
+        }
       });
     }
     renderWarning(
@@ -886,6 +1052,29 @@
       dsEmpty.active && dsEmpty.empty && dsEmpty.hint.includes("фильтры не пройдены"),
       dsEmpty.hint
     );
+
+    assert("duration_years_days", Math.abs(durationYears(1095) - 3) < 0.02, String(durationYears(1095)));
+    assert("duration_years_short", durationYears(5) === 5, String(durationYears(5)));
+
+    // compareSignals: edge = stockPot - bondYtm
+    BA.lastScan = {
+      ok: true,
+      debug: false,
+      bonds: [{ SECID: "SU1", SHORTNAME: "ОФЗ", EFFECTIVEYIELD: 17 }],
+      filteredBonds: [{ SECID: "SU1", SHORTNAME: "ОФЗ", EFFECTIVEYIELD: 17 }],
+    };
+    const cmpLow = compareSignals({ ticker: "SBER", potentialPct: 8, tone: "buy" });
+    assert(
+      "compare_bond_better",
+      cmpLow.mode === "bond_better" && cmpLow.hint.includes("Риск акции не оправдан"),
+      cmpLow.hint
+    );
+    const cmpHigh = compareSignals({ ticker: "SBER", potentialPct: 28, tone: "buy" });
+    assert(
+      "compare_stock_better",
+      cmpHigh.mode === "stock_better" && cmpHigh.hint.includes("Акция интереснее ОФЗ"),
+      cmpHigh.hint
+    );
     BA.lastScan = null;
 
     const passed = results.filter((r) => r.ok).length;
@@ -894,25 +1083,31 @@
 
   BA.scanBonds = scanBonds;
   BA.checkDoubleSignal = checkDoubleSignal;
+  BA.compareSignals = compareSignals;
   BA.applyDoubleSignalToUi = applyDoubleSignalToUi;
+  BA.applyCompareSignalsToUi = applyCompareSignalsToUi;
   BA.renderBondTable = renderBondTable;
   BA.couponType = couponType;
   BA.issuerAllowed = issuerAllowed;
   BA.passesHardFilters = passesHardFilters;
   BA.normalizeValtoday = normalizeValtoday;
   BA.getAverageVolume = getAverageVolume;
+  BA.durationYears = durationYears;
+  BA.getMaxDurationYears = getMaxDurationYears;
   BA.fmtGSpreadPct = fmtGSpreadPct;
   BA.WHITELIST_AAA_AA = WHITELIST_AAA_AA;
   BA.runTests = runTests;
   BA.init = init;
   BA.MIN_VALTODAY = MIN_VALTODAY;
   BA.MIN_AVG_VOLUME_20D = MIN_AVG_VOLUME_20D;
+  BA.DEFAULT_MAX_DURATION_YEARS = DEFAULT_MAX_DURATION_YEARS;
   BA.YTM_MIN = YTM_MIN;
   BA.YTM_MAX = YTM_MAX;
 
   global.BondAgent = BA;
   global.scanBonds = scanBonds;
   global.checkDoubleSignal = checkDoubleSignal;
+  global.compareSignals = compareSignals;
 
   if (typeof document !== "undefined") {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

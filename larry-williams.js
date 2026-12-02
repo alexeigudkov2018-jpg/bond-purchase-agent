@@ -909,6 +909,20 @@
         ? `Сезонность: —${season == null ? "" : ` (${season.toFixed(2)})`}`
         : `Сезонность: ${seasonUp ? "Вверх" : "Вниз / плоско"}${season == null ? "" : ` (${season.toFixed(2)})`}`;
 
+    // Оценка потенциала роста (%): до 60-дневного максимума и/или до WillTrend сверху.
+    let potentialPct = null;
+    if (price != null && isValidClose(price) && bars.length) {
+      let hi = price;
+      const from = Math.max(0, bars.length - 60);
+      for (let i = from; i < bars.length; i++) {
+        const h = num(bars[i] && bars[i].high);
+        if (h != null && h > hi) hi = h;
+      }
+      if (trend != null && Number.isFinite(trend) && trend > hi) hi = trend;
+      potentialPct = ((hi - price) / price) * 100;
+      if (!Number.isFinite(potentialPct) || potentialPct < 0) potentialPct = 0;
+    }
+
     return {
       tone,
       label,
@@ -923,6 +937,8 @@
       trendUp: trendAbove,
       bouncing,
       stillFalling,
+      potentialPct,
+      ticker: (pack && pack.__ticker) || "",
       detail: `${reason} · ${mfiTxt} | ${trendTxt} | ${seasonTxt}`,
       text: `${emoji} ${label} · ${reason} · ${mfiTxt} | ${trendTxt} | ${seasonTxt}`,
       score: tone === "buy" ? 2 : tone === "sell" ? -2 : 0,
@@ -958,10 +974,13 @@
     if (badge) badge.textContent = signal.badge;
     if (title) title.textContent = `Вердикт системы · ${t || "—"}`;
     if (detail) detail.textContent = signal.detail;
-    // Двойной сигнал: акция «Купить» vs высокая YTM облигаций / КБД.
-    if (global.BondAgent && typeof BondAgent.applyDoubleSignalToUi === "function") {
+    // Двойной сигнал / compareSignals: лучший Buy vs лучшая YTM облигаций.
+    if (global.BondAgent) {
       try {
-        BondAgent.applyDoubleSignalToUi(signal.tone === "buy" ? "Купить" : signal.label);
+        if (typeof BondAgent.applyCompareSignalsToUi === "function") BondAgent.applyCompareSignalsToUi();
+        else if (typeof BondAgent.applyDoubleSignalToUi === "function") {
+          BondAgent.applyDoubleSignalToUi(signal.tone === "buy" ? "Купить" : signal.label);
+        }
       } catch (e) {}
     }
     return signal;
