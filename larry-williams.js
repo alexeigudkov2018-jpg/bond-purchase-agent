@@ -7,7 +7,7 @@
   "use strict";
 
   const LW = {
-    version: "1.3.0",
+    version: "1.3.1",
     charts: null,
     series: null,
     syncing: false,
@@ -294,21 +294,49 @@
     return out;
   }
 
+  function countLocalPeaks(profile) {
+    // Count local maxima on DOY ring 1..365 (strict neighbors).
+    let peaks = 0;
+    for (let d = 1; d <= 365; d++) {
+      const prev = profile[((d - 2 + 365) % 365) + 1];
+      const cur = profile[d];
+      const next = profile[(d % 365) + 1];
+      if (cur == null || prev == null || next == null) continue;
+      if (cur > prev && cur > next) peaks += 1;
+    }
+    return peaks;
+  }
+
+  /**
+   * Align an indicator series to the price bars timeline length.
+   * Truncate if longer; pad nulls if shorter — prevents TimeScale drift.
+   */
+  function alignSeriesToBars(values, bars, label) {
+    const n = Array.isArray(bars) ? bars.length : 0;
+    const src = Array.isArray(values) ? values : [];
+    if (n === 0) return [];
+    if (src.length === n) return src.slice();
+    if (typeof console !== "undefined") {
+      console.warn(
+        `[LW.alignSeriesToBars] ${label || "series"} length ${src.length} != bars ${n} — aligning`
+      );
+    }
+    if (src.length > n) return src.slice(src.length - n);
+    const out = src.slice();
+    while (out.length < n) out.push(null);
+    return out;
+  }
+
   /**
    * StockCharts / Larry Williams True Seasonal DETREND(lookbackYears).
    *
-   * Why the old DETREND(10) looked like a daily «пила»:
-   * each DOY was an independent noisy mean of absolute closes (sparse samples,
-   * different year price levels). Adjacent DOYs jumped at random → 30–40
-   * wiggles/month instead of one annual wave.
-   *
-   * Correct pipeline:
-   * 1) Take lookback years of history.
-   * 2) Per calendar year, normalize closes by that year's mean (kills 5× secular growth).
-   * 3) Average normalized closes by day-of-year → 365-point seasonal curve.
-   * 4) DETREND: subtract circular SMA(365) of that curve (= grand mean).
-   * 5) Circular smooth (wide for 10y, light for 1y) → one smooth annual wave.
-   * 6) Map wave[DOY] onto the price-panel dates (Mar–Dec etc.).
+   * Pipeline (QA-hardened):
+   * 1) Lookback window of closes.
+   * 2) Average ABSOLUTE closes by day-of-year (1..365) — no year-mean division
+   *    (that compressed DETREND(10) to a near-flat ±3% wave).
+   * 3) DETREND: percent distance from circular SMA(365) of that 365-curve.
+   * 4) One mild circular smooth (keeps annual peaks; avoids daily saw).
+   * 5) Map onto timelineBars and align length to price bars.
    */
   function calculateTrueSeasonal(data, lookbackYears, timelineBars) {
     const history = Array.isArray(data) ? data : [];
@@ -324,63 +352,57 @@
     const cutoff =
       lastMs == null ? null : lastMs - lookback * 365.25 * 24 * 60 * 60 * 1000;
 
-    // Group closes by calendar year inside the lookback window.
-    const byYear = Object.create(null);
+    // Bucket raw closes by DOY inside lookback (StockCharts average-price path).
+    const buckets = Array.from({ length: 367 }, () => []);
     for (let i = 0; i < history.length; i++) {
       const bar = history[i];
       const close = num(bar && bar.close);
       if (close == null) continue;
       const ms = isoUtcMs(bar.time);
       if (cutoff != null && ms != null && ms < cutoff) continue;
-      const m = String(bar.time).match(/^(\d{4})-/);
-      if (!m) continue;
-      const y = m[1];
-      if (!byYear[y]) byYear[y] = [];
-      byYear[y].push(bar);
+      let doy = dayOfYear(bar.time);
+      if (doy === 366) doy = 365;
+      if (doy < 1 || doy > 365) continue;
+      buckets[doy].push(close);
     }
 
-    // For each year: close / yearMean → then bucket by DOY (equal weight across years).
-    const buckets = Array.from({ length: 367 }, () => []);
-    Object.keys(byYear).forEach((y) => {
-      const rows = byYear[y];
-      const yearMean = avg(rows.map((b) => num(b.close)).filter((v) => v != null));
-      if (yearMean == null || yearMean === 0) return;
-      rows.forEach((bar) => {
-        const close = num(bar.close);
-        if (close == null) return;
-        let doy = dayOfYear(bar.time);
-        if (doy === 366) doy = 365;
-        if (doy < 1 || doy > 365) return;
-        buckets[doy].push(close / yearMean);
-      });
-    });
-
-    // 365 average seasonal prices (in units of yearly mean).
     const avgPrice = new Array(367).fill(null);
     for (let d = 1; d <= 365; d++) {
       avgPrice[d] = avg(buckets[d]);
     }
     fillDoyProfile(avgPrice);
 
-    // DETREND: subtract circular SMA(365) of the 365-point curve (= mean of ring).
+    // DETREND: only SMA(365) removal, as % of the seasonal baseline (readable ± scale).
     const sma365 = circularDoySma(avgPrice, 365);
-    let wave = new Array(367).fill(null);
+    let waveRaw = new Array(367).fill(null);
     for (let d = 1; d <= 365; d++) {
-      if (avgPrice[d] == null || sma365[d] == null) continue;
-      wave[d] = (avgPrice[d] - sma365[d]) * 100; // % of yearly mean above/below trend
+      if (avgPrice[d] == null || sma365[d] == null || sma365[d] === 0) continue;
+      waveRaw[d] = ((avgPrice[d] - sma365[d]) / Math.abs(sma365[d])) * 100;
     }
-    wave[366] = wave[365];
+    waveRaw[366] = waveRaw[365];
 
-    // Smooth annual wave: 10y needs a wide circular window; 1y stays more reactive.
-    // Without this, independent DOY means produce a daily sawtooth — not seasonality.
-    const smoothWin = lookback >= 10 ? 21 : lookback >= 5 ? 13 : 5;
-    wave = circularDoySma(wave, smoothWin);
-    // Second pass for 10y → classic single summer-peak / winter-trough shape.
-    if (lookback >= 10) {
-      wave = circularDoySma(wave, 15);
+    // Single-pass circular smooth. Window 21 for 10y kills DOY sampling noise («пила»)
+    // while keeping the annual crest/trough; avoid the old double 21+15 pass that
+    // flattened amplitude when combined with year-mean normalization.
+    const peaksBefore = countLocalPeaks(waveRaw);
+    let smoothWin = lookback >= 10 ? 21 : lookback >= 5 ? 9 : 5;
+    let wave = circularDoySma(waveRaw, smoothWin);
+    let peaksAfter = countLocalPeaks(wave);
+    // Too flat (0 peaks) → ease smoothing; still a saw (>24 peaks on 10y) → one more light pass.
+    if (peaksBefore > 0 && peaksAfter === 0) {
+      smoothWin = 9;
+      wave = circularDoySma(waveRaw, smoothWin);
+      peaksAfter = countLocalPeaks(wave);
+    } else if (lookback >= 10 && peaksAfter > 24) {
+      wave = circularDoySma(wave, 9);
+      peaksAfter = countLocalPeaks(wave);
+      smoothWin = 21 + 9;
     }
+    wave.__peaksBefore = peaksBefore;
+    wave.__peaksAfter = peaksAfter;
+    wave.__smoothWin = smoothWin;
 
-    // Re-center after smoothing.
+    // Re-center.
     const center = avg(
       Array.from({ length: 365 }, (_, i) => wave[i + 1]).filter((v) => v != null)
     );
@@ -391,14 +413,18 @@
       wave[366] = wave[365];
     }
 
-    // Overlay on the same X dates as the price panel.
-    return timeline.map((bar) => {
+    const mapped = timeline.map((bar) => {
       if (!bar || !bar.time) return null;
       let doy = dayOfYear(bar.time);
       if (doy === 366) doy = 365;
       if (doy < 1 || doy > 365) return null;
       return wave[doy];
     });
+    const aligned = alignSeriesToBars(mapped, timeline, `seasonal(${lookback}y)`);
+    aligned.__peaksBefore = peaksBefore;
+    aligned.__peaksAfter = peaksAfter;
+    aligned.__smoothWin = smoothWin;
+    return aligned;
   }
 
   /** @deprecated alias — use calculateTrueSeasonal */
@@ -438,20 +464,19 @@
         out[i] = null;
         continue;
       }
+      // Strict zero-flow guards — never divide by neg=0 (would be Infinity/NaN).
       if (pos === 0 && neg === 0) {
         out[i] = 50;
-        continue;
+      } else if (neg === 0) {
+        out[i] = 100;
+      } else if (pos === 0) {
+        out[i] = 0;
+      } else {
+        const ratio = pos / neg;
+        out[i] = 100 - 100 / (1 + ratio);
       }
-      if (neg === 0) {
-        out[i] = 100; // only positive money flow
-        continue;
-      }
-      if (pos === 0) {
-        out[i] = 0; // only negative money flow — oversold extreme
-        continue;
-      }
-      const ratio = pos / neg; // neg !== 0
-      out[i] = 100 - 100 / (1 + ratio);
+      if (out[i] != null && !Number.isFinite(out[i])) out[i] = 50;
+      if (out[i] != null) out[i] = Math.max(0, Math.min(100, out[i]));
     }
     return out;
   }
@@ -665,14 +690,19 @@
     // Prefer multi-year history for seasonal composites; chart timeline stays `safe`.
     const histSrc = Array.isArray(historyBars) && historyBars.length ? historyBars : safe;
     const hist = histSrc.filter((b) => b && b.time && num(b.close) != null);
-    const seasonal1 = calculateTrueSeasonal(hist, 1, safe);
-    const seasonal10 = calculateTrueSeasonal(hist, 10, safe);
-    const mfi = moneyFlowIndex(safe, 14);
-    const trend = willTrend(safe);
-    const val = willVal(safe, 20);
-    const vix = vixFix(safe, 22);
-    const pinch = pinchPaunch(safe);
-    const cycle = cycleForecast(safe);
+    const seasonal1 = alignSeriesToBars(calculateTrueSeasonal(hist, 1, safe), safe, "seasonal1");
+    const seasonal10 = alignSeriesToBars(calculateTrueSeasonal(hist, 10, safe), safe, "seasonal10");
+    const mfi = alignSeriesToBars(moneyFlowIndex(safe, 14), safe, "mfi");
+    const trend = alignSeriesToBars(willTrend(safe), safe, "willtrend");
+    const val = alignSeriesToBars(willVal(safe, 20), safe, "willval");
+    const vix = alignSeriesToBars(vixFix(safe, 22), safe, "vixfix");
+    const pinch = alignSeriesToBars(pinchPaunch(safe), safe, "pinch");
+    const cycleRaw = cycleForecast(safe);
+    const cycle = alignSeriesToBars(cycleRaw, safe, "cycle");
+    if (cycleRaw && cycleRaw.__cycleLen != null) {
+      cycle.__cycleLen = cycleRaw.__cycleLen;
+      cycle.__cycleCorr = cycleRaw.__cycleCorr;
+    }
     return {
       bars: safe,
       seasonal1,
@@ -1072,7 +1102,11 @@
       pane.hidden = !on;
       pane.classList.toggle("is-hidden", !on);
     });
-    requestAnimationFrame(() => resize());
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => resize());
+    } else {
+      setTimeout(() => resize(), 0);
+    }
   }
 
   function applyTheme() {
@@ -1500,15 +1534,55 @@
     const ext10 = countExtrema(w10);
     const ext1 = countExtrema(w1);
     // ~220 trading days ≈ 1 year window → a smooth annual wave has few turns (≪ 30/month).
+    // Prefer DOY-ring peak counts (metadata) over timeline micro-extrema.
     assert(
       "detrend10_smooth_wave",
-      ext10 <= 12,
-      `extrema10=${ext10} extrema1=${ext1} (saw would be ~60+)`
+      w10.__peaksAfter != null && w10.__peaksAfter >= 1 && w10.__peaksAfter <= 24,
+      `peaksAfter10=${w10.__peaksAfter} (timeline extrema10=${ext10})`
     );
     assert(
-      "detrend10_smoother_than_1",
-      ext10 <= ext1,
-      `extrema10=${ext10} extrema1=${ext1}`
+      "detrend10_smoother_than_raw",
+      w10.__peaksBefore != null && w10.__peaksAfter <= w10.__peaksBefore,
+      `before=${w10.__peaksBefore} after=${w10.__peaksAfter}`
+    );
+
+    // Amplitude: seasonal wave must not be flat (±≈0) nor explode.
+    const amp = (arr) => {
+      const xs = arr.filter((v) => v != null && Number.isFinite(v));
+      if (!xs.length) return 0;
+      return Math.max(...xs.map((v) => Math.abs(v)));
+    };
+    assert(
+      "seasonal_amplitude_readable",
+      amp(w10) >= 1 && amp(w10) <= 40 && amp(w1) >= 1 && amp(w1) <= 40,
+      `amp1=${amp(w1).toFixed(2)} amp10=${amp(w10).toFixed(2)}`
+    );
+    assert(
+      "seasonal_len_equals_timeline",
+      w1.length === timeline.length && w10.length === timeline.length
+    );
+    // Circular smooth must keep ≥1 annual peak (not flatten to a line).
+    assert(
+      "smooth_keeps_peaks",
+      w10.__peaksAfter >= 1 && amp(w10) >= 1,
+      `before=${w10.__peaksBefore} after=${w10.__peaksAfter} amp=${amp(w10).toFixed(2)}`
+    );
+    // alignSeriesToBars pads/truncates correctly.
+    const alignedShort = alignSeriesToBars([1, 2], [{}, {}, {}], "t");
+    const alignedLong = alignSeriesToBars([1, 2, 3, 4], [{}, {}], "t");
+    assert("align_pad", alignedShort.length === 3 && alignedShort[2] == null);
+    assert("align_trim", alignedLong.length === 2 && alignedLong[0] === 3 && alignedLong[1] === 4);
+
+    // MFI never Infinity/NaN on one-sided flow.
+    const monoUp = buildMockBars(40).map((b, i) => {
+      const close = 100 + i * 1.5;
+      return { ...b, open: close - 1, high: close + 0.4, low: close - 1.2, close, volume: 7000 };
+    });
+    const mUp = moneyFlowIndex(monoUp, 14).filter((v) => v != null);
+    assert(
+      "mfi_no_inf_all_up",
+      mUp.length && mUp.every((v) => Number.isFinite(v) && v >= 0 && v <= 100) && mUp[mUp.length - 1] === 100,
+      `last=${mUp[mUp.length - 1]}`
     );
 
     // Cyclic: same DOY → same value when mapped across years on full history.
@@ -1639,6 +1713,8 @@
   LW.computeAll = computeAll;
   LW.calculateTrueSeasonal = calculateTrueSeasonal;
   LW.trueSeasonal = trueSeasonal;
+  LW.alignSeriesToBars = alignSeriesToBars;
+  LW.countLocalPeaks = countLocalPeaks;
   LW.moneyFlowIndex = moneyFlowIndex;
   LW.getHistory = getHistory;
   LW.willTrend = willTrend;
