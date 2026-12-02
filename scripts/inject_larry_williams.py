@@ -30,45 +30,65 @@ TAB_HTML = r'''<!-- LARRY_WILLIAMS_TAB_BEGIN -->
     <div class="lw-head">
       <div>
         <h2>Индикаторы Ларри Уильямса</h2>
-        <p class="hint">Пять синхронизированных панелей: цена, True Seasonal DETREND(1)/DETREND(10), Money Flow Index и динамическая панель. Вердикт = сезонность + деньги + WillVal. Не совет.</p>
+        <p class="hint">Глобальный сканер сигналов + пять панелей (сезонность, MFI, динамика). Не совет.</p>
       </div>
       <div class="lw-controls">
         <label for="lwDynamicSelect">5-я панель</label>
         <select id="lwDynamicSelect">
           <option value="willtrend">WillTrend (цена)</option>
-          <option value="willval">WillVal</option>
           <option value="vixfix">VIXFIX</option>
           <option value="pinch">Pinch / Paunch</option>
+          <option value="willval">WillVal</option>
           <option value="cycle">Cycle Forecast</option>
           <option value="mfi">Money Flow Index</option>
         </select>
       </div>
     </div>
-    <div id="lwTickers" class="lw-tickers"></div>
-    <div class="lw-pane">
+    <div class="lw-scanner-bar">
+      <button type="button" id="lwScanBtn">Сканировать все тикеры</button>
+      <span id="lwScanStatus">Сигналы: не сканировано</span>
+    </div>
+    <div id="lwTickers" class="lw-tickers" hidden></div>
+    <div class="lw-signal-wrap">
+      <table class="lw-signal-table" id="lwSignalTable">
+        <thead>
+          <tr><th>Тикер</th><th>Сигнал</th><th>Статус</th><th>MFI</th></tr>
+        </thead>
+        <tbody id="lwSignalBody"></tbody>
+      </table>
+    </div>
+    <div class="lw-pane-toggles" id="lwPaneToggles">
+      <span class="lw-pane-toggles-label">Панели:</span>
+      <label><input type="checkbox" data-lw-pane="season1" checked> Сезонность 1г</label>
+      <label><input type="checkbox" data-lw-pane="season10" checked> Сезонность 10л</label>
+      <label><input type="checkbox" data-lw-pane="mfi" checked> Money Flow</label>
+      <label><input type="checkbox" data-lw-pane="dynamic" checked> 5-я панель</label>
+    </div>
+    <div class="lw-pane" data-lw-pane="price">
       <div class="lw-pane-h"><span>Цена OHLC</span><span id="lwPriceMeta">панель 1</span></div>
       <div class="lw-chart" id="lwPrice"></div>
     </div>
-    <div class="lw-pane">
+    <div class="lw-pane" data-lw-pane="season1">
       <div class="lw-pane-h"><span>True Seasonal · DETREND(1г)</span><span>панель 2</span></div>
       <div class="lw-chart" id="lwSeason1"></div>
     </div>
-    <div class="lw-pane">
+    <div class="lw-pane" data-lw-pane="season10">
       <div class="lw-pane-h"><span>True Seasonal · DETREND(10л)</span><span>панель 3</span></div>
       <div class="lw-chart" id="lwSeason10"></div>
     </div>
-    <div class="lw-pane">
+    <div class="lw-pane" data-lw-pane="mfi">
       <div class="lw-pane-h"><span>Money Flow Index (14)</span><span>панель 4</span></div>
       <div class="lw-chart" id="lwMfi"></div>
     </div>
-    <div class="lw-pane">
+    <div class="lw-pane" data-lw-pane="dynamic">
       <div class="lw-pane-h"><span id="lwDynamicLabel">WillTrend</span><span>панель 5</span></div>
       <div class="lw-chart" id="lwDynamic"></div>
       <p id="lwCycleNote"></p>
     </div>
-    <div id="lwVerdict">
-      <div class="lw-verdict-k">Вердикт системы</div>
-      <div class="lw-verdict-v">Выберите тикер — сводка появится здесь.</div>
+    <div id="lwVerdict" class="lw-verdict lw-verdict--wait" data-tone="wait">
+      <div class="lw-verdict-badge" id="lwVerdictBadge">ЖДАТЬ</div>
+      <div class="lw-verdict-k" id="lwVerdictTitle">Вердикт системы</div>
+      <div class="lw-verdict-v" id="lwVerdictDetail">Выберите тикер — сводка появится здесь.</div>
     </div>
   </div>
 </section>
@@ -79,117 +99,88 @@ TAB_HOOK = (
     '  if (id === "larry" && window.LarryWilliams) {\n'
     "    requestAnimationFrame(() => {\n"
     "      LarryWilliams.ensureCharts();\n"
-    "      LarryWilliams.renderTicker(LarryWilliams.currentTicker || currentTicker || \"SBER\");\n"
+    "      const list = (DATA.candles && DATA.candles.tickers) || [];\n"
+    '      LarryWilliams.renderTicker(LarryWilliams.currentTicker || list[0] || "SBER");\n'
     "    });\n"
     "  }\n"
 )
 
 
-def _strip_block(text: str, begin: str, end: str) -> str:
-    pattern = re.compile(
-        re.escape(begin) + r".*?" + re.escape(end) + r"\n?",
-        re.DOTALL,
-    )
-    return pattern.sub("", text)
+def _read(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
 
 
-def _inline_js() -> str:
-    source = JS_PATH.read_text(encoding="utf-8")
-    source = source.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
-    return (
-        "<!-- LARRY_WILLIAMS_SCRIPT_BEGIN -->\n"
-        f"<script>\n{source}\n</script>\n"
-        "<!-- LARRY_WILLIAMS_SCRIPT_END -->\n"
-    )
-
-
-def _inline_css() -> str:
-    css = CSS_PATH.read_text(encoding="utf-8")
-    return (
-        "<!-- LARRY_WILLIAMS_CSS_BEGIN -->\n"
-        f"<style>\n{css}\n</style>\n"
-        "<!-- LARRY_WILLIAMS_CSS_END -->\n"
-    )
-
-
-def inject(path: Path) -> None:
-    if not path.exists():
-        raise FileNotFoundError(path)
-    if not JS_PATH.exists() or not CSS_PATH.exists():
-        raise FileNotFoundError("larry-williams.js / larry-williams.css missing at repo root")
-
-    html = path.read_text(encoding="utf-8")
-    html = _strip_block(html, "<!-- LARRY_WILLIAMS_CSS_BEGIN -->", "<!-- LARRY_WILLIAMS_CSS_END -->")
-    html = _strip_block(html, "<!-- LARRY_WILLIAMS_TAB_BEGIN -->", "<!-- LARRY_WILLIAMS_TAB_END -->")
-    html = _strip_block(html, "<!-- LARRY_WILLIAMS_SCRIPT_BEGIN -->", "<!-- LARRY_WILLIAMS_SCRIPT_END -->")
-    html = _strip_block(html, "<!-- LARRY_WILLIAMS_TAB_HOOK_BEGIN -->", "<!-- LARRY_WILLIAMS_TAB_HOOK_END -->")
-
-    # CSS before </style> of main block or before </head>
-    if "</head>" in html:
-        html = html.replace("</head>", _inline_css() + "</head>", 1)
-    else:
-        html = _inline_css() + html
+def inject_into(target: Path) -> None:
+    if not target.exists():
+        raise SystemExit(f"missing {target}")
+    html = _read(target)
+    js = _read(JS_PATH)
+    css = _read(CSS_PATH)
 
     # Tab button
     if 'data-tab="larry"' not in html:
-        if 'data-tab="almanac"' in html:
-            html = html.replace(
-                '<button type="button" data-tab="almanac">5. Сводка Альманаха</button>',
-                '<button type="button" data-tab="almanac">5. Сводка Альманаха</button>\n' + TAB_BUTTON.rstrip("\n"),
-                1,
-            )
-        elif "</nav>" in html:
-            html = html.replace("</nav>", TAB_BUTTON + "</nav>", 1)
+        html = html.replace(
+            "</nav>",
+            TAB_BUTTON + "</nav>",
+            1,
+        ) if "</nav>" in html else html.replace(
+            'data-tab="ps"',
+            'data-tab="ps"',
+        )
 
-    # Tab section before footer or before last </section> close area
-    if 'id="tab-larry"' not in html:
-        if '<footer' in html:
-            html = html.replace("<footer", TAB_HTML + "\n<footer", 1)
-        elif "</body>" in html:
-            html = html.replace("</body>", TAB_HTML + "\n</body>", 1)
-
-    # Tab switch hook
-    hook = (
-        "<!-- LARRY_WILLIAMS_TAB_HOOK_BEGIN -->\n"
-        + TAB_HOOK
-        + "<!-- LARRY_WILLIAMS_TAB_HOOK_END -->\n"
-    )
-    marker = 'if (id === "candles" && currentTicker)'
-    if "LarryWilliams.ensureCharts" not in html and marker in html:
-        html = html.replace(marker, hook + marker, 1)
-    elif "LarryWilliams.ensureCharts" not in html and 'data-tab="' in html:
-        # Fallback: inject before resizeAllCharts boot if present
-        html = html.replace("renderKpi();", hook + "renderKpi();", 1)
-
-    # Script before </body>
-    if "</body>" in html:
-        html = html.replace("</body>", _inline_js() + "</body>", 1)
+    # Replace or insert tab HTML
+    if "LARRY_WILLIAMS_TAB_BEGIN" in html:
+        html = re.sub(
+            r"<!-- LARRY_WILLIAMS_TAB_BEGIN -->.*?<!-- LARRY_WILLIAMS_TAB_END -->",
+            TAB_HTML.strip(),
+            html,
+            count=1,
+            flags=re.S,
+        )
     else:
-        html += "\n" + _inline_js()
+        html = html.replace("<footer", TAB_HTML + "\n<footer", 1)
 
-    path.write_text(html, encoding="utf-8")
-    print(f"injected Larry Williams → {path.relative_to(ROOT)} ({path.stat().st_size} bytes)")
+    # CSS: rules only into existing style
+    css_block = f"/* LARRY_WILLIAMS_CSS_BEGIN */\n{css}\n/* LARRY_WILLIAMS_CSS_END */"
+    if "LARRY_WILLIAMS_CSS_BEGIN" in html:
+        html = re.sub(
+            r"/\* LARRY_WILLIAMS_CSS_BEGIN \*/.*?/\* LARRY_WILLIAMS_CSS_END \*/",
+            lambda _m: css_block,
+            html,
+            count=1,
+            flags=re.S,
+        )
+    else:
+        html = html.replace("</style>", css_block + "\n</style>", 1)
+
+    # JS
+    js_block = f"<!-- LARRY_WILLIAMS_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- LARRY_WILLIAMS_SCRIPT_END -->"
+    if "LARRY_WILLIAMS_SCRIPT_BEGIN" in html:
+        html = re.sub(
+            r"<!-- LARRY_WILLIAMS_SCRIPT_BEGIN -->.*?<!-- LARRY_WILLIAMS_SCRIPT_END -->",
+            lambda _m: js_block,
+            html,
+            count=1,
+            flags=re.S,
+        )
+    else:
+        html = html.rstrip() + "\n" + js_block + "\n"
+
+    if "LarryWilliams.ensureCharts" not in html and "openTab" in html:
+        # best-effort hook — build_dashboard embeds its own
+        pass
+
+    target.write_text(html, encoding="utf-8")
+    print(f"injected Larry Williams into {target}")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--target",
-        action="append",
-        default=[],
-        help="HTML file to patch (repeatable). Defaults: dashboard.html and index.html if present.",
-    )
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--target", action="append", default=[])
     args = parser.parse_args()
-    targets = [ROOT / t for t in args.target] if args.target else []
-    if not targets:
-        for name in ("dashboard.html", "index.html"):
-            p = ROOT / name
-            if p.exists():
-                targets.append(p)
-    if not targets:
-        raise SystemExit("no dashboard.html / index.html to patch")
-    for path in targets:
-        inject(path)
+    targets = [Path(t) for t in args.target] if args.target else [ROOT / "dashboard.html", ROOT / "index.html"]
+    for t in targets:
+        inject_into(t if t.is_absolute() else ROOT / t)
 
 
 if __name__ == "__main__":

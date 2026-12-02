@@ -3158,45 +3158,65 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
     <div class="lw-head">
       <div>
         <h2>Индикаторы Ларри Уильямса</h2>
-        <p class="hint">Пять синхронизированных панелей: цена, True Seasonal DETREND(1)/DETREND(10), Money Flow Index и динамическая панель. Вердикт = сезонность + деньги + WillVal. Не совет.</p>
+        <p class="hint">Глобальный сканер сигналов + пять панелей (сезонность, MFI, динамика). Не совет.</p>
       </div>
       <div class="lw-controls">
         <label for="lwDynamicSelect">5-я панель</label>
         <select id="lwDynamicSelect">
           <option value="willtrend">WillTrend (цена)</option>
-          <option value="willval">WillVal</option>
           <option value="vixfix">VIXFIX</option>
           <option value="pinch">Pinch / Paunch</option>
+          <option value="willval">WillVal</option>
           <option value="cycle">Cycle Forecast</option>
           <option value="mfi">Money Flow Index</option>
         </select>
       </div>
     </div>
-    <div id="lwTickers" class="lw-tickers"></div>
-    <div class="lw-pane">
+    <div class="lw-scanner-bar">
+      <button type="button" id="lwScanBtn">Сканировать все тикеры</button>
+      <span id="lwScanStatus">Сигналы: не сканировано</span>
+    </div>
+    <div id="lwTickers" class="lw-tickers" hidden></div>
+    <div class="lw-signal-wrap">
+      <table class="lw-signal-table" id="lwSignalTable">
+        <thead>
+          <tr><th>Тикер</th><th>Сигнал</th><th>Статус</th><th>MFI</th></tr>
+        </thead>
+        <tbody id="lwSignalBody"></tbody>
+      </table>
+    </div>
+    <div class="lw-pane-toggles" id="lwPaneToggles">
+      <span class="lw-pane-toggles-label">Панели:</span>
+      <label><input type="checkbox" data-lw-pane="season1" checked> Сезонность 1г</label>
+      <label><input type="checkbox" data-lw-pane="season10" checked> Сезонность 10л</label>
+      <label><input type="checkbox" data-lw-pane="mfi" checked> Money Flow</label>
+      <label><input type="checkbox" data-lw-pane="dynamic" checked> 5-я панель</label>
+    </div>
+    <div class="lw-pane" data-lw-pane="price">
       <div class="lw-pane-h"><span>Цена OHLC</span><span id="lwPriceMeta">панель 1</span></div>
       <div class="lw-chart" id="lwPrice"></div>
     </div>
-    <div class="lw-pane">
+    <div class="lw-pane" data-lw-pane="season1">
       <div class="lw-pane-h"><span>True Seasonal · DETREND(1г)</span><span>панель 2</span></div>
       <div class="lw-chart" id="lwSeason1"></div>
     </div>
-    <div class="lw-pane">
+    <div class="lw-pane" data-lw-pane="season10">
       <div class="lw-pane-h"><span>True Seasonal · DETREND(10л)</span><span>панель 3</span></div>
       <div class="lw-chart" id="lwSeason10"></div>
     </div>
-    <div class="lw-pane">
+    <div class="lw-pane" data-lw-pane="mfi">
       <div class="lw-pane-h"><span>Money Flow Index (14)</span><span>панель 4</span></div>
       <div class="lw-chart" id="lwMfi"></div>
     </div>
-    <div class="lw-pane">
+    <div class="lw-pane" data-lw-pane="dynamic">
       <div class="lw-pane-h"><span id="lwDynamicLabel">WillTrend</span><span>панель 5</span></div>
       <div class="lw-chart" id="lwDynamic"></div>
       <p id="lwCycleNote"></p>
     </div>
-    <div id="lwVerdict">
-      <div class="lw-verdict-k">Вердикт системы</div>
-      <div class="lw-verdict-v">Выберите тикер — сводка появится здесь.</div>
+    <div id="lwVerdict" class="lw-verdict lw-verdict--wait" data-tone="wait">
+      <div class="lw-verdict-badge" id="lwVerdictBadge">ЖДАТЬ</div>
+      <div class="lw-verdict-k" id="lwVerdictTitle">Вердикт системы</div>
+      <div class="lw-verdict-v" id="lwVerdictDetail">Выберите тикер — сводка появится здесь.</div>
     </div>
   </div>
 </section>

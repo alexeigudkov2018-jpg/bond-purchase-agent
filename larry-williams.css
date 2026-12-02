@@ -3,6 +3,9 @@
   --bg-color: var(--paper);
   --text-color: var(--ink);
   --accent: var(--blue);
+  --lw-buy: #1b6b3a;
+  --lw-sell: #a62626;
+  --lw-wait: #8a5a12;
 }
 #tab-larry .lw-board {
   background: var(--card);
@@ -51,6 +54,122 @@
   background: var(--bg-color);
   color: var(--text-color);
 }
+
+/* Scanner */
+#tab-larry .lw-scanner-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 8px 0 10px;
+}
+#tab-larry #lwScanBtn {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  padding: 7px 12px;
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+}
+#tab-larry #lwScanBtn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+#tab-larry #lwScanStatus {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  color: var(--muted);
+}
+#tab-larry .lw-signal-wrap {
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  margin-bottom: 10px;
+  background: var(--bg-color);
+}
+#tab-larry .lw-signal-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+}
+#tab-larry .lw-signal-table th,
+#tab-larry .lw-signal-table td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--rule);
+  white-space: nowrap;
+}
+#tab-larry .lw-signal-table th {
+  position: sticky;
+  top: 0;
+  background: var(--card);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  z-index: 1;
+}
+#tab-larry .lw-signal-table tbody tr {
+  cursor: pointer;
+}
+#tab-larry .lw-signal-table tbody tr:hover {
+  background: var(--chip);
+}
+#tab-larry .lw-signal-table tbody tr.active {
+  background: var(--ink);
+  color: var(--paper);
+}
+#tab-larry .lw-signal-table tbody tr.active .lw-signal-status {
+  color: var(--paper);
+}
+#tab-larry .lw-sig {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#tab-larry .lw-sig-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: 0 0 auto;
+}
+#tab-larry .lw-sig-dot--buy { background: var(--lw-buy); box-shadow: 0 0 0 2px rgba(27,107,58,0.2); }
+#tab-larry .lw-sig-dot--sell { background: var(--lw-sell); box-shadow: 0 0 0 2px rgba(166,38,38,0.2); }
+#tab-larry .lw-sig-dot--wait { background: var(--lw-wait); box-shadow: 0 0 0 2px rgba(138,90,18,0.2); }
+#tab-larry .lw-signal-status--buy { color: var(--lw-buy); font-weight: 600; }
+#tab-larry .lw-signal-status--sell { color: var(--lw-sell); font-weight: 600; }
+#tab-larry .lw-signal-status--wait { color: var(--lw-wait); font-weight: 600; }
+
+/* Pane toggles */
+#tab-larry .lw-pane-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+  margin: 0 0 8px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  color: var(--muted);
+}
+#tab-larry .lw-pane-toggles label {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  cursor: pointer;
+  color: var(--text-color);
+}
+#tab-larry .lw-pane-toggles-label {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+#tab-larry .lw-pane[hidden],
+#tab-larry .lw-pane.is-hidden {
+  display: none !important;
+}
+
 #tab-larry #lwTickers,
 #tab-larry .lw-tickers {
   display: flex;
@@ -62,6 +181,7 @@
   position: relative;
   z-index: 2;
 }
+#tab-larry #lwTickers[hidden] { display: none !important; }
 #tab-larry #lwTickers button,
 #tab-larry .lw-tickers button {
   font-family: "JetBrains Mono", Consolas, monospace;
@@ -101,14 +221,45 @@
 }
 #tab-larry #lwPrice { height: 280px; }
 #tab-larry #lwDynamic { height: 160px; }
-#tab-larry #lwVerdict {
+
+/* Detailed verdict badges */
+#tab-larry #lwVerdict,
+#tab-larry .lw-verdict {
   margin-top: 10px;
-  padding: 10px 12px;
-  border-left: 3px solid var(--accent);
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-left-width: 4px;
   background: var(--chip);
   color: var(--text-color);
 }
-#tab-larry #lwVerdict .lw-verdict-k {
+#tab-larry .lw-verdict--buy {
+  border-left-color: var(--lw-buy);
+  background: rgba(27, 107, 58, 0.08);
+}
+#tab-larry .lw-verdict--sell {
+  border-left-color: var(--lw-sell);
+  background: rgba(166, 38, 38, 0.08);
+}
+#tab-larry .lw-verdict--wait {
+  border-left-color: var(--lw-wait);
+  background: rgba(138, 90, 18, 0.08);
+}
+#tab-larry .lw-verdict-badge {
+  display: inline-block;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 5px 10px;
+  margin-bottom: 8px;
+  border: 1px solid currentColor;
+}
+#tab-larry .lw-verdict--buy .lw-verdict-badge { color: var(--lw-buy); background: rgba(27,107,58,0.12); }
+#tab-larry .lw-verdict--sell .lw-verdict-badge { color: var(--lw-sell); background: rgba(166,38,38,0.12); }
+#tab-larry .lw-verdict--wait .lw-verdict-badge { color: var(--lw-wait); background: rgba(138,90,18,0.12); }
+#tab-larry #lwVerdict .lw-verdict-k,
+#tab-larry .lw-verdict-k {
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 11px;
   text-transform: uppercase;
@@ -116,7 +267,8 @@
   color: var(--muted);
   margin-bottom: 4px;
 }
-#tab-larry #lwVerdict .lw-verdict-v {
+#tab-larry #lwVerdict .lw-verdict-v,
+#tab-larry .lw-verdict-v {
   font-size: 13px;
   line-height: 1.45;
 }
@@ -129,4 +281,5 @@
 @media (max-width: 720px) {
   #tab-larry .lw-board { margin: 0 10px 12px; }
   #tab-larry #lwPrice { height: 220px; }
+  #tab-larry .lw-signal-wrap { max-height: 180px; }
 }

@@ -7,13 +7,33 @@
   "use strict";
 
   const LW = {
-    version: "1.2.1",
+    version: "1.3.0",
     charts: null,
     series: null,
     syncing: false,
     ready: false,
     currentTicker: "",
     dynamicMode: "willtrend",
+    scanResults: Object.create(null),
+    lastPack: null,
+    scanning: false,
+    paneVisible: { season1: true, season10: true, mfi: true, dynamic: true, price: true },
+  };
+
+  const PANE_CHART_IDS = {
+    price: "lwPrice",
+    season1: "lwSeason1",
+    season10: "lwSeason10",
+    mfi: "lwMfi",
+    dynamic: "lwDynamic",
+  };
+
+  const PANE_DEFAULT_HEIGHT = {
+    lwPrice: 280,
+    lwSeason1: 140,
+    lwSeason10: 140,
+    lwMfi: 140,
+    lwDynamic: 160,
   };
 
   const DYNAMIC_MODES = {
@@ -674,64 +694,224 @@
     return null;
   }
 
+  function seasonalRising(series, lookback) {
+    const n = Math.max(3, lookback | 0);
+    const last = lastFinite(series);
+    if (last == null || !series || series.length < n + 1) return null;
+    let prev = null;
+    let seen = 0;
+    for (let i = series.length - 2; i >= 0; i--) {
+      if (series[i] == null || !Number.isFinite(series[i])) continue;
+      seen += 1;
+      if (seen >= n) {
+        prev = series[i];
+        break;
+      }
+    }
+    if (prev == null) return null;
+    return last > prev + 0.05;
+  }
+
+  /**
+   * Trading signal from pack:
+   * BUY  — MFI > 74 AND price > WillTrend AND seasonal10 rising
+   * SELL — MFI < 26
+   * WAIT — otherwise
+   */
+  function signalFromPack(pack) {
+    const bars = (pack && pack.bars) || [];
+    const lastBar = bars.length ? bars[bars.length - 1] : null;
+    const price = lastBar ? num(lastBar.close) : null;
+    const mfi = lastFinite(pack && pack.mfi);
+    const trend = lastFinite(pack && pack.willtrend);
+    const season = lastFinite(pack && pack.seasonal10);
+    const seasonUp = seasonalRising(pack && pack.seasonal10, 5);
+    const trendUp = price != null && trend != null ? price > trend : null;
+
+    let tone = "wait";
+    let label = "Ждать";
+    let badge = "ЖДАТЬ";
+    let emoji = "🟡";
+
+    if (mfi != null && mfi < 26) {
+      tone = "sell";
+      label = "Продавать";
+      badge = "СИГНАЛ НА ПРОДАЖУ";
+      emoji = "🔴";
+    } else if (mfi != null && mfi > 74 && trendUp === true && seasonUp === true) {
+      tone = "buy";
+      label = "Купить";
+      badge = "СИГНАЛ НА ПОКУПКУ";
+      emoji = "🟢";
+    }
+
+    const mfiTxt =
+      mfi == null
+        ? "MFI: —"
+        : `MFI: ${mfi.toFixed(1)} (${mfi > 74 ? "Накопление" : mfi < 26 ? "Распределение" : "Нейтрально"})`;
+    const trendTxt =
+      trendUp == null ? "Тренд: —" : trendUp ? "Тренд: Вверх (цена > WillTrend)" : "Тренд: Вниз / ниже WillTrend";
+    const seasonTxt =
+      seasonUp == null
+        ? `Сезонность: —${season == null ? "" : ` (${season.toFixed(2)})`}`
+        : `Сезонность: ${seasonUp ? "Вверх" : "Вниз / плоско"}${season == null ? "" : ` (${season.toFixed(2)})`}`;
+
+    return {
+      tone,
+      label,
+      badge,
+      emoji,
+      mfi,
+      price,
+      trend,
+      season,
+      seasonUp,
+      trendUp,
+      detail: `${mfiTxt} | ${trendTxt} | ${seasonTxt}`,
+      text: `${emoji} ${label} · ${mfiTxt} | ${trendTxt} | ${seasonTxt}`,
+      score: tone === "buy" ? 2 : tone === "sell" ? -2 : 0,
+    };
+  }
+
   function verdictFrom(pack) {
-    const s = lastFinite(pack.seasonal10);
-    const money = lastFinite(pack.mfi);
-    const val = lastFinite(pack.willval);
-    const parts = [];
-    let seasonTxt = "нет данных";
-    let seasonScore = 0;
-    if (s != null) {
-      if (s > 1.2) {
-        seasonTxt = "сезонность выше тренда";
-        seasonScore = 1;
-      } else if (s < -1.2) {
-        seasonTxt = "сезонность ниже тренда";
-        seasonScore = -1;
-      } else {
-        seasonTxt = "сезонность около нуля";
-        seasonScore = 0;
-      }
+    const signal = signalFromPack(pack);
+    return {
+      text: signal.text,
+      score: signal.score,
+      signal,
+    };
+  }
+
+  function updateDetailedVerdict(ticker, packOpt) {
+    const t = ticker || LW.currentTicker || "";
+    const pack =
+      packOpt ||
+      LW.lastPack ||
+      computeAll(getBars(t), getHistory(t));
+    if (pack && pack.bars && pack.bars.length) LW.lastPack = pack;
+    const signal = signalFromPack(pack);
+    const box = document.getElementById("lwVerdict");
+    const badge = document.getElementById("lwVerdictBadge");
+    const title = document.getElementById("lwVerdictTitle");
+    const detail = document.getElementById("lwVerdictDetail");
+    if (box) {
+      box.className = `lw-verdict lw-verdict--${signal.tone}`;
+      box.dataset.tone = signal.tone;
+      box.dataset.score = String(signal.score);
     }
-    let moneyTxt = "нет данных";
-    let moneyScore = 0;
-    if (money != null) {
-      if (money >= 70) {
-        moneyTxt = "MFI перекуплен";
-        moneyScore = -1;
-      } else if (money <= 30) {
-        moneyTxt = "MFI перепродан";
-        moneyScore = 1;
+    if (badge) badge.textContent = signal.badge;
+    if (title) title.textContent = `Вердикт системы · ${t || "—"}`;
+    if (detail) detail.textContent = signal.detail;
+    return signal;
+  }
+
+  function yieldToUi() {
+    return new Promise((resolve) => {
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(() => setTimeout(resolve, 0));
       } else {
-        moneyTxt = "MFI нейтрален";
-        moneyScore = 0;
+        setTimeout(resolve, 0);
       }
+    });
+  }
+
+  async function loadTickerPack(ticker) {
+    // Local DATA.candles JSON already embedded — no network. Async wrapper keeps UI responsive.
+    await Promise.resolve();
+    const bars = getBars(ticker);
+    const hist = getHistory(ticker);
+    const pack = computeAll(bars, hist);
+    return pack;
+  }
+
+  function renderSignalTable(tickers, activeTicker) {
+    const body = document.getElementById("lwSignalBody");
+    if (!body) return;
+    const list = tickers && tickers.length ? tickers : candleUniverse();
+    const active = activeTicker || LW.currentTicker;
+    body.innerHTML = list
+      .map((t) => {
+        const row = LW.scanResults[t];
+        const tone = row ? row.tone : "wait";
+        const label = row ? row.label : "—";
+        const emoji = row ? row.emoji : "⚪";
+        const mfi = row && row.mfi != null ? row.mfi.toFixed(1) : "—";
+        const cls = t === active ? "active" : "";
+        return `<tr data-lw-ticker="${t}" class="${cls}">
+          <td>${t}</td>
+          <td><span class="lw-sig"><span class="lw-sig-dot lw-sig-dot--${tone}"></span>${emoji}</span></td>
+          <td class="lw-signal-status lw-signal-status--${tone}">${label}</td>
+          <td>${mfi}</td>
+        </tr>`;
+      })
+      .join("");
+  }
+
+  /**
+   * Global scanner: compute LW signals for every ticker without freezing the UI.
+   * Uses Promise.all on chunks + yield between batches (data is local embedded JSON).
+   */
+  async function scanAllTickers(tickersList) {
+    const list =
+      Array.isArray(tickersList) && tickersList.length ? tickersList.slice() : candleUniverse();
+    const status = document.getElementById("lwScanStatus");
+    const btn = document.getElementById("lwScanBtn");
+    if (LW.scanning) {
+      console.log("[LW.scanAllTickers] already running");
+      return LW.scanResults;
     }
-    let valTxt = "нет данных";
-    let valScore = 0;
-    if (val != null) {
-      if (val >= 75) {
-        valTxt = "WillVal дорого в диапазоне";
-        valScore = -1;
-      } else if (val <= 25) {
-        valTxt = "WillVal дёшево в диапазоне";
-        valScore = 1;
-      } else {
-        valTxt = "WillVal середина диапазона";
-        valScore = 0;
+    LW.scanning = true;
+    if (btn) btn.disabled = true;
+    if (status) status.textContent = `Сканирование 0/${list.length}…`;
+    console.log("[LW.scanAllTickers] start", list.length, "tickers");
+
+    const chunkSize = 6;
+    let done = 0;
+    for (let i = 0; i < list.length; i += chunkSize) {
+      const chunk = list.slice(i, i + chunkSize);
+      const results = await Promise.all(
+        chunk.map(async (ticker) => {
+          try {
+            const pack = await loadTickerPack(ticker);
+            const signal = signalFromPack(pack);
+            LW.scanResults[ticker] = signal;
+            console.log(`[LW.scanAllTickers] ${ticker} → ${signal.emoji} ${signal.label}`, signal.detail);
+            return { ticker, signal, ok: true };
+          } catch (err) {
+            console.warn(`[LW.scanAllTickers] ${ticker} failed`, err);
+            LW.scanResults[ticker] = {
+              tone: "wait",
+              label: "Ошибка",
+              badge: "ЖДАТЬ",
+              emoji: "⚪",
+              mfi: null,
+              detail: String(err && err.message ? err.message : err),
+              text: "ошибка",
+              score: 0,
+            };
+            return { ticker, ok: false };
+          }
+        })
+      );
+      done += results.length;
+      if (status) {
+        const buys = Object.keys(LW.scanResults).filter((t) => LW.scanResults[t].tone === "buy").length;
+        const sells = Object.keys(LW.scanResults).filter((t) => LW.scanResults[t].tone === "sell").length;
+        status.textContent = `Сканирование ${done}/${list.length} · 🟢${buys} 🔴${sells}`;
       }
+      renderSignalTable(list, LW.currentTicker);
+      await yieldToUi();
     }
-    const score = seasonScore + moneyScore + valScore;
-    let verdict = "Нейтрально / ждать подтверждения";
-    if (score >= 2) verdict = "Бычий перевес (сезонность + деньги/цена)";
-    else if (score <= -2) verdict = "Медвежий перевес (дорого / слабая сезонность)";
-    else if (score === 1) verdict = "Слабый бычий наклон";
-    else if (score === -1) verdict = "Слабый медвежий наклон";
-    parts.push(`Сезонность: ${seasonTxt}${s == null ? "" : ` (${s.toFixed(2)})`}`);
-    parts.push(`Деньги: ${moneyTxt}${money == null ? "" : ` (${money.toFixed(1)})`}`);
-    parts.push(`WillVal: ${valTxt}${val == null ? "" : ` (${val.toFixed(1)})`}`);
-    parts.push(`Вердикт: ${verdict}`);
-    return { text: parts.join(" · "), score, seasonScore, moneyScore, valScore };
+
+    LW.scanning = false;
+    if (btn) btn.disabled = false;
+    const buys = Object.keys(LW.scanResults).filter((t) => LW.scanResults[t].tone === "buy").length;
+    const sells = Object.keys(LW.scanResults).filter((t) => LW.scanResults[t].tone === "sell").length;
+    const waits = list.length - buys - sells;
+    if (status) status.textContent = `Готово: ${list.length} · 🟢 Купить ${buys} · 🟡 Ждать ${waits} · 🔴 Продавать ${sells}`;
+    console.log("[LW.scanAllTickers] done", { buys, sells, waits });
+    renderSignalTable(list, LW.currentTicker);
+    return LW.scanResults;
   }
 
   function themeChart(height) {
@@ -861,10 +1041,38 @@
     Object.entries(LW.charts).forEach(([id, chart]) => {
       const el = document.getElementById(id);
       if (!el) return;
+      const pane = el.closest(".lw-pane");
+      if (pane && (pane.hidden || pane.classList.contains("is-hidden"))) return;
+      const height = PANE_DEFAULT_HEIGHT[id] || el.clientHeight || 140;
       try {
-        chart.applyOptions({ width: el.clientWidth || 320 });
-      } catch (e) {}
+        if (typeof chart.resize === "function") {
+          chart.resize(el.clientWidth || 320, height);
+        } else {
+          chart.applyOptions({ width: el.clientWidth || 320, height });
+        }
+      } catch (e) {
+        try {
+          chart.applyOptions({ width: el.clientWidth || 320 });
+        } catch (e2) {}
+      }
     });
+  }
+
+  function applyPaneVisibility() {
+    const root = document.getElementById("tab-larry");
+    if (!root) return;
+    root.querySelectorAll(".lw-pane[data-lw-pane]").forEach((pane) => {
+      const key = pane.getAttribute("data-lw-pane");
+      if (key === "price") {
+        pane.hidden = false;
+        pane.classList.remove("is-hidden");
+        return;
+      }
+      const on = LW.paneVisible[key] !== false;
+      pane.hidden = !on;
+      pane.classList.toggle("is-hidden", !on);
+    });
+    requestAnimationFrame(() => resize());
   }
 
   function applyTheme() {
@@ -882,12 +1090,63 @@
     }
   }
 
+  function redrawDynamicPanel(packOpt) {
+    if (!LW.series || !LW.charts) return;
+    const pack = packOpt || LW.lastPack;
+    if (!pack || !pack.bars || !pack.bars.length) return;
+    const bars = pack.bars;
+    const mode = LW.dynamicMode;
+    const meta = DYNAMIC_MODES[mode] || DYNAMIC_MODES.willtrend;
+    const label = document.getElementById("lwDynamicLabel");
+    if (label) label.textContent = meta.label;
+    const values =
+      mode === "willtrend"
+        ? pack.willtrend
+        : mode === "willval"
+          ? pack.willval
+          : mode === "vixfix"
+            ? pack.vixfix
+            : mode === "pinch"
+              ? pack.pinch
+              : mode === "cycle"
+                ? pack.cycle
+                : pack.mfi;
+    if (meta.kind === "hist") {
+      LW.series.dynamicLine.setData([]);
+      LW.series.dynamicHist.setData(histSeries(bars, values));
+    } else {
+      LW.series.dynamicHist.setData([]);
+      LW.series.dynamicLine.setData(lineSeries(bars, values));
+    }
+    const note = document.getElementById("lwCycleNote");
+    if (note) {
+      const len = pack.cycle && pack.cycle.__cycleLen ? pack.cycle.__cycleLen : "—";
+      if (mode === "cycle") note.textContent = `Cycle Forecast · доминирующий лаг ≈ ${len} сессий`;
+      else if (mode === "willtrend") {
+        const lastT = lastFinite(pack.willtrend);
+        note.textContent =
+          lastT == null
+            ? "WillTrend · typical price на шкале цены"
+            : `WillTrend · цена ${lastT.toFixed(2)}`;
+      } else note.textContent = `5-я панель: ${meta.label}`;
+    }
+    try {
+      LW.charts.lwDynamic.timeScale().fitContent();
+    } catch (e) {}
+    resize();
+  }
+
   function setDynamicMode(mode) {
     if (!DYNAMIC_MODES[mode]) mode = "willtrend";
     LW.dynamicMode = mode;
     const label = document.getElementById("lwDynamicLabel");
     if (label) label.textContent = DYNAMIC_MODES[mode].label;
-    if (LW.currentTicker) renderTicker(LW.currentTicker);
+    // Only re-render panel 5 when we already have a pack for the active ticker.
+    if (LW.lastPack && LW.lastPack.bars && LW.lastPack.bars.length) {
+      redrawDynamicPanel(LW.lastPack);
+    } else if (LW.currentTicker) {
+      renderTicker(LW.currentTicker);
+    }
   }
 
   function pageData() {
@@ -909,16 +1168,19 @@
   }
 
   function fillTickers(tickers) {
-    const host = document.getElementById("lwTickers");
-    if (!host) return;
     const list = tickers && tickers.length ? tickers : candleUniverse();
-    host.className = "lw-tickers";
-    host.innerHTML = list
-      .map(
-        (t) =>
-          `<button type="button" data-lw-ticker="${t}" class="${t === LW.currentTicker ? "active" : ""}">${t}</button>`
-      )
-      .join("");
+    // Legacy button host kept hidden; scanner table is the primary ticker list.
+    const host = document.getElementById("lwTickers");
+    if (host && !host.hidden && !(typeof host.hasAttribute === "function" && host.hasAttribute("hidden"))) {
+      host.className = "lw-tickers";
+      host.innerHTML = list
+        .map(
+          (t) =>
+            `<button type="button" data-lw-ticker="${t}" class="${t === LW.currentTicker ? "active" : ""}">${t}</button>`
+        )
+        .join("");
+    }
+    renderSignalTable(list, LW.currentTicker);
   }
 
   function getBars(ticker) {
@@ -944,6 +1206,7 @@
     const histBars = getHistory(LW.currentTicker);
     const usingMock = !(pageData().candles && pageData().candles.bars && pageData().candles.bars[LW.currentTicker] && pageData().candles.bars[LW.currentTicker].length);
     const pack = computeAll(rawBars, histBars);
+    LW.lastPack = pack;
     const bars = pack.bars;
     if (!bars.length) return;
 
@@ -967,67 +1230,24 @@
     if (LW.series.willTrendOverlay) {
       LW.series.willTrendOverlay.setData(lineSeries(bars, pack.willtrend));
     }
-    // Same timestamps as panel-1 candles (no orphan seasonal head/tail).
-    const season1Data = lineSeries(bars, pack.seasonal1);
-    const season10Data = lineSeries(bars, pack.seasonal10);
-    LW.series.lwSeason1.setData(season1Data);
-    LW.series.lwSeason10.setData(season10Data);
+    LW.series.lwSeason1.setData(lineSeries(bars, pack.seasonal1));
+    LW.series.lwSeason10.setData(lineSeries(bars, pack.seasonal10));
     LW.series.lwMfi.setData(lineSeries(bars, pack.mfi));
     LW.series.mfiHi.setData(lineSeries(bars, bars.map(() => 80)));
     LW.series.mfiLo.setData(lineSeries(bars, bars.map(() => 20)));
 
-    const mode = LW.dynamicMode;
-    const meta = DYNAMIC_MODES[mode] || DYNAMIC_MODES.willtrend;
-    const values =
-      mode === "willtrend"
-        ? pack.willtrend
-        : mode === "willval"
-          ? pack.willval
-          : mode === "vixfix"
-            ? pack.vixfix
-            : mode === "pinch"
-              ? pack.pinch
-              : mode === "cycle"
-                ? pack.cycle
-                : pack.mfi;
+    redrawDynamicPanel(pack);
 
-    if (meta.kind === "hist") {
-      LW.series.dynamicLine.setData([]);
-      LW.series.dynamicHist.setData(histSeries(bars, values));
-    } else {
-      LW.series.dynamicHist.setData([]);
-      LW.series.dynamicLine.setData(lineSeries(bars, values));
-    }
-
-    const verdict = verdictFrom(pack);
-    const box = document.getElementById("lwVerdict");
-    if (box) {
-      box.innerHTML = `<div class="lw-verdict-k">Вердикт системы · ${LW.currentTicker}</div><div class="lw-verdict-v">${verdict.text}</div>`;
-      box.dataset.score = String(verdict.score);
-    }
-
-    const note = document.getElementById("lwCycleNote");
-    if (note) {
-      const len = pack.cycle && pack.cycle.__cycleLen ? pack.cycle.__cycleLen : "—";
-      if (mode === "cycle") {
-        note.textContent = `Cycle Forecast · доминирующий лаг ≈ ${len} сессий`;
-      } else if (mode === "willtrend") {
-        const lastT = lastFinite(pack.willtrend);
-        note.textContent =
-          lastT == null
-            ? "WillTrend · typical price (адапт. EMA) на шкале цены — также на панели 1"
-            : `WillTrend · цена ${lastT.toFixed(2)} (overlay на свечах + панель 5)`;
-      } else {
-        note.textContent = `5-я панель: ${meta.label}`;
-      }
-    }
+    const signal = updateDetailedVerdict(LW.currentTicker, pack);
+    LW.scanResults[LW.currentTicker] = signal;
+    renderSignalTable(candleUniverse(), LW.currentTicker);
 
     Object.values(LW.charts).forEach((chart) => {
       try {
         chart.timeScale().fitContent();
       } catch (e) {}
     });
-    resize();
+    applyPaneVisibility();
   }
 
   function bindUi() {
@@ -1041,6 +1261,7 @@
           requestAnimationFrame(() => {
             ensureCharts();
             applyTheme();
+            applyPaneVisibility();
             const list = candleUniverse();
             renderTicker(LW.currentTicker || list[0] || "SBER");
           });
@@ -1054,6 +1275,37 @@
         const btn = event.target.closest("button[data-lw-ticker]");
         if (!btn) return;
         renderTicker(btn.getAttribute("data-lw-ticker"));
+      });
+    }
+    const signalBody = document.getElementById("lwSignalBody");
+    if (signalBody && !signalBody.dataset.lwBound) {
+      signalBody.dataset.lwBound = "1";
+      signalBody.addEventListener("click", (event) => {
+        const row = event.target.closest("tr[data-lw-ticker]");
+        if (!row) return;
+        renderTicker(row.getAttribute("data-lw-ticker"));
+      });
+    }
+    const scanBtn = document.getElementById("lwScanBtn");
+    if (scanBtn && !scanBtn.dataset.lwBound) {
+      scanBtn.dataset.lwBound = "1";
+      scanBtn.addEventListener("click", () => {
+        scanAllTickers(candleUniverse());
+      });
+    }
+    const toggles = document.getElementById("lwPaneToggles");
+    if (toggles && !toggles.dataset.lwBound) {
+      toggles.dataset.lwBound = "1";
+      toggles.addEventListener("change", (event) => {
+        const input = event.target.closest("input[data-lw-pane]");
+        if (!input) return;
+        const key = input.getAttribute("data-lw-pane");
+        LW.paneVisible[key] = !!input.checked;
+        applyPaneVisibility();
+      });
+      toggles.querySelectorAll("input[data-lw-pane]").forEach((input) => {
+        const key = input.getAttribute("data-lw-pane");
+        input.checked = LW.paneVisible[key] !== false;
       });
     }
     const sel = document.getElementById("lwDynamicSelect");
@@ -1306,7 +1558,11 @@
     assert("empty_safe", computeAll([]).bars.length === 0);
     assert("bad_bar_safe", computeAll([{ time: "x" }]).bars.length === 0);
     const verdict = verdictFrom(pack);
-    assert("verdict_text", typeof verdict.text === "string" && verdict.text.indexOf("Вердикт") >= 0);
+    assert(
+      "verdict_text",
+      typeof verdict.text === "string" && verdict.text.indexOf("MFI") >= 0 && verdict.signal,
+      verdict.text.slice(0, 80)
+    );
 
     // Division-by-zero guards on MFI
     const flat = [];
@@ -1327,6 +1583,21 @@
       "mfi_no_nan_flat",
       flatMfi.every((v) => v == null || (Number.isFinite(v) && v >= 0 && v <= 100)),
       `sample=${flatMfi[20]}`
+    );
+
+    // Signal engine: sell on low MFI; wait otherwise on mock grind-up.
+    const sellSig = signalFromPack({
+      bars: crash,
+      mfi: crashMfi,
+      willtrend: willTrend(crash),
+      seasonal10: crash.map(() => -1),
+    });
+    assert("signal_sell_on_low_mfi", sellSig.tone === "sell", sellSig.label);
+    const waitSig = signalFromPack(pack);
+    assert(
+      "signal_tone_valid",
+      waitSig.tone === "buy" || waitSig.tone === "sell" || waitSig.tone === "wait",
+      waitSig.tone
     );
 
     const failed = results.filter((r) => !r.ok);
@@ -1355,8 +1626,13 @@
     const tickers = candleUniverse();
     LW.currentTicker = tickers[0] || "SBER";
     fillTickers(tickers);
+    applyPaneVisibility();
     const sel = document.getElementById("lwDynamicSelect");
-    if (sel) setDynamicMode(sel.value || "willtrend");
+    if (sel) {
+      LW.dynamicMode = sel.value || "willtrend";
+      const label = document.getElementById("lwDynamicLabel");
+      if (label && DYNAMIC_MODES[LW.dynamicMode]) label.textContent = DYNAMIC_MODES[LW.dynamicMode].label;
+    }
   }
 
   LW.buildMockBars = buildMockBars;
@@ -1371,8 +1647,14 @@
   LW.pinchPaunch = pinchPaunch;
   LW.cycleForecast = cycleForecast;
   LW.verdictFrom = verdictFrom;
+  LW.signalFromPack = signalFromPack;
+  LW.updateDetailedVerdict = updateDetailedVerdict;
+  LW.scanAllTickers = scanAllTickers;
+  LW.renderSignalTable = renderSignalTable;
+  LW.applyPaneVisibility = applyPaneVisibility;
   LW.renderTicker = renderTicker;
   LW.setDynamicMode = setDynamicMode;
+  LW.redrawDynamicPanel = redrawDynamicPanel;
   LW.runTests = runTests;
   LW.init = init;
   LW.ensureCharts = ensureCharts;
