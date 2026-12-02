@@ -1096,6 +1096,11 @@
     }
     console.log("[LW.scanAllTickers] done", { buys, sells, waits, nodata });
     renderSignalTable(list, LW.currentTicker);
+    if (global.BondAgent && typeof BondAgent.applyCompareSignalsToUi === "function") {
+      try {
+        BondAgent.applyCompareSignalsToUi();
+      } catch (e) {}
+    }
     return LW.scanResults;
   }
 
