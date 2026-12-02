@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import re
+import subprocess
 import sys
 from collections import defaultdict
 from datetime import datetime
@@ -25,6 +27,7 @@ OUT = ROOT / "dashboard.html"
 OUT_INDEX = ROOT / "index.html"
 LARRY_JS = ROOT / "larry-williams.js"
 LARRY_CSS = ROOT / "larry-williams.css"
+PUBLISH_SCRIPT = ROOT / "scripts" / "publish_github_pages.sh"
 
 
 def now_msk() -> datetime:
@@ -58,29 +61,43 @@ NARRATIVE = ROOT / "data" / "narrative"
 FINRADAR = ROOT / "data" / "finradar"
 BONDS_CSV = ROOT / "data" / "bonds_tuesday_latest.csv"
 PS_CSV = ROOT / "data" / "ps_screener_latest.csv"
+PS_FLOOR = ROOT / "data" / "ps_floor.json"
 MACRO_MD = ROOT / "data" / "macro_ofz_latest.md"
 LWC_VENDOR = Path(__file__).resolve().parent / "vendor" / "lightweight-charts.standalone.production.js"
 CANDLES_EXTRA = CLEAN / "candles_extra_daily.csv"
-# Полный рабочий список: индексы, акции, вечные фьючерсы металлов/FX, нефть BR.
-TICKER_ORDER = (
-    "IMOEX",
-    "RGBI",
-    "SMLT",
-    "KLVZ",
-    "EUTR",
-    "MGKL",
-    "SELG",
-    "TATN",
-    "OZON",
-    "GAZP",
-    "GLDRUBF",
-    "SLVRUBF",
-    "PLTRUBF",
-    "PLDRUBF",
-    "USDRUBF",
-    "CNYRUBF",
-    "BR",
+# Акции РФ (канон кнопки) + алиасы ISS, если тикер переименован/не торгуется.
+EQUITY_UNIVERSE = (
+    "SBER", "SBERP", "GAZP", "LKOH", "ROSN", "NVTK", "GMKN", "PLZL", "YDEX", "T",
+    "TATN", "TATNP", "SURG", "SNGSP", "CHMF", "NLMK", "MAGN", "ALRS", "MOEX", "VTBR",
+    "OZON", "HEAD", "RUAL", "MTSS", "RTKM", "RTKMP", "IRAO", "HYDR", "FEES", "RASP",
+    "MTLR", "AFLT", "PIKK", "SMLT", "LSRG", "PHOR", "AKRN", "FLOT", "NMTP", "TRNFP",
+    "BANEP", "BANE", "SIBN", "POSI", "ASTR", "DIAS", "SOFL", "VKCO", "MVID", "LENT",
+    "FIVE", "MGNT", "BELU", "ENPG", "UPRO", "OGKB", "TGKA", "MSNG",
 )
+TICKER_FETCH_ALIASES = {
+    "FIVE": ("FIVE", "X5"),
+    "SURG": ("SURG", "SNGS"),
+}
+INDEX_UNIVERSE = ("IMOEX", "RGBI", "RVI")
+METAL_UNIVERSE = ("GLDRUBF", "SLVRUBF", "PLTRUBF", "PLDRUBF")
+FX_UNIVERSE = ("USDRUBF", "CNYRUBF")
+OIL_UNIVERSE = ("BR",)
+TICKER_ORDER = tuple(
+    dict.fromkeys(
+        list(EQUITY_UNIVERSE)
+        + list(INDEX_UNIVERSE)
+        + list(METAL_UNIVERSE)
+        + list(FX_UNIVERSE)
+        + list(OIL_UNIVERSE)
+    )
+)
+TICKER_GROUPS = {
+    "equities": {"label": f"Все {len(EQUITY_UNIVERSE)} Акции", "tickers": list(EQUITY_UNIVERSE)},
+    "indices": {"label": "Индексы", "tickers": list(INDEX_UNIVERSE)},
+    "metals": {"label": "Драгметаллы", "tickers": list(METAL_UNIVERSE)},
+    "fx": {"label": "Валюта", "tickers": list(FX_UNIVERSE)},
+    "oil": {"label": "Нефть", "tickers": list(OIL_UNIVERSE)},
+}
 SECTOR_INDICES = (
     ("MOEXOG", "Нефтегаз"),
     ("MOEXMM", "Металлы и добыча"),
@@ -91,6 +108,7 @@ SECTOR_INDICES = (
     ("MOEXTN", "Транспорт"),
     ("MOEX10", "MOEX10"),
 )
+# ─── Legacy Stovall Sector Rotation (прежняя логика терминала) ───────────────
 # 9 активных отраслей Стовалла (MOEXTL застыл 19.03.2026 — не используем).
 STOVALL_SECTORS = (
     ("MOEXOG", "Нефтегаз"),
@@ -123,6 +141,54 @@ STOVALL_RATE_BONUS = {
     "СНИЖЕНИЕ": {"MOEXRE": 0.8, "MOEXFN": 0.7, "MOEXIT": 0.5, "MOEXCN": 0.3, "MOEXTN": 0.2},
     "ПОВЫШЕНИЕ": {"MOEXOG": 0.6, "MOEXMM": 0.5, "MOEXCH": 0.4, "MOEXEU": 0.3, "MOEXFN": 0.2},
     "ПЛАТО": {},
+}
+
+# ─── Новая стратегия: Sector Rotation MOEX v1.0 (Pine-скрипт) ────────────────
+# Бенчмарк IRUS на TV ≈ широкий рынок; в ISS берём IMOEX.
+SR_MOEX_BENCHMARK = "IMOEX"
+SR_MOEX_SECTORS = (
+    ("MOEXOG", "RUSOG", "Нефтегаз", "LKOH/ROSN/GAZP"),
+    ("MOEXFN", "RUSFN", "Финансы", "SBER/VTBR/TCSG"),
+    ("MOEXMM", "RUSMM", "Металлы", "GMKN/CHMF/NLMK"),
+    ("MOEXIT", "RUSIT", "IT", "YDEX/OZON/POSI"),
+    ("MOEXTN", "RUSTN", "Транспорт", "AFLT/FLOT/NMTP"),
+    ("MOEXRE", "MERETR", "Девелопмент", "PIKK/SMLT/LSRG"),
+    ("MOEXCN", "RUSCN", "Потребсектор", "MGNT/X5/LENT"),
+    ("MOEXEU", "RUSEU", "Электроэн.", "IRAO/HYDR/FEES"),
+    ("MOEXCH", "RUSCH", "Химия", "PHOR/AKRN/NKNC"),
+    ("MOEXTL", "RUSTL", "Телеком", "MTSS/RTKM"),
+)
+SR_MOEX_HORIZONS = {
+    "tactical": {"label": "Тактика (20/10)", "rs": 20, "mom": 10, "accel": 5, "zs": 60},
+    "cycle": {"label": "Цикл (60/30)", "rs": 60, "mom": 30, "accel": 10, "zs": 252},
+    "long": {"label": "Долгосрок (120/60)", "rs": 120, "mom": 60, "accel": 20, "zs": 252},
+    "invest": {"label": "Инвест 2-3 года (252/126)", "rs": 252, "mom": 126, "accel": 30, "zs": 504},
+}
+SR_MOEX_PHASE_BONUS = {
+    "РАННЯЯ ЭКСПАНСИЯ": {"MOEXIT": 1.0, "MOEXTN": 1.0, "MOEXRE": 1.0, "MOEXFN": 0.5},
+    "СРЕДНЯЯ ЭКСПАНСИЯ": {"MOEXRE": 1.0, "MOEXCN": 1.0, "MOEXIT": 0.5, "MOEXFN": 0.5},
+    "ПОЗДНЯЯ ЭКСПАНСИЯ": {"MOEXOG": 1.0, "MOEXMM": 1.0, "MOEXCH": 1.0},
+    "РАННЯЯ КОНТРАКЦИЯ": {"MOEXCN": 1.0, "MOEXEU": 1.0, "MOEXTL": 1.0},
+    "СРЕДНЯЯ КОНТРАКЦИЯ": {"MOEXEU": 1.0, "MOEXTL": 1.0, "MOEXCN": 0.5},
+    "ПОЗДНЯЯ КОНТРАКЦИЯ": {"MOEXFN": 1.0, "MOEXCN": 1.0},
+    "ПИК СТАВКИ": {"MOEXFN": 0.8},
+    "БОКОВИК": {},
+    "НЕТ ДАННЫХ": {},
+}
+SR_MOEX_RATE_BONUS_CUT = {
+    "СНИЖЕНИЕ": {"MOEXRE": 1.5, "MOEXIT": 0.8, "MOEXFN": 0.6, "MOEXCN": 0.4, "MOEXEU": -0.5},
+    "ПОВЫШЕНИЕ": {"MOEXRE": -1.5, "MOEXIT": -0.6, "MOEXEU": 0.8, "MOEXCN": 0.4, "MOEXTL": 0.3},
+}
+SR_MOEX_PHASE_RECO = {
+    "РАННЯЯ ЭКСПАНСИЯ": "BUY: IT + ТРАНСПОРТ + ДЕВЕЛОПМЕНТ | FIX: КОММУНАЛКА",
+    "СРЕДНЯЯ ЭКСПАНСИЯ": "BUY: ДЕВЕЛОПМЕНТ + ПОТРЕБСЕКТОР | HOLD: IT",
+    "ПОЗДНЯЯ ЭКСПАНСИЯ": "BUY: НЕФТЕГАЗ + МЕТАЛЛЫ + ХИМИЯ | FIX: ДЕВЕЛОПМЕНТ",
+    "РАННЯЯ КОНТРАКЦИЯ": "BUY: ПОТРЕБ + КОММУНАЛКА | SELL: МЕТАЛЛЫ, ТРАНСПОРТ",
+    "СРЕДНЯЯ КОНТРАКЦИЯ": "DEFENSIVE: КОММУНАЛКА + ТЕЛЕКОМ | CASH+ОФЗ-ИН",
+    "ПОЗДНЯЯ КОНТРАКЦИЯ": "BUY: ФИНАНСЫ (готовимся к развороту) | DEFENSIVE: КОММУНАЛКА",
+    "ПИК СТАВКИ": "BARBELL: ДЛИННЫЕ ОФЗ + ЛИНКЕРЫ | НЕ ПОКУПАТЬ АКЦИИ ЦИКЛИЧНЫЕ",
+    "БОКОВИК": "Ждём чёткого сигнала фазы",
+    "НЕТ ДАННЫХ": "Нет ряда RUSFAR для фазы",
 }
 ROTATION_CSV = CLEAN / "indices_rotation_daily.csv"
 FRACTIONS = (
@@ -197,6 +263,7 @@ def _session_return(series: dict[str, float], sessions: int) -> float | None:
 
 
 def classify_rusfar_cycle(rusfar: dict[str, float]) -> dict:
+    """Legacy-фаза RUSFAR для прежней модели Стовалла."""
     dates = sorted(rusfar)
     if len(dates) < 60:
         return {
@@ -213,12 +280,10 @@ def classify_rusfar_cycle(rusfar: dict[str, float]) -> dict:
         }
     asof = dates[-1]
     rate = rusfar[asof]
-    # ~2 календарных года ≈ 504 торговых сессии, иначе вся доступная история.
     window = dates[-min(len(dates), 504) :]
     lows = [rusfar[d] for d in window]
     lo, hi = min(lows), max(lows)
     cycle_pos = 0.5 if hi <= lo else (rate - lo) / (hi - lo)
-    # 60 торговых сессий назад
     prev_idx = max(0, len(dates) - 1 - 60)
     prev_rate = rusfar[dates[prev_idx]]
     delta_60 = rate - prev_rate
@@ -244,7 +309,7 @@ def classify_rusfar_cycle(rusfar: dict[str, float]) -> dict:
             phase = "СРЕДНЯЯ ЭКСПАНСИЯ"
         else:
             phase = "ПОЗДНЯЯ ЭКСПАНСИЯ"
-    else:  # ПЛАТО
+    else:
         if cycle_pos >= 0.70:
             phase = "ПОЗДНЯЯ КОНТРАКЦИЯ"
         elif cycle_pos <= 0.30:
@@ -268,6 +333,7 @@ def classify_rusfar_cycle(rusfar: dict[str, float]) -> dict:
 
 
 def build_stovall_rotation(series: dict[str, dict[str, float]]) -> dict:
+    """Прежняя Sector Rotation · Стовалл + RUSFAR (кросс-секционные Z)."""
     cycle = classify_rusfar_cycle(series.get("RUSFAR", {}))
     imoex = series.get("IMOEX", {})
     phase = cycle.get("phase") or ""
@@ -340,11 +406,335 @@ def build_stovall_rotation(series: dict[str, dict[str, float]]) -> dict:
         "model": "Sector Rotation MOEX · Стовалл + RUSFAR",
         "cycle": cycle,
         "horizons": {
-            key: {"label": STOVALL_HORIZONS[key]["label"], "rs": STOVALL_HORIZONS[key]["rs"], "mom": STOVALL_HORIZONS[key]["mom"], "rows": rows}
+            key: {
+                "label": STOVALL_HORIZONS[key]["label"],
+                "rs": STOVALL_HORIZONS[key]["rs"],
+                "mom": STOVALL_HORIZONS[key]["mom"],
+                "rows": rows,
+            }
             for key, rows in horizons_out.items()
         },
         "default_horizon": "cycle",
         "note": "Score = Z(RS) + Z(Momentum) + 0.5·Z(Acceleration) + бонус RUSFAR + бонус фазы. MOEXTL исключён.",
+    }
+
+
+def _sma_last(values: list[float], length: int) -> float | None:
+    if length <= 0 or len(values) < length:
+        return None
+    window = values[-length:]
+    return sum(window) / length
+
+
+def _stdev_last(values: list[float], length: int) -> float | None:
+    if length <= 1 or len(values) < length:
+        return None
+    window = values[-length:]
+    mean = sum(window) / length
+    var = sum((v - mean) ** 2 for v in window) / length
+    return var ** 0.5
+
+
+def _z_last(values: list[float | None], length: int) -> float | None:
+    clean = [v for v in values if v is not None]
+    if len(clean) < length:
+        return None
+    window = clean[-length:]
+    val = window[-1]
+    avg = sum(window) / length
+    sd = _stdev_last(window, length)
+    if sd is None or sd <= 1e-12:
+        return 0.0
+    return (val - avg) / sd
+
+
+def _align_pair(
+    left: dict[str, float], right: dict[str, float]
+) -> tuple[list[str], list[float], list[float]]:
+    dates = sorted(set(left) & set(right))
+    return dates, [left[d] for d in dates], [right[d] for d in dates]
+
+
+def _signal_for_rank(rank0: int) -> str:
+    if rank0 == 0:
+        return "BUY+"
+    if rank0 in (1, 2):
+        return "BUY"
+    if rank0 in (7, 8):
+        return "SELL"
+    if rank0 >= 9:
+        return "SELL+"
+    return "HOLD"
+
+
+def classify_rusfar_cycle_sr_moex(rusfar: dict[str, float]) -> dict:
+    """Фаза денежного цикла как в Pine SR MOEX v1.0 (RUSFAR)."""
+    dates = sorted(rusfar)
+    empty = {
+        "asof": dates[-1] if dates else None,
+        "rate": rusfar.get(dates[-1]) if dates else None,
+        "rate_60d": None,
+        "cycle_pos": None,
+        "delta_60": None,
+        "delta_pct_60": None,
+        "delta_dir": "НЕТ ДАННЫХ",
+        "phase": "НЕТ ДАННЫХ",
+        "corridor_low": None,
+        "corridor_high": None,
+        "rate_max_2y": None,
+        "rate_min_3y": None,
+        "window_days": 0,
+        "favored": [],
+        "recommendation": SR_MOEX_PHASE_RECO["НЕТ ДАННЫХ"],
+        "curve": {},
+    }
+    if len(dates) < 60:
+        return empty
+    asof = dates[-1]
+    rate = rusfar[asof]
+    idx60 = max(0, len(dates) - 1 - 60)
+    rate_60d = rusfar[dates[idx60]]
+    delta_60 = rate - rate_60d
+    delta_pct_60 = (delta_60 / rate_60d * 100.0) if rate_60d else 0.0
+    if delta_60 < -0.1:
+        delta_dir = "СНИЖЕНИЕ"
+    elif delta_60 > 0.1:
+        delta_dir = "ПОВЫШЕНИЕ"
+    else:
+        delta_dir = "ПЛАТО"
+    win_2y = dates[-min(len(dates), 504) :]
+    win_3y = dates[-min(len(dates), 756) :]
+    rate_max_2y = max(rusfar[d] for d in win_2y)
+    rate_min_3y = min(rusfar[d] for d in win_3y)
+    span = rate_max_2y - rate_min_3y
+    cycle_pos = 0.5 if span <= 0 else (rate - rate_min_3y) / span
+    if cycle_pos > 0.85 and delta_dir == "ПЛАТО":
+        phase = "ПИК СТАВКИ"
+    elif cycle_pos > 0.60 and delta_dir == "СНИЖЕНИЕ":
+        phase = "РАННЯЯ ЭКСПАНСИЯ"
+    elif cycle_pos > 0.30 and delta_dir == "СНИЖЕНИЕ":
+        phase = "СРЕДНЯЯ ЭКСПАНСИЯ"
+    elif cycle_pos <= 0.30 and delta_dir == "СНИЖЕНИЕ":
+        phase = "ПОЗДНЯЯ ЭКСПАНСИЯ"
+    elif cycle_pos < 0.30 and delta_dir == "ПОВЫШЕНИЕ":
+        phase = "РАННЯЯ КОНТРАКЦИЯ"
+    elif cycle_pos < 0.60 and delta_dir == "ПОВЫШЕНИЕ":
+        phase = "СРЕДНЯЯ КОНТРАКЦИЯ"
+    elif cycle_pos >= 0.60 and delta_dir == "ПОВЫШЕНИЕ":
+        phase = "ПОЗДНЯЯ КОНТРАКЦИЯ"
+    else:
+        phase = "БОКОВИК"
+    favored_map = SR_MOEX_PHASE_BONUS.get(phase, {})
+    alias = {code: alias for code, alias, _title, _stocks in SR_MOEX_SECTORS}
+    favored = [
+        alias.get(code, code)
+        for code, _ in sorted(favored_map.items(), key=lambda item: -item[1])
+    ]
+    idx20 = max(0, len(dates) - 1 - 20)
+    rusfar_1m = rusfar[dates[idx20]]
+    rusfar_3m = rate_60d
+    if rate < rusfar_1m < rusfar_3m:
+        curve_shape = "↓ ИНВЕРСИЯ"
+        curve_signal = "Рынок ждёт снижение → акции роста"
+    elif rate > rusfar_1m > rusfar_3m:
+        curve_shape = "↑ ВОСХОДЯЩАЯ"
+        curve_signal = "Рынок ждёт повышение → защита"
+    else:
+        curve_shape = "─ БОКОВИК"
+        curve_signal = "Нет чёткого сигнала"
+    return {
+        "asof": asof,
+        "rate": rate,
+        "rate_60d": rate_60d,
+        "cycle_pos": cycle_pos,
+        "delta_60": delta_60,
+        "delta_pct_60": delta_pct_60,
+        "delta_dir": delta_dir,
+        "phase": phase,
+        "corridor_low": rate_min_3y,
+        "corridor_high": rate_max_2y,
+        "rate_max_2y": rate_max_2y,
+        "rate_min_3y": rate_min_3y,
+        "window_days": len(win_3y),
+        "favored": favored,
+        "recommendation": SR_MOEX_PHASE_RECO.get(phase, SR_MOEX_PHASE_RECO["БОКОВИК"]),
+        "curve": {
+            "now": rate,
+            "m1": rusfar_1m,
+            "m3": rusfar_3m,
+            "shape": curve_shape,
+            "signal": curve_signal,
+        },
+    }
+
+
+def _rate_bonus_for_sr_moex(code: str, delta_dir: str, rate_speed: float) -> float:
+    if delta_dir == "СНИЖЕНИЕ" and rate_speed < -3:
+        return float(SR_MOEX_RATE_BONUS_CUT["СНИЖЕНИЕ"].get(code, 0.0))
+    if delta_dir == "ПОВЫШЕНИЕ" and rate_speed > 3:
+        return float(SR_MOEX_RATE_BONUS_CUT["ПОВЫШЕНИЕ"].get(code, 0.0))
+    return 0.0
+
+
+def _sector_score_series(
+    sec: dict[str, float],
+    bench: dict[str, float],
+    *,
+    rs_p: int,
+    mom_p: int,
+    accel_lb: int,
+    zs_lb: int,
+) -> dict[str, float | None]:
+    """calc_rs / calc_mom / calc_accel / calc_score на последнем баре (Pine)."""
+    dates, sec_v, bench_v = _align_pair(sec, bench)
+    if len(dates) < max(rs_p, mom_p) + accel_lb + 2:
+        return {
+            "rs": None,
+            "momentum": None,
+            "acceleration": None,
+            "z_rs": None,
+            "z_momentum": None,
+            "z_acceleration": None,
+            "base_score": None,
+            "asof": dates[-1] if dates else None,
+            "close": sec_v[-1] if sec_v else None,
+        }
+    ratio = [s / b if b else None for s, b in zip(sec_v, bench_v)]
+    rs_series: list[float | None] = [None] * len(ratio)
+    for i in range(len(ratio)):
+        if i + 1 < rs_p or ratio[i] is None:
+            continue
+        window = ratio[i + 1 - rs_p : i + 1]
+        if any(r is None for r in window):
+            continue
+        sma = sum(window) / rs_p  # type: ignore[arg-type]
+        rs_series[i] = ((ratio[i] / sma) - 1.0) * 100.0 if sma else 0.0
+    mom_series: list[float | None] = [None] * len(sec_v)
+    for i in range(len(sec_v)):
+        j = i - mom_p
+        if j < 0 or not sec_v[j]:
+            continue
+        mom_series[i] = (sec_v[i] / sec_v[j] - 1.0) * 100.0
+    accel_series: list[float | None] = [None] * len(sec_v)
+    for i in range(len(sec_v)):
+        if mom_series[i] is None:
+            continue
+        j = i - accel_lb
+        if j < 0 or mom_series[j] is None:
+            continue
+        accel_series[i] = mom_series[i] - mom_series[j]
+    z_rs = _z_last(rs_series, zs_lb)
+    z_mom = _z_last(mom_series, zs_lb)
+    z_acc = _z_last(accel_series, zs_lb)
+    if z_rs is None or z_mom is None:
+        base = None
+    else:
+        base = z_rs + z_mom + 0.5 * (z_acc if z_acc is not None else 0.0)
+    return {
+        "rs": rs_series[-1],
+        "momentum": mom_series[-1],
+        "acceleration": accel_series[-1],
+        "z_rs": z_rs,
+        "z_momentum": z_mom,
+        "z_acceleration": z_acc,
+        "base_score": base,
+        "asof": dates[-1],
+        "close": sec_v[-1],
+    }
+
+
+def build_sr_moex_rotation(series: dict[str, dict[str, float]]) -> dict:
+    """Новая стратегия Sector Rotation MOEX v1.0 — порт Pine-логики на ISS-ряды."""
+    cycle = classify_rusfar_cycle_sr_moex(series.get("RUSFAR", {}))
+    bench = series.get(SR_MOEX_BENCHMARK, {})
+    phase = cycle.get("phase") or "НЕТ ДАННЫХ"
+    delta_dir = cycle.get("delta_dir") or "НЕТ ДАННЫХ"
+    rate_speed = float(cycle.get("delta_pct_60") or 0.0)
+    phase_bonus_map = SR_MOEX_PHASE_BONUS.get(phase, {})
+    horizons_out: dict[str, dict] = {}
+    for key, cfg in SR_MOEX_HORIZONS.items():
+        scored: list[dict] = []
+        for code, alias, title, top_stocks in SR_MOEX_SECTORS:
+            own = series.get(code, {})
+            metrics = _sector_score_series(
+                own,
+                bench,
+                rs_p=cfg["rs"],
+                mom_p=cfg["mom"],
+                accel_lb=cfg["accel"],
+                zs_lb=cfg["zs"],
+            )
+            rate_bonus = _rate_bonus_for_sr_moex(code, delta_dir, rate_speed)
+            phase_bonus = float(phase_bonus_map.get(code, 0.0))
+            base = metrics["base_score"]
+            score = None if base is None else base + rate_bonus + phase_bonus
+            bench_asof = sorted(bench)[-1] if bench else None
+            stale = bool(metrics["asof"] and bench_asof and metrics["asof"] < bench_asof)
+            scored.append(
+                {
+                    "code": code,
+                    "alias": alias,
+                    "title": title,
+                    "top_stocks": top_stocks,
+                    "rs": metrics["rs"],
+                    "momentum": metrics["momentum"],
+                    "acceleration": metrics["acceleration"],
+                    "z_rs": metrics["z_rs"],
+                    "z_momentum": metrics["z_momentum"],
+                    "z_acceleration": metrics["z_acceleration"],
+                    "close": metrics["close"],
+                    "asof": metrics["asof"],
+                    "stale": stale,
+                    "rate_bonus": rate_bonus,
+                    "phase_bonus": phase_bonus,
+                    "score": score,
+                    "macro_boost": bool(rate_bonus or phase_bonus),
+                    "boost_note": (
+                        (
+                            (f"фаза {phase_bonus:+.1f}" if phase_bonus else "")
+                            + (" · " if phase_bonus and rate_bonus else "")
+                            + (f"ставка {rate_bonus:+.1f}" if rate_bonus else "")
+                        )
+                        or "без макро-бонуса"
+                    ),
+                }
+            )
+        scored.sort(key=lambda item: (item["score"] is None, -(item["score"] or 0.0)))
+        for rank0, row in enumerate(scored):
+            row["rank"] = rank0 + 1
+            row["signal"] = _signal_for_rank(rank0)
+        top3 = [
+            {
+                "title": row["title"],
+                "alias": row["alias"],
+                "top_stocks": row["top_stocks"],
+                "score": row["score"],
+            }
+            for row in scored[:3]
+            if row.get("score") is not None
+        ]
+        horizons_out[key] = {
+            "label": cfg["label"],
+            "rs": cfg["rs"],
+            "mom": cfg["mom"],
+            "accel": cfg["accel"],
+            "zs": cfg["zs"],
+            "rows": scored,
+            "top3": top3,
+        }
+    return {
+        "model": "Sector Rotation MOEX v1.0 · Pine / Стовалл + RS + RUSFAR",
+        "version": "1.0",
+        "benchmark": SR_MOEX_BENCHMARK,
+        "cycle": cycle,
+        "horizons": horizons_out,
+        "default_horizon": "cycle",
+        "note": (
+            "Новая стратегия по TradingView-скрипту. "
+            "Score = Z(RS)+Z(MOM)+0.5·Z(ACC)+rate_bonus+cycle_bonus. "
+            f"RS = (сектор/{SR_MOEX_BENCHMARK}) / SMA − 1. "
+            "MOEXTL может быть stale."
+        ),
     }
 
 
@@ -551,6 +941,60 @@ def ensure_ps_screener() -> list[dict]:
         material,
     )
     return material
+
+
+def build_ps_floor(ps_rows: list[dict]) -> dict:
+    """P/S к полу годового ряда. Пол зафиксирован срезом 18.11; точка — последний клиринг."""
+    empty = {"as_of_floor": "", "as_of_live": "", "scale": {"lo": -50, "hi": 45}, "band": {"lo": -12, "hi": 5}, "note": "", "papers": []}
+    if not PS_FLOOR.exists():
+        return empty
+    raw = json.loads(PS_FLOOR.read_text(encoding="utf-8"))
+    live: dict[str, float] = {}
+    as_of = ""
+    for row in ps_rows:
+        ticker = str(row.get("ticker") or "").upper()
+        ps = _num(row.get("ps"))
+        if ticker and ps is not None:
+            live[ticker] = ps
+        if row.get("as_of"):
+            as_of = str(row.get("as_of"))
+    papers = []
+    for item in raw.get("papers") or []:
+        floor = _num(item.get("floor"))
+        ps_snap = _num(item.get("ps"))
+        depth_snap = _num(item.get("depth")) if item.get("depth") is not None else None
+        ticker = str(item.get("t") or "").upper()
+        ps_live = live.get(ticker)
+        ps = ps_live if ps_live is not None else ps_snap
+        depth = depth_snap
+        if floor not in (None, 0) and ps is not None:
+            depth = (ps / floor - 1.0) * 100.0
+        papers.append(
+            {
+                "t": ticker,
+                "name": item.get("name") or ticker,
+                "basket": item.get("basket") or "imoex",
+                "kind": item.get("kind") or "none",
+                "note": item.get("note") or "",
+                "floor": floor,
+                "ps": ps,
+                "ps_snap": ps_snap,
+                "ps_live": ps_live,
+                "depth": depth,
+                "depth_snap": depth_snap,
+                "y0": item.get("y0"),
+                "y1": item.get("y1"),
+                "w": _num(item.get("w")) if item.get("w") is not None else None,
+            }
+        )
+    return {
+        "as_of_floor": raw.get("as_of") or "",
+        "as_of_live": as_of,
+        "scale": raw.get("scale") or {"lo": -50, "hi": 45},
+        "band": raw.get("band") or {"lo": -12, "hi": 5},
+        "note": raw.get("source") or "",
+        "papers": papers,
+    }
 
 
 def ensure_bonds_tuesday() -> list[dict]:
@@ -809,17 +1253,280 @@ def synthesize_candles(raw_rows: list[dict]) -> list[dict]:
     return out
 
 
+def _iss_history_urls(secid: str) -> list[str]:
+    """Кандидаты ISS history для акции / индекса / вечного фьючерса."""
+    end = now_msk().date()
+    start = end.fromordinal(end.toordinal() - 400)
+    window = f"from={start.isoformat()}&till={end.isoformat()}&iss.meta=off"
+    if secid in INDEX_UNIVERSE:
+        return [
+            f"https://iss.moex.com/iss/history/engines/stock/markets/index/securities/{secid}.json?{window}",
+            f"https://iss.moex.com/iss/history/engines/stock/markets/index/boards/SNDX/securities/{secid}.json?{window}",
+            f"https://iss.moex.com/iss/history/engines/stock/markets/index/boards/RTSI/securities/{secid}.json?{window}",
+        ]
+    if secid in METAL_UNIVERSE or secid in FX_UNIVERSE or secid in OIL_UNIVERSE:
+        return [
+            f"https://iss.moex.com/iss/history/engines/futures/markets/forts/boards/RFUD/securities/{secid}.json?{window}",
+            f"https://iss.moex.com/iss/history/engines/futures/markets/forts/securities/{secid}.json?{window}",
+        ]
+    return [
+        f"https://iss.moex.com/iss/history/engines/stock/markets/shares/boards/TQBR/securities/{secid}.json?{window}",
+        f"https://iss.moex.com/iss/history/engines/stock/markets/shares/securities/{secid}.json?{window}",
+    ]
+
+
+def _curl_json(url: str, timeout: int = 40, attempts: int = 3) -> dict | None:
+    import subprocess
+    import time
+
+    for attempt in range(attempts):
+        try:
+            proc = subprocess.run(
+                ["curl", "-k", "-sS", "-m", str(timeout), "-A", "AlmanacCollector/0.1", url],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        except OSError:
+            proc = None
+        if proc and proc.returncode == 0 and (proc.stdout or "").strip():
+            try:
+                return json.loads(proc.stdout)
+            except json.JSONDecodeError:
+                pass
+        time.sleep(0.4 * (attempt + 1))
+    return None
+
+
+def _http_get_json(url: str) -> dict | None:
+    """GET JSON history: curl -k с пагинацией start=. Обрыв страницы не сохраняем как полный ряд."""
+    rows_all: list = []
+    columns: list = []
+    start = 0
+    while True:
+        page_url = url + (f"&start={start}" if "start=" not in url else "")
+        payload = _curl_json(page_url)
+        if not payload:
+            return None
+        hist = payload.get("history") or {}
+        if not columns:
+            columns = list(hist.get("columns") or [])
+        chunk = list(hist.get("data") or [])
+        if not chunk:
+            break
+        rows_all.extend(chunk)
+        cursor = (payload.get("history.cursor") or {}).get("data") or []
+        if not cursor:
+            break
+        index, total, page = cursor[0][0], cursor[0][1], cursor[0][2] or 100
+        start = int(index) + int(page)
+        if start >= int(total):
+            break
+        if len(chunk) < int(page):
+            break
+    if not rows_all or not columns:
+        return None
+    return {"columns": columns, "data": rows_all}
+
+
+def _iss_candle_url(secid: str) -> str:
+    """Дневные свечи одним ответом. Быстрее постраничного history и не обрывается на 100 барах."""
+    end = now_msk().date()
+    start = end.fromordinal(end.toordinal() - 400)
+    window = f"interval=24&from={start.isoformat()}&till={end.isoformat()}&iss.meta=off"
+    if secid in INDEX_UNIVERSE:
+        return f"https://iss.moex.com/iss/engines/stock/markets/index/securities/{secid}/candles.json?{window}"
+    if secid in METAL_UNIVERSE or secid in FX_UNIVERSE or secid in OIL_UNIVERSE:
+        return f"https://iss.moex.com/iss/engines/futures/markets/forts/securities/{secid}/candles.json?{window}"
+    return (
+        f"https://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR/securities/{secid}/candles.json?{window}"
+    )
+
+
+def _rows_from_iss_candles(ticker: str, payload: dict) -> list[dict]:
+    block = payload.get("candles") or {}
+    cols = block.get("columns") or []
+    idx = {name: i for i, name in enumerate(cols)}
+
+    def cell(row, name):
+        i = idx.get(name)
+        return row[i] if i is not None and i < len(row) else None
+
+    out = []
+    for row in block.get("data") or []:
+        begin = cell(row, "begin") or ""
+        close = _num(cell(row, "close"))
+        if not begin or close is None:
+            continue
+        out.append(
+            {
+                "ticker": ticker,
+                "date": str(begin)[:10],
+                "open": _num(cell(row, "open")),
+                "high": _num(cell(row, "high")),
+                "low": _num(cell(row, "low")),
+                "close": close,
+                "volume": _num(cell(row, "value") or cell(row, "volume")),
+                "source": "iss.moex.com",
+            }
+        )
+    return out
+
+
+def _bars_fresh(rows: list[dict]) -> bool:
+    if len(rows) < 80:
+        return False
+    last = str(rows[-1].get("time") or "")
+    try:
+        from datetime import date
+
+        last_ord = date.fromisoformat(last).toordinal()
+    except ValueError:
+        return False
+    return last_ord >= now_msk().date().toordinal() - 12
+
+
+def _rows_from_iss_history(secid: str, payload: dict) -> list[dict]:
+    cols = payload["columns"]
+    idx = {name: i for i, name in enumerate(cols)}
+
+    def cell(row, name):
+        i = idx.get(name)
+        return row[i] if i is not None and i < len(row) else None
+
+    out = []
+    for row in payload["data"]:
+        stamp = cell(row, "TRADEDATE") or cell(row, "TRADE_SESSION_DATE")
+        close = _num(cell(row, "CLOSE") or cell(row, "LEGALCLOSEPRICE"))
+        if not stamp or close is None:
+            continue
+        out.append(
+            {
+                "ticker": secid,
+                "date": str(stamp)[:10],
+                "open": _num(cell(row, "OPEN")),
+                "high": _num(cell(row, "HIGH")),
+                "low": _num(cell(row, "LOW")),
+                "close": close,
+                "volume": _num(cell(row, "VALUE") or cell(row, "VOLUME")),
+                "source": "iss.moex.com",
+            }
+        )
+    return out
+
+
+def ensure_iss_candles(needed: list[str], min_bars: int = 120) -> dict[str, int]:
+    """Добирает недостающие дневные свечи (~1г) с iss.moex.com в candles_extra_daily.csv."""
+    existing = load_bars(needed)
+    fetched: dict[str, int] = {}
+    new_rows: list[dict] = []
+    for ticker in needed:
+        have_rows = existing.get(ticker, [])
+        if _bars_fresh(have_rows) and len(have_rows) >= min_bars:
+            continue
+        if _bars_fresh(have_rows) and len(have_rows) >= 80:
+            continue
+        candidates = TICKER_FETCH_ALIASES.get(ticker, (ticker,))
+        got: list[dict] = []
+        used = ticker
+        for secid in candidates:
+            candle_payload = _curl_json(_iss_candle_url(secid))
+            if candle_payload:
+                rows = _rows_from_iss_candles(ticker, candle_payload)
+                if len(rows) >= 15:
+                    got = rows
+                    used = secid
+                    break
+            for url in _iss_history_urls(secid):
+                payload = _http_get_json(url)
+                if not payload:
+                    continue
+                rows = _rows_from_iss_history(ticker, payload)  # store under button ticker
+                # Короткий листинг тоже кладём: пустой график хуже 15 сессий.
+                if len(rows) >= 15:
+                    got = rows
+                    used = secid
+                    break
+            if got:
+                break
+        if not got:
+            print(f"iss skip {ticker}: no history")
+            continue
+        new_rows.extend(got)
+        fetched[ticker] = len(got)
+        print(f"iss fetch {ticker} via {used}: {len(got)} bars")
+    if new_rows:
+        cols = ["date", "ticker", "open", "high", "low", "close", "volume", "source", "fetched_at"]
+        stamp = now_msk().strftime("%Y-%m-%dT%H:%M:%S")
+        prev = read_csv(CANDLES_EXTRA)
+        keep = [row for row in prev if (row.get("ticker") or "") not in fetched]
+        merged = []
+        for row in keep + new_rows:
+            merged.append(
+                {
+                    "date": row.get("date") or "",
+                    "ticker": row.get("ticker") or "",
+                    "open": "" if row.get("open") in (None, "") else row.get("open"),
+                    "high": "" if row.get("high") in (None, "") else row.get("high"),
+                    "low": "" if row.get("low") in (None, "") else row.get("low"),
+                    "close": row.get("close") if row.get("close") is not None else "",
+                    "volume": "" if row.get("volume") in (None, "") else row.get("volume"),
+                    "source": row.get("source") or "iss.moex.com",
+                    "fetched_at": row.get("fetched_at") or stamp,
+                }
+            )
+        merged.sort(key=lambda row: (row.get("ticker") or "", row.get("date") or ""))
+        with CANDLES_EXTRA.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=cols, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(merged)
+    return fetched
+
+
+# Цены до ex-date делим на factor, чтобы свечи не рвались на дроблении.
+# factor > 1 — прямой сплит, factor < 1 — обратный (старую цену умножаем).
+SHARE_SPLITS: dict[str, tuple[str, float]] = {
+    "T": ("2026-04-17", 10.0),       # Т-Технологии, 10:1
+    "PLZL": ("2025-03-27", 10.0),    # Полюс, 10:1
+    "GMKN": ("2024-04-08", 100.0),   # Норникель, 100:1
+    "TRNFP": ("2024-02-21", 100.0),  # Транснефть-ап, 100:1
+    "VTBR": ("2024-07-15", 1 / 5000),  # ВТБ, обратный 1:5000
+}
+
+
+def apply_share_splits(bars: dict[str, dict[str, dict]]) -> None:
+    for ticker, (ex_date, factor) in SHARE_SPLITS.items():
+        series = bars.get(ticker)
+        if not series or not factor:
+            continue
+        for stamp, row in series.items():
+            if stamp >= ex_date:
+                continue
+            for key in ("open", "high", "low", "close"):
+                value = row.get(key)
+                if value not in (None, 0):
+                    row[key] = float(value) / factor
+
+
 def load_bars(tickers: list[str]) -> dict[str, list[dict]]:
     wanted = set(tickers) | set(TICKER_ORDER)
     bars: dict[str, dict[str, dict]] = {}
+
+    def resolve_ticker(raw_ticker: str) -> str | None:
+        if raw_ticker in wanted:
+            return raw_ticker
+        for canon, aliases in TICKER_FETCH_ALIASES.items():
+            if raw_ticker in aliases and canon in wanted:
+                return canon
+        return None
 
     def read_ohlc_csv(path: Path, ticker_field: str) -> None:
         if not path.exists():
             return
         with path.open(encoding="utf-8", newline="") as handle:
             for row in csv.DictReader(handle):
-                ticker = row.get(ticker_field) or ""
-                if ticker not in wanted:
+                ticker = resolve_ticker(row.get(ticker_field) or "")
+                if not ticker:
                     continue
                 stamp = row.get("date") or ""
                 open_, high, low, close = (_num(row.get(name)) for name in ("open", "high", "low", "close"))
@@ -828,18 +1535,21 @@ def load_bars(tickers: list[str]) -> dict[str, list[dict]]:
 
     read_ohlc_csv(CLEAN / "prices_daily.csv", "ticker")
     read_ohlc_csv(CANDLES_EXTRA, "ticker")
+    apply_share_splits(bars)
 
-    with (CLEAN / "indices_daily.csv").open(encoding="utf-8", newline="") as handle:
-        for row in csv.DictReader(handle):
-            ticker = row.get("index") or ""
-            if ticker not in wanted:
-                continue
-            stamp = row.get("date") or ""
-            close = _num(row.get("close"))
-            open_ = _num(row.get("open"))
-            high = _num(row.get("high"))
-            low = _num(row.get("low"))
-            _ingest_bar_row(bars, ticker, stamp, open_, high, low, close, None)
+    indices_path = CLEAN / "indices_daily.csv"
+    if indices_path.exists():
+        with indices_path.open(encoding="utf-8", newline="") as handle:
+            for row in csv.DictReader(handle):
+                ticker = row.get("index") or ""
+                if ticker not in wanted:
+                    continue
+                stamp = row.get("date") or ""
+                close = _num(row.get("close"))
+                open_ = _num(row.get("open"))
+                high = _num(row.get("high"))
+                low = _num(row.get("low"))
+                _ingest_bar_row(bars, ticker, stamp, open_, high, low, close, None)
 
     result: dict[str, list[dict]] = {}
     for ticker in sorted(bars):
@@ -847,7 +1557,6 @@ def load_bars(tickers: list[str]) -> dict[str, list[dict]]:
         candles = synthesize_candles(raw)
         if candles:
             result[ticker] = candles
-    # Стабильный порядок по TICKER_ORDER + хвост.
     ordered: dict[str, list[dict]] = {}
     for ticker in TICKER_ORDER:
         if ticker in result:
@@ -958,6 +1667,167 @@ def parse_almanac_diff() -> dict:
     return {"file": str(path.relative_to(ROOT)), "rows": rows}
 
 
+def _series_pair(series: dict[str, float], lookback: int = 20) -> tuple[str | None, float | None, str | None, float | None]:
+    dates = sorted(series)
+    if not dates:
+        return None, None, None, None
+    now_d, now_v = dates[-1], series[dates[-1]]
+    prev_i = max(0, len(dates) - 1 - lookback)
+    was_d, was_v = dates[prev_i], series[dates[prev_i]]
+    return was_d, was_v, now_d, now_v
+
+
+def _signal_from_pct(pct: float | None, *, up_good: bool = True) -> str:
+    if pct is None:
+        return "нет данных"
+    thr = 1.0
+    if abs(pct) < thr:
+        return "без существенных изменений"
+    rising = pct > 0
+    if rising == up_good:
+        return "бычий импульс" if rising else "защитный спад давления"
+    return "давление продавцов" if rising else "осторожный отскок"
+
+
+def build_almanac_compare(
+    series: dict[str, dict[str, float]],
+    bars: dict[str, list[dict]],
+    kpi: dict,
+    stovall: dict,
+    sr_moex: dict,
+    lookback: int = 20,
+) -> dict:
+    """Наглядная сводка Было/Стало из data/ для вкладки альманаха."""
+    rows: list[dict] = []
+
+    def add_row(metric: str, was_d, was_v, now_d, now_v, *, digits=2, up_good=True, unit=""):
+        delta = None if was_v is None or now_v is None else now_v - was_v
+        pct = None if was_v in (None, 0) or now_v is None else (now_v / was_v - 1.0) * 100.0
+        rows.append(
+            {
+                "metric": metric,
+                "was": None if was_v is None else f"{was_v:.{digits}f}{unit}",
+                "was_date": was_d or "",
+                "now": None if now_v is None else f"{now_v:.{digits}f}{unit}",
+                "now_date": now_d or "",
+                "delta": None if delta is None else f"{delta:+.{digits}f}{unit}",
+                "delta_pct": pct,
+                "signal": _signal_from_pct(pct, up_good=up_good),
+            }
+        )
+
+    for code, title, up_good in (
+        ("IMOEX", "Индекс IMOEX", True),
+        ("RGBI", "Индекс RGBI (ОФЗ)", True),
+        ("RVI", "Индекс страха RVI", False),
+        ("GLDRUBF", "Золото GLDRUBF", True),
+        ("SLVRUBF", "Серебро SLVRUBF", True),
+        ("CNYRUBF", "Юань CNYRUBF", False),
+        ("USDRUBF", "Доллар USDRUBF", False),
+        ("BR", "Нефть BR", True),
+    ):
+        src = series.get(code) or {}
+        if not src and code in bars:
+            src = {b["time"]: b["close"] for b in bars[code]}
+        add_row(title, *_series_pair(src, lookback), up_good=up_good)
+
+    # КБД 10Y и спред из kpi (текущие) + ofz_curve_daily если есть история.
+    curve_hist: dict[str, float] = {}
+    spread_hist: dict[str, float] = {}
+    curve_path = CLEAN / "ofz_curve_daily.csv"
+    if curve_path.exists():
+        for row in read_csv(curve_path):
+            stamp = row.get("date") or ""
+            y10 = _num(row.get("t_10y") or row.get("y10") or row.get("tenor_10y"))
+            y2 = _num(row.get("t_2y") or row.get("y2") or row.get("tenor_2y"))
+            if stamp and y10 is not None:
+                curve_hist[stamp] = y10
+            if stamp and y10 is not None and y2 is not None:
+                spread_hist[stamp] = y10 - y2
+    if curve_hist:
+        add_row("КБД 10Y, %", *_series_pair(curve_hist, lookback), digits=3, up_good=False, unit="%")
+    else:
+        y10 = ((kpi.get("ofz10") or {}).get("value"))
+        add_row(
+            "КБД 10Y, %",
+            (kpi.get("ofz10") or {}).get("date"),
+            y10,
+            (kpi.get("ofz10") or {}).get("date"),
+            y10,
+            digits=3,
+            up_good=False,
+            unit="%",
+        )
+    if spread_hist:
+        add_row("Спред 10−2, п.п.", *_series_pair(spread_hist, lookback), digits=3, up_good=True, unit=" п.п.")
+    else:
+        spread = (kpi.get("ofz10") or {}).get("spread_10_2")
+        add_row(
+            "Спред 10−2, п.п.",
+            (kpi.get("ofz10") or {}).get("date"),
+            spread,
+            (kpi.get("ofz10") or {}).get("date"),
+            spread,
+            digits=3,
+            up_good=True,
+            unit=" п.п.",
+        )
+
+    ps = kpi.get("ps") or {}
+    add_row("P/S корзины", ps.get("date"), ps.get("value"), ps.get("date"), ps.get("value"), digits=4, up_good=False)
+
+    # Лидеры роста/падения среди equity-кнопок.
+    day_moves = []
+    for ticker in EQUITY_UNIVERSE:
+        own = bars.get(ticker) or []
+        if len(own) < 2 or not own[-2]["close"]:
+            continue
+        pct = (own[-1]["close"] / own[-2]["close"] - 1.0) * 100.0
+        day_moves.append((ticker, own[-1]["time"], own[-2]["close"], own[-1]["close"], pct))
+    day_moves.sort(key=lambda item: item[4], reverse=True)
+    for ticker, now_d, was_v, now_v, pct in day_moves[:3]:
+        add_row(f"Лидер роста · {ticker}", now_d, was_v, now_d, now_v, digits=2, up_good=True)
+        rows[-1]["delta_pct"] = pct
+        rows[-1]["signal"] = "лидер дня среди 52 акций"
+    for ticker, now_d, was_v, now_v, pct in day_moves[-3:]:
+        add_row(f"Лидер падения · {ticker}", now_d, was_v, now_d, now_v, digits=2, up_good=True)
+        rows[-1]["delta_pct"] = pct
+        rows[-1]["signal"] = "аутсайдер дня среди 52 акций"
+
+    st_phase = ((stovall or {}).get("cycle") or {}).get("phase")
+    sr_phase = ((sr_moex or {}).get("cycle") or {}).get("phase")
+    rows.append(
+        {
+            "metric": "Фаза Стовалл (legacy)",
+            "was": "—",
+            "was_date": "",
+            "now": st_phase or "нет",
+            "now_date": ((stovall or {}).get("cycle") or {}).get("asof") or "",
+            "delta": "",
+            "delta_pct": None,
+            "signal": ((stovall or {}).get("cycle") or {}).get("delta_dir") or "см. блок Стовалла",
+        }
+    )
+    rows.append(
+        {
+            "metric": "Фаза SR MOEX v1.0 (Pine)",
+            "was": "—",
+            "was_date": "",
+            "now": sr_phase or "нет",
+            "now_date": ((sr_moex or {}).get("cycle") or {}).get("asof") or "",
+            "delta": "",
+            "delta_pct": None,
+            "signal": ((sr_moex or {}).get("cycle") or {}).get("recommendation") or "см. блок SR MOEX",
+        }
+    )
+    return {
+        "file": "data/* live snapshot",
+        "lookback_sessions": lookback,
+        "asof": now_msk().strftime("%Y-%m-%d %H:%M МСК"),
+        "rows": rows,
+    }
+
+
 def build_fractions(series: dict[str, dict[str, float]]) -> list[dict]:
     out = []
     for num, den, label in FRACTIONS:
@@ -1045,20 +1915,75 @@ def build_kpi(series, curve, ps_history, extras) -> dict:
     }
 
 
+# Тикеры шкалы P/S, у которых свечи уже лежат под другим кодом кнопки.
+PS_BAR_ALIAS = {"X5": "FIVE", "SNGS": "SURG"}
+
+
+def ps_floor_tickers() -> list[str]:
+    if not PS_FLOOR.exists():
+        return []
+    raw = json.loads(PS_FLOOR.read_text(encoding="utf-8"))
+    names: list[str] = []
+    seen: set[str] = set()
+    for item in raw.get("papers") or []:
+        ticker = str(item.get("t") or "").upper()
+        if not ticker or ticker in seen:
+            continue
+        seen.add(ticker)
+        names.append(ticker)
+    return names
+
+
+def chart_universe() -> list[str]:
+    """Кнопки терминала плюс бумаги шкалы P/S, чтобы у каждой был ряд свечей."""
+    names = list(TICKER_ORDER)
+    seen = set(names)
+    for ticker in ps_floor_tickers():
+        canon = PS_BAR_ALIAS.get(ticker, ticker)
+        if canon in seen:
+            continue
+        names.append(canon)
+        seen.add(canon)
+    return names
+
+
 def build_payload() -> dict:
     series = load_index_series()
     curve = load_curve()
     extras = load_finradar_extras()
     ps_history = parse_ps_history()
     events = load_events()
-    bars = load_bars(list(TICKER_ORDER))
-    tickers = ticker_list(events, bars)
+    # Сначала читаем локальный кэш, затем добираем дыры с ISS (best-effort).
+    universe = chart_universe()
+    ensure_iss_candles(universe, min_bars=120)
+    bars = load_bars(universe)
+    ps_names = ps_floor_tickers()
+    ps_missing = [name for name in ps_names if PS_BAR_ALIAS.get(name, name) not in bars]
+    print(f"ps charts {len(ps_names) - len(ps_missing)}/{len(ps_names)}" + (f" missing={','.join(ps_missing)}" if ps_missing else ""))
+    # Порядок кнопок: вселенная TICKER_ORDER, у которых есть свечи.
+    tickers = [name for name in TICKER_ORDER if name in bars] or ticker_list(events, bars)
     bonds = ensure_bonds_tuesday()
     ps_rows = ensure_ps_screener()
     ensure_macro_md(series, curve)
+    kpi = build_kpi(series, curve, ps_history, extras)
+    stovall = build_stovall_rotation(series)
+    sr_moex = build_sr_moex_rotation(series)
+    groups = {
+        key: {
+            "label": cfg["label"],
+            "tickers": [t for t in cfg["tickers"] if t in bars],
+        }
+        for key, cfg in TICKER_GROUPS.items()
+    }
     return {
-        "kpi": build_kpi(series, curve, ps_history, extras),
-        "candles": {"tickers": tickers, "bars": bars, "events": events},
+        "kpi": kpi,
+        "candles": {
+            "tickers": tickers,
+            "bars": bars,
+            "events": events,
+            "groups": groups,
+            "default_group": "equities",
+        },
         "loops": parse_soros_loops(),
         "curve": {
             "date": curve.get("date"),
@@ -1106,10 +2031,13 @@ def build_payload() -> dict:
             for row in ps_rows
         ],
         "ps_history": ps_history,
+        "ps_floor": build_ps_floor(ps_rows),
         "fractions": build_fractions(series),
         "sectors": build_sectors(series),
-        "stovall": build_stovall_rotation(series),
+        "stovall": stovall,
+        "sr_moex": sr_moex,
         "almanac_diff": parse_almanac_diff(),
+        "almanac_compare": build_almanac_compare(series, bars, kpi, stovall, sr_moex),
         "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией.",
     }
 
@@ -1140,8 +2068,94 @@ def _inline_larry_williams_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def _env_file_has_token(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        for raw in path.read_text(encoding="utf-8", errors="ignore").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            if key.strip() not in {"PAGES_GITHUB_TOKEN", "GH_TOKEN"}:
+                continue
+            token = value.strip().strip("'").strip('"')
+            if token:
+                return True
+    except OSError:
+        return False
+    return False
+
+
+def _git_credentials_have_github_token() -> bool:
+    path = Path.home() / ".git-credentials"
+    if not path.is_file():
+        return False
+    try:
+        text = path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return False
+    for line in text.splitlines():
+        line = line.strip()
+        if "github.com" not in line or "@github.com" not in line:
+            continue
+        # https://user:token@github.com  or  https://token@github.com
+        if re.search(r"https?://[^/\s]+@github\.com", line):
+            return True
+    return False
+
+
+def _pages_token_available() -> bool:
+    if os.environ.get("PAGES_GITHUB_TOKEN") or os.environ.get("GH_TOKEN"):
+        return True
+    if _env_file_has_token(ROOT / ".env"):
+        return True
+    return _git_credentials_have_github_token()
+
+
+def _publish_github_pages_best_effort() -> None:
+    """Push dashboard twins to GitHub Pages; never fail the local build."""
+    if os.environ.get("SKIP_PAGES_PUBLISH") == "1":
+        print("pages: nested build — skip auto-publish")
+        return
+    if not PUBLISH_SCRIPT.is_file():
+        print(f"pages: skip publish ({PUBLISH_SCRIPT.name} missing)")
+        return
+    if not _pages_token_available():
+        print(
+            "pages: skip publish "
+            "(no PAGES_GITHUB_TOKEN / GH_TOKEN in env, .env, or ~/.git-credentials)"
+        )
+        return
+    try:
+        result = subprocess.run(
+            ["bash", str(PUBLISH_SCRIPT), "--no-build"],
+            cwd=str(ROOT),
+            env={**os.environ, "SKIP_PAGES_PUBLISH": "1"},
+            capture_output=True,
+            text=True,
+            timeout=180,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"pages: publish failed (non-fatal): {exc}")
+        return
+    out = (result.stdout or "").strip()
+    err = (result.stderr or "").strip()
+    if out:
+        print(out)
+    if result.returncode == 0:
+        print("pages: published → https://alexeigudkov2018-jpg.github.io/bond-purchase-agent/")
+        return
+    detail = err or out or f"exit {result.returncode}"
+    print(f"pages: publish failed (non-fatal): {detail}")
+
+
 def build() -> None:
     payload = build_payload()
+    stamp = now_msk()
+    payload["built_at"] = stamp.strftime("%Y-%m-%dT%H:%M:%S%z")
+    payload["built_at_label"] = stamp.strftime("%d.%m.%Y %H:%M МСК")
     lw_css, lw_js = _inline_larry_williams_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
@@ -1149,8 +2163,11 @@ def build() -> None:
         .replace("__LARRY_WILLIAMS_CSS__", lw_css)
         .replace("__LARRY_WILLIAMS_SCRIPT__", lw_js)
     )
+    # Единый автономный HTML для localhost и GitHub Pages.
     OUT.write_text(html, encoding="utf-8")
     OUT_INDEX.write_text(html, encoding="utf-8")
+    if OUT.read_bytes() != OUT_INDEX.read_bytes():
+        raise RuntimeError("dashboard.html and index.html diverged after build")
     kpi = payload["kpi"]
     print(
         f"wrote {OUT.relative_to(ROOT)} + {OUT_INDEX.name} "
@@ -1159,9 +2176,11 @@ def build() -> None:
         f"bonds={len(payload['bonds'])} "
         f"ps_rows={len(payload['ps_screener'])} "
         f"imoex={kpi['imoex']['value']} ps={kpi['ps']['value']} "
+        f"built={payload['built_at_label']} "
         f"lwc_inline={LWC_VENDOR.stat().st_size} "
         f"larry_js={LARRY_JS.stat().st_size}"
     )
+    _publish_github_pages_best_effort()
 
 
 HTML = r"""<!DOCTYPE html>
@@ -1299,7 +2318,30 @@ header.app .note { margin: 6px 0 0; font-size: 12px; color: var(--muted); max-wi
 }
 .board h2 { margin: 0 0 8px; font-size: 15px; letter-spacing: 0.04em; }
 .board .hint { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
-.tickers { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.ticker-picker { margin-bottom: 8px; }
+.ticker-cats { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 6px; }
+.ticker-cats button {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10px;
+  padding: 5px 8px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.ticker-cats button.active { background: var(--ink); color: var(--paper); }
+.ticker-search {
+  flex: 1 1 140px;
+  min-width: 120px;
+  max-width: 220px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  padding: 5px 8px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+}
+.tickers { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; max-height: 120px; overflow: auto; }
 .tickers button {
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 10px;
@@ -1310,8 +2352,77 @@ header.app .note { margin: 6px 0 0; font-size: 12px; color: var(--muted); max-wi
   cursor: pointer;
 }
 .tickers button.active { background: var(--ink); color: var(--paper); }
+.tickers button.missing { opacity: 0.45; text-decoration: line-through; }
+.gann9-card {
+  display: none;
+  margin-top: 8px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  padding: 10px 12px;
+}
+.gann9-card.is-on { display: block; }
+.gann9-card h3 { margin: 0 0 6px; font-size: 13px; }
+.chart-pane { position: relative; }
+.wrap .gudkoff-mark,
+#lower .gudkoff-mark,
+#optChart .gudkoff-mark,
+#pctRChart .gudkoff-mark,
+#rsiStochChart .gudkoff-mark,
+#rsxChart .gudkoff-mark,
+#haChart .gudkoff-mark {
+  position: absolute;
+  left: 10px;
+  bottom: 6px;
+  z-index: 6;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: rgba(28, 25, 21, 0.30);
+  pointer-events: none;
+  user-select: none;
+}
+[data-theme="dark"] .gudkoff-mark { color: rgba(232, 224, 208, 0.28); }
+a[href*="tradingview.com"] { display: none !important; }
+.chart-toolbar {
+  position: relative;
+  z-index: 50;
+  margin-bottom: 6px;
+}
 .chart-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; justify-content: space-between; margin-bottom: 6px; }
 .chart-head h2 { margin: 0 0 4px; }
+.chart-head-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.head-badge {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border: 1px solid var(--rule);
+  background: rgba(252, 248, 227, 0.95);
+  color: var(--ink);
+  line-height: 1.25;
+}
+.head-badge .k { font-size: 10px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.head-badge .v { font-size: 13px; }
+.head-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.interact-toggle { display: inline-flex; gap: 0; border: 1px solid var(--rule); }
+.interact-toggle button {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 7px 10px;
+  border: 0;
+  border-right: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.interact-toggle button:last-child { border-right: 0; }
+.interact-toggle button.active { background: var(--ink); color: var(--paper); }
 .fs-btn {
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 12px;
@@ -1326,8 +2437,13 @@ header.app .note { margin: 6px 0 0; font-size: 12px; color: var(--muted); max-wi
   white-space: nowrap;
 }
 .fs-btn:hover { filter: brightness(0.97); }
-.fs-btn.active { background: var(--ink); color: #F2C94C; }
-.mode-block { margin: 8px 0 4px; }
+.fs-btn.active, .fs-btn.exit-fs {
+  background: #E24B3B;
+  color: #FFF8F0;
+  border-color: #8B1E12;
+  box-shadow: 2px 2px 0 rgba(139, 30, 18, 0.25);
+}
+.mode-block { margin: 8px 0 4px; position: relative; z-index: 50; }
 .mode-label {
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 10px;
@@ -1336,7 +2452,7 @@ header.app .note { margin: 6px 0 0; font-size: 12px; color: var(--muted); max-wi
   letter-spacing: 0.05em;
   margin: 0 0 4px;
 }
-.active-badges { display: flex; flex-wrap: wrap; gap: 4px; min-height: 0; margin: 2px 0 6px; }
+.active-badges { display: flex; flex-wrap: wrap; gap: 4px; min-height: 0; margin: 2px 0 6px; position: relative; z-index: 50; }
 .active-badges .badge {
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 10px;
@@ -1345,18 +2461,29 @@ header.app .note { margin: 6px 0 0; font-size: 12px; color: var(--muted); max-wi
   background: rgba(242, 201, 76, 0.35);
   color: var(--ink);
 }
+.tickers { position: relative; z-index: 50; }
 .chart-workspace { position: relative; }
 .chart-workspace.is-fullscreen {
   position: fixed;
   inset: 0;
   z-index: 9999;
   overflow: auto;
-  padding: 12px 14px 18px;
+  padding: 0 14px 18px;
   background:
     linear-gradient(rgba(184, 152, 86, 0.22) 1px, transparent 1px),
     linear-gradient(90deg, rgba(184, 152, 86, 0.22) 1px, transparent 1px),
     #FCF8E3;
   background-size: 8px 8px, 8px 8px, auto;
+}
+.chart-workspace.is-fullscreen .chart-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 10002;
+  background: #F7F1D5;
+  padding: 10px 0 8px;
+  margin: 0 0 8px;
+  border-bottom: 1px solid var(--rule);
+  box-shadow: 0 2px 8px rgba(28, 25, 21, 0.08);
 }
 .chart-workspace.is-fullscreen .chart { height: min(52vh, 560px); }
 .chart-workspace.is-fullscreen #haChart { height: 240px; }
@@ -1364,11 +2491,19 @@ header.app .note { margin: 6px 0 0; font-size: 12px; color: var(--muted); max-wi
 .chart-workspace.is-fullscreen #rsiStochChart,
 .chart-workspace.is-fullscreen #rsxChart,
 .chart-workspace.is-fullscreen #optChart { height: 170px; }
+.chart-workspace.mode-magnifier .chart,
+.chart-workspace.mode-magnifier #optChart,
+.chart-workspace.mode-magnifier #pctRChart,
+.chart-workspace.mode-magnifier #rsiStochChart,
+.chart-workspace.mode-magnifier #rsxChart,
+.chart-workspace.mode-magnifier #haChart,
+.chart-workspace.mode-magnifier #lower { cursor: zoom-in; }
 .explain-compact { border-style: dashed; }
-.wrap { position: relative; }
+.wrap { position: relative; overflow: hidden; z-index: 1; }
 .chart { height: 420px; border: 1px solid var(--rule); background: var(--chart-bg); }
 .chart.small { height: 260px; }
-#lower { height: 150px; margin-top: 8px; border: 1px solid var(--rule); background: var(--chart-bg); }
+#lower { position: relative; height: 150px; margin-top: 8px; border: 1px solid var(--rule); background: var(--chart-bg); }
+#optChart, #pctRChart, #rsiStochChart, #rsxChart, #haChart { position: relative; }
 #optBox, #pctRBox, #rsiStochBox, #haBox, #rsxBox { display: none; margin-top: 8px; border: 1px solid var(--rule); background: var(--card); padding: 8px; }
 #optBox .pct-head, #pctRBox .pct-head, #rsiStochBox .pct-head, #haBox .pct-head, #rsxBox .pct-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 #optBox .pct-head h3, #pctRBox .pct-head h3, #rsiStochBox .pct-head h3, #haBox .pct-head h3, #rsxBox .pct-head h3 { margin: 0; font-size: 13px; }
@@ -1394,9 +2529,47 @@ header.app .note { margin: 6px 0 0; font-size: 12px; color: var(--muted); max-wi
 .stovall-cycle .cell .k { display: block; font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .stovall-cycle .cell .v { display: block; margin-top: 4px; font-family: "JetBrains Mono", Consolas, monospace; font-size: 13px; }
 .stovall-cycle .phase .v { font-family: "Libre Baskerville", Georgia, serif; font-size: 15px; font-weight: 700; }
+.stovall-verdict {
+  border: 1px solid var(--rule);
+  background: linear-gradient(180deg, rgba(25, 118, 210, 0.08), transparent 70%);
+  padding: 10px 12px;
+  margin: 8px 0 10px;
+}
+.stovall-verdict .phase-line {
+  font-family: "Libre Baskerville", Georgia, serif;
+  font-size: 16px;
+  font-weight: 700;
+  margin: 2px 0 6px;
+}
+.stovall-verdict .reco { font-size: 13px; line-height: 1.4; }
+.stovall-verdict .top3 { margin-top: 6px; font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; color: var(--ink); }
+.stovall-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+  margin: 8px 0 12px;
+}
+.stovall-panels .board-mini {
+  border: 1px solid var(--rule);
+  padding: 8px 10px;
+  background: var(--paper);
+}
+.stovall-panels h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
+}
+.stovall-panels .kv { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 2px 0; font-family: "JetBrains Mono", Consolas, monospace; }
+.sig-buyplus, .sig-buy { color: #1b6b3a; font-weight: 700; }
+.sig-sell, .sig-sellplus { color: #a62626; font-weight: 700; }
+.sig-hold { color: var(--muted); }
 tr.macro-boost td:first-child { box-shadow: inset 3px 0 0 var(--blue); }
+tr.stale-row { opacity: 0.72; }
 #tip {
-  display: none; position: absolute; z-index: 5; max-width: 340px;
+  display: none; position: absolute; z-index: 2; max-width: 340px;
   background: var(--card); border: 1px solid var(--rule); padding: 8px 10px;
   font-size: 13px; line-height: 1.35; pointer-events: none;
 }
@@ -1448,6 +2621,94 @@ tr.anomaly { background: rgba(138, 90, 18, 0.12); }
   cursor: pointer;
 }
 .modes button.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.ps-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.ps-verdicts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+.ps-verdict {
+  text-align: left;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  padding: 8px 10px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.ps-verdict .k { font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.ps-verdict .n { font-family: "JetBrains Mono", Consolas, monospace; font-size: 22px; line-height: 1.2; margin: 2px 0; }
+.ps-verdict.best .n { color: #1b6b3a; }
+.ps-verdict.short .n { color: #8b1e12; }
+.ps-verdict.active { border-color: var(--ink); background: rgba(242, 201, 76, 0.28); }
+.ps-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.ps-chip {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10px;
+  padding: 1px 5px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  cursor: pointer;
+}
+.ps-tickers button.best { border-color: #1b6b3a; }
+.ps-tickers button.short { border-color: #8b1e12; }
+.ps-screen { margin: 8px 0 14px; }
+.ps-screen-label {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+#psCandleChart { height: 380px; }
+#psStockChart { height: 210px; margin-top: 8px; }
+.ps-slider {
+  display: grid;
+  grid-template-columns: 176px minmax(90px, 1fr) 128px;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--rule);
+  cursor: pointer;
+}
+.ps-slider:hover { background: rgba(184, 152, 86, 0.12); }
+.ps-slider.active { background: rgba(242, 201, 76, 0.35); }
+.ps-slider .num { text-align: right; font-variant-numeric: tabular-nums; font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; }
+.ps-note { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
+.ps-meter { position: relative; height: 18px; }
+.ps-meter .track { position: absolute; left: 0; right: 0; top: 6px; height: 6px; background: rgba(184, 152, 86, 0.35); }
+.ps-meter .band { position: absolute; top: 6px; height: 6px; background: rgba(27, 107, 58, 0.38); }
+.ps-meter .floor { position: absolute; top: 2px; width: 1px; height: 14px; background: var(--ink); }
+.ps-meter .dot { position: absolute; top: 2px; width: 8px; height: 14px; background: var(--ink); }
+.ps-meter .dot.best { background: #1b6b3a; }
+.ps-meter .dot.short { background: #8b1e12; }
+.ps-meter .dot.watch { background: var(--ink); }
+.ps-book { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 8px; }
+.ps-book input {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  padding: 6px 8px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  width: 120px;
+}
+.ps-books { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.ps-guide {
+  margin: 10px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.ps-guide h3 { margin: 0 0 8px; font-size: 13px; }
+.ps-guide h4 { margin: 10px 0 4px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.ps-guide p { margin: 0 0 6px; }
+.ps-guide ul { margin: 4px 0 8px 18px; padding: 0; }
+.ps-guide li { margin: 2px 0; }
+.ps-guide .entry-best { border-left: 3px solid #1b6b3a; padding-left: 8px; margin: 8px 0; }
+#psScreenVerdict { margin: 8px 0 0; font-size: 12px; line-height: 1.4; }
+@media (max-width: 800px) {
+  .ps-verdicts, .ps-books { grid-template-columns: 1fr; }
+  .ps-slider { grid-template-columns: 1fr; }
+  #psCandleChart { height: 280px; }
+}
 .modes button[data-mode="clear"] { border-style: dashed; }
 #explainBoard { margin-top: 10px; }
 #explainBoard table.grid td:first-child { color: var(--muted); width: 38%; }
@@ -1479,57 +2740,74 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
 
 <section class="panel active" id="tab-candles">
   <div class="board">
-    <div class="chart-head">
-      <div>
-        <h2>Свечи, уровни и индикаторы</h2>
-        <p class="hint">Полные дневные свечи (~1 год). Все панели синхронизированы по времени. Флажки — <span class="mono">radar_events.csv</span>.</p>
-      </div>
-      <button type="button" id="btnFullscreen" class="fs-btn" title="Развернуть график">⛶ На весь экран</button>
-    </div>
-    <div class="tickers" id="tickers"></div>
-    <div class="mode-block">
-      <div class="mode-label">Строка 1 · Уровни, Циклы и Волны (наложения)</div>
-      <div class="modes" id="modeRowLevels">
-        <button type="button" data-mode="gann9" id="btnGann9">Квадрат 9 Ганна (Углы)</button>
-        <button type="button" data-mode="gann18" id="btnGann18">Сетка Ганна 1/8 (50%)</button>
-        <button type="button" data-mode="boroden" id="btnBoroden">Кластеры и Время Кэролайн Бороден</button>
-        <button type="button" data-mode="elliott" id="btnElliott">Волны Эллиотта (1-2-3-4-5)</button>
-        <button type="button" data-mode="plummer" id="btnPlummer">Канал Вибрации Пламмера</button>
-      </div>
-    </div>
-    <div class="mode-block">
-      <div class="mode-label">Строка 2 · Трендовые наложения и Нижние подвалы</div>
-      <div class="modes" id="modeRowTrend">
-        <button type="button" data-mode="kennedy" id="btnKennedy">Kennedy Trend (MA+HA)</button>
-        <button type="button" data-mode="donch" id="btnDonch">Donchian 20 + Поглощения</button>
-        <button type="button" data-mode="hill" id="btnHill">5 vs 200 (Arthur Hill)</button>
-        <button type="button" data-mode="fair" id="btnFair">Средний High/Low</button>
-        <button type="button" data-mode="opt" id="btnOpt">Подвал: Опционы Put/Call</button>
-        <button type="button" data-mode="pctr" id="btnPctR">Подвал: %R (5/20)</button>
-        <button type="button" data-mode="rsistoch" id="btnRsiStoch">Подвал: RSI + Stoch</button>
-        <button type="button" data-mode="rsx" id="btnRsx">Подвал: Jurik RSX</button>
-        <button type="button" data-mode="ha" id="btnHa">Подвал: Heikin-Ashi</button>
-        <button type="button" data-mode="clear" id="btnClearModes">Очистить всё</button>
-      </div>
-    </div>
-    <div id="activeBadges" class="active-badges"></div>
-    <div id="fairMode">
-      <span class="meta" style="margin-right:4px">Режим коридора:</span>
-      <button type="button" data-fair="cum" class="active">Накопленное среднее (вся история)</button>
-      <button type="button" data-fair="sma20">Скользящий конверт SMA(20)</button>
-    </div>
     <div id="chartWorkspace" class="chart-workspace">
-      <div class="wrap">
+      <div id="chartToolbar" class="chart-toolbar">
+        <div class="chart-head">
+          <div>
+            <h2>Свечи, уровни и индикаторы · <span id="chartTickerLabel">—</span></h2>
+            <p class="hint">Полные дневные свечи (~1 год). Все панели синхронизированы по времени. Флажки — <span class="mono">radar_events.csv</span>.</p>
+            <div class="chart-head-meta">
+              <div class="head-badge" id="badgeLastCandle"><span class="k">Последняя свеча</span><span class="v" id="badgeLastCandleVal">—</span></div>
+              <div class="head-badge" id="badgeBuiltAt"><span class="k">Данные обновлены</span><span class="v" id="badgeBuiltAtVal">—</span></div>
+            </div>
+          </div>
+          <div class="head-actions">
+            <div class="interact-toggle" id="interactToggle" title="Режим взаимодействия с графиком">
+              <button type="button" data-interact="cursor" id="btnInteractCursor" class="active">🖱 Курсор</button>
+              <button type="button" data-interact="magnifier" id="btnInteractMagnifier">🔍 Лупа / Масштаб</button>
+            </div>
+            <button type="button" id="btnFullscreen" class="fs-btn" title="Развернуть график">⛶ На весь экран</button>
+          </div>
+        </div>
+        <div class="ticker-picker">
+          <div class="ticker-cats" id="tickerCats"></div>
+          <div class="tickers" id="tickers"></div>
+        </div>
+        <div class="mode-block">
+          <div class="mode-label">Строка 1 · Уровни, Циклы и Волны (наложения)</div>
+          <div class="modes" id="modeRowLevels">
+            <button type="button" data-mode="gann9" id="btnGann9">Квадрат 9 Ганна (Уровни)</button>
+            <button type="button" data-mode="gann18" id="btnGann18">Сетка Ганна 1/8 (50%)</button>
+            <button type="button" data-mode="boroden" id="btnBoroden">Кластеры и Время Кэролайн Бороден</button>
+            <button type="button" data-mode="elliott" id="btnElliott">Волны Эллиотта (1-2-3-4-5)</button>
+            <button type="button" data-mode="plummer" id="btnPlummer">Канал Вибрации Пламмера</button>
+          </div>
+        </div>
+        <div class="mode-block">
+          <div class="mode-label">Строка 2 · Трендовые наложения и Нижние подвалы</div>
+          <div class="modes" id="modeRowTrend">
+            <button type="button" data-mode="kennedy" id="btnKennedy">Kennedy Trend (MA+HA)</button>
+            <button type="button" data-mode="donch" id="btnDonch">Donchian 20 + Поглощения</button>
+            <button type="button" data-mode="hill" id="btnHill">5 vs 200 (Arthur Hill)</button>
+            <button type="button" data-mode="fair" id="btnFair">Средний High/Low</button>
+            <button type="button" data-mode="opt" id="btnOpt">Подвал: Опционы Put/Call</button>
+            <button type="button" data-mode="pctr" id="btnPctR">Подвал: %R (5/20)</button>
+            <button type="button" data-mode="rsistoch" id="btnRsiStoch">Подвал: RSI + Stoch</button>
+            <button type="button" data-mode="rsx" id="btnRsx">Подвал: Jurik RSX</button>
+            <button type="button" data-mode="ha" id="btnHa">Подвал: Heikin-Ashi</button>
+            <button type="button" data-mode="clear" id="btnClearModes">Очистить всё</button>
+          </div>
+        </div>
+        <div id="activeBadges" class="active-badges"></div>
+        <div id="fairMode">
+          <span class="meta" style="margin-right:4px">Режим коридора:</span>
+          <button type="button" data-fair="cum" class="active">Накопленное среднее (вся история)</button>
+          <button type="button" data-fair="sma20">Скользящий конверт SMA(20)</button>
+        </div>
+      </div>
+      <div class="wrap chart-pane">
         <div class="chart" id="price"></div>
         <div id="tip"></div>
+        <div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div>
       </div>
-      <div id="lower"></div>
+      <div id="gann9Card" class="gann9-card"></div>
+      <div id="lower" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
       <div id="optBox">
         <div class="pct-head">
           <h3 id="optTitle">Подвал · Опционы Put/Call (прокси потока)</h3>
           <span class="meta" id="optHint">PCR по объёму дня</span>
         </div>
-        <div id="optChart"></div>
+        <div id="optChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
       </div>
       <div id="pctRBox">
         <div class="pct-head">
@@ -1539,7 +2817,7 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
             <button type="button" data-speed="20">Медленный %R(20)</button>
           </div>
         </div>
-        <div id="pctRChart"></div>
+        <div id="pctRChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
       </div>
       <div id="rsiStochBox">
         <div class="pct-head">
@@ -1549,21 +2827,21 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
             <button type="button" data-pane="stoch">Stochastic (8, 5, 3)</button>
           </div>
         </div>
-        <div id="rsiStochChart"></div>
+        <div id="rsiStochChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
       </div>
       <div id="rsxBox">
         <div class="pct-head">
           <h3 id="rsxTitle">Панель Jurik RSX (14) · Ход / Сила / Слом</h3>
           <span class="meta" id="rsxHint">ось 50 · слом наклона</span>
         </div>
-        <div id="rsxChart"></div>
+        <div id="rsxChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
       </div>
       <div id="haBox">
         <div class="pct-head">
           <h3 id="haTitle">Панель Heikin-Ashi + EMA9</h3>
           <span class="meta" id="haRibbonHint">лента EMA9</span>
         </div>
-        <div id="haChart"></div>
+        <div id="haChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
       </div>
       <div class="board explain-compact" id="explainBoard" style="display:none;margin-top:10px;padding:10px;">
         <h2 id="explainTitle">Пояснения · индикаторы</h2>
@@ -1606,6 +2884,51 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
 </section>
 
 <section class="panel" id="tab-ps">
+  <div class="board" id="psFloorBoard">
+    <div class="ps-head">
+      <div>
+        <h2>P/S к полу ряда</h2>
+        <p class="hint" id="psFloorHint">P/S каждой бумаги к полу её годового ряда. Срез пола — 18.11.2026, точка — последний клиринг.</p>
+      </div>
+      <div class="modes" id="psFloorBasket">
+        <button type="button" data-basket="imoex" class="active">IMOEX</button>
+        <button type="button" data-basket="bmi">Вне IMOEX</button>
+      </div>
+    </div>
+    <div class="ps-verdicts" id="psVerdicts"></div>
+    <div class="modes ps-tickers" id="psTickerSwitch"></div>
+    <div class="ps-screen" id="psScreen">
+      <div class="ps-screen-label" id="psScreenLabel">Выберите тикер</div>
+      <div class="chart" id="psCandleChart"></div>
+      <div class="chart" id="psStockChart"></div>
+      <p class="hint" id="psScreenVerdict"></p>
+    </div>
+    <div class="ps-guide" id="psGuide">
+      <h3>Как читать индикатор P/S</h3>
+      <p><strong>P/S (Price/Sales)</strong> — капитализация бумаги, делённая на продажи последнего полного года (у банков — ЧОД). Это не «дешевизна» относительно других акций, а <strong>свой</strong> множитель к <strong>своему</strong> минимуму за годовой ряд.</p>
+      <p class="entry-best"><strong>Лучший вход (месяц ещё не закрыт):</strong> точка у своего пола, в полосе <strong>−12%…+5%</strong> к полу. Такие бумаги в блоке «Лучшие» (зелёная точка на ползунке).</p>
+      <h4>График выбранной бумаги</h4>
+      <ul>
+        <li>Свечи — дневные.</li>
+        <li><strong>Синяя линия</strong> — сегодняшний P/S, протянутый по цене (продажи года стоят на месте, меняется только котировка).</li>
+        <li><strong>Чёрный пунктир</strong> — пол ряда (минимум годового P/S на срезе 18.11.2026).</li>
+        <li><strong>Зелёные пунктиры</strong> — края полосы входа: −12% и +5% от пола.</li>
+      </ul>
+      <h4>Ползунки к полу</h4>
+      <p>Зелёная полоса на шкале — от 12% под полом до 5% над ним. Чёрная черта — сам пол. Квадрат — текущий P/S. Нажатие на ползунок или тикер открывает бумагу в графике выше.</p>
+      <p><strong>Наблюдаем</strong> — глубже −12%, внутри ряда или запрет на долгий вход (например Газпром, ИКС 5). <strong>Шорт</strong> — P/S выше потолка своего ряда; это не покупка, а дорого относительно своей истории.</p>
+    </div>
+    <h3 style="margin:4px 0 2px">Ползунки к полу</h3>
+    <div id="psFloorList"></div>
+    <h3 style="margin:14px 0 6px">Портфель</h3>
+    <div class="ps-book">
+      <input id="psFloorDraft" type="text" placeholder="Тикер" autocomplete="off">
+      <button type="button" id="psFloorBought">Куплено</button>
+      <button type="button" id="psFloorPlanned">Собираюсь купить</button>
+    </div>
+    <div class="ps-books" id="psFloorBooks"></div>
+    <div class="scroll" id="psFloorTableWrap"></div>
+  </div>
   <div class="board">
     <h2>Накопленный P/S IMOEX</h2>
     <p class="hint">Ряд из <span class="mono">almanac_ps_history.md</span>.</p>
@@ -1621,7 +2944,7 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
 <section class="panel" id="tab-fractions">
   <div class="board">
     <h2>Sector Rotation MOEX · Стовалл + RUSFAR</h2>
-    <p class="hint">Фаза денежного цикла по RUSFAR (2-летний коридор ISS) и Score Стовалла по 9 отраслям. Горизонт: Тактика 20/10 · Цикл 60/30 · Долгосрок 120/60.</p>
+    <p class="hint">Прежняя логика терминала: фаза денежного цикла по RUSFAR (2-летний коридор ISS) и Score Стовалла по 9 отраслям. Горизонт: Тактика 20/10 · Цикл 60/30 · Долгосрок 120/60.</p>
     <div id="stovallCycle" class="stovall-cycle"></div>
     <div id="stovallHorizon" class="modes" style="margin:10px 0 8px">
       <button type="button" data-horizon="tactical">Тактика 20/10</button>
@@ -1630,6 +2953,30 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
     </div>
     <div class="scroll"><table class="grid" id="stovallTable"></table></div>
     <p class="hint" id="stovallNote"></p>
+  </div>
+  <div class="board">
+    <h2>Ротация секторов · SR MOEX v1.0 (Pine)</h2>
+    <p class="hint">Новая стратегия по TradingView-скрипту: 10 секторов, 4 режима, авто-фаза, мониторинг RUSFAR. Бенчмарк RS — IMOEX (ISS-аналог IRUS). Не заменяет блок Стовалла выше.</p>
+    <div id="srMoexVerdict" class="stovall-verdict"></div>
+    <div id="srMoexCycle" class="stovall-cycle"></div>
+    <div class="stovall-panels">
+      <div class="board-mini">
+        <h3>Мониторинг ставки</h3>
+        <div id="srMoexRate"></div>
+      </div>
+      <div class="board-mini">
+        <h3>История ставки / кривая</h3>
+        <div id="srMoexCurve"></div>
+      </div>
+    </div>
+    <div id="srMoexHorizon" class="modes" style="margin:10px 0 8px">
+      <button type="button" data-horizon="tactical">Тактика 20/10</button>
+      <button type="button" data-horizon="cycle" class="active">Цикл 60/30</button>
+      <button type="button" data-horizon="long">Долгосрок 120/60</button>
+      <button type="button" data-horizon="invest">Инвест 252/126</button>
+    </div>
+    <div class="scroll"><table class="grid" id="srMoexTable"></table></div>
+    <p class="hint" id="srMoexNote"></p>
   </div>
   <div class="board">
     <h2>Межрыночные дроби · 5 и 20 сессий</h2>
@@ -1644,8 +2991,8 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
 
 <section class="panel" id="tab-almanac">
   <div class="board">
-    <h2>Альманах · Было / Стало</h2>
-    <p class="hint" id="diffHint">Сравнение из <span class="mono">almanac/DIFF_*.md</span>.</p>
+    <h2>5. Сводка Альманаха · Было / Стало</h2>
+    <p class="hint" id="diffHint">Живое сравнение срезов из <span class="mono">data/</span> (≈20 сессий) + фазы ротации.</p>
     <div class="scroll"><table class="grid" id="diffTable"></table></div>
   </div>
 </section>
@@ -1703,22 +3050,46 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
 <footer id="foot"></footer>
 
 <script>
-const DATA = __DATA__;
+const DATA = Object.assign({
+  kpi: {},
+  candles: { tickers: [], bars: {}, events: [] },
+  loops: [],
+  curve: { date: null, points: [] },
+  bonds: [],
+  ps_screener: [],
+  ps_history: [],
+  ps_floor: { papers: [] },
+  fractions: [],
+  sectors: [],
+  stovall: null,
+  sr_moex: null,
+  almanac_diff: { file: "", rows: [] },
+  almanac_compare: { file: "", rows: [] },
+  disclaimer: "",
+  built_at: "",
+  built_at_label: "",
+}, __DATA__ || {});
+window.addEventListener("error", (event) => {
+  console.error("[dashboard:window.error]", event.message, event.filename, event.lineno, event.colno, event.error);
+});
+window.addEventListener("unhandledrejection", (event) => {
+  console.error("[dashboard:unhandledrejection]", event.reason);
+});
 const themeBtn = document.getElementById("themeToggle");
 const root = document.documentElement;
 
 function themeLabel() {
   return root.getAttribute("data-theme") === "dark" ? "Тёмный терминал" : "Миллиметровка Ганна";
 }
-themeBtn.textContent = themeLabel();
-themeBtn.addEventListener("click", () => {
+if (themeBtn) themeBtn.textContent = themeLabel();
+if (themeBtn) themeBtn.addEventListener("click", () => {
   const next = root.getAttribute("data-theme") === "dark" ? "gann" : "dark";
   root.setAttribute("data-theme", next);
   themeBtn.textContent = themeLabel();
-  applyChartTheme();
-  if (currentTicker) showTicker(currentTicker);
-  drawCurve();
-  drawPs();
+  safeRun("applyChartTheme", applyChartTheme);
+  if (currentTicker) safeRun("showTicker:theme", () => showTicker(currentTicker));
+  safeRun("drawCurve:theme", drawCurve);
+  safeRun("drawPs:theme", drawPs);
 });
 
 function clsPct(v) {
@@ -1740,21 +3111,43 @@ function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
 }
 
+function safeRun(label, fn) {
+  try { return fn(); }
+  catch (err) {
+    console.error("[dashboard]", label, err);
+    return null;
+  }
+}
+function kpiField(block, key) {
+  const src = (block && typeof block === "object") ? block : {};
+  const row = (src[key] && typeof src[key] === "object") ? src[key] : {};
+  return row;
+}
 function renderKpi() {
-  const k = DATA.kpi;
+  const k = (DATA && DATA.kpi && typeof DATA.kpi === "object") ? DATA.kpi : {};
+  const imoex = kpiField(k, "imoex");
+  const rgbitr = kpiField(k, "rgbitr");
+  const ofz10 = kpiField(k, "ofz10");
+  const ps = kpiField(k, "ps");
+  const rvi = kpiField(k, "rvi");
+  const cnyrub = kpiField(k, "cnyrub");
   const cards = [
-    ["IMOEX", fmt(k.imoex.value, 2), `${fmtPct(k.imoex.day_pct)} · ${k.imoex.date || "нет"}`, clsPct(k.imoex.day_pct)],
-    ["RGBITR", fmt(k.rgbitr.value, 2), `${fmtPct(k.rgbitr.day_pct)} · ${k.rgbitr.date || "нет"}`, clsPct(k.rgbitr.day_pct)],
-    ["КБД 10Y", fmt(k.ofz10.value, 2) + "%", `спред 10−2: ${fmt(k.ofz10.spread_10_2, 2)} п.п. · ${k.ofz10.date || "нет"}`, "flat"],
-    ["P/S IMOEX", fmt(k.ps.value, 5), `коридор ${fmt(k.ps.min, 5)}–${fmt(k.ps.max, 5)} · ${k.ps.date || "нет"}`, "flat"],
-    ["RVI", fmt(k.rvi.value, 2), `страх · ${k.rvi.as_of || "нет"}`, "flat"],
-    ["CNY/RUB", fmt(k.cnyrub.value, 4), `${k.cnyrub.as_of || "нет"}`, "flat"],
-    ["Обновлено", k.updated_at || "нет", "локальная сборка", "flat"],
+    ["IMOEX", fmt(imoex.value, 2), `${fmtPct(imoex.day_pct)} · ${imoex.date || "нет"}`, clsPct(imoex.day_pct)],
+    ["RGBITR", fmt(rgbitr.value, 2), `${fmtPct(rgbitr.day_pct)} · ${rgbitr.date || "нет"}`, clsPct(rgbitr.day_pct)],
+    ["КБД 10Y", fmt(ofz10.value, 2) + "%", `спред 10−2: ${fmt(ofz10.spread_10_2, 2)} п.п. · ${ofz10.date || "нет"}`, "flat"],
+    ["P/S IMOEX", fmt(ps.value, 5), `коридор ${fmt(ps.min, 5)}–${fmt(ps.max, 5)} · ${ps.date || "нет"}`, "flat"],
+    ["RVI", fmt(rvi.value, 2), `страх · ${rvi.as_of || "нет"}`, "flat"],
+    ["CNY/RUB", fmt(cnyrub.value, 4), `${cnyrub.as_of || "нет"}`, "flat"],
+    ["Обновлено", k.updated_at || (DATA && DATA.built_at_label) || "нет", "локальная сборка", "flat"],
   ];
-  document.getElementById("kpi").innerHTML = cards.map(([label, value, sub, tone]) => (
+  const host = document.getElementById("kpi");
+  if (!host) return;
+  host.innerHTML = cards.map(([label, value, sub, tone]) => (
     `<article class="card"><div class="label">${esc(label)}</div><div class="value ${tone}">${esc(value)}</div><div class="sub">${esc(sub)}</div></article>`
   )).join("");
 }
+// Ранний рендер KPI: даже если дальше упадёт LWC/индикаторы, шапка не останется пустой.
+safeRun("renderKpi:early", renderKpi);
 
 document.getElementById("tabs").addEventListener("click", (event) => {
   const btn = event.target.closest("button[data-tab]");
@@ -1762,8 +3155,11 @@ document.getElementById("tabs").addEventListener("click", (event) => {
   const id = btn.getAttribute("data-tab");
   document.querySelectorAll(".tabs button").forEach((el) => el.classList.toggle("active", el === btn));
   document.querySelectorAll(".panel").forEach((el) => el.classList.toggle("active", el.id === "tab-" + id));
-  if (id === "ofz") drawCurve();
-  if (id === "ps") drawPs();
+  if (id === "ofz") safeRun("drawCurve:tab", drawCurve);
+  if (id === "ps") {
+    safeRun("drawPs:tab", drawPs);
+    requestAnimationFrame(() => safeRun("drawPsScreen:tab", drawPsScreen));
+  }
   if (id === "candles" && currentTicker) {
     requestAnimationFrame(() => {
       priceChart.applyOptions({ width: priceEl.clientWidth });
@@ -1780,9 +3176,16 @@ document.getElementById("tabs").addEventListener("click", (event) => {
 
 function chartBase(height) {
   const rule = getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856";
+  // По умолчанию режим «Курсор»: без зума колесом/драгом — кнопки не перекрываются жестами графика.
   return {
     height,
-    layout: { background: { color: getComputedStyle(root).getPropertyValue("--chart-bg").trim() || "#FCF8E3" }, textColor: getComputedStyle(root).getPropertyValue("--chart-text").trim() || "#1C1915", fontSize: 11, fontFamily: "JetBrains Mono, Consolas, monospace" },
+    layout: {
+      background: { color: getComputedStyle(root).getPropertyValue("--chart-bg").trim() || "#FCF8E3" },
+      textColor: getComputedStyle(root).getPropertyValue("--chart-text").trim() || "#1C1915",
+      fontSize: 11,
+      fontFamily: "JetBrains Mono, Consolas, monospace",
+      attributionLogo: false,
+    },
     grid: {
       vertLines: { color: getComputedStyle(root).getPropertyValue("--chart-grid").trim() || "rgba(160,125,58,0.35)" },
       horzLines: { color: getComputedStyle(root).getPropertyValue("--chart-grid").trim() || "rgba(160,125,58,0.35)" },
@@ -1790,6 +3193,8 @@ function chartBase(height) {
     rightPriceScale: { borderColor: rule, minimumWidth: 75 },
     timeScale: { borderColor: rule },
     crosshair: { mode: 0 },
+    handleScroll: { mouseWheel: false, pressedMouseMove: false, horzTouchDrag: false, vertTouchDrag: false },
+    handleScale: { axisPressedMouseMove: false, axisDoubleClickReset: false, mouseWheel: false, pinch: false },
   };
 }
 
@@ -1896,17 +3301,81 @@ bindRangeSync(lowerChart);
 bindCrosshairSync(priceChart);
 bindCrosshairSync(lowerChart);
 
-const candleData = DATA.candles || { tickers: [], bars: {}, events: [] };
+const candleData = DATA.candles || { tickers: [], bars: {}, events: [], groups: {} };
 let currentTicker = candleData.tickers[0] || "";
 const buttons = {};
-candleData.tickers.forEach((ticker) => {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.textContent = ticker;
-  button.addEventListener("click", () => showTicker(ticker));
-  buttonRow.appendChild(button);
-  buttons[ticker] = button;
-});
+const tickerCatsEl = document.getElementById("tickerCats");
+let activeTickerGroup = (candleData.default_group || "equities");
+let tickerSearchQuery = "";
+
+function allGroupTickers() {
+  const groups = candleData.groups || {};
+  const ordered = [];
+  const seen = new Set();
+  Object.keys(groups).forEach((key) => {
+    (groups[key].tickers || []).forEach((t) => {
+      if (!seen.has(t)) { seen.add(t); ordered.push(t); }
+    });
+  });
+  (candleData.tickers || []).forEach((t) => {
+    if (!seen.has(t)) { seen.add(t); ordered.push(t); }
+  });
+  return ordered;
+}
+
+function renderTickerPicker() {
+  if (!buttonRow || !tickerCatsEl) return;
+  const groups = candleData.groups || {};
+  const groupKeys = Object.keys(groups);
+  if (!groupKeys.includes(activeTickerGroup)) activeTickerGroup = groupKeys[0] || "equities";
+  tickerCatsEl.innerHTML = "";
+  groupKeys.forEach((key) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = (groups[key] && groups[key].label) || key;
+    btn.classList.toggle("active", key === activeTickerGroup);
+    btn.addEventListener("click", () => {
+      activeTickerGroup = key;
+      renderTickerPicker();
+    });
+    tickerCatsEl.appendChild(btn);
+  });
+  const search = document.createElement("input");
+  search.type = "search";
+  search.className = "ticker-search";
+  search.placeholder = "Поиск тикера…";
+  search.value = tickerSearchQuery;
+  search.addEventListener("input", () => {
+    tickerSearchQuery = search.value || "";
+    renderTickerPicker();
+    search.focus();
+  });
+  tickerCatsEl.appendChild(search);
+
+  buttonRow.innerHTML = "";
+  Object.keys(buttons).forEach((key) => { delete buttons[key]; });
+  const q = tickerSearchQuery.trim().toUpperCase();
+  let list = q
+    ? allGroupTickers().filter((t) => t.toUpperCase().includes(q))
+    : ((groups[activeTickerGroup] && groups[activeTickerGroup].tickers) || candleData.tickers || []);
+  if (!list.length && q) list = allGroupTickers().filter((t) => t.toUpperCase().includes(q));
+  list.forEach((ticker) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = ticker;
+    const hasBars = !!(candleData.bars && candleData.bars[ticker] && candleData.bars[ticker].length);
+    if (!hasBars) button.classList.add("missing");
+    button.classList.toggle("active", ticker === currentTicker);
+    button.addEventListener("click", () => {
+      if (!hasBars) return;
+      showTicker(ticker);
+      renderTickerPicker();
+    });
+    buttonRow.appendChild(button);
+    buttons[ticker] = button;
+  });
+}
+renderTickerPicker();
 
 function eventsOf(ticker) {
   return (candleData.events || []).filter((row) => row.ticker === ticker);
@@ -1999,7 +3468,9 @@ function toggleFullscreen(force) {
   if (chartWorkspace) chartWorkspace.classList.toggle("is-fullscreen", fullscreenOn);
   if (btnFullscreen) {
     btnFullscreen.classList.toggle("active", fullscreenOn);
-    btnFullscreen.textContent = fullscreenOn ? "⛶ Свернуть" : "⛶ На весь экран";
+    btnFullscreen.classList.toggle("exit-fs", fullscreenOn);
+    btnFullscreen.textContent = fullscreenOn ? "✕ Свернуть (Esc)" : "⛶ На весь экран";
+    btnFullscreen.title = fullscreenOn ? "Выйти из полноэкранного режима" : "Развернуть график";
   }
   requestAnimationFrame(() => {
     resizeAllCharts();
@@ -2010,6 +3481,103 @@ if (btnFullscreen) btnFullscreen.addEventListener("click", () => toggleFullscree
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && fullscreenOn) toggleFullscreen(false);
 });
+
+let interactMode = "cursor"; // cursor | magnifier
+const trackedPriceLines = [];
+function trackPriceLine(series, line) {
+  if (series && line) trackedPriceLines.push({ series, line });
+  return line;
+}
+function clearTrackedPriceLines() {
+  while (trackedPriceLines.length) {
+    const item = trackedPriceLines.pop();
+    try { item.series.removePriceLine(item.line); } catch (e) {}
+  }
+  // запасной путь: если API отдаёт список линий
+  try {
+    const lines = typeof priceSeries.priceLines === "function" ? priceSeries.priceLines() : [];
+    (lines || []).forEach((line) => { try { priceSeries.removePriceLine(line); } catch (e) {} });
+  } catch (e) {}
+}
+function interactionOptions(enabled) {
+  return {
+    handleScroll: {
+      mouseWheel: enabled,
+      pressedMouseMove: enabled,
+      horzTouchDrag: enabled,
+      vertTouchDrag: false,
+    },
+    handleScale: {
+      axisPressedMouseMove: { time: enabled, price: enabled },
+      axisDoubleClickReset: enabled,
+      mouseWheel: enabled,
+      pinch: enabled,
+    },
+  };
+}
+function applyInteractionMode(mode) {
+  interactMode = mode === "magnifier" ? "magnifier" : "cursor";
+  const enabled = interactMode === "magnifier";
+  if (chartWorkspace) {
+    chartWorkspace.classList.toggle("mode-magnifier", enabled);
+    chartWorkspace.classList.toggle("mode-cursor", !enabled);
+  }
+  const btnC = document.getElementById("btnInteractCursor");
+  const btnM = document.getElementById("btnInteractMagnifier");
+  if (btnC) btnC.classList.toggle("active", !enabled);
+  if (btnM) btnM.classList.toggle("active", enabled);
+  const opts = interactionOptions(enabled);
+  paneCharts().forEach((chart) => {
+    try { chart.applyOptions(opts); } catch (e) {}
+  });
+}
+const interactToggle = document.getElementById("interactToggle");
+if (interactToggle) {
+  interactToggle.addEventListener("click", (event) => {
+    const btn = event.target.closest("button[data-interact]");
+    if (!btn) return;
+    applyInteractionMode(btn.getAttribute("data-interact"));
+  });
+}
+function formatCandleDate(iso) {
+  if (!iso || typeof iso !== "string") return "—";
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return iso;
+  return m[3] + "." + m[2] + "." + m[1];
+}
+function refreshHeadBadges(ticker, bars) {
+  const label = document.getElementById("chartTickerLabel");
+  if (label) label.textContent = ticker || "—";
+  const lastEl = document.getElementById("badgeLastCandleVal");
+  const builtEl = document.getElementById("badgeBuiltAtVal");
+  if (builtEl) builtEl.textContent = DATA.built_at_label || DATA.built_at || "—";
+  if (!lastEl) return;
+  if (!bars || !bars.length) {
+    lastEl.textContent = "—";
+    return;
+  }
+  const last = bars[bars.length - 1];
+  lastEl.textContent = formatCandleDate(last.time) + " (Закрытие: " + fmt(last.close, 2) + " ₽)";
+}
+const OPT_BOOK = {
+  IMOEX: { board: "ROPD", title: "Индекс МосБиржи", codes: "IMOEX / MX" },
+  GAZP: { board: "ROPD", title: "Газпром", codes: "GAZP" },
+  TATN: { board: "ROPD", title: "Татнефть", codes: "TATN" },
+  GLDRUBF: { board: "ROPD", title: "Золото", codes: "GOLD / GLDRUBF" },
+  SLVRUBF: { board: "ROPD", title: "Серебро", codes: "SILV / SLVRUBF" },
+  USDRUBF: { board: "ROPD", title: "Доллар США", codes: "Si / USDRUBF" },
+  CNYRUBF: { board: "ROPD", title: "Юань", codes: "CR / CNYRUBF" },
+  BR: { board: "ROPD", title: "Нефть Brent", codes: "BR" },
+};
+function optionsBookLabel(ticker) {
+  const book = OPT_BOOK[ticker];
+  if (!book) return { hasBook: false, title: "Опционы MOEX: для тикера [" + ticker + "] опционной книги нет", hint: "на выбранный актив нет листинга опционов" };
+  return {
+    hasBook: true,
+    title: "Опционы MOEX (" + book.board + "): " + book.title + " [" + book.codes + "] — Put/Call Ratio",
+    hint: "базовый актив " + book.codes + " · прокси PCR по потоку дня",
+  };
+}
 const kennedySummaryEl = document.getElementById("kennedySummary");
 const kennedyStatusEl = document.getElementById("kennedyStatus");
 const donchStatusEl = document.getElementById("donchStatus");
@@ -2152,7 +3720,7 @@ document.getElementById("rsiStochMode").addEventListener("click", (event) => {
     : "Панель Stochastic (8, 5, 3)";
   if (rsiStochOn && currentTicker) applyRsiStochPanel(candleData.bars[currentTicker] || []);
 });
-document.getElementById("btnClearModes").addEventListener("click", () => {
+function clearAllIndicators() {
   kennedyOn = false;
   donchOn = false;
   pctROn = false;
@@ -2171,8 +3739,23 @@ document.getElementById("btnClearModes").addEventListener("click", () => {
     const el = document.getElementById(id);
     if (el) el.classList.remove("active");
   });
-  fairModeEl.style.display = "none";
+  if (fairModeEl) fairModeEl.style.display = "none";
+  clearTrackedPriceLines();
+  clearIndicatorOverlays();
+  try { if (typeof priceSeries.setMarkers === "function") priceSeries.setMarkers([]); } catch (e) {}
+  [optBox, pctRBox, rsiStochBox, rsxBox, haBox].forEach((box) => { if (box) box.style.display = "none"; });
+  if (lowerEl) lowerEl.style.display = "";
+  refreshActiveBadges();
+  if (explainBoard) explainBoard.style.display = "none";
   if (currentTicker) showTicker(currentTicker);
+  else if (priceSeries) {
+    try { priceSeries.setMarkers([]); } catch (e) {}
+  }
+}
+document.getElementById("btnClearModes").addEventListener("click", (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  clearAllIndicators();
 });
 
 function sma(values, period) {
@@ -2239,44 +3822,46 @@ function heikinAshi(bars) {
 }
 
 function jurikRsx(closes, length = 14) {
+  // Порт Pine: Jurik RSX — ход, сила, слом (length=14, source=close).
   const n = closes.length;
   const out = new Array(n).fill(null);
   if (n < 2) return out;
-  const f18 = 3 / (length + 2);
-  const f20 = 1 - f18;
-  let f28 = 0, f30 = 0, f38 = 0, f40 = 0, f48 = 0, f50 = 0;
-  let f58 = 0, f60 = 0, f68 = 0, f70 = 0, f78 = 0, f80 = 0;
-  let f88 = 0;
-  let prev = closes[0];
+  const f18 = 3.0 / (length + 2.0);
+  const f20 = 1.0 - f18;
+  let f28 = 0.0, f30 = 0.0, f38 = 0.0, f40 = 0.0, f48 = 0.0, f50 = 0.0;
+  let f58 = 0.0, f60 = 0.0, f68 = 0.0, f70 = 0.0, f78 = 0.0, f80 = 0.0;
+  let f8Prev = 100.0 * closes[0];
   for (let i = 1; i < n; i++) {
     const src = closes[i];
-    if (src == null || Number.isNaN(src) || prev == null || Number.isNaN(prev)) {
-      prev = src;
+    if (src == null || Number.isNaN(src) || f8Prev == null || Number.isNaN(f8Prev)) {
+      if (src != null && !Number.isNaN(src)) f8Prev = 100.0 * src;
       continue;
     }
-    const v8 = 100 * src - 100 * prev;
-    f28 = f20 * f28 + f18 * v8;
+    const f8 = 100.0 * src;
+    const v8 = f8 - f8Prev;
+    f28 = f28 * f20 + f18 * v8;
     f30 = f18 * f28 + f20 * f30;
-    const vC = f28 * 1.5 - f30 * 0.5;
-    f38 = f20 * f38 + f18 * vC;
+    const vC = 1.5 * f28 - 0.5 * f30;
+    f38 = f38 * f20 + f18 * vC;
     f40 = f18 * f38 + f20 * f40;
-    const v10 = f38 * 1.5 - f40 * 0.5;
-    f48 = f20 * f48 + f18 * v10;
+    const v10 = 1.5 * f38 - 0.5 * f40;
+    f48 = f48 * f20 + f18 * v10;
     f50 = f18 * f48 + f20 * f50;
-    const v14 = f48 * 1.5 - f50 * 0.5;
-    f58 = f20 * f58 + f18 * Math.abs(v8);
+    const v14 = 1.5 * f48 - 0.5 * f50;
+    f58 = f58 * f20 + f18 * Math.abs(v8);
     f60 = f18 * f58 + f20 * f60;
-    const v18 = f58 * 1.5 - f60 * 0.5;
-    f68 = f20 * f68 + f18 * v18;
+    const v18 = 1.5 * f58 - 0.5 * f60;
+    f68 = f68 * f20 + f18 * v18;
     f70 = f18 * f68 + f20 * f70;
-    const v1C = f68 * 1.5 - f70 * 0.5;
-    f78 = f20 * f78 + f18 * v1C;
+    const v1C = 1.5 * f68 - 0.5 * f70;
+    f78 = f78 * f20 + f18 * v1C;
     f80 = f18 * f78 + f20 * f80;
-    const v20 = f78 * 1.5 - f80 * 0.5;
-    if (v20 > 0) f88 = v14 / v20;
-    const raw = v20 <= 0 ? 50 : 50 * (f88 + 1);
-    out[i] = Math.max(0, Math.min(100, raw));
-    prev = src;
+    const v20 = 1.5 * f78 - 0.5 * f80;
+    let raw = v20 === 0.0 ? 50.0 : (v14 / v20 + 1.0) * 50.0;
+    if (raw > 100.0) raw = 100.0;
+    if (raw < 0.0) raw = 0.0;
+    out[i] = raw;
+    f8Prev = f8;
   }
   const warm = Math.min(length, n);
   for (let i = 0; i < warm; i++) out[i] = null;
@@ -2446,10 +4031,10 @@ function applyPlummer(bars, eventMarkers) {
       crosshairMarkerVisible: false,
     });
   };
-  // Сначала внешние зоны, затем внутренняя, затем линии поверх.
-  band("fillUpHi", "fillUpLo", "rgba(166, 38, 38, 0.12)");
-  band("fillDnHi", "fillDnLo", "rgba(27, 107, 58, 0.12)");
-  band("fillInnerHi", "fillInnerLo", "rgba(47, 111, 237, 0.10)");
+  // Максимально прозрачные заливки, чтобы свечи читались чётко.
+  band("fillUpHi", "fillUpLo", "rgba(166, 38, 38, 0.05)");
+  band("fillDnHi", "fillDnLo", "rgba(27, 107, 58, 0.05)");
+  band("fillInnerHi", "fillInnerLo", "rgba(47, 111, 237, 0.06)");
   plummerSeries.fillUpHi.setData(linePoints(bars, pack.upperEx));
   plummerSeries.fillUpLo.setData(linePoints(bars, pack.upperIn));
   plummerSeries.fillDnHi.setData(linePoints(bars, pack.lowerIn));
@@ -2539,6 +4124,8 @@ function clearIndicatorOverlays() {
   (elliottSeries.lines || []).forEach((series) => { try { priceChart.removeSeries(series); } catch (e) {} });
   elliottSeries.lines = [];
   elliottSeries.labels = [];
+  clearTrackedPriceLines();
+  try { if (typeof priceSeries.setMarkers === "function") priceSeries.setMarkers([]); } catch (e) {}
   explainBoard.style.display = "none";
   kennedySummaryEl.innerHTML = "";
   kennedyStatusEl.innerHTML = "";
@@ -2551,6 +4138,8 @@ function clearIndicatorOverlays() {
   fairStatusEl.innerHTML = "";
   plummerStatusEl.innerHTML = "";
   if (gannStatusEl) gannStatusEl.innerHTML = "";
+  const gannCard = document.getElementById("gann9Card");
+  if (gannCard && !gann9On) { gannCard.classList.remove("is-on"); gannCard.innerHTML = ""; }
   if (borodenStatusEl) borodenStatusEl.innerHTML = "";
   if (elliottStatusEl) elliottStatusEl.innerHTML = "";
   if (optStatusEl) optStatusEl.innerHTML = "";
@@ -2650,6 +4239,7 @@ function ensureRsiStochChart() {
   rsiStochLvlB = dash();
   rsiStochLvlC = dash();
   bindRangeSync(rsiStochChart); bindCrosshairSync(rsiStochChart);
+  try { rsiStochChart.applyOptions(interactionOptions(interactMode === "magnifier")); } catch (e) {}
 }
 
 function applyRsiStochPanel(bars) {
@@ -2771,6 +4361,7 @@ function ensureHaChart() {
     title: "EMA9 HA_Open",
   });
   bindRangeSync(haChart); bindCrosshairSync(haChart);
+  try { haChart.applyOptions(interactionOptions(interactMode === "magnifier")); } catch (e) {}
 }
 
 function applyHaPanel(bars) {
@@ -2857,48 +4448,81 @@ function ensureRsxChart() {
     crosshairMarkerVisible: false,
   });
   bindRangeSync(rsxChart); bindCrosshairSync(rsxChart);
+  try { rsxChart.applyOptions(interactionOptions(interactMode === "magnifier")); } catch (e) {}
 }
 
-function computeRsxPack(bars) {
+function computeRsxPack(bars, opts) {
+  // Параметры как в Pine: length=14, strongPts=15, markBars=5.
+  const length = (opts && opts.length) || 14;
+  const strongPts = (opts && opts.strongPts) || 15;
+  const markBars = (opts && opts.markBars) || 5;
   const closes = bars.map((b) => b.close);
-  const rsx = jurikRsx(closes, 14);
+  const rsx = jurikRsx(closes, length);
   const breaks = [];
   const tint = new Array(bars.length).fill(null);
+  let upLeft = 0;
+  let dnLeft = 0;
   for (let i = 2; i < bars.length; i++) {
     const r = rsx[i], r1 = rsx[i - 1], r2 = rsx[i - 2];
-    if (r == null || r1 == null || r2 == null) continue;
-    if (r > r1 && r1 <= r2) {
-      breaks.push({ time: bars[i].time, side: "up", index: i });
-      for (let k = 0; k < 5 && i + k < bars.length; k++) {
-        if (rsx[i + k] != null) tint[i + k] = "up";
-      }
-    } else if (r < r1 && r1 >= r2) {
-      breaks.push({ time: bars[i].time, side: "down", index: i });
-      for (let k = 0; k < 5 && i + k < bars.length; k++) {
-        if (rsx[i + k] != null) tint[i + k] = "down";
-      }
+    if (r == null || r1 == null || r2 == null) {
+      if (upLeft > 0) upLeft -= 1;
+      if (dnLeft > 0) dnLeft -= 1;
+      continue;
     }
+    const turnUp = r > r1 && r1 <= r2;
+    const turnDn = r < r1 && r1 >= r2;
+    if (turnUp) {
+      breaks.push({ time: bars[i].time, side: "up", index: i });
+      upLeft = markBars;
+      dnLeft = 0;
+    } else if (turnDn) {
+      breaks.push({ time: bars[i].time, side: "down", index: i });
+      dnLeft = markBars;
+      upLeft = 0;
+    } else {
+      if (upLeft > 0) upLeft -= 1;
+      if (dnLeft > 0) dnLeft -= 1;
+    }
+    if (upLeft > 0) tint[i] = "up";
+    else if (dnLeft > 0) tint[i] = "down";
   }
   let last = bars.length - 1;
   while (last >= 0 && rsx[last] == null) last -= 1;
   const r = last >= 0 ? rsx[last] : null;
   const r1 = last >= 1 ? rsx[last - 1] : null;
-  const r2 = last >= 2 ? rsx[last - 2] : null;
+  const turnUpNow = r != null && r1 != null && last >= 2 && rsx[last - 2] != null
+    && r > r1 && r1 <= rsx[last - 2];
+  const turnDnNow = r != null && r1 != null && last >= 2 && rsx[last - 2] != null
+    && r < r1 && r1 >= rsx[last - 2];
   let hod = "нет данных";
-  let konets = "—";
-  if (r != null && r1 != null && r2 != null) {
-    const d1 = r - r1;
-    const d2 = r1 - r2;
-    if (d1 > 0 && d2 > 0) hod = "рост";
-    else if (d1 > 0 && d2 <= 0) { hod = "падение слабеет"; konets = "падение может кончаться"; }
-    else if (d1 < 0 && d2 < 0) hod = "падение";
-    else if (d1 < 0 && d2 >= 0) { hod = "рост слабеет"; konets = "рост может кончаться"; }
-    else hod = "плоский";
-  } else if (r != null && r1 != null) {
-    hod = r > r1 ? "рост" : (r < r1 ? "падение" : "плоский");
+  let konets = "нет";
+  if (r != null && r1 != null) {
+    const above = r >= 50;
+    const rising = r > r1;
+    hod = above && rising ? "рост"
+      : above && !rising ? "рост слабеет"
+      : !above && !rising ? "падение"
+      : "падение слабеет";
+    if (turnDnNow && above) konets = "рост может кончаться";
+    else if (turnUpNow && !above) konets = "падение может кончаться";
+    else konets = "нет";
   }
-  const sila = r != null && Math.abs(r - 50) >= 15 ? "сильный" : "обычный";
-  return { rsx, breaks, tint, status: { value: r, hod, sila, konets, time: last >= 0 ? bars[last].time : null } };
+  const sila = r != null && Math.abs(r - 50) >= strongPts ? "сильный" : "обычный";
+  return {
+    rsx,
+    breaks,
+    tint,
+    status: {
+      value: r,
+      hod,
+      sila,
+      konets,
+      length,
+      strongPts,
+      markBars,
+      time: last >= 0 ? bars[last].time : null,
+    },
+  };
 }
 
 function applyRsxPanel(bars, eventMarkers) {
@@ -2909,14 +4533,15 @@ function applyRsxPanel(bars, eventMarkers) {
   }
   rsxBox.style.display = "block";
   ensureRsxChart();
-  const blue = getComputedStyle(root).getPropertyValue("--blue").trim() || "#1D3E6E";
-  const up = getComputedStyle(root).getPropertyValue("--up").trim() || "#1B6B3A";
-  const down = getComputedStyle(root).getPropertyValue("--down").trim() || "#A62626";
+  // Цвета как в Pine: RSX #1d4ed8, слом вверх #15803d, слом вниз #b91c1c.
+  const blue = "#1d4ed8";
+  const up = "#15803d";
+  const down = "#b91c1c";
   const muted = getComputedStyle(root).getPropertyValue("--muted").trim() || "#5C4F38";
   rsxChart.applyOptions(Object.assign(chartBase(160), { height: 160 }));
   rsxLine.applyOptions({ color: blue, lineWidth: 2 });
   rsxLevel50.applyOptions({ color: muted, lineStyle: 2 });
-  const pack = computeRsxPack(bars);
+  const pack = computeRsxPack(bars, { length: 14, strongPts: 15, markBars: 5 });
   rsxLine.setData(linePoints(bars, pack.rsx));
   rsxLevel50.setData(bars.map((b, i) => (pack.rsx[i] == null ? null : { time: b.time, value: 50 })).filter(Boolean));
   const hist = [];
@@ -2925,7 +4550,7 @@ function applyRsxPanel(bars, eventMarkers) {
     hist.push({
       time: bars[i].time,
       value: pack.rsx[i],
-      color: pack.tint[i] === "up" ? "rgba(27, 107, 58, 0.35)" : "rgba(166, 38, 38, 0.35)",
+      color: pack.tint[i] === "up" ? "rgba(21, 128, 61, 0.55)" : "rgba(185, 28, 28, 0.55)",
     });
   }
   rsxBreakHist.setData(hist);
@@ -2936,18 +4561,20 @@ function applyRsxPanel(bars, eventMarkers) {
   } catch (e) {}
   const st = pack.status;
   const hodCls = st.hod.indexOf("рост") >= 0 ? "up" : (st.hod.indexOf("падение") >= 0 ? "down" : "flat");
-  document.getElementById("rsxHint").textContent = `RSX ${fmt(st.value, 1)} · ${st.hod} · ${st.sila}`;
+  const headBg = (st.value != null && st.value >= 50) ? "#1f7a4d" : "#9b2c2c";
+  document.getElementById("rsxTitle").textContent = `Панель Jurik RSX (${st.length}) · Ход / Сила / Слом`;
+  document.getElementById("rsxHint").textContent = `RSX ${fmt(st.value, 2)} · ${st.hod} · ${st.sila} · strongPts=${st.strongPts} · markBars=${st.markBars}`;
   rsxStatusEl.innerHTML = `
-    <h3 style="font-size:13px;margin:12px 0 6px">Jurik RSX (14) · Ход / Сила / Слом</h3>
-    <p class="hint">Тройное сглаживание Jurik RSX(14), ось 50. Зелёный/красный сегмент — слом наклона на 5 баров. Памятка: <strong>слом без свечи не вход</strong>.</p>
+    <h3 style="font-size:13px;margin:12px 0 6px;padding:6px 8px;color:#fff;background:${headBg}">Jurik RSX · ${fmt(st.value, 2)}</h3>
+    <p class="hint">Параметры Pine: length=${st.length}, strongPts=${st.strongPts}, markBars=${st.markBars}. Синяя линия — RSX, зелёная/красная черта — слом наклона. <strong>Слом без свечи входом не считается.</strong></p>
     <div class="scroll"><table class="grid">
       <tr><th>Параметр</th><th>Статус</th></tr>
       <tr><td>RSX</td><td class="mono">${fmt(st.value, 2)}</td></tr>
       <tr><td>Ход</td><td class="${hodCls}">${esc(st.hod)}</td></tr>
       <tr><td>Сила</td><td>${esc(st.sila)}</td></tr>
       <tr><td>Конец</td><td>${esc(st.konets)}</td></tr>
+      <tr><td>Вход</td><td>слом без свечи не вход</td></tr>
       <tr><td>Сломов ↑ / ↓</td><td class="mono">${pack.breaks.filter((b) => b.side === "up").length} / ${pack.breaks.filter((b) => b.side === "down").length}</td></tr>
-      <tr><td>Памятка</td><td>слом без свечи не вход</td></tr>
     </table></div>`;
   const markers = pack.breaks.map((sig) => ({
     time: sig.time,
@@ -3211,6 +4838,7 @@ function ensurePctRChart() {
   pctRLevel50 = dash(50);
   pctRLevel20 = dash(20);
   bindRangeSync(pctRChart); bindCrosshairSync(pctRChart);
+  try { pctRChart.applyOptions(interactionOptions(interactMode === "magnifier")); } catch (e) {}
 }
 
 function applyPctRPanel(bars) {
@@ -3575,38 +5203,56 @@ function pickMajorSwings(bars, count) {
   return alt.slice(-count);
 }
 
+function addCalendarDays(iso, days) {
+  const d = new Date(String(iso) + "T12:00:00Z");
+  if (Number.isNaN(d.getTime())) return String(iso);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
 function applyGannSquare9(bars) {
+  // Не рисуем диагональные лучи на холсте — только карточка расчёта под графиком.
   if (gannStatusEl) gannStatusEl.innerHTML = "";
-  if (!gann9On || !bars.length) return;
-  const pivot = pickMajorSwings(bars, 1)[0] || { price: bars[bars.length - 1].close, time: bars[bars.length - 1].time, kind: "C" };
-  const root = Math.sqrt(Math.max(pivot.price, 1e-9));
-  const times = bars.map((b) => b.time);
-  const angles = [
-    { deg: 45, step: 0.125, color: "#8A5A12" },
-    { deg: 90, step: 0.25, color: "#1D3E6E" },
-    { deg: 180, step: 0.5, color: "#A62626" },
-    { deg: 360, step: 1.0, color: "#1C1915" },
-  ];
-  const levels = [];
-  angles.forEach((ang) => {
-    for (let k = -4; k <= 4; k++) {
-      if (k === 0) continue;
-      const lvl = Math.pow(root + k * ang.step, 2);
-      if (lvl <= 0) continue;
-      gann9Series.lines.push(levelLine(times, lvl, ang.color, k === 1 || k === -1 ? 2 : 1, 2));
-      levels.push({ deg: ang.deg, k, value: lvl });
-    }
-  });
-  // cardinal pivot
-  gann9Series.lines.push(levelLine(times, pivot.price, "#F2C94C", 2, 0));
-  if (gannStatusEl) {
-    gannStatusEl.innerHTML = `
-      <h3 style="font-size:13px;margin:12px 0 6px">Квадрат 9 Ганна (Углы)</h3>
-      <p class="hint">Пивот ${esc(pivot.kind)} @ <span class="mono">${fmt(pivot.price, 4)}</span> (${esc(pivot.time)}). Уровни (√P ± n·δ)², δ=0.125/0.25/0.5/1.</p>
-      <div class="scroll"><table class="grid"><tr><th>Угол</th><th>n</th><th>Уровень</th></tr>
-      ${levels.filter((l) => Math.abs(l.k) <= 2).slice(0, 16).map((l) => `<tr><td>${l.deg}°</td><td class="mono">${l.k > 0 ? "+" : ""}${l.k}</td><td class="mono">${fmt(l.value, 4)}</td></tr>`).join("")}
-      </table></div>`;
+  const card = document.getElementById("gann9Card");
+  if (card) {
+    card.classList.toggle("is-on", !!gann9On);
+    if (!gann9On) card.innerHTML = "";
   }
+  if (!gann9On || !bars.length) return;
+  const pivot = pickMajorSwings(bars, 1)[0] || { price: bars[bars.length - 1].close, time: bars[bars.length - 1].time, kind: "C", index: bars.length - 1 };
+  const root = Math.sqrt(Math.max(pivot.price, 1e-9));
+  const angles = [
+    { deg: 45, step: 0.125 },
+    { deg: 90, step: 0.25 },
+    { deg: 180, step: 0.5 },
+    { deg: 270, step: 0.75 },
+    { deg: 360, step: 1.0 },
+  ];
+  const levelRows = angles.map((ang) => {
+    const up = Math.pow(root + ang.step, 2);
+    const down = Math.pow(Math.max(root - ang.step, 0), 2);
+    return { deg: ang.deg, up, down };
+  });
+  const revDays = [45, 90, 180, 270, 360];
+  const revRows = revDays.map((d) => ({
+    deg: d,
+    date: addCalendarDays(pivot.time, d),
+    bar: (pivot.index != null && pivot.index + d < bars.length) ? bars[pivot.index + d].time : "вне окна",
+  }));
+  const html = `
+    <h3>Квадрат 9 Ганна · уровни (без лучей на графике)</h3>
+    <p class="hint">Опорный экстремум <strong>${esc(pivot.kind)}</strong> @ <span class="mono">${fmt(pivot.price, 4)}</span> · ${esc(pivot.time)}. Цены: (√P ± δ)², δ = угол/360.</p>
+    <div class="scroll"><table class="grid">
+      <tr><th>Угол</th><th class="num">Уровень вверх</th><th class="num">Уровень вниз</th></tr>
+      ${levelRows.map((r) => `<tr><td>${r.deg}°</td><td class="num mono">${fmt(r.up, 4)}</td><td class="num mono">${fmt(r.down, 4)}</td></tr>`).join("")}
+    </table></div>
+    <p class="hint" style="margin-top:8px">Контрольные даты разворота от пивота (календарные дни / бар в окне):</p>
+    <div class="scroll"><table class="grid">
+      <tr><th>Цикл</th><th>Дата (календ.)</th><th>Бар в ряде</th></tr>
+      ${revRows.map((r) => `<tr><td>${r.deg}°</td><td class="mono">${esc(r.date)}</td><td class="mono">${esc(r.bar)}</td></tr>`).join("")}
+    </table></div>`;
+  if (card) card.innerHTML = html;
+  if (gannStatusEl) gannStatusEl.innerHTML = `<h3 style="font-size:13px;margin:12px 0 6px">Квадрат 9 Ганна</h3><p class="hint">Лучи на холсте отключены. Карточка уровней — под графиком свечей.</p>`;
 }
 
 function applyGannGrid18(bars) {
@@ -3831,6 +5477,7 @@ function ensureOptChart() {
   optChart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.55, bottom: 0.05 } });
   bindRangeSync(optChart);
   bindCrosshairSync(optChart);
+  try { optChart.applyOptions(interactionOptions(interactMode === "magnifier")); } catch (e) {}
 }
 
 function applyOptPanel(bars) {
@@ -3840,12 +5487,29 @@ function applyOptPanel(bars) {
     return;
   }
   optBox.style.display = "block";
+  const book = optionsBookLabel(currentTicker);
+  const titleEl = document.getElementById("optTitle");
+  const hintEl = document.getElementById("optHint");
+  if (titleEl) titleEl.textContent = book.title;
+  if (!book.hasBook) {
+    if (hintEl) hintEl.textContent = book.hint;
+    // Пустая серия — честно без «ложных» опционных рядов.
+    ensureOptChart();
+    optCallHist.setData([]);
+    optPutHist.setData([]);
+    optPcrLine.setData([]);
+    optLevel1.setData([]);
+    if (optStatusEl) {
+      optStatusEl.innerHTML = `
+        <h3 style="font-size:13px;margin:12px 0 6px">${esc(book.title)}</h3>
+        <p class="hint">Для <span class="mono">${esc(currentTicker)}</span> на Мосбирже нет опционной книги — панель не рисует Put/Call Ratio.</p>`;
+    }
+    return;
+  }
   ensureOptChart();
-  const up = getComputedStyle(root).getPropertyValue("--up").trim() || "#1B6B3A";
-  const down = getComputedStyle(root).getPropertyValue("--down").trim() || "#A62626";
   const ink = getComputedStyle(root).getPropertyValue("--ink").trim() || "#1C1915";
   optChart.applyOptions(Object.assign(chartBase(160), { height: 160 }));
-  optPcrLine.applyOptions({ color: ink });
+  optPcrLine.applyOptions({ color: ink, title: "PCR · " + book.title });
   // proxy: up-day volume = Call, down-day = Put; PCR = SMA(Put)/SMA(Call)
   const call = [];
   const put = [];
@@ -3881,13 +5545,14 @@ function applyOptPanel(bars) {
     else if (last.value < 0.8) note = "Call-перевес (PCR < 0.8) — спрос покупателей";
     else note = "баланс Put/Call около 1";
   }
-  document.getElementById("optHint").textContent = note;
+  if (hintEl) hintEl.textContent = book.hint + " · " + note;
   if (optStatusEl) {
     optStatusEl.innerHTML = `
-      <h3 style="font-size:13px;margin:12px 0 6px">Подвал · Опционы Put/Call</h3>
-      <p class="hint">Прокси потока: объём растущих дней = Call, падающих = Put. Линия — SMA(10) PCR.</p>
+      <h3 style="font-size:13px;margin:12px 0 6px">${esc(book.title)}</h3>
+      <p class="hint">Базовый актив: <span class="mono">${esc(OPT_BOOK[currentTicker].codes)}</span>. Прокси потока по свечам базового актива (Call = объём роста, Put = объём падения).</p>
       <div class="scroll"><table class="grid">
         <tr><th>Параметр</th><th>Значение</th></tr>
+        <tr><td>Базовый актив</td><td class="mono">${esc(OPT_BOOK[currentTicker].title)} [${esc(OPT_BOOK[currentTicker].codes)}]</td></tr>
         <tr><td>PCR (10)</td><td class="mono">${fmt(last ? last.value : null, 2)}</td></tr>
         <tr><td>Интерпретация</td><td>${esc(note)}</td></tr>
       </table></div>`;
@@ -3910,8 +5575,10 @@ function resizeAllCharts() {
 function showTicker(ticker) {
   currentTicker = ticker;
   Object.entries(buttons).forEach(([name, button]) => button.classList.toggle("active", name === ticker));
+  clearTrackedPriceLines();
   clearIndicatorOverlays();
   const bars = candleData.bars[ticker] || [];
+  refreshHeadBadges(ticker, bars);
   const rows = eventsOf(ticker);
   const barDays = new Set(bars.map((bar) => bar.time));
   let markers = rows.filter((row) => barDays.has(row.date)).map((row) => ({
@@ -3992,17 +5659,26 @@ priceChart.subscribeCrosshairMove((event) => {
   )).join("<hr>");
   tipEl.style.display = "block";
   const host = priceEl.getBoundingClientRect();
+  const tipW = Math.min(340, host.width - 16);
+  tipEl.style.maxWidth = tipW + "px";
   let x = event.point.x + 12;
   let y = event.point.y + 12;
-  if (x > host.width - 360) x = Math.max(8, event.point.x - 348);
-  if (y > host.height - 80) y = Math.max(8, event.point.y - 72);
+  const tipH = tipEl.offsetHeight || 72;
+  if (x > host.width - tipW - 8) x = Math.max(8, event.point.x - tipW - 12);
+  if (y > host.height - tipH - 8) y = Math.max(8, event.point.y - tipH - 12);
+  x = Math.max(4, Math.min(x, host.width - tipW - 4));
+  y = Math.max(4, Math.min(y, host.height - tipH - 4));
   tipEl.style.left = x + "px";
   tipEl.style.top = y + "px";
 });
 
-document.getElementById("loops").innerHTML = (DATA.loops || []).map((loop) => (
+safeRun("loops", () => {
+const loopsEl = document.getElementById("loops");
+if (!loopsEl) return;
+loopsEl.innerHTML = (DATA.loops || []).map((loop) => (
   `<article class="loop"><div class="meta">${esc(loop.source)}</div><div>${esc(loop.title)}</div></article>`
 )).join("") || `<p class="hint">Петель в последнем narrative-файле не найдено.</p>`;
+});
 
 let curveChart, curveSeries, psChartObj, psSeries;
 function applyChartTheme() {
@@ -4012,7 +5688,9 @@ function applyChartTheme() {
 }
 function drawCurve() {
   const el = document.getElementById("curveChart");
-  const points = (DATA.curve.points || []).filter((p) => p.ytm != null);
+  if (!el) return;
+  const curve = (DATA && DATA.curve && typeof DATA.curve === "object") ? DATA.curve : {};
+  const points = (curve.points || []).filter((p) => p && p.ytm != null);
   const tenorTimes = {
     "1Y": "2020-01-01",
     "2Y": "2020-02-01",
@@ -4046,7 +5724,8 @@ function drawCurve() {
     curveChart.applyOptions(base);
     curveSeries.applyOptions({ color: getComputedStyle(root).getPropertyValue("--blue").trim() });
   }
-  document.getElementById("curveHint").textContent = `Срез ${DATA.curve.date || "нет"} · точки 1/2/5/10/15 лет.`;
+  const curveHint = document.getElementById("curveHint");
+  if (curveHint) curveHint.textContent = `Срез ${curve.date || "нет"} · точки 1/2/5/10/15 лет.`;
   curveSeries.setData(points.map((p) => ({ time: tenorTimes[p.tenor] || p.tenor, value: p.ytm })));
   curveChart.timeScale().fitContent();
   let legend = document.getElementById("curveLegend");
@@ -4061,6 +5740,7 @@ function drawCurve() {
 }
 function drawPs() {
   const el = document.getElementById("psChart");
+  if (!el) return;
   if (!psChartObj) {
     psChartObj = LightweightCharts.createChart(el, chartBase(260));
     psSeries = psChartObj.addAreaSeries({
@@ -4076,6 +5756,8 @@ function drawPs() {
   const rows = (DATA.ps_history || []).filter((r) => r.ps != null);
   psSeries.setData(rows.map((r) => ({ time: r.date, value: r.ps })));
   psChartObj.timeScale().fitContent();
+  const psTab = document.getElementById("tab-ps");
+  if (psTab && psTab.classList.contains("active")) drawPsScreen();
 }
 
 function renderBonds() {
@@ -4086,6 +5768,354 @@ function renderBonds() {
     return `<tr class="${cls}"><td>${esc(row.status)}</td><td>${esc(row.shortname || row.secid)}</td><td>${esc(row.issuer)}</td><td>${esc(row.rating)}</td><td class="num">${fmt(row.ytm, 2)}</td><td class="num">${fmt(row.duration_years, 2)}</td><td class="num">${fmt(row.g_spread_bp, 1)}</td><td class="num">${fmt(row.price_pct, 2)}</td><td>${esc(row.reason)}${row.anomaly ? " · " + esc(row.anomaly) : ""}</td></tr>`;
   }).join("");
   document.getElementById("bondsTable").innerHTML = head + (body || `<tr><td colspan="9">Нет строк в bonds_tuesday_latest.csv</td></tr>`);
+}
+
+let psFloorBasket = "imoex";
+let psVerdictFilter = "";
+let psSelected = "";
+let psCandleChart = null;
+let psCandleSeries = null;
+let psStockChart = null;
+let psStockLine = null;
+let psFloorSeries = null;
+let psBandLo = null;
+let psBandHi = null;
+let psSyncing = false;
+
+function psComma(n, digits) {
+  if (n == null || Number.isNaN(Number(n))) return "—";
+  return Number(n).toFixed(digits).replace(".", ",");
+}
+function psSigned(n) {
+  if (n == null || Number.isNaN(Number(n))) return "нет шкалы";
+  const body = Math.abs(Number(n)).toFixed(1).replace(".", ",");
+  if (n > 0) return `+${body}%`;
+  if (n < 0) return `−${body}%`;
+  return "0%";
+}
+function psBook() {
+  try {
+    const raw = JSON.parse(localStorage.getItem("psFloorBook") || "");
+    return {
+      bought: Array.isArray(raw.bought) ? raw.bought : [],
+      planned: Array.isArray(raw.planned) ? raw.planned : [],
+    };
+  } catch (e) {
+    return { bought: [], planned: [] };
+  }
+}
+function psSaveBook(book) {
+  try { localStorage.setItem("psFloorBook", JSON.stringify(book)); } catch (e) {}
+}
+function psPlace(depth) {
+  const lo = -50;
+  const hi = 45;
+  const clamped = Math.max(lo, Math.min(hi, depth));
+  return ((clamped - lo) / (hi - lo)) * 100;
+}
+function psVerdict(paper) {
+  if (!paper || paper.depth == null) return "none";
+  if (paper.kind === "high") return "short";
+  if (paper.kind === "ban") return "watch";
+  if (paper.kind === "best" && paper.depth >= -12 && paper.depth <= 8) return "best";
+  return "watch";
+}
+function psVerdictWhy(paper, verdict) {
+  if (paper && paper.kind === "best" && verdict === "watch") {
+    return "18.11 была в лучших. Сейчас глубже 12% под полом — наблюдаем, в лучшие не держим.";
+  }
+  if (verdict === "best") return "Лучшая: точка у своего пола, в полосе −12%…+5%. Месяц ещё не закрыт.";
+  if (verdict === "short") return "Шорт: P/S выше потолка своего ряда.";
+  if (verdict === "watch") return "Наблюдаем: глубоко под полом, внутри ряда или запрет на долгий вход. Шорт отсюда не следует.";
+  return "Шкалы пола нет.";
+}
+function psMeter(depth, verdict) {
+  const dot = psPlace(depth);
+  const bandL = psPlace(-12);
+  const bandR = psPlace(5);
+  const floor = psPlace(0);
+  return `<div class="ps-meter" title="шкала от −50% до +45% к полу">
+    <div class="track"></div>
+    <div class="band" style="left:${bandL.toFixed(2)}%;width:${(bandR - bandL).toFixed(2)}%"></div>
+    <div class="floor" style="left:${floor.toFixed(2)}%"></div>
+    <div class="dot ${esc(verdict)}" style="left:calc(${dot.toFixed(2)}% - 4px)"></div>
+  </div>`;
+}
+function psFind(ticker) {
+  const key = String(ticker || "").trim().toUpperCase();
+  return ((DATA.ps_floor && DATA.ps_floor.papers) || []).find((paper) => paper.t === key);
+}
+function psPapers() {
+  return ((DATA.ps_floor && DATA.ps_floor.papers) || []).filter((paper) => paper.basket === psFloorBasket);
+}
+function psVisible() {
+  return psPapers().filter((paper) => !psVerdictFilter || psVerdict(paper) === psVerdictFilter);
+}
+function psBars(ticker) {
+  const bars = (DATA.candles && DATA.candles.bars) || {};
+  if (bars[ticker] && bars[ticker].length) return bars[ticker];
+  const alias = { X5: "FIVE", SNGS: "SURG" }[ticker];
+  return (alias && bars[alias]) || [];
+}
+function psFloorAdd(list) {
+  const input = document.getElementById("psFloorDraft");
+  const ticker = (input && input.value || "").trim().toUpperCase();
+  if (!ticker) return;
+  const book = psBook();
+  if (!book[list].includes(ticker)) book[list].push(ticker);
+  psSaveBook(book);
+  if (input) input.value = "";
+  renderPsFloor();
+}
+function psFloorRemove(list, ticker) {
+  const book = psBook();
+  book[list] = book[list].filter((item) => item !== ticker);
+  psSaveBook(book);
+  renderPsFloor();
+}
+function ensurePsScreen() {
+  const candleEl = document.getElementById("psCandleChart");
+  const stockEl = document.getElementById("psStockChart");
+  if (!candleEl || !stockEl || typeof LightweightCharts === "undefined") return false;
+  if (!psCandleChart) {
+    psCandleChart = LightweightCharts.createChart(candleEl, chartBase(380));
+    psCandleSeries = psCandleChart.addCandlestickSeries(candleOptions());
+    psStockChart = LightweightCharts.createChart(stockEl, chartBase(210));
+    const psFmt = { type: "price", precision: 3, minMove: 0.001 };
+    psStockLine = psStockChart.addLineSeries({ color: "#1d4ed8", lineWidth: 2, priceFormat: psFmt });
+    psFloorSeries = psStockChart.addLineSeries({ color: "#1C1915", lineWidth: 1, lineStyle: 2, priceFormat: psFmt });
+    psBandLo = psStockChart.addLineSeries({ color: "rgba(27,107,58,0.95)", lineWidth: 1, lineStyle: 2, priceFormat: psFmt });
+    psBandHi = psStockChart.addLineSeries({ color: "rgba(27,107,58,0.95)", lineWidth: 1, lineStyle: 2, priceFormat: psFmt });
+    const follow = (src, dst) => {
+      src.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+        if (!range || psSyncing) return;
+        psSyncing = true;
+        try { dst.timeScale().setVisibleLogicalRange(range); } catch (e) {}
+        psSyncing = false;
+      });
+    };
+    follow(psCandleChart, psStockChart);
+    follow(psStockChart, psCandleChart);
+  } else {
+    psCandleChart.applyOptions(chartBase(380));
+    psStockChart.applyOptions(chartBase(210));
+    psCandleSeries.applyOptions(candleOptions());
+  }
+  return true;
+}
+function drawPsScreen() {
+  const paper = psFind(psSelected);
+  const label = document.getElementById("psScreenLabel");
+  const note = document.getElementById("psScreenVerdict");
+  if (!paper) {
+    if (label) label.textContent = "Выберите тикер";
+    return;
+  }
+  const verdict = psVerdict(paper);
+  const title = { best: "Лучшая", watch: "Наблюдаем", short: "Шорт", none: "Без шкалы" }[verdict] || verdict;
+  if (label) {
+    label.textContent = `${paper.name} · ${paper.t} · ${title} · P/S ${psComma(paper.ps, 3)} · к полу ${psSigned(paper.depth)}`;
+  }
+  if (!ensurePsScreen()) return;
+  const candleHost = document.getElementById("psCandleChart");
+  const stockHost = document.getElementById("psStockChart");
+  const width = Math.max(candleHost.clientWidth || stockHost.clientWidth || 640, 280);
+  psCandleChart.applyOptions({ width, height: 380 });
+  psStockChart.applyOptions({ width: Math.max(stockHost.clientWidth || width, 280), height: 210 });
+  const raw = psBars(paper.t);
+  const candles = raw.map((bar) => ({
+    time: bar.time, open: bar.open, high: bar.high, low: bar.low, close: bar.close,
+  })).filter((bar) => bar.time && bar.open != null && bar.close != null);
+  psCandleSeries.setData(candles);
+  const last = candles.length ? candles[candles.length - 1].close : null;
+  const psPoints = (last && paper.ps != null)
+    ? candles.map((bar) => ({ time: bar.time, value: paper.ps * bar.close / last })).filter((point) => Number.isFinite(point.value))
+    : [];
+  psStockLine.setData(psPoints);
+  const span = psPoints.length ? psPoints : [];
+  const flat = (value) => span.map((point) => ({ time: point.time, value }));
+  psFloorSeries.setData(paper.floor != null && span.length ? flat(paper.floor) : []);
+  psBandLo.setData(paper.floor != null && span.length ? flat(paper.floor * 0.88) : []);
+  psBandHi.setData(paper.floor != null && span.length ? flat(paper.floor * 1.05) : []);
+  if (candles.length) {
+    const i0 = candles.findIndex((bar) => bar.time >= "2025-01-01");
+    const logical = { from: i0 < 0 ? Math.max(0, candles.length - 180) : i0, to: candles.length + 4 };
+    psSyncing = true;
+    try {
+      psCandleChart.timeScale().setVisibleLogicalRange(logical);
+      psStockChart.timeScale().setVisibleLogicalRange(logical);
+    } catch (e) {}
+    psSyncing = false;
+  }
+  if (note) {
+    const extra = candles.length ? "" : " В кэше свечей этой бумаги нет.";
+    const issuer = paper.note ? ` ${paper.note}` : "";
+    note.textContent = `${psVerdictWhy(paper, verdict)}${issuer}${extra}`;
+  }
+}
+function selectPs(ticker, scrollUp) {
+  const paper = psFind(ticker);
+  if (!paper) return;
+  psSelected = paper.t;
+  if (paper.basket && paper.basket !== psFloorBasket) {
+    psFloorBasket = paper.basket;
+    psVerdictFilter = "";
+    renderPsFloor();
+  }
+  document.querySelectorAll("#psFloorBoard [data-ps]").forEach((el) => {
+    el.classList.toggle("active", el.getAttribute("data-ps") === psSelected);
+  });
+  const tab = document.getElementById("tab-ps");
+  if (tab && tab.classList.contains("active")) drawPsScreen();
+  if (scrollUp) {
+    const screen = document.getElementById("psScreen");
+    if (screen) screen.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
+function renderPsFloor() {
+  const pack = DATA.ps_floor || { papers: [] };
+  const hint = document.getElementById("psFloorHint");
+  if (hint) {
+    const live = pack.as_of_live ? ` Клиринг бумаг IMOEX ${pack.as_of_live}.` : "";
+    hint.textContent = `Пол ряда — срез ${pack.as_of_floor || "18.11.2026"}.${live} Ниже — пояснение шкалы и полосы входа.`;
+  }
+  document.querySelectorAll("#psFloorBasket button").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-basket") === psFloorBasket);
+  });
+  const basketPapers = psPapers();
+  if (!psFind(psSelected) || (psFind(psSelected) || {}).basket !== psFloorBasket) {
+    const preferred = basketPapers.find((paper) => psVerdict(paper) === "best") || basketPapers.find((paper) => paper.depth != null) || basketPapers[0];
+    psSelected = preferred ? preferred.t : "";
+  }
+  const groups = { best: [], watch: [], short: [] };
+  basketPapers.forEach((paper) => {
+    const verdict = psVerdict(paper);
+    if (groups[verdict]) groups[verdict].push(paper);
+  });
+  ["best", "watch", "short"].forEach((key) => {
+    groups[key].sort((a, b) => (a.depth == null ? 1 : a.depth) - (b.depth == null ? 1 : b.depth));
+  });
+  const verdictHost = document.getElementById("psVerdicts");
+  if (verdictHost) {
+    const card = (key, label, blurb) => {
+      const rows = groups[key];
+      const chips = rows.slice(0, 8).map((paper) => (
+        `<span class="ps-chip" data-ps="${esc(paper.t)}">${esc(paper.t)}</span>`
+      )).join("");
+      const more = rows.length > 8 ? `<span class="meta">+${rows.length - 8}</span>` : "";
+      return `<button type="button" class="ps-verdict ${key}${psVerdictFilter === key ? " active" : ""}" data-verdict="${key}">
+        <div class="k">${label}</div>
+        <div class="n">${rows.length}</div>
+        <div class="ps-note">${blurb}</div>
+        <div class="ps-chips">${chips}${more}</div>
+      </button>`;
+    };
+    verdictHost.innerHTML = card("best", "Лучшие", "В полосе −12%…+5% к полу — лучший вход месяца")
+      + card("watch", "Наблюдаем", "Глубоко под полом, внутри ряда или запрет")
+      + card("short", "Шорт", "Выше потолка своего ряда");
+  }
+  const shown = psVisible().slice().sort((a, b) => {
+    if (a.depth == null) return 1;
+    if (b.depth == null) return -1;
+    return a.depth - b.depth;
+  });
+  const switches = document.getElementById("psTickerSwitch");
+  if (switches) {
+    switches.innerHTML = shown.map((paper) => {
+      const verdict = psVerdict(paper);
+      const on = paper.t === psSelected ? " active" : "";
+      return `<button type="button" class="ps-pick ${verdict}${on}" data-ps="${esc(paper.t)}">${esc(paper.t)}</button>`;
+    }).join("") || `<span class="hint">Нет тикеров</span>`;
+  }
+  const list = document.getElementById("psFloorList");
+  if (list) {
+    list.innerHTML = shown.map((paper) => {
+      const verdict = psVerdict(paper);
+      const years = paper.y0 && paper.y1 ? `${String(paper.y0).slice(2)}–${String(paper.y1).slice(2)}` : "";
+      const meter = paper.depth == null ? `<span class="meta">Шкалы нет</span>` : psMeter(paper.depth, verdict);
+      const right = paper.depth == null ? psComma(paper.ps, 2) : `${psSigned(paper.depth)} <span class="meta">${psComma(paper.ps, 2)}${years ? " " + years : ""}</span>`;
+      const note = paper.note ? `<div class="ps-note">${esc(paper.note)}</div>` : "";
+      return `<div class="ps-slider ${verdict}${paper.t === psSelected ? " active" : ""}" data-ps="${esc(paper.t)}" role="button" tabindex="0">
+        <div><strong>${esc(paper.name)}</strong> <span class="meta">${esc(paper.t)}</span>${note}</div>
+        <div>${meter}</div>
+        <div class="num">${right}</div>
+      </div>`;
+    }).join("") || `<p class="hint">В этом выводе пусто.</p>`;
+  }
+  const book = psBook();
+  const books = document.getElementById("psFloorBooks");
+  if (books) {
+    const column = (titleText, key) => {
+      if (!book[key].length) return `<div><h3>${titleText}</h3><p class="hint">Пусто</p></div>`;
+      const rows = book[key].map((ticker) => {
+        const paper = psFind(ticker);
+        const label = paper ? `${esc(paper.name)} · ${esc(paper.t)} · ${psSigned(paper.depth)}` : `${esc(ticker)} нет в срезе`;
+        return `<div class="ps-slider" data-ps="${esc(ticker)}"><div>${label}</div><div></div><div><button type="button" data-list="${key}" data-remove="${esc(ticker)}">Убрать</button></div></div>`;
+      }).join("");
+      return `<div><h3>${titleText}</h3>${rows}</div>`;
+    };
+    books.innerHTML = column("Куплено", "bought") + column("Собираюсь купить", "planned");
+  }
+  const tableWrap = document.getElementById("psFloorTableWrap");
+  if (tableWrap) {
+    if (psFloorBasket !== "bmi") {
+      tableWrap.innerHTML = "";
+    } else {
+      const bmi = (pack.papers || []).filter((paper) => paper.basket === "bmi");
+      const head = `<tr><th>Бумага</th><th>Тикер</th><th class="num">Вес, %</th><th class="num">P/S</th><th class="num">К полу</th><th>Вывод</th></tr>`;
+      const body = bmi.map((paper) => {
+        const verdict = psVerdict(paper);
+        const name = { best: "лучшая", watch: "наблюдаем", short: "шорт", none: "нет шкалы" }[verdict];
+        return `<tr><td>${esc(paper.name)}</td><td>${esc(paper.t)}</td><td class="num">${paper.w == null ? "" : psComma(paper.w, 2)}</td><td class="num">${psComma(paper.ps, 3)}</td><td class="num">${paper.depth == null ? "нет шкалы" : psSigned(paper.depth)}</td><td>${name}</td></tr>`;
+      }).join("");
+      tableWrap.innerHTML = `<table class="grid">${head}${body}</table>`;
+    }
+  }
+  document.querySelectorAll("#psFloorBoard [data-ps]").forEach((el) => {
+    el.classList.toggle("active", el.getAttribute("data-ps") === psSelected);
+  });
+}
+function bindPsFloor() {
+  const board = document.getElementById("psFloorBoard");
+  if (!board || board.dataset.bound) return;
+  board.dataset.bound = "1";
+  board.addEventListener("click", (event) => {
+    const remove = event.target.closest("button[data-remove]");
+    if (remove) {
+      event.stopPropagation();
+      psFloorRemove(remove.getAttribute("data-list"), remove.getAttribute("data-remove"));
+      return;
+    }
+    const pick = event.target.closest("[data-ps]");
+    if (pick && pick.getAttribute("data-ps")) {
+      selectPs(pick.getAttribute("data-ps"), pick.classList.contains("ps-slider"));
+      return;
+    }
+    const basket = event.target.closest("button[data-basket]");
+    if (basket) {
+      psFloorBasket = basket.getAttribute("data-basket");
+      psVerdictFilter = "";
+      psSelected = "";
+      renderPsFloor();
+      const tab = document.getElementById("tab-ps");
+      if (tab && tab.classList.contains("active")) drawPsScreen();
+      return;
+    }
+    const verdict = event.target.closest("button[data-verdict]");
+    if (verdict) {
+      const key = verdict.getAttribute("data-verdict");
+      psVerdictFilter = psVerdictFilter === key ? "" : key;
+      renderPsFloor();
+    }
+  });
+  const bought = document.getElementById("psFloorBought");
+  const planned = document.getElementById("psFloorPlanned");
+  if (bought) bought.addEventListener("click", () => psFloorAdd("bought"));
+  if (planned) planned.addEventListener("click", () => psFloorAdd("planned"));
+  const draft = document.getElementById("psFloorDraft");
+  if (draft) draft.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") psFloorAdd("bought");
+  });
 }
 
 function renderPsTable() {
@@ -4101,19 +6131,30 @@ function renderPsTable() {
 }
 
 let stovallHorizon = (DATA.stovall && DATA.stovall.default_horizon) || "cycle";
+let srMoexHorizon = (DATA.sr_moex && DATA.sr_moex.default_horizon) || "cycle";
+
+function sigClass(signal) {
+  const s = String(signal || "");
+  if (s === "BUY+") return "sig-buyplus";
+  if (s === "BUY") return "sig-buy";
+  if (s === "SELL+") return "sig-sellplus";
+  if (s === "SELL") return "sig-sell";
+  return "sig-hold";
+}
 
 function renderStovall() {
-  const pack = DATA.stovall || null;
+  const pack = (DATA && DATA.stovall && typeof DATA.stovall === "object") ? DATA.stovall : null;
   const cycleEl = document.getElementById("stovallCycle");
   const tableEl = document.getElementById("stovallTable");
   const noteEl = document.getElementById("stovallNote");
+  if (!cycleEl || !tableEl) return;
   if (!pack || !pack.cycle) {
     cycleEl.innerHTML = `<p class="hint">Нет данных RUSFAR / отраслей для модели Стовалла.</p>`;
     tableEl.innerHTML = "";
-    noteEl.textContent = "";
+    if (noteEl) noteEl.textContent = "";
     return;
   }
-  const c = pack.cycle;
+  const c = pack.cycle || {};
   const favored = (c.favored || []).join(", ") || "—";
   const posPct = c.cycle_pos == null ? "нет" : (100 * c.cycle_pos).toFixed(0) + "%";
   const dirCls = c.delta_dir === "СНИЖЕНИЕ" ? "up" : (c.delta_dir === "ПОВЫШЕНИЕ" ? "down" : "flat");
@@ -4123,7 +6164,8 @@ function renderStovall() {
     <div class="cell"><span class="k">cycle_pos (2г)</span><span class="v mono">${esc(posPct)} · [${fmt(c.corridor_low, 2)}; ${fmt(c.corridor_high, 2)}]</span></div>
     <div class="cell"><span class="k">Δ 60 сессий</span><span class="v mono ${dirCls}">${fmt(c.delta_60, 2)} п.п. · ${esc(c.delta_dir || "")}</span></div>
     <div class="cell"><span class="k">Макро-бонус фазы</span><span class="v">${esc(favored)}</span></div>`;
-  const horizon = pack.horizons[stovallHorizon] || pack.horizons.cycle || { rows: [], label: "" };
+  const horizons = (pack.horizons && typeof pack.horizons === "object") ? pack.horizons : {};
+  const horizon = horizons[stovallHorizon] || horizons.cycle || { rows: [], label: "" };
   document.querySelectorAll("#stovallHorizon button").forEach((btn) => {
     btn.classList.toggle("active", btn.getAttribute("data-horizon") === stovallHorizon);
   });
@@ -4134,18 +6176,100 @@ function renderStovall() {
     return `<tr class="${boost}"><td>${esc(row.rank)}</td><td>${esc(row.title)}</td><td>${esc(row.code)}</td><td class="num ${scoreCls}"><strong>${fmt(row.score, 2)}</strong></td><td class="num">${fmt(row.z_rs, 2)}</td><td class="num">${fmt(row.z_momentum, 2)}</td><td class="num">${fmt(row.z_acceleration, 2)}</td><td class="num ${clsPct(row.rs)}">${fmt(row.rs, 2)}</td><td class="num ${clsPct(row.momentum)}">${fmt(row.momentum, 2)}</td><td>${esc(row.boost_note)}</td></tr>`;
   }).join("");
   tableEl.innerHTML = head + (body || `<tr><td colspan="10">Нет строк рейтинга</td></tr>`);
-  noteEl.textContent = `${pack.model || ""} · горизонт ${horizon.label || stovallHorizon}. ${pack.note || ""} Сектора с макро-бонусом отмечены синей полосой.`;
+  if (noteEl) noteEl.textContent = `${pack.model || ""} · горизонт ${horizon.label || stovallHorizon}. ${pack.note || ""} Сектора с макро-бонусом отмечены синей полосой.`;
 }
 
-document.getElementById("stovallHorizon").addEventListener("click", (event) => {
+function renderSrMoex() {
+  const pack = (DATA && DATA.sr_moex && typeof DATA.sr_moex === "object") ? DATA.sr_moex : null;
+  const cycleEl = document.getElementById("srMoexCycle");
+  const tableEl = document.getElementById("srMoexTable");
+  const noteEl = document.getElementById("srMoexNote");
+  const verdictEl = document.getElementById("srMoexVerdict");
+  const rateEl = document.getElementById("srMoexRate");
+  const curveEl = document.getElementById("srMoexCurve");
+  if (!cycleEl || !tableEl) return;
+  if (!pack || !pack.cycle) {
+    cycleEl.innerHTML = `<p class="hint">Нет данных для стратегии SR MOEX v1.0.</p>`;
+    tableEl.innerHTML = "";
+    if (noteEl) noteEl.textContent = "";
+    if (verdictEl) verdictEl.innerHTML = "";
+    if (rateEl) rateEl.innerHTML = "";
+    if (curveEl) curveEl.innerHTML = "";
+    return;
+  }
+  const c = pack.cycle || {};
+  const horizons = (pack.horizons && typeof pack.horizons === "object") ? pack.horizons : {};
+  const horizon = horizons[srMoexHorizon] || horizons.cycle || { rows: [], label: "", top3: [] };
+  const favored = (c.favored || []).join(", ") || "—";
+  const posPct = c.cycle_pos == null ? "нет" : (100 * c.cycle_pos).toFixed(0) + "%";
+  const dirCls = c.delta_dir === "СНИЖЕНИЕ" ? "up" : (c.delta_dir === "ПОВЫШЕНИЕ" ? "down" : "flat");
+  const top3 = (horizon.top3 || []).map((row) => `${esc(row.title)} (${esc(row.top_stocks)})`).join(", ") || "—";
+  if (verdictEl) {
+    verdictEl.innerHTML = `
+      <div class="meta">ВЕРДИКТ · ${esc(pack.model || "SR MOEX v1.0")}</div>
+      <div class="phase-line">ФАЗА: ${esc(c.phase || "нет")}</div>
+      <div class="reco">${esc(c.recommendation || "")}</div>
+      <div class="top3">ТОП-3 BUY: ${top3}</div>`;
+  }
+  cycleEl.innerHTML = `
+    <div class="cell phase"><span class="k">Фаза цикла</span><span class="v">${esc(c.phase || "нет")}</span></div>
+    <div class="cell"><span class="k">RUSFAR</span><span class="v mono">${fmt(c.rate, 2)}% · ${esc(c.asof || "")}</span></div>
+    <div class="cell"><span class="k">cycle_pos</span><span class="v mono">${esc(posPct)} · min3г ${fmt(c.rate_min_3y, 2)} / max2г ${fmt(c.rate_max_2y, 2)}</span></div>
+    <div class="cell"><span class="k">Δ 60 сессий</span><span class="v mono ${dirCls}">${fmt(c.delta_60, 2)} п.п. (${fmt(c.delta_pct_60, 1)}%) · ${esc(c.delta_dir || "")}</span></div>
+    <div class="cell"><span class="k">Макро-бонус фазы</span><span class="v">${esc(favored)}</span></div>`;
+  if (rateEl) {
+    rateEl.innerHTML = `
+      <div class="kv"><span>RUSFAR сейчас</span><span>${fmt(c.rate, 2)}%</span></div>
+      <div class="kv"><span>60 дней назад</span><span>${fmt(c.rate_60d, 2)}%</span></div>
+      <div class="kv"><span>Изменение</span><span class="${dirCls}">${fmt(c.delta_60, 2)} п.п. (${fmt(c.delta_pct_60, 1)}%)</span></div>
+      <div class="kv"><span>Пик 2 года</span><span>${fmt(c.rate_max_2y, 2)}%</span></div>
+      <div class="kv"><span>Дно 3 года</span><span>${fmt(c.rate_min_3y, 2)}%</span></div>
+      <div class="kv"><span>Направление</span><span class="${dirCls}">${esc(c.delta_dir || "")}</span></div>`;
+  }
+  const curve = c.curve || {};
+  if (curveEl) {
+    curveEl.innerHTML = `
+      <div class="kv"><span>Сейчас</span><span>${fmt(curve.now, 2)}%</span></div>
+      <div class="kv"><span>1 мес назад</span><span>${fmt(curve.m1, 2)}%</span></div>
+      <div class="kv"><span>3 мес назад</span><span>${fmt(curve.m3, 2)}%</span></div>
+      <div class="kv"><span>Тренд</span><span>${esc(curve.shape || "—")}</span></div>
+      <div class="kv"><span>Сигнал</span><span>${esc(curve.signal || "—")}</span></div>`;
+  }
+  document.querySelectorAll("#srMoexHorizon button").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-horizon") === srMoexHorizon);
+  });
+  const head = `<tr><th>#</th><th>Сектор</th><th>Тикер</th><th class="num">Score</th><th>Сигнал</th><th>Акции</th><th class="num">Z(RS)</th><th class="num">Z(Mom)</th><th class="num">Z(Acc)</th><th class="num">RS %</th><th class="num">Mom %</th><th>Макро</th></tr>`;
+  const body = (horizon.rows || []).map((row) => {
+    const boost = row.macro_boost ? "macro-boost" : "";
+    const stale = row.stale ? "stale-row" : "";
+    const scoreCls = row.score == null ? "flat" : (row.score >= 0 ? "up" : "down");
+    return `<tr class="${boost} ${stale}"><td>${esc(row.rank)}</td><td>${esc(row.title)}</td><td>${esc(row.alias || row.code)}</td><td class="num ${scoreCls}"><strong>${fmt(row.score, 2)}</strong></td><td class="${sigClass(row.signal)}">${esc(row.signal)}</td><td>${esc(row.top_stocks || "")}</td><td class="num">${fmt(row.z_rs, 2)}</td><td class="num">${fmt(row.z_momentum, 2)}</td><td class="num">${fmt(row.z_acceleration, 2)}</td><td class="num ${clsPct(row.rs)}">${fmt(row.rs, 2)}</td><td class="num ${clsPct(row.momentum)}">${fmt(row.momentum, 2)}</td><td>${esc(row.boost_note)}</td></tr>`;
+  }).join("");
+  tableEl.innerHTML = head + (body || `<tr><td colspan="12">Нет строк рейтинга</td></tr>`);
+  if (noteEl) {
+    noteEl.textContent = `${pack.model || ""} · горизонт ${horizon.label || srMoexHorizon} · RS=${horizon.rs || "?"}д / MOM=${horizon.mom || "?"}д / ACC=${horizon.accel || "?"}д / Z=${horizon.zs || "?"}д. ${pack.note || ""}`;
+  }
+}
+
+const stovallHorizonEl = document.getElementById("stovallHorizon");
+if (stovallHorizonEl) stovallHorizonEl.addEventListener("click", (event) => {
   const btn = event.target.closest("button[data-horizon]");
   if (!btn) return;
   stovallHorizon = btn.getAttribute("data-horizon") || "cycle";
-  renderStovall();
+  safeRun("renderStovall:horizon", renderStovall);
+});
+
+const srMoexHorizonEl = document.getElementById("srMoexHorizon");
+if (srMoexHorizonEl) srMoexHorizonEl.addEventListener("click", (event) => {
+  const btn = event.target.closest("button[data-horizon]");
+  if (!btn) return;
+  srMoexHorizon = btn.getAttribute("data-horizon") || "cycle";
+  safeRun("renderSrMoex:horizon", renderSrMoex);
 });
 
 function renderFractions() {
   renderStovall();
+  renderSrMoex();
   const rows = DATA.fractions || [];
   const head = `<tr><th>Дробь</th><th>5 сессий</th><th>20 сессий</th><th class="num">5с %</th><th class="num">20с %</th></tr>`;
   const body = rows.map((row) => (
@@ -4161,34 +6285,68 @@ function renderFractions() {
 }
 
 function renderDiff() {
-  const diff = DATA.almanac_diff || { file: "", rows: [] };
-  document.getElementById("diffHint").textContent = `Файл ${diff.file || "нет"}`;
-  const head = `<tr><th>Метрика</th><th>Было</th><th>Стало</th><th>Дельта</th></tr>`;
-  const body = (diff.rows || []).map((row) => (
-    `<tr><td>${esc(row.metric)}</td><td>${esc(row.was)}</td><td>${esc(row.became)}</td><td>${esc(row.delta)}</td></tr>`
-  )).join("");
-  document.getElementById("diffTable").innerHTML = head + (body || `<tr><td colspan="4">DIFF не найден</td></tr>`);
+  const pack = DATA.almanac_compare || DATA.almanac_diff || { file: "", rows: [] };
+  const hint = document.getElementById("diffHint");
+  if (hint) {
+    hint.textContent = `Срез ${pack.asof || "—"} · lookback ${pack.lookback_sessions || 20} сессий · источник ${pack.file || "data/"}`;
+  }
+  const head = `<tr><th>Показатель / Актив</th><th>БЫЛО (прошлый срез + дата)</th><th>СТАЛО (текущий срез + дата)</th><th>Изменение (Δ и %)</th><th>Что это значит (сигнал)</th></tr>`;
+  const body = (pack.rows || []).map((row) => {
+    const was = `${esc(row.was || row.was_value || "—")}${row.was_date ? ` · <span class="meta">${esc(row.was_date)}</span>` : ""}`;
+    const now = `${esc(row.now || row.became || "—")}${row.now_date ? ` · <span class="meta">${esc(row.now_date)}</span>` : ""}`;
+    const pct = row.delta_pct == null ? "" : ` (${fmt(row.delta_pct, 2)}%)`;
+    const chg = `${esc(row.delta || "—")}${pct}`;
+    const cls = row.delta_pct == null ? "flat" : (row.delta_pct >= 0 ? "up" : "down");
+    return `<tr><td>${esc(row.metric)}</td><td>${was}</td><td>${now}</td><td class="${cls}">${chg}</td><td>${esc(row.signal || "")}</td></tr>`;
+  }).join("");
+  document.getElementById("diffTable").innerHTML = head + (body || `<tr><td colspan="5">Нет строк сравнения</td></tr>`);
 }
 
-renderKpi();
-renderBonds();
-renderPsTable();
-renderFractions();
-renderDiff();
-document.getElementById("foot").textContent = DATA.disclaimer || "";
+safeRun("renderKpi", renderKpi);
+safeRun("renderBonds", renderBonds);
+safeRun("bindPsFloor", bindPsFloor);
+safeRun("renderPsFloor", renderPsFloor);
+if (location.hash.indexOf("#ps") === 0) {
+  const psHashTicker = (location.hash.match(/^#ps(?:=|-)([A-Za-z0-9]+)$/) || [])[1];
+  if (psHashTicker) {
+    const psHashPaper = psFind(psHashTicker.toUpperCase());
+    if (psHashPaper) {
+      psFloorBasket = psHashPaper.basket;
+      psSelected = psHashPaper.t;
+      renderPsFloor();
+    }
+  }
+  const psTabBtn = document.querySelector('button[data-tab="ps"]');
+  if (psTabBtn) psTabBtn.click();
+}
+safeRun("renderPsTable", renderPsTable);
+safeRun("renderFractions", renderFractions);
+safeRun("renderDiff", renderDiff);
+const footEl = document.getElementById("foot");
+if (footEl) footEl.textContent = (DATA && DATA.disclaimer) || "";
 window.addEventListener("resize", () => {
-  resizeAllCharts();
-  if (curveChart) curveChart.applyOptions({ width: document.getElementById("curveChart").clientWidth });
-  if (psChartObj) psChartObj.applyOptions({ width: document.getElementById("psChart").clientWidth });
+  safeRun("resizeAllCharts", resizeAllCharts);
+  const curveHost = document.getElementById("curveChart");
+  const psHost = document.getElementById("psChart");
+  if (curveChart && curveHost) curveChart.applyOptions({ width: curveHost.clientWidth });
+  if (psChartObj && psHost) psChartObj.applyOptions({ width: psHost.clientWidth });
+  const psCandleHost = document.getElementById("psCandleChart");
+  const psStockHost = document.getElementById("psStockChart");
+  if (psCandleChart && psCandleHost) psCandleChart.applyOptions({ width: psCandleHost.clientWidth });
+  if (psStockChart && psStockHost) psStockChart.applyOptions({ width: psStockHost.clientWidth });
 });
-resizeAllCharts();
+safeRun("resizeAllCharts:boot", resizeAllCharts);
+safeRun("applyInteractionMode:cursor", () => applyInteractionMode("cursor"));
 if (currentTicker) {
-  showTicker(currentTicker);
+  safeRun("showTicker:boot", () => showTicker(currentTicker));
   // Повтор после layout: LWC иногда стартует с нулевой шириной контейнера.
   requestAnimationFrame(() => {
-    resizeAllCharts();
-    showTicker(currentTicker);
+    safeRun("resizeAllCharts:raf", resizeAllCharts);
+    safeRun("applyInteractionMode:raf", () => applyInteractionMode(interactMode));
+    safeRun("showTicker:raf", () => showTicker(currentTicker));
   });
+} else {
+  safeRun("refreshHeadBadges:empty", () => refreshHeadBadges("", []));
 }
 </script>
 __LARRY_WILLIAMS_SCRIPT__
