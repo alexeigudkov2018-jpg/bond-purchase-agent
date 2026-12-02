@@ -3247,7 +3247,7 @@ __BOND_AGENT_CSS__
     <div class="ba-head">
       <div>
         <h2>Агент по облигациям</h2>
-        <p class="hint">Жёсткий фильтр MOEX ISS: флоатеры/простые, белый список надёжности, YTM 14–20%, G-спред &gt; 0, оборот ≥ 5 млрд ₽. Не совет.</p>
+        <p class="hint">Жёсткий фильтр MOEX ISS: флоатеры/простые, белый список надёжности, YTM 14–20%, G-спред &gt; 0, ср. оборот 20д ≥ 1 млрд ₽. Не совет.</p>
       </div>
       <div class="ba-controls">
         <button type="button" id="baScanBtn">Сканировать облигации</button>
@@ -3273,12 +3273,13 @@ __BOND_AGENT_CSS__
             <th class="num">ZSPREADBP</th>
             <th class="num">YSPREAD</th>
             <th class="num">VALTODAY, млрд</th>
+            <th class="num">Ср. оборот 20д (млрд)</th>
           </tr>
         </thead>
         <tbody id="baBondBody"></tbody>
       </table>
     </div>
-    <p class="ba-meta">G-спред в таблице — % годовых (ZSPREADBP / 100). * приближён из marketdata.ZSPREAD. YSPREAD в бесплатном ISS обычно отсутствует. Debug: «Показать все» отключает жёсткие фильтры.</p>
+    <p class="ba-meta">Ликвидность: средний VALUE за торговые дни с оборотом &gt; 0 (ISS history, кеш 24ч), порог ≥ 1 млрд ₽/день. G-спред — % (ZSPREADBP / 100). Debug: «Показать все» отключает жёсткие фильтры.</p>
   </div>
 </section>
 

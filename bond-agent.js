@@ -6,7 +6,7 @@
   "use strict";
 
   const BA = {
-    version: "1.1.0",
+    version: "1.2.0",
     lastScan: null,
     scanning: false,
     debugMode: false,
@@ -19,8 +19,12 @@
   const PAGE = 100;
   const YTM_MIN = 14.0;
   const YTM_MAX = 20.0;
-  /** Жёсткий порог ликвидности: 5 млрд ₽ оборота за сессию. */
+  /** @deprecated однодневный VALTODAY больше не порог ликвидности. */
   const MIN_VALTODAY = 5_000_000_000;
+  /** Средний дневной оборот (VALUE) за ~20 торговых дней. */
+  const MIN_AVG_VOLUME_20D = 1_000_000_000;
+  const AVG_VOL_CACHE_PREFIX = "ba:avgvol:v1:";
+  const AVG_VOL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
   /** Корпоративные AAA/AA (белый список). Alias: WHITELIST_AAA_AA. */
   const WHITE_AAA_AA = [
@@ -232,9 +236,13 @@
       return { ok: false, reason: `YSPREAD ${ySpread} ≤ 0` };
     }
 
-    const val = num(row.VALTODAY);
-    if (val == null || !Number.isFinite(val)) return { ok: false, reason: "VALTODAY null/NaN" };
-    if (val < MIN_VALTODAY) return { ok: false, reason: `VALTODAY ${val} < 5 млрд` };
+    const avgVol = num(row.AVG_VOLUME_20D);
+    if (avgVol == null || !Number.isFinite(avgVol)) {
+      return { ok: false, reason: "AVG_VOLUME_20D null/NaN" };
+    }
+    if (avgVol < MIN_AVG_VOLUME_20D) {
+      return { ok: false, reason: `ср. оборот 20д ${avgVol} < 1 млрд` };
+    }
 
     return {
       ok: true,
@@ -243,8 +251,109 @@
       ytm,
       zSpreadBp: z,
       ySpread: ySpread,
-      valtoday: val,
+      valtoday: num(row.VALTODAY),
+      avgVolume20d: avgVol,
     };
+  }
+
+  function isoDateUTC(d) {
+    const y = d.getUTCFullYear();
+    const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+    const day = String(d.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function historyWindow() {
+    const till = new Date();
+    const from = new Date(till.getTime());
+    // Календарное окно ~28 дней, чтобы набрать до 20 торговых сессий.
+    from.setUTCDate(from.getUTCDate() - 28);
+    return { from: isoDateUTC(from), till: isoDateUTC(till) };
+  }
+
+  function cacheGetAvgVol(secid) {
+    try {
+      if (typeof localStorage === "undefined") return null;
+      const raw = localStorage.getItem(AVG_VOL_CACHE_PREFIX + secid);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      if (!obj || obj.v == null || !obj.ts) return null;
+      if (Date.now() - Number(obj.ts) > AVG_VOL_CACHE_TTL_MS) return null;
+      return num(obj.v);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function cacheSetAvgVol(secid, value, meta) {
+    try {
+      if (typeof localStorage === "undefined") return;
+      localStorage.setItem(
+        AVG_VOL_CACHE_PREFIX + secid,
+        JSON.stringify({
+          v: value,
+          ts: Date.now(),
+          days: meta && meta.days,
+          from: meta && meta.from,
+          till: meta && meta.till,
+        })
+      );
+    } catch (e) {
+      /* quota / private mode */
+    }
+  }
+
+  /**
+   * Средний оборот VALUE (₽) за торговые дни с ненулевым объёмом.
+   * Кеш localStorage 24ч. Дни с VALUE=0 не входят в знаменатель.
+   */
+  async function getAverageVolume(SECID) {
+    const secid = String(SECID || "").trim();
+    if (!secid) return null;
+
+    const cached = cacheGetAvgVol(secid);
+    if (cached != null) return cached;
+
+    const { from, till } = historyWindow();
+    // Суммируем VALUE по календарным дням (все борды); берём до 20 последних торговых дней с оборотом > 0.
+    const byDate = new Map();
+    let start = 0;
+    for (;;) {
+      const q =
+        `/history/engines/stock/markets/bonds/securities/${encodeURIComponent(secid)}.json` +
+        `?from=${from}&till=${till}&iss.meta=off&iss.only=history,history.cursor` +
+        `&history.columns=TRADEDATE,BOARDID,VALUE,NUMTRADES&start=${start}`;
+      const raw = await issFetch(q);
+      const rows = rowsToObjects(raw.history);
+      if (!rows.length) break;
+      for (const r of rows) {
+        const dt = r.TRADEDATE;
+        const v = num(r.VALUE) || 0;
+        if (!dt) continue;
+        byDate.set(dt, (byDate.get(dt) || 0) + v);
+      }
+      const cursor = rowsToObjects(raw["history.cursor"])[0];
+      const total = cursor ? num(cursor.TOTAL) : null;
+      const page = rows.length;
+      start += page;
+      if (page < 100) break;
+      if (total != null && start >= total) break;
+      if (start > 5000) break;
+    }
+
+    const traded = Array.from(byDate.entries())
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0))
+      .slice(0, 20);
+
+    if (!traded.length) {
+      cacheSetAvgVol(secid, 0, { days: 0, from, till });
+      return 0;
+    }
+    const sum = traded.reduce((acc, [, v]) => acc + v, 0);
+    const avg = sum / traded.length;
+    cacheSetAvgVol(secid, avg, { days: traded.length, from, till });
+    return avg;
   }
 
   /** Подтягивает EFFECTIVEYIELD / ZSPREADBP / DURATION / GSPREADBP из marketdata_yields. */
@@ -309,6 +418,7 @@
       zApprox = true;
     }
     const val = num(row.VALTODAY);
+    const avg = num(row.AVG_VOLUME_20D);
     return Object.assign(
       {
         SECID: row.SECID,
@@ -322,6 +432,8 @@
         YSPREAD: num(row.YSPREAD),
         VALTODAY: val,
         VALTODAY_BLN: val == null ? null : val / 1e9,
+        AVG_VOLUME_20D: avg,
+        AVG_VOLUME_20D_BLN: avg == null ? null : avg / 1e9,
         COUPONPERIOD: num(row.COUPONPERIOD),
         board: row.BOARDID,
         zSpreadApprox: zApprox,
@@ -338,7 +450,8 @@
   async function scanBonds(options) {
     const opts = options || {};
     const onProgress = typeof opts.onProgress === "function" ? opts.onProgress : null;
-    const minVal = num(opts.minValtoday) != null ? num(opts.minValtoday) : MIN_VALTODAY;
+    const minAvg =
+      num(opts.minAvgVolume20d) != null ? num(opts.minAvgVolume20d) : MIN_AVG_VOLUME_20D;
     const debug =
       opts.debug === true ||
       BA.debugMode === true ||
@@ -393,7 +506,7 @@
           rejected: 0,
           bonds: all,
           filteredBonds: [],
-          minValtoday: minVal,
+          minAvgVolume20d: minAvg,
           warning:
             "DEBUG: жёсткие фильтры отключены. Рейтинг по-прежнему эвристический (белый список / ЦКИ).",
         };
@@ -404,9 +517,9 @@
         return result;
       }
 
-      setStatus(`Всего выпусков: ${universe.length}. Предфильтр купон / эмитент / оборот…`);
+      setStatus(`Всего выпусков: ${universe.length}. Предфильтр купон / эмитент / YTM…`);
 
-      // Cheap prefilter before per-SECID yield enrichment.
+      // Cheap prefilter (без однодневного VALTODAY) → затем ср. оборот 20д + yields.
       const pre = [];
       for (const row of universe) {
         const kind = couponType(row);
@@ -414,17 +527,26 @@
         if (!issuerAllowed(row).ok) continue;
         const ytm = num(row.YIELD);
         if (ytm == null || ytm < YTM_MIN || ytm > YTM_MAX) continue;
-        if (num(row.VALTODAY) == null || row.VALTODAY < minVal) continue;
         if (num(row.COUPONPERIOD) == null) continue;
         pre.push(row);
       }
 
-      setStatus(`Кандидатов после предфильтра: ${pre.length}. Доходности / спреды…`);
-      await mapPool(pre, 4, async (row) => {
+      setStatus(`Кандидатов: ${pre.length}. Ср. оборот 20д (кеш 24ч) + доходности…`);
+      await mapPool(pre, 3, async (row, idx) => {
         try {
-          await enrichYields(row);
+          row.AVG_VOLUME_20D = await getAverageVolume(row.SECID);
         } catch (e) {
-          row._enrichError = String(e && e.message ? e.message : e);
+          row.AVG_VOLUME_20D = null;
+          row._volError = String(e && e.message ? e.message : e);
+        }
+        if (onProgress) onProgress({ phase: "avgvol", idx, size: pre.length, secid: row.SECID });
+        // Не тянем yields для заведомо неликвидных — экономия ISS.
+        if (num(row.AVG_VOLUME_20D) != null && row.AVG_VOLUME_20D >= minAvg) {
+          try {
+            await enrichYields(row);
+          } catch (e) {
+            row._enrichError = String(e && e.message ? e.message : e);
+          }
         }
         return row;
       });
@@ -434,8 +556,8 @@
       for (const row of pre) {
         const checkRow = { ...row };
         const verdict = passesHardFilters(checkRow);
-        if (verdict.ok && num(row.VALTODAY) < minVal) {
-          rejected.push({ SECID: row.SECID, reason: `VALTODAY < порога ${minVal}` });
+        if (verdict.ok && num(row.AVG_VOLUME_20D) < minAvg) {
+          rejected.push({ SECID: row.SECID, reason: `AVG_VOLUME_20D < порога ${minAvg}` });
           continue;
         }
         if (!verdict.ok) {
@@ -450,6 +572,7 @@
               ZSPREADBP: verdict.zSpreadBp,
               YSPREAD: verdict.ySpread,
               VALTODAY: verdict.valtoday,
+              AVG_VOLUME_20D: verdict.avgVolume20d,
             },
             { bucket: verdict.issuer.bucket, type: verdict.kind === "float" ? "Флоатер" : "Простая", typeKey: verdict.kind }
           )
@@ -468,13 +591,13 @@
         rejected: rejected.length,
         bonds: passed,
         filteredBonds: passed,
-        minValtoday: minVal,
+        minAvgVolume20d: minAvg,
         warning:
-          "Рейтинг (AAA/AA/A) определяется эвристически через белый список, так как MOEX ISS API не отдаёт рейтинги бесплатно. Для точного рейтинга нужна подписка ЦКИ (/iss/cci/rating/).",
+          "Рейтинг (AAA/AA/A) определяется эвристически через белый список, так как MOEX ISS API не отдаёт рейтинги бесплатно. Для точного рейтинга нужна подписка ЦКИ (/iss/cci/rating/). Ликвидность: средний VALUE за торговые дни с оборотом > 0 (окно ~20 сессий), порог ≥ 1 млрд ₽/день.",
       };
       BA.lastScan = result;
       setStatus(
-        `Готово: ${passed.length} бумаг · YTM 14–20% · оборот ≥ ${(minVal / 1e9).toFixed(1)} млрд · ${result.elapsedMs} мс`
+        `Готово: ${passed.length} бумаг · YTM 14–20% · ср. оборот 20д ≥ ${(minAvg / 1e9).toFixed(1)} млрд · ${result.elapsedMs} мс`
       );
       renderBondTable(passed);
       renderWarning(result.warning);
@@ -631,7 +754,7 @@
         empty.hidden = false;
         empty.textContent = debug
           ? "DEBUG: ISS не вернул строк с YTM/оборотом."
-          : "Нет бумаг после жёстких фильтров (YTM 14–20%, G-спред > 0, оборот ≥ 5 млрд ₽, белый список).";
+          : "Нет бумаг после жёстких фильтров (YTM 14–20%, G-спред > 0, ср. оборот 20д ≥ 1 млрд ₽, белый список).";
       }
       return;
     }
@@ -650,6 +773,7 @@
           `<td class="num">${fmtGSpreadPct(b.ZSPREADBP)}${b.zSpreadApprox ? "*" : ""}</td>` +
           `<td class="num">${b.YSPREAD == null ? "—" : fmtGSpreadPct(b.YSPREAD)}</td>` +
           `<td class="num">${fmtBln(b.VALTODAY_BLN)}</td>` +
+          `<td class="num">${fmtBln(b.AVG_VOLUME_20D_BLN)}</td>` +
           `</tr>`
         );
       })
@@ -714,7 +838,8 @@
       EFFECTIVEYIELD: 16.2,
       ZSPREADBP: 12,
       YSPREAD: null,
-      VALTODAY: 6e9,
+      VALTODAY: 0.5e9,
+      AVG_VOLUME_20D: 1.2e9,
     });
     assert("pass_ofz_liquid", good.ok, good.reason || good.kind);
 
@@ -724,7 +849,7 @@
       COUPONPERIOD: 182,
       EFFECTIVEYIELD: 16.0,
       ZSPREADBP: -30,
-      VALTODAY: 6e9,
+      AVG_VOLUME_20D: 2e9,
     });
     assert("reject_neg_zspread", !badZ.ok, badZ.reason);
 
@@ -734,9 +859,19 @@
       COUPONPERIOD: 182,
       EFFECTIVEYIELD: null,
       ZSPREADBP: 10,
-      VALTODAY: 6e9,
+      AVG_VOLUME_20D: 2e9,
     });
     assert("reject_null_ytm", !badNull.ok, badNull.reason);
+
+    const badVol = passesHardFilters({
+      SECID: "SU26218RMFS6",
+      SHORTNAME: "ОФЗ 26218",
+      COUPONPERIOD: 182,
+      EFFECTIVEYIELD: 16.0,
+      ZSPREADBP: 10,
+      AVG_VOLUME_20D: 0.5e9,
+    });
+    assert("reject_low_avg_vol", !badVol.ok, badVol.reason);
 
     const ds = checkDoubleSignal(16.5, "Купить");
     // Without a completed empty scan, classic compare hint when YTM>15.
@@ -765,11 +900,13 @@
   BA.issuerAllowed = issuerAllowed;
   BA.passesHardFilters = passesHardFilters;
   BA.normalizeValtoday = normalizeValtoday;
+  BA.getAverageVolume = getAverageVolume;
   BA.fmtGSpreadPct = fmtGSpreadPct;
   BA.WHITELIST_AAA_AA = WHITELIST_AAA_AA;
   BA.runTests = runTests;
   BA.init = init;
   BA.MIN_VALTODAY = MIN_VALTODAY;
+  BA.MIN_AVG_VOLUME_20D = MIN_AVG_VOLUME_20D;
   BA.YTM_MIN = YTM_MIN;
   BA.YTM_MAX = YTM_MAX;
 
