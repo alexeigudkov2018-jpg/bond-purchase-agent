@@ -6,7 +6,7 @@
   "use strict";
 
   const BA = {
-    version: "1.6.0",
+    version: "1.7.0",
     lastScan: null,
     scanning: false,
     debugMode: false,
@@ -25,8 +25,15 @@
   const MIN_VALTODAY = 5_000_000_000;
   /** Средний дневной оборот (VALUE) за ~20 торговых дней. */
   const MIN_AVG_VOLUME_20D = 1_000_000_000;
+  /** Корпоративы: объём в обращении ISSUESIZEPLACED×FACEVALUE ≥ 3 млрд ₽. */
+  const MIN_CORP_OUTSTANDING_RUB = 3_000_000_000;
+  /** Корпоративы: только 1–2 уровень листинга (3 — отсев «мусора»). */
+  const CORP_LISTLEVELS = new Set([1, 2]);
   const AVG_VOL_CACHE_PREFIX = "ba:avgvol:v1:";
   const AVG_VOL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+  /** Общий JSON-кэш ISS (борды, yields) — 24ч, localStorage. */
+  const ISS_CACHE_PREFIX = "ba:iss:v1:";
+  const ISS_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
   /** Макс. дюрация по умолчанию (лет). ISS DURATION — в днях. */
   const DEFAULT_MAX_DURATION_YEARS = 10;
   /** По умолчанию G-спред строго > 0 б.п. */
@@ -152,8 +159,39 @@
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
-  async function issFetch(pathAndQuery) {
+  function cacheGetJson(key) {
+    try {
+      if (typeof localStorage === "undefined") return null;
+      const raw = localStorage.getItem(ISS_CACHE_PREFIX + key);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      if (!obj || obj.ts == null || obj.v == null) return null;
+      if (Date.now() - Number(obj.ts) > ISS_CACHE_TTL_MS) return null;
+      return obj.v;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function cacheSetJson(key, value) {
+    try {
+      if (typeof localStorage === "undefined") return;
+      localStorage.setItem(
+        ISS_CACHE_PREFIX + key,
+        JSON.stringify({ v: value, ts: Date.now() })
+      );
+    } catch (e) {
+      /* quota / private mode */
+    }
+  }
+
+  async function issFetch(pathAndQuery, opts) {
     const url = pathAndQuery.startsWith("http") ? pathAndQuery : `${ISS}${pathAndQuery}`;
+    const useCache = !(opts && opts.noCache);
+    if (useCache) {
+      const cached = cacheGetJson(url);
+      if (cached != null) return cached;
+    }
     let lastErr = null;
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
@@ -163,7 +201,9 @@
           headers: { Accept: "application/json" },
         });
         if (!res.ok) throw new Error(`MOEX ISS HTTP ${res.status} · ${url}`);
-        return await res.json();
+        const json = await res.json();
+        if (useCache) cacheSetJson(url, json);
+        return json;
       } catch (err) {
         lastErr = err;
         await sleep(400 * Math.pow(2, attempt));
@@ -183,7 +223,7 @@
       const q =
         `/engines/stock/markets/bonds/boards/${board}/securities.json` +
         `?iss.meta=off&iss.only=securities,marketdata` +
-        `&securities.columns=SECID,BOARDID,SHORTNAME,SECNAME,NAME,COUPONPERIOD,BONDTYPE,BONDSUBTYPE,COUPON_DETAILS,FACEVALUE,ISIN` +
+        `&securities.columns=SECID,BOARDID,SHORTNAME,SECNAME,NAME,COUPONPERIOD,BONDTYPE,BONDSUBTYPE,COUPON_DETAILS,FACEVALUE,ISIN,LISTLEVEL,ISSUESIZEPLACED,ISSUESIZE,OFFERDATE,MATDATE` +
         `&marketdata.columns=SECID,BOARDID,VALTODAY,VALTODAY_RUR,YIELD,DURATION,ZSPREAD,NUMTRADES` +
         `&start=${start}`;
       const raw = await issFetch(q);
@@ -208,6 +248,12 @@
           COUPON_DETAILS: sec.COUPON_DETAILS || (prev && prev.COUPON_DETAILS) || "",
           FACEVALUE: num(sec.FACEVALUE) != null ? num(sec.FACEVALUE) : prev && prev.FACEVALUE,
           ISIN: sec.ISIN || (prev && prev.ISIN) || "",
+          LISTLEVEL: num(sec.LISTLEVEL) != null ? num(sec.LISTLEVEL) : prev && prev.LISTLEVEL,
+          ISSUESIZEPLACED:
+            num(sec.ISSUESIZEPLACED) != null ? num(sec.ISSUESIZEPLACED) : prev && prev.ISSUESIZEPLACED,
+          ISSUESIZE: num(sec.ISSUESIZE) != null ? num(sec.ISSUESIZE) : prev && prev.ISSUESIZE,
+          OFFERDATE: sec.OFFERDATE || (prev && prev.OFFERDATE) || null,
+          MATDATE: sec.MATDATE || (prev && prev.MATDATE) || null,
           VALTODAY: (prev ? prev.VALTODAY : 0) + (val || 0),
           YIELD: isQuoteBoard && ytm != null ? ytm : prev && prev.YIELD,
           DURATION: isQuoteBoard && num(md.DURATION) != null ? num(md.DURATION) : prev && prev.DURATION,
@@ -267,10 +313,13 @@
     return !!el.checked;
   }
 
+  function isOfzSecid(row) {
+    return String((row && row.SECID) || "").startsWith("SU");
+  }
+
   function issuerAllowed(row, opts) {
     const ofzOnly = opts && opts.ofzOnly != null ? !!opts.ofzOnly : getOfzOnly();
-    const secid = String(row.SECID || "");
-    if (secid.startsWith("SU")) return { ok: true, bucket: "ofz", reason: "ОФЗ (SU)" };
+    if (isOfzSecid(row)) return { ok: true, bucket: "ofz", reason: "ОФЗ (SU)" };
     if (ofzOnly) return { ok: false, bucket: "reject", reason: "только ОФЗ (SU)" };
 
     const blob = textOf(row.SHORTNAME, row.NAME);
@@ -281,6 +330,68 @@
       if (blob.includes(key)) return { ok: true, bucket: "a_state", reason: `A госучастие · ${key}` };
     }
     return { ok: false, bucket: "reject", reason: "нет в белом списке надёжности" };
+  }
+
+  /** Объём в обращении, ₽ = ISSUESIZEPLACED × FACEVALUE (бесплатные поля ISS). */
+  function issueOutstandingRub(row) {
+    const placed = num(row && row.ISSUESIZEPLACED);
+    const face = num(row && row.FACEVALUE);
+    if (placed == null || face == null) return null;
+    if (placed < 0 || face < 0) return null;
+    return placed * face;
+  }
+
+  /** YYYY-MM-DD → Date UTC midnight; иначе null. */
+  function parseIssDate(v) {
+    if (v == null || v === "") return null;
+    const s = String(v).trim();
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+    if (!m) return null;
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  /**
+   * Примечание по оферте: если OFFERDATE есть и до неё < 1 года — предупреждение.
+   * Бумагу не отбрасываем.
+   */
+  function offerNote(row, now) {
+    const od = parseIssDate(row && row.OFFERDATE);
+    if (!od) return null;
+    const base = now instanceof Date ? now : new Date();
+    const ms = od.getTime() - Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate());
+    if (ms < 0) return "Оферта прошла / сегодня";
+    const days = ms / 86400000;
+    if (days >= 365) return null;
+    const months = Math.max(1, Math.round(days / 30.4375));
+    if (months >= 12) return "Оферта через <1 г";
+    return `Оферта через ${months} мес`;
+  }
+
+  /**
+   * Корп. фильтры (бесплатный ISS): LISTLEVEL ∈ {1,2}, объём ≥ 3 млрд ₽.
+   * Для ОФЗ (SU) и режима ofzOnly — не применяются.
+   */
+  function passesCorpListingFilters(row, opts) {
+    if (isOfzSecid(row)) return { ok: true, skipped: true };
+    const ofzOnly = opts && opts.ofzOnly != null ? !!opts.ofzOnly : getOfzOnly();
+    if (ofzOnly) return { ok: true, skipped: true };
+
+    const ll = num(row.LISTLEVEL);
+    if (ll == null || !CORP_LISTLEVELS.has(ll)) {
+      return { ok: false, reason: `LISTLEVEL ${ll == null ? "null" : ll} ∉ {1,2}` };
+    }
+    const outstanding = issueOutstandingRub(row);
+    if (outstanding == null) {
+      return { ok: false, reason: "ISSUESIZEPLACED×FACEVALUE null/NaN" };
+    }
+    if (outstanding < MIN_CORP_OUTSTANDING_RUB) {
+      return {
+        ok: false,
+        reason: `объём в обращении ${(outstanding / 1e9).toFixed(2)} млрд < 3 млрд`,
+      };
+    }
+    return { ok: true, listLevel: ll, outstandingRub: outstanding };
   }
 
   function getYtmRange(opts) {
@@ -312,6 +423,9 @@
 
     const issuer = issuerAllowed(row, opts);
     if (!issuer.ok) return { ok: false, reason: issuer.reason };
+
+    const corp = passesCorpListingFilters(row, opts);
+    if (!corp.ok) return { ok: false, reason: corp.reason };
 
     const ytmRange = getYtmRange(opts);
     const ytm = num(row.EFFECTIVEYIELD != null ? row.EFFECTIVEYIELD : row.YIELD);
@@ -354,11 +468,14 @@
       ok: true,
       kind,
       issuer,
+      corp,
       ytm,
       zSpreadBp: z,
       ySpread: ySpread,
       valtoday: num(row.VALTODAY),
       avgVolume20d: avgVol,
+      outstandingRub: issueOutstandingRub(row),
+      note: offerNote(row),
     };
   }
 
@@ -525,6 +642,8 @@
     }
     const val = num(row.VALTODAY);
     const avg = num(row.AVG_VOLUME_20D);
+    const outstanding = issueOutstandingRub(row);
+    const note = extras && extras.note != null ? extras.note : offerNote(row);
     return Object.assign(
       {
         SECID: row.SECID,
@@ -540,6 +659,14 @@
         VALTODAY_BLN: val == null ? null : val / 1e9,
         AVG_VOLUME_20D: avg,
         AVG_VOLUME_20D_BLN: avg == null ? null : avg / 1e9,
+        LISTLEVEL: num(row.LISTLEVEL),
+        ISSUESIZEPLACED: num(row.ISSUESIZEPLACED),
+        FACEVALUE: num(row.FACEVALUE),
+        ISSUE_OUTSTANDING_RUB: outstanding,
+        ISSUE_OUTSTANDING_BLN: outstanding == null ? null : outstanding / 1e9,
+        OFFERDATE: row.OFFERDATE || null,
+        MATDATE: row.MATDATE || null,
+        NOTE: note || "",
         COUPONPERIOD: num(row.COUPONPERIOD),
         board: row.BOARDID,
         zSpreadApprox: zApprox,
@@ -650,11 +777,13 @@
       );
 
       // Cheap prefilter (без однодневного VALTODAY) → затем ср. оборот 20д + yields.
+      // Корп.: LISTLEVEL 1|2 и объём ≥ 3 млрд — до тяжёлых ISS-запросов.
       const pre = [];
       for (const row of universe) {
         const kind = couponType(row);
         if (kind !== "float" && kind !== "fixed") continue;
         if (!issuerAllowed(row, { ofzOnly }).ok) continue;
+        if (!passesCorpListingFilters(row, { ofzOnly }).ok) continue;
         const ytm = num(row.YIELD);
         if (ytm == null || ytm < ytmRange.min || ytm > ytmRange.max) continue;
         if (num(row.COUPONPERIOD) == null) continue;
@@ -723,7 +852,12 @@
               VALTODAY: verdict.valtoday,
               AVG_VOLUME_20D: verdict.avgVolume20d,
             },
-            { bucket: verdict.issuer.bucket, type: verdict.kind === "float" ? "Флоатер" : "Простая", typeKey: verdict.kind }
+            {
+              bucket: verdict.issuer.bucket,
+              type: verdict.kind === "float" ? "Флоатер" : "Простая",
+              typeKey: verdict.kind,
+              NOTE: verdict.note || "",
+            }
           )
         );
       }
@@ -749,7 +883,7 @@
         minZSpreadBp,
         zSpreadStrictGt,
         warning:
-          "Рейтинг (AAA/AA/A) определяется эвристически через белый список, так как MOEX ISS API не отдаёт рейтинги бесплатно. Для точного рейтинга нужна подписка ЦКИ (/iss/cci/rating/). Ликвидность: средний VALUE за торговые дни с оборотом > 0 (окно ~20 сессий), порог ≥ 1 млрд ₽/день.",
+          "Рейтинг (AAA/AA/A) — эвристика по белому списку (ISS не отдаёт ACRA/RAEX бесплатно). Корп. (без «только ОФЗ»): LISTLEVEL 1|2 + объём в обращении ≥ 3 млрд ₽; оферта <1г — в «Примечание». Ликвидность: ср. VALUE ~20д (кеш ISS 24ч).",
       };
       BA.lastScan = result;
       setStatus(
@@ -1042,7 +1176,7 @@
         empty.hidden = false;
         empty.textContent = debug
           ? "DEBUG: ISS не вернул строк с YTM/оборотом."
-          : "Нет бумаг после фильтров (YTM / G-спред / оборот / дюрация / ОФЗ). Попробуйте пресет «Короткие ≤2г».";
+          : "Нет бумаг после фильтров (YTM / G-спред / оборот / дюрация / ОФЗ или корп. LISTLEVEL+объём). Попробуйте пресет «Короткие ≤2г».";
       }
       return;
     }
@@ -1051,6 +1185,7 @@
       .map((b) => {
         const typeCls =
           b.typeKey === "float" ? "ba-type--float" : b.typeKey === "fixed" ? "ba-type--fixed" : "ba-type--other";
+        const note = b.NOTE || "";
         return (
           `<tr data-secid="${escapeHtml(b.SECID)}">` +
           `<td class="mono">${escapeHtml(b.SECID)}</td>` +
@@ -1062,6 +1197,9 @@
           `<td class="num">${b.YSPREAD == null ? "—" : fmtGSpreadPct(b.YSPREAD)}</td>` +
           `<td class="num">${fmtBln(b.VALTODAY_BLN)}</td>` +
           `<td class="num">${fmtBln(b.AVG_VOLUME_20D_BLN)}</td>` +
+          `<td class="num">${b.LISTLEVEL == null ? "—" : escapeHtml(String(b.LISTLEVEL))}</td>` +
+          `<td class="num">${fmtBln(b.ISSUE_OUTSTANDING_BLN)}</td>` +
+          `<td class="ba-note${note ? " ba-note--warn" : ""}">${escapeHtml(note)}</td>` +
           `</tr>`
         );
       })
@@ -1304,6 +1442,54 @@
     assert("tenor_soft_allows_neg_z", softZ.ok, softZ.reason);
     assert("tenor_preset_short2", TENOR_PRESETS.short2.maxDurationYears === 2);
 
+    // Корп. фильтры: LISTLEVEL / объём; ОФЗ их не касаются.
+    const corpBase = {
+      SECID: "RU000A0JX0J0",
+      SHORTNAME: "Сбербанк 001P",
+      COUPONPERIOD: 182,
+      EFFECTIVEYIELD: 16.0,
+      ZSPREADBP: 20,
+      AVG_VOLUME_20D: 2e9,
+      FACEVALUE: 1000,
+      ISSUESIZEPLACED: 5_000_000,
+      LISTLEVEL: 1,
+    };
+    const corpOk = passesHardFilters(corpBase, { ofzOnly: false });
+    assert("corp_list1_size_ok", corpOk.ok, corpOk.reason);
+    const corpL3 = passesHardFilters({ ...corpBase, LISTLEVEL: 3 }, { ofzOnly: false });
+    assert("corp_list3_reject", !corpL3.ok && /LISTLEVEL/.test(corpL3.reason || ""), corpL3.reason);
+    const corpTiny = passesHardFilters(
+      { ...corpBase, ISSUESIZEPLACED: 500_000 },
+      { ofzOnly: false }
+    );
+    assert(
+      "corp_small_issue_reject",
+      !corpTiny.ok && /объём/.test(corpTiny.reason || ""),
+      corpTiny.reason
+    );
+    const ofzNoList = passesHardFilters(
+      {
+        SECID: "SU26218RMFS6",
+        SHORTNAME: "ОФЗ 26218",
+        COUPONPERIOD: 182,
+        EFFECTIVEYIELD: 16.0,
+        ZSPREADBP: 10,
+        AVG_VOLUME_20D: 2e9,
+      },
+      { ofzOnly: true }
+    );
+    assert("ofz_skips_corp_listing", ofzNoList.ok, ofzNoList.reason);
+
+    const now = new Date(Date.UTC(2026, 11, 2)); // 2026-12-02
+    const noteNear = offerNote({ OFFERDATE: "2027-06-02" }, now);
+    assert("offer_note_6m", noteNear === "Оферта через 6 мес", noteNear);
+    const noteFar = offerNote({ OFFERDATE: "2028-12-02" }, now);
+    assert("offer_note_far_null", noteFar == null, String(noteFar));
+    assert(
+      "outstanding_rub",
+      issueOutstandingRub({ ISSUESIZEPLACED: 3_000_000, FACEVALUE: 1000 }) === 3e9
+    );
+
     // compareSignals: edge = stockPot - bondYtm
     BA.lastScan = {
       ok: true,
@@ -1338,8 +1524,13 @@
   BA.couponType = couponType;
   BA.issuerAllowed = issuerAllowed;
   BA.passesHardFilters = passesHardFilters;
+  BA.passesCorpListingFilters = passesCorpListingFilters;
+  BA.issueOutstandingRub = issueOutstandingRub;
+  BA.offerNote = offerNote;
+  BA.parseIssDate = parseIssDate;
   BA.normalizeValtoday = normalizeValtoday;
   BA.getAverageVolume = getAverageVolume;
+  BA.MIN_CORP_OUTSTANDING_RUB = MIN_CORP_OUTSTANDING_RUB;
   BA.durationYears = durationYears;
   BA.getMaxDurationYears = getMaxDurationYears;
   BA.getOfzOnly = getOfzOnly;

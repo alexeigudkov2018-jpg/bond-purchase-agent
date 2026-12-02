@@ -3247,7 +3247,7 @@ __BOND_AGENT_CSS__
     <div class="ba-head">
       <div>
         <h2>Агент по облигациям</h2>
-        <p class="hint">Фильтры MOEX ISS + пресеты тенора (короткие/средние смягчают G-спред и оборот). Не совет.</p>
+        <p class="hint">Фильтры MOEX ISS + пресеты тенора; корп. — LISTLEVEL 1|2 и объём ≥ 3 млрд (без рейтинга из API). Не совет.</p>
       </div>
       <div class="ba-controls">
         <button type="button" id="baScanBtn">Сканировать облигации</button>
@@ -3298,12 +3298,15 @@ __BOND_AGENT_CSS__
             <th class="num">YSPREAD</th>
             <th class="num">VALTODAY, млрд</th>
             <th class="num">Ср. оборот 20д (млрд)</th>
+            <th class="num">Уровень</th>
+            <th class="num">Объём в обращении (млрд)</th>
+            <th>Примечание</th>
           </tr>
         </thead>
         <tbody id="baBondBody"></tbody>
       </table>
     </div>
-    <p class="ba-meta">Ликвидность: средний VALUE за торговые дни с оборотом &gt; 0 (ISS history, кеш 24ч), порог ≥ 1 млрд ₽/день. G-спред — % (ZSPREADBP / 100). Debug: «Показать все» отключает жёсткие фильтры.</p>
+    <p class="ba-meta">Ликвидность: средний VALUE за торговые дни с оборотом &gt; 0 (ISS history, кеш 24ч). Корп.: LISTLEVEL 1|2 + объём ≥ 3 млрд ₽; оферта &lt;1г — в «Примечание». Рейтинг — белый список (не ACRA API). G-спред — % (ZSPREADBP / 100).</p>
   </div>
 </section>
 
