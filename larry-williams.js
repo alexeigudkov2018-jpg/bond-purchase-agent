@@ -7,7 +7,7 @@
   "use strict";
 
   const LW = {
-    version: "1.3.2",
+    version: "1.3.3",
     charts: null,
     series: null,
     syncing: false,
@@ -49,6 +49,65 @@
   function num(v) {
     const n = Number(v);
     return Number.isFinite(n) ? n : null;
+  }
+
+  /** Penny names (TGKA ≈ 0.0047) must not render as toFixed(2) → "0.00". */
+  function formatPrice(v) {
+    const n = num(v);
+    if (n == null) return "—";
+    const a = Math.abs(n);
+    if (a === 0) return "0";
+    if (a < 0.01) return n.toFixed(6);
+    if (a < 1) return n.toFixed(4);
+    if (a < 10) return n.toFixed(3);
+    return n.toFixed(2);
+  }
+
+  function priceFormatOpts(samplePrice) {
+    const a = Math.abs(num(samplePrice) || 0);
+    if (a > 0 && a < 0.01) return { type: "price", precision: 6, minMove: 0.000001 };
+    if (a > 0 && a < 1) return { type: "price", precision: 4, minMove: 0.0001 };
+    if (a > 0 && a < 10) return { type: "price", precision: 3, minMove: 0.001 };
+    return { type: "price", precision: 2, minMove: 0.01 };
+  }
+
+  function isValidClose(v) {
+    const n = num(v);
+    return n != null && n > 0;
+  }
+
+  function lastValidClose(bars) {
+    if (!bars || !bars.length) return null;
+    for (let i = bars.length - 1; i >= 0; i--) {
+      if (isValidClose(bars[i] && bars[i].close)) return num(bars[i].close);
+    }
+    return null;
+  }
+
+  function barsDataQuality(bars, ticker) {
+    const list = Array.isArray(bars) ? bars : [];
+    const last = list.length ? list[list.length - 1] : null;
+    const lastClose = last ? num(last.close) : null;
+    const valid = isValidClose(lastClose);
+    if (!valid) {
+      const t = ticker || "?";
+      if (typeof console !== "undefined") {
+        console.error(
+          `Ошибка данных: цена закрытия для ${t} равна ${lastClose == null ? "NaN/null" : lastClose}. Проверьте API`
+        );
+      }
+    }
+    return {
+      ok: valid && list.length >= 30,
+      lastClose,
+      reason: !list.length
+        ? "нет баров"
+        : !valid
+          ? "close<=0 или NaN"
+          : list.length < 30
+            ? "мало истории"
+            : "",
+    };
   }
 
   function safeDiv(a, b) {
@@ -786,14 +845,19 @@
    */
   function signalFromPack(pack) {
     const bars = (pack && pack.bars) || [];
-    const lastBar = bars.length ? bars[bars.length - 1] : null;
-    const price = lastBar ? num(lastBar.close) : null;
+    const quality = barsDataQuality(bars, (pack && pack.__ticker) || "");
+    const price = quality.lastClose;
     const mfi = lastFinite(pack && pack.mfi);
     const trend = lastFinite(pack && pack.willtrend);
     const season = lastFinite(pack && pack.seasonal10);
     const seasonUp = seasonalRising(pack && pack.seasonal10, 5);
     const seasonDown = seasonUp === false;
-    const trendAbove = price != null && trend != null ? price > trend : null;
+    // Relative epsilon so penny names (TGKA ~0.004) don't false-trigger price vs WillTrend.
+    let trendAbove = null;
+    if (price != null && trend != null && isValidClose(price) && Number.isFinite(trend)) {
+      const eps = Math.max(Math.abs(trend) * 1e-6, Math.abs(price) * 1e-6, 1e-12);
+      trendAbove = price > trend + eps;
+    }
     const willTrendTurningUp = seriesTurningUp(pack && pack.willtrend, 3);
     const bouncing = trendAbove === true || willTrendTurningUp === true;
     const stillFalling = trendAbove === false && willTrendTurningUp !== true;
@@ -805,7 +869,13 @@
     let emoji = "🟡";
     let reason = "Нет ясного сетапа — ждать подтверждения";
 
-    if (mfi != null && mfi > 70 && (trendAbove === false || seasonDown)) {
+    if (!quality.ok) {
+      tone = "nodata";
+      label = "Нет данных";
+      badge = "НЕТ ДАННЫХ";
+      emoji = "⚪";
+      reason = `Неполные котировки (${quality.reason || "close<=0"}) — сигнал отключён`;
+    } else if (mfi != null && mfi > 70 && (trendAbove === false || seasonDown)) {
       tone = "sell";
       label = "Продавать";
       badge = "СИГНАЛ НА ПРОДАЖУ";
@@ -909,6 +979,7 @@
     const bars = getBars(ticker);
     const hist = getHistory(ticker);
     const pack = computeAll(bars, hist);
+    pack.__ticker = ticker;
     return pack;
   }
 
@@ -995,9 +1066,12 @@
     if (btn) btn.disabled = false;
     const buys = Object.keys(LW.scanResults).filter((t) => LW.scanResults[t].tone === "buy").length;
     const sells = Object.keys(LW.scanResults).filter((t) => LW.scanResults[t].tone === "sell").length;
-    const waits = list.length - buys - sells;
-    if (status) status.textContent = `Готово: ${list.length} · 🟢 Купить ${buys} · 🟡 Ждать ${waits} · 🔴 Продавать ${sells}`;
-    console.log("[LW.scanAllTickers] done", { buys, sells, waits });
+    const nodata = Object.keys(LW.scanResults).filter((t) => LW.scanResults[t].tone === "nodata").length;
+    const waits = list.length - buys - sells - nodata;
+    if (status) {
+      status.textContent = `Готово: ${list.length} · 🟢 ${buys} · 🟡 ${waits} · 🔴 ${sells} · ⚪ нет данных ${nodata}`;
+    }
+    console.log("[LW.scanAllTickers] done", { buys, sells, waits, nodata });
     renderSignalTable(list, LW.currentTicker);
     return LW.scanResults;
   }
@@ -1051,7 +1125,10 @@
       const chart = LightweightCharts.createChart(el, themeChart(heights[idx]));
       charts[id] = chart;
       if (id === "lwPrice") {
-        series.price = chart.addCandlestickSeries(candleOpts());
+        series.price = chart.addCandlestickSeries({
+          ...candleOpts(),
+          priceFormat: priceFormatOpts(1),
+        });
         // WillTrend lives on the price scale (overlay), matching LW / StockCharts usage.
         series.willTrendOverlay = chart.addLineSeries({
           color:
@@ -1060,6 +1137,7 @@
           priceLineVisible: false,
           lastValueVisible: true,
           title: "WillTrend",
+          priceFormat: priceFormatOpts(1),
         });
       } else if (id === "lwDynamic") {
         series.dynamicLine = chart.addLineSeries({
@@ -1068,6 +1146,7 @@
           lineWidth: 2,
           priceLineVisible: false,
           lastValueVisible: true,
+          priceFormat: priceFormatOpts(1),
         });
         series.dynamicHist = chart.addHistogramSeries({
           priceLineVisible: false,
@@ -1217,9 +1296,9 @@
       else if (mode === "willtrend") {
         const lastT = lastFinite(pack.willtrend);
         note.textContent =
-          lastT == null
+          lastT == null || !isValidClose(lastT)
             ? "WillTrend · typical price на шкале цены"
-            : `WillTrend · цена ${lastT.toFixed(2)}`;
+            : `WillTrend · цена ${formatPrice(lastT)}`;
       } else note.textContent = `5-я панель: ${meta.label}`;
     }
     try {
@@ -1298,16 +1377,27 @@
     const histBars = getHistory(LW.currentTicker);
     const usingMock = !(pageData().candles && pageData().candles.bars && pageData().candles.bars[LW.currentTicker] && pageData().candles.bars[LW.currentTicker].length);
     const pack = computeAll(rawBars, histBars);
+    pack.__ticker = LW.currentTicker;
     LW.lastPack = pack;
     const bars = pack.bars;
     if (!bars.length) return;
 
+    const quality = barsDataQuality(bars, LW.currentTicker);
+    const samplePx = quality.lastClose || lastValidClose(bars) || 1;
+    const fmt = priceFormatOpts(samplePx);
+    try {
+      LW.series.price.applyOptions({ priceFormat: fmt });
+      if (LW.series.willTrendOverlay) LW.series.willTrendOverlay.applyOptions({ priceFormat: fmt });
+      if (LW.series.dynamicLine) LW.series.dynamicLine.applyOptions({ priceFormat: fmt });
+    } catch (e) {}
+
     const priceMeta = document.getElementById("lwPriceMeta");
     if (priceMeta) {
-      const last = bars[bars.length - 1];
       priceMeta.textContent = usingMock
         ? `панель 1 · DEMO ${bars.length} бар`
-        : `панель 1 · ${LW.currentTicker} · ${bars.length} свечей · закр. ${Number(last.close).toFixed(2)}`;
+        : quality.ok
+          ? `панель 1 · ${LW.currentTicker} · ${bars.length} свечей · закр. ${formatPrice(quality.lastClose)}`
+          : `панель 1 · ${LW.currentTicker} · ОШИБКА ДАННЫХ (close=${quality.lastClose == null ? "NaN" : quality.lastClose})`;
     }
 
     LW.series.price.setData(
@@ -1319,8 +1409,13 @@
         close: b.close,
       }))
     );
+    // Do not paint WillTrend over invalid/zero closes — avoids false 0.00 signals.
     if (LW.series.willTrendOverlay) {
-      LW.series.willTrendOverlay.setData(lineSeries(bars, pack.willtrend));
+      if (quality.ok) {
+        LW.series.willTrendOverlay.setData(lineSeries(bars, pack.willtrend));
+      } else {
+        LW.series.willTrendOverlay.setData([]);
+      }
     }
     LW.series.lwSeason1.setData(lineSeries(bars, pack.seasonal1));
     LW.series.lwSeason10.setData(lineSeries(bars, pack.seasonal10));
@@ -1328,7 +1423,13 @@
     LW.series.mfiHi.setData(lineSeries(bars, bars.map(() => 80)));
     LW.series.mfiLo.setData(lineSeries(bars, bars.map(() => 20)));
 
-    redrawDynamicPanel(pack);
+    if (quality.ok) redrawDynamicPanel(pack);
+    else if (LW.series.dynamicLine && LW.series.dynamicHist) {
+      LW.series.dynamicLine.setData([]);
+      LW.series.dynamicHist.setData([]);
+      const note = document.getElementById("lwCycleNote");
+      if (note) note.textContent = "WillTrend скрыт: некорректная цена закрытия";
+    }
 
     const signal = updateDetailedVerdict(LW.currentTicker, pack);
     LW.scanResults[LW.currentTicker] = signal;
@@ -1780,9 +1881,15 @@
     const waitSig = signalFromPack(pack);
     assert(
       "signal_tone_valid",
-      waitSig.tone === "buy" || waitSig.tone === "sell" || waitSig.tone === "wait",
+      waitSig.tone === "buy" || waitSig.tone === "sell" || waitSig.tone === "wait" || waitSig.tone === "nodata",
       waitSig.tone
     );
+
+    // Penny quotes (TGKA-like) must format with >2 decimals — not "0.00".
+    assert("format_penny_price", formatPrice(0.00465) === "0.004650", formatPrice(0.00465));
+    const zeroBars = buildMockBars(40).map((b) => ({ ...b, open: 0, high: 0, low: 0, close: 0, volume: 1 }));
+    const nodataSig = signalFromPack({ bars: zeroBars, mfi: zeroBars.map(() => 80), willtrend: zeroBars.map(() => 0), seasonal10: zeroBars.map(() => 1) });
+    assert("signal_nodata_on_zero_close", nodataSig.tone === "nodata", nodataSig.label);
 
     const failed = results.filter((r) => !r.ok);
     const summary = {
@@ -1834,6 +1941,8 @@
   LW.cycleForecast = cycleForecast;
   LW.verdictFrom = verdictFrom;
   LW.signalFromPack = signalFromPack;
+  LW.formatPrice = formatPrice;
+  LW.barsDataQuality = barsDataQuality;
   LW.updateDetailedVerdict = updateDetailedVerdict;
   LW.scanAllTickers = scanAllTickers;
   LW.renderSignalTable = renderSignalTable;

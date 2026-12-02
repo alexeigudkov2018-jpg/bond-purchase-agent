@@ -138,9 +138,16 @@
 #tab-larry .lw-sig-dot--buy { background: var(--lw-buy); box-shadow: 0 0 0 2px rgba(27,107,58,0.2); }
 #tab-larry .lw-sig-dot--sell { background: var(--lw-sell); box-shadow: 0 0 0 2px rgba(166,38,38,0.2); }
 #tab-larry .lw-sig-dot--wait { background: var(--lw-wait); box-shadow: 0 0 0 2px rgba(138,90,18,0.2); }
+#tab-larry .lw-sig-dot--nodata { background: #8a8680; box-shadow: 0 0 0 2px rgba(100,100,100,0.2); }
 #tab-larry .lw-signal-status--buy { color: var(--lw-buy); font-weight: 600; }
 #tab-larry .lw-signal-status--sell { color: var(--lw-sell); font-weight: 600; }
 #tab-larry .lw-signal-status--wait { color: var(--lw-wait); font-weight: 600; }
+#tab-larry .lw-signal-status--nodata { color: #6b6760; font-weight: 600; }
+#tab-larry .lw-verdict--nodata {
+  border-left-color: #8a8680;
+  background: rgba(100, 100, 100, 0.08);
+}
+#tab-larry .lw-verdict--nodata .lw-verdict-badge { color: #6b6760; background: rgba(100,100,100,0.12); }
 
 /* Pane toggles */
 #tab-larry .lw-pane-toggles {
