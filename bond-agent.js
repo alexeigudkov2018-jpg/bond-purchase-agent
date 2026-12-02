@@ -6,10 +6,12 @@
   "use strict";
 
   const BA = {
-    version: "1.5.0",
+    version: "1.6.0",
     lastScan: null,
     scanning: false,
     debugMode: false,
+    /** Активный тенор-пресет: short2|short3|mid5|mid7|strict|null */
+    tenorPreset: "strict",
   };
 
   const ISS = "https://iss.moex.com/iss";
@@ -27,6 +29,64 @@
   const AVG_VOL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
   /** Макс. дюрация по умолчанию (лет). ISS DURATION — в днях. */
   const DEFAULT_MAX_DURATION_YEARS = 10;
+  /** По умолчанию G-спред строго > 0 б.п. */
+  const DEFAULT_MIN_ZSPREAD_BP = 0;
+  /**
+   * Пресеты «короткие → средние»: мягче оборот и G-спред, иначе коротких ОФЗ нет.
+   * minZSpreadBp: порог «≥» в б.п. (для strict используем строго > 0).
+   */
+  const TENOR_PRESETS = {
+    short2: {
+      id: "short2",
+      label: "Короткие ≤2г",
+      maxDurationYears: 2,
+      ytmMin: 12,
+      ytmMax: 20,
+      minAvgVolume20d: 150_000_000,
+      minZSpreadBp: -50,
+      zSpreadStrictGt: false,
+    },
+    short3: {
+      id: "short3",
+      label: "≤3г",
+      maxDurationYears: 3,
+      ytmMin: 12,
+      ytmMax: 20,
+      minAvgVolume20d: 200_000_000,
+      minZSpreadBp: -40,
+      zSpreadStrictGt: false,
+    },
+    mid5: {
+      id: "mid5",
+      label: "≤5г",
+      maxDurationYears: 5,
+      ytmMin: 13,
+      ytmMax: 20,
+      minAvgVolume20d: 350_000_000,
+      minZSpreadBp: -25,
+      zSpreadStrictGt: false,
+    },
+    mid7: {
+      id: "mid7",
+      label: "Средние ≤7г",
+      maxDurationYears: 7,
+      ytmMin: 13,
+      ytmMax: 20,
+      minAvgVolume20d: 500_000_000,
+      minZSpreadBp: -15,
+      zSpreadStrictGt: false,
+    },
+    strict: {
+      id: "strict",
+      label: "Строгий",
+      maxDurationYears: 10,
+      ytmMin: YTM_MIN,
+      ytmMax: YTM_MAX,
+      minAvgVolume20d: MIN_AVG_VOLUME_20D,
+      minZSpreadBp: DEFAULT_MIN_ZSPREAD_BP,
+      zSpreadStrictGt: true,
+    },
+  };
 
   /** Корпоративные AAA/AA (белый список). Alias: WHITELIST_AAA_AA. */
   const WHITE_AAA_AA = [
@@ -262,19 +322,32 @@
 
     const z = num(row.ZSPREADBP);
     if (z == null || !Number.isFinite(z)) return { ok: false, reason: "ZSPREADBP null/NaN" };
-    if (!(z > 0)) return { ok: false, reason: `ZSPREADBP ${z} ≤ 0` };
+    const minZ =
+      num(opts && opts.minZSpreadBp) != null ? num(opts.minZSpreadBp) : DEFAULT_MIN_ZSPREAD_BP;
+    const zStrict = opts && opts.zSpreadStrictGt === false ? false : true;
+    if (zStrict) {
+      if (!(z > minZ)) return { ok: false, reason: `ZSPREADBP ${z} ≤ ${minZ}` };
+    } else if (z < minZ) {
+      return { ok: false, reason: `ZSPREADBP ${z} < ${minZ}` };
+    }
 
     const ySpread = num(row.YSPREAD);
-    if (ySpread != null && Number.isFinite(ySpread) && !(ySpread > 0)) {
-      return { ok: false, reason: `YSPREAD ${ySpread} ≤ 0` };
+    if (ySpread != null && Number.isFinite(ySpread)) {
+      if (zStrict) {
+        if (!(ySpread > 0)) return { ok: false, reason: `YSPREAD ${ySpread} ≤ 0` };
+      } else if (ySpread < minZ) {
+        return { ok: false, reason: `YSPREAD ${ySpread} < ${minZ}` };
+      }
     }
 
     const avgVol = num(row.AVG_VOLUME_20D);
     if (avgVol == null || !Number.isFinite(avgVol)) {
       return { ok: false, reason: "AVG_VOLUME_20D null/NaN" };
     }
-    if (avgVol < MIN_AVG_VOLUME_20D) {
-      return { ok: false, reason: `ср. оборот 20д ${avgVol} < 1 млрд` };
+    const minAvg =
+      num(opts && opts.minAvgVolume20d) != null ? num(opts.minAvgVolume20d) : MIN_AVG_VOLUME_20D;
+    if (avgVol < minAvg) {
+      return { ok: false, reason: `ср. оборот 20д ${avgVol} < ${minAvg}` };
     }
 
     return {
@@ -483,8 +556,26 @@
   async function scanBonds(options) {
     const opts = options || {};
     const onProgress = typeof opts.onProgress === "function" ? opts.onProgress : null;
+    const preset =
+      (opts.tenorPreset && TENOR_PRESETS[opts.tenorPreset]) ||
+      (BA.tenorPreset && TENOR_PRESETS[BA.tenorPreset]) ||
+      TENOR_PRESETS.strict;
     const minAvg =
-      num(opts.minAvgVolume20d) != null ? num(opts.minAvgVolume20d) : MIN_AVG_VOLUME_20D;
+      num(opts.minAvgVolume20d) != null
+        ? num(opts.minAvgVolume20d)
+        : num(preset.minAvgVolume20d) != null
+          ? num(preset.minAvgVolume20d)
+          : MIN_AVG_VOLUME_20D;
+    const minZSpreadBp =
+      num(opts.minZSpreadBp) != null
+        ? num(opts.minZSpreadBp)
+        : num(preset.minZSpreadBp) != null
+          ? num(preset.minZSpreadBp)
+          : DEFAULT_MIN_ZSPREAD_BP;
+    const zSpreadStrictGt =
+      opts.zSpreadStrictGt != null
+        ? !!opts.zSpreadStrictGt
+        : preset.zSpreadStrictGt !== false;
     const maxDurYears =
       num(opts.maxDurationYears) != null ? num(opts.maxDurationYears) : getMaxDurationYears();
     const ofzOnly = opts.ofzOnly != null ? !!opts.ofzOnly : getOfzOnly();
@@ -598,6 +689,9 @@
           ofzOnly,
           ytmMin: ytmRange.min,
           ytmMax: ytmRange.max,
+          minAvgVolume20d: minAvg,
+          minZSpreadBp,
+          zSpreadStrictGt,
         });
         if (verdict.ok && num(row.AVG_VOLUME_20D) < minAvg) {
           rejected.push({ SECID: row.SECID, reason: `AVG_VOLUME_20D < порога ${minAvg}` });
@@ -651,12 +745,15 @@
         ofzOnly,
         ytmMin: ytmRange.min,
         ytmMax: ytmRange.max,
+        tenorPreset: preset.id,
+        minZSpreadBp,
+        zSpreadStrictGt,
         warning:
           "Рейтинг (AAA/AA/A) определяется эвристически через белый список, так как MOEX ISS API не отдаёт рейтинги бесплатно. Для точного рейтинга нужна подписка ЦКИ (/iss/cci/rating/). Ликвидность: средний VALUE за торговые дни с оборотом > 0 (окно ~20 сессий), порог ≥ 1 млрд ₽/день.",
       };
       BA.lastScan = result;
       setStatus(
-        `Готово: ${passed.length} бумаг · ${ofzOnly ? "ОФЗ" : "ОФЗ+корп"} · YTM ${ytmRange.min}–${ytmRange.max}% · ср. оборот ≥ ${(minAvg / 1e9).toFixed(1)} млрд · дюр. ≤ ${maxDurYears} г · ${result.elapsedMs} мс`
+        `Готово: ${passed.length} · ${preset.label} · ${ofzOnly ? "ОФЗ" : "ОФЗ+корп"} · YTM ${ytmRange.min}–${ytmRange.max}% · оборот ≥ ${(minAvg / 1e9).toFixed(2)} млрд · G≥${minZSpreadBp}б.п. · дюр. ≤ ${maxDurYears} г · ${result.elapsedMs} мс`
       );
       renderBondTable(passed);
       renderWarning(result.warning);
@@ -945,7 +1042,7 @@
         empty.hidden = false;
         empty.textContent = debug
           ? "DEBUG: ISS не вернул строк с YTM/оборотом."
-          : "Нет бумаг после жёстких фильтров (коридор YTM, G-спред > 0, ср. оборот 20д ≥ 1 млрд ₽, дюрация / ОФЗ).";
+          : "Нет бумаг после фильтров (YTM / G-спред / оборот / дюрация / ОФЗ). Попробуйте пресет «Короткие ≤2г».";
       }
       return;
     }
@@ -971,6 +1068,51 @@
       .join("");
   }
 
+  function markTenorButtons(activeId) {
+    if (typeof document === "undefined") return;
+    document.querySelectorAll("[data-ba-tenor]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-ba-tenor") === activeId);
+    });
+  }
+
+  function collectScanOpts(extra) {
+    const yr = getYtmRange();
+    const preset = TENOR_PRESETS[BA.tenorPreset] || TENOR_PRESETS.strict;
+    return Object.assign(
+      {
+        debug: BA.debugMode,
+        tenorPreset: preset.id,
+        maxDurationYears: getMaxDurationYears(),
+        ofzOnly: getOfzOnly(),
+        ytmMin: yr.min,
+        ytmMax: yr.max,
+        minAvgVolume20d: preset.minAvgVolume20d,
+        minZSpreadBp: preset.minZSpreadBp,
+        zSpreadStrictGt: preset.zSpreadStrictGt,
+      },
+      extra || {}
+    );
+  }
+
+  /** Кнопки коротких/средних теноров: ставят дюрацию, YTM и мягкие пороги. */
+  function applyTenorPreset(id, runScan) {
+    const preset = TENOR_PRESETS[id] || TENOR_PRESETS.strict;
+    BA.tenorPreset = preset.id;
+    markTenorButtons(preset.id);
+    if (typeof document !== "undefined") {
+      const dur = document.getElementById("baMaxDuration");
+      const yMin = document.getElementById("baYtmMin");
+      const yMax = document.getElementById("baYtmMax");
+      if (dur) dur.value = String(preset.maxDurationYears);
+      if (yMin) yMin.value = String(preset.ytmMin);
+      if (yMax) yMax.value = String(preset.ytmMax);
+    }
+    if (runScan !== false) {
+      return scanBonds(collectScanOpts());
+    }
+    return Promise.resolve(null);
+  }
+
   function wireUi() {
     const btn = typeof document !== "undefined" ? document.getElementById("baScanBtn") : null;
     if (btn && typeof btn.addEventListener === "function" && !btn._baWired) {
@@ -978,14 +1120,7 @@
       btn.addEventListener("click", () => {
         const debugEl = document.getElementById("baDebugAll");
         BA.debugMode = !!(debugEl && debugEl.checked);
-        const yr = getYtmRange();
-        scanBonds({
-          debug: BA.debugMode,
-          maxDurationYears: getMaxDurationYears(),
-          ofzOnly: getOfzOnly(),
-          ytmMin: yr.min,
-          ytmMax: yr.max,
-        }).catch(() => {});
+        scanBonds(collectScanOpts()).catch(() => {});
       });
     }
     const dbg = typeof document !== "undefined" ? document.getElementById("baDebugAll") : null;
@@ -997,15 +1132,19 @@
     }
     function rescanIfNeeded() {
       if (BA.lastScan && BA.lastScan.ok && !BA.scanning) {
-        const yr = getYtmRange();
-        scanBonds({
-          debug: BA.debugMode,
-          maxDurationYears: getMaxDurationYears(),
-          ofzOnly: getOfzOnly(),
-          ytmMin: yr.min,
-          ytmMax: yr.max,
-        }).catch(() => {});
+        scanBonds(collectScanOpts()).catch(() => {});
       }
+    }
+    if (typeof document !== "undefined") {
+      document.querySelectorAll("[data-ba-tenor]").forEach((el) => {
+        if (el._baWired) return;
+        el._baWired = true;
+        el.addEventListener("click", () => {
+          const id = el.getAttribute("data-ba-tenor");
+          applyTenorPreset(id, true).catch(() => {});
+        });
+      });
+      markTenorButtons(BA.tenorPreset || "strict");
     }
     const ofz = typeof document !== "undefined" ? document.getElementById("baOfzOnly") : null;
     if (ofz && typeof ofz.addEventListener === "function" && !ofz._baWired) {
@@ -1144,6 +1283,27 @@
     );
     assert("ytm_manual_allows_13_5", lowOk.ok, lowOk.reason);
 
+    const softZ = passesHardFilters(
+      {
+        SECID: "SU29020RMFS3",
+        SHORTNAME: "ОФЗ 29020",
+        COUPONPERIOD: 182,
+        EFFECTIVEYIELD: 14.5,
+        ZSPREADBP: -20,
+        AVG_VOLUME_20D: 0.2e9,
+      },
+      {
+        ofzOnly: true,
+        ytmMin: 12,
+        ytmMax: 20,
+        minAvgVolume20d: 0.15e9,
+        minZSpreadBp: -50,
+        zSpreadStrictGt: false,
+      }
+    );
+    assert("tenor_soft_allows_neg_z", softZ.ok, softZ.reason);
+    assert("tenor_preset_short2", TENOR_PRESETS.short2.maxDurationYears === 2);
+
     // compareSignals: edge = stockPot - bondYtm
     BA.lastScan = {
       ok: true,
@@ -1184,6 +1344,8 @@
   BA.getMaxDurationYears = getMaxDurationYears;
   BA.getOfzOnly = getOfzOnly;
   BA.getYtmRange = getYtmRange;
+  BA.applyTenorPreset = applyTenorPreset;
+  BA.TENOR_PRESETS = TENOR_PRESETS;
   BA.fmtGSpreadPct = fmtGSpreadPct;
   BA.WHITELIST_AAA_AA = WHITELIST_AAA_AA;
   BA.runTests = runTests;

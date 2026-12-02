@@ -3247,7 +3247,7 @@ __BOND_AGENT_CSS__
     <div class="ba-head">
       <div>
         <h2>Агент по облигациям</h2>
-        <p class="hint">Фильтры MOEX ISS: флоатеры/простые, ОФЗ/whitelist, коридор YTM (вручную), G-спред &gt; 0, ср. оборот 20д ≥ 1 млрд ₽, дюрация ≤ лимита. Не совет.</p>
+        <p class="hint">Фильтры MOEX ISS + пресеты тенора (короткие/средние смягчают G-спред и оборот). Не совет.</p>
       </div>
       <div class="ba-controls">
         <button type="button" id="baScanBtn">Сканировать облигации</button>
@@ -3272,6 +3272,14 @@ __BOND_AGENT_CSS__
           Показать все (без фильтров)
         </label>
         <span id="baScanStatus">Сканер не запускался</span>
+      </div>
+      <div class="ba-presets" id="baTenorPresets">
+        <span class="ba-presets-label">Тенор (короткие → средние):</span>
+        <button type="button" data-ba-tenor="short2">Короткие ≤2г</button>
+        <button type="button" data-ba-tenor="short3">≤3г</button>
+        <button type="button" data-ba-tenor="mid5">≤5г</button>
+        <button type="button" data-ba-tenor="mid7">Средние ≤7г</button>
+        <button type="button" data-ba-tenor="strict" class="active">Строгий</button>
       </div>
     </div>
     <div class="ba-warning" id="baRatingWarning"></div>

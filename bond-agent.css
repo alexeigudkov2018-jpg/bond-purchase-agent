@@ -66,6 +66,40 @@
   font-size: 12.5px;
 }
 
+#tab-bonds .ba-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+#tab-bonds .ba-presets-label {
+  font-size: 12px;
+  opacity: 0.8;
+  margin-right: 2px;
+}
+
+#tab-bonds .ba-presets button {
+  appearance: none;
+  border: 1px solid var(--rule, #b89856);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+
+#tab-bonds .ba-presets button:hover {
+  background: rgba(184, 152, 86, 0.12);
+}
+
+#tab-bonds .ba-presets button.active {
+  background: rgba(184, 152, 86, 0.22);
+  font-weight: 600;
+}
+
 #tab-bonds #baMaxDuration {
   width: 4.5rem;
   font: inherit;
