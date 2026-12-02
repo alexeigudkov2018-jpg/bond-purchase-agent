@@ -2063,7 +2063,9 @@ def _inline_larry_williams_assets() -> tuple[str, str]:
     css = LARRY_CSS.read_text(encoding="utf-8")
     js = LARRY_JS.read_text(encoding="utf-8")
     js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
-    css_block = f"<!-- LARRY_WILLIAMS_CSS_BEGIN -->\n<style>\n{css}\n</style>\n<!-- LARRY_WILLIAMS_CSS_END -->"
+    # Placeholder sits inside the page <style> block — inject rules only,
+    # never a nested <style>…</style> (that closes the parent and dumps CSS as text).
+    css_block = f"/* LARRY_WILLIAMS_CSS_BEGIN */\n{css}\n/* LARRY_WILLIAMS_CSS_END */"
     js_block = f"<!-- LARRY_WILLIAMS_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- LARRY_WILLIAMS_SCRIPT_END -->"
     return css_block, js_block
 
