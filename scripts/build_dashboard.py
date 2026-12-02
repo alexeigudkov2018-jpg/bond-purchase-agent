@@ -3251,6 +3251,10 @@ __BOND_AGENT_CSS__
       </div>
       <div class="ba-controls">
         <button type="button" id="baScanBtn">Сканировать облигации</button>
+        <label class="ba-debug-label" for="baDebugAll">
+          <input type="checkbox" id="baDebugAll" />
+          Показать все (без фильтров)
+        </label>
         <span id="baScanStatus">Сканер не запускался</span>
       </div>
     </div>
@@ -3274,7 +3278,7 @@ __BOND_AGENT_CSS__
         <tbody id="baBondBody"></tbody>
       </table>
     </div>
-    <p class="ba-meta">* ZSPREADBP приближён из marketdata.ZSPREAD, если marketdata_yields пуст. YSPREAD в бесплатном ISS обычно отсутствует.</p>
+    <p class="ba-meta">G-спред в таблице — % годовых (ZSPREADBP / 100). * приближён из marketdata.ZSPREAD. YSPREAD в бесплатном ISS обычно отсутствует. Debug: «Показать все» отключает жёсткие фильтры.</p>
   </div>
 </section>
 

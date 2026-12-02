@@ -46,6 +46,33 @@
   opacity: 0.85;
 }
 
+#tab-bonds .ba-debug-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  cursor: pointer;
+  user-select: none;
+}
+
+#tab-bonds .ba-debug-label input {
+  margin: 0;
+}
+
+#tab-bonds .ba-table--debug th {
+  background: rgba(138, 106, 47, 0.16);
+}
+
+#tab-bonds .ba-type--other {
+  border-color: rgba(100, 100, 100, 0.4);
+  color: #666;
+}
+
+#tab-bonds .ba-double--empty {
+  border-left-color: #8a6a2f;
+  background: rgba(138, 106, 47, 0.1);
+}
+
 #tab-bonds .ba-warning {
   border-left: 3px solid #8a6a2f;
   background: rgba(138, 106, 47, 0.08);

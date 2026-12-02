@@ -6,9 +6,10 @@
   "use strict";
 
   const BA = {
-    version: "1.0.0",
+    version: "1.1.0",
     lastScan: null,
     scanning: false,
+    debugMode: false,
   };
 
   const ISS = "https://iss.moex.com/iss";
@@ -21,7 +22,7 @@
   /** Жёсткий порог ликвидности: 5 млрд ₽ оборота за сессию. */
   const MIN_VALTODAY = 5_000_000_000;
 
-  /** Корпоративные AAA/AA (белый список). */
+  /** Корпоративные AAA/AA (белый список). Alias: WHITELIST_AAA_AA. */
   const WHITE_AAA_AA = [
     "сбербанк",
     "сбер",
@@ -38,7 +39,14 @@
     "дом.рф",
     "дом рф",
     "аижк",
+    "металлоинвест",
+    "металлоинв",
+    "полиметалл",
+    "сибур",
+    "еврохим",
+    "eurochem",
   ];
+  const WHITELIST_AAA_AA = WHITE_AAA_AA;
 
   /** Корпоративные A с госучастием. */
   const WHITE_A_STATE = [
@@ -290,19 +298,59 @@
     return out;
   }
 
+  function toDisplayRow(row, extras) {
+    const kind = couponType(row);
+    const ytm = num(row.EFFECTIVEYIELD != null ? row.EFFECTIVEYIELD : row.YIELD);
+    let zBp = num(row.ZSPREADBP);
+    let zApprox = !!row._zSpreadApprox;
+    if (zBp == null && num(row.ZSPREAD) != null) {
+      // marketdata.ZSPREAD — пункты доходности (0.91) → б.п.
+      zBp = Math.round(num(row.ZSPREAD) * 100);
+      zApprox = true;
+    }
+    const val = num(row.VALTODAY);
+    return Object.assign(
+      {
+        SECID: row.SECID,
+        SHORTNAME: row.SHORTNAME,
+        NAME: row.NAME,
+        type: kind === "float" ? "Флоатер" : kind === "fixed" ? "Простая" : kind === "discount" ? "Дисконт" : "—",
+        typeKey: kind || "unknown",
+        EFFECTIVEYIELD: ytm,
+        DURATION: num(row.DURATION),
+        ZSPREADBP: zBp,
+        YSPREAD: num(row.YSPREAD),
+        VALTODAY: val,
+        VALTODAY_BLN: val == null ? null : val / 1e9,
+        COUPONPERIOD: num(row.COUPONPERIOD),
+        board: row.BOARDID,
+        zSpreadApprox: zApprox,
+        debug: false,
+      },
+      extras || {}
+    );
+  }
+
   /**
    * Главный сканер. Возвращает отсортированный по YTM↓ массив облигаций.
+   * options.debug / чекбокс baDebugAll — без жёстких фильтров (проверка загрузки данных).
    */
   async function scanBonds(options) {
     const opts = options || {};
     const onProgress = typeof opts.onProgress === "function" ? opts.onProgress : null;
     const minVal = num(opts.minValtoday) != null ? num(opts.minValtoday) : MIN_VALTODAY;
+    const debug =
+      opts.debug === true ||
+      BA.debugMode === true ||
+      (typeof document !== "undefined" &&
+        document.getElementById("baDebugAll") &&
+        document.getElementById("baDebugAll").checked);
 
     if (BA.scanning) throw new Error("scanBonds уже выполняется");
     BA.scanning = true;
     const t0 = Date.now();
     try {
-      setStatus("Загрузка TQOB / TQCB с MOEX ISS…");
+      setStatus("Загрузка TQOB / TQCB / PACT с MOEX ISS…");
       const maps = [];
       for (const board of BOARDS) {
         maps.push(await loadBoardUniverse(board, onProgress));
@@ -327,6 +375,35 @@
       }
 
       const universe = Array.from(merged.values());
+
+      // --- Debug mode: show all quotes with YTM / G-spread / turnover (no hard filters) ---
+      if (debug) {
+        setStatus(`DEBUG: без фильтров · ${universe.length} выпусков…`);
+        const all = universe
+          .map((row) => toDisplayRow(row, { debug: true, bucket: "debug" }))
+          .filter((r) => r.EFFECTIVEYIELD != null || r.VALTODAY != null || r.ZSPREADBP != null);
+        all.sort((a, b) => (num(b.EFFECTIVEYIELD) || -1e9) - (num(a.EFFECTIVEYIELD) || -1e9));
+        const result = {
+          ok: true,
+          debug: true,
+          asOf: new Date().toISOString(),
+          elapsedMs: Date.now() - t0,
+          universe: universe.length,
+          prefiltered: universe.length,
+          rejected: 0,
+          bonds: all,
+          filteredBonds: [],
+          minValtoday: minVal,
+          warning:
+            "DEBUG: жёсткие фильтры отключены. Рейтинг по-прежнему эвристический (белый список / ЦКИ).",
+        };
+        BA.lastScan = result;
+        setStatus(`DEBUG: показано ${all.length} / ${universe.length} · ${result.elapsedMs} мс`);
+        renderBondTable(all, { debug: true });
+        renderWarning(result.warning);
+        return result;
+      }
+
       setStatus(`Всего выпусков: ${universe.length}. Предфильтр купон / эмитент / оборот…`);
 
       // Cheap prefilter before per-SECID yield enrichment.
@@ -355,48 +432,42 @@
       const passed = [];
       const rejected = [];
       for (const row of pre) {
-        // Apply runtime minVal override into check via temp copy.
         const checkRow = { ...row };
         const verdict = passesHardFilters(checkRow);
-        // Re-check liquidity with override (passesHardFilters uses MIN_VALTODAY constant).
         if (verdict.ok && num(row.VALTODAY) < minVal) {
           rejected.push({ SECID: row.SECID, reason: `VALTODAY < порога ${minVal}` });
           continue;
         }
         if (!verdict.ok) {
-          // If only ZSPREADBP failed because enrichment missing, count as reject.
           rejected.push({ SECID: row.SECID, reason: verdict.reason });
           continue;
         }
-        passed.push({
-          SECID: row.SECID,
-          SHORTNAME: row.SHORTNAME,
-          NAME: row.NAME,
-          type: verdict.kind === "float" ? "Флоатер" : "Простая",
-          typeKey: verdict.kind,
-          EFFECTIVEYIELD: verdict.ytm,
-          DURATION: num(row.DURATION),
-          ZSPREADBP: verdict.zSpreadBp,
-          YSPREAD: verdict.ySpread,
-          VALTODAY: verdict.valtoday,
-          VALTODAY_BLN: verdict.valtoday / 1e9,
-          COUPONPERIOD: num(row.COUPONPERIOD),
-          bucket: verdict.issuer.bucket,
-          board: row.BOARDID,
-          zSpreadApprox: !!row._zSpreadApprox,
-        });
+        passed.push(
+          toDisplayRow(
+            {
+              ...row,
+              EFFECTIVEYIELD: verdict.ytm,
+              ZSPREADBP: verdict.zSpreadBp,
+              YSPREAD: verdict.ySpread,
+              VALTODAY: verdict.valtoday,
+            },
+            { bucket: verdict.issuer.bucket, type: verdict.kind === "float" ? "Флоатер" : "Простая", typeKey: verdict.kind }
+          )
+        );
       }
 
       passed.sort((a, b) => b.EFFECTIVEYIELD - a.EFFECTIVEYIELD);
 
       const result = {
         ok: true,
+        debug: false,
         asOf: new Date().toISOString(),
         elapsedMs: Date.now() - t0,
         universe: universe.length,
         prefiltered: pre.length,
         rejected: rejected.length,
         bonds: passed,
+        filteredBonds: passed,
         minValtoday: minVal,
         warning:
           "Рейтинг (AAA/AA/A) определяется эвристически через белый список, так как MOEX ISS API не отдаёт рейтинги бесплатно. Для точного рейтинга нужна подписка ЦКИ (/iss/cci/rating/).",
@@ -407,12 +478,23 @@
       );
       renderBondTable(passed);
       renderWarning(result.warning);
+      // Обновить двойной сигнал, если LW уже показал «Купить».
+      try {
+        const tone =
+          global.LarryWilliams &&
+          LarryWilliams.scanResults &&
+          LarryWilliams.currentTicker &&
+          LarryWilliams.scanResults[LarryWilliams.currentTicker]
+            ? LarryWilliams.scanResults[LarryWilliams.currentTicker].tone
+            : "";
+        if (tone === "buy") applyDoubleSignalToUi("Купить");
+      } catch (e) {}
       return result;
     } catch (err) {
       const msg = String(err && err.message ? err.message : err);
       setStatus(`Ошибка сканера: ${msg}`);
       console.error("[BondAgent.scanBonds]", err);
-      BA.lastScan = { ok: false, error: msg, bonds: [] };
+      BA.lastScan = { ok: false, error: msg, bonds: [], filteredBonds: [], debug: false };
       renderBondTable([]);
       throw err;
     } finally {
@@ -422,9 +504,9 @@
 
   /**
    * Двойной сигнал: акция «Купить» vs безрисковая облигация с высоким YTM.
+   * Если фильтрованный скан вернул 0 бумаг — отдельное сообщение.
    */
   function checkDoubleSignal(bondYTM, stockSignal) {
-    const ytm = num(bondYTM);
     const sig = String(stockSignal || "").toLowerCase();
     const isBuy =
       sig === "buy" ||
@@ -432,24 +514,43 @@
       sig.includes("покуп") ||
       sig === "🟢";
 
-    if (!isBuy || ytm == null || !(ytm > 15)) {
-      return { active: false, hint: "" };
+    if (!isBuy) return { active: false, hint: "", empty: false };
+
+    const scan = BA.lastScan;
+    const filtered =
+      scan && Array.isArray(scan.filteredBonds)
+        ? scan.filteredBonds
+        : scan && !scan.debug && Array.isArray(scan.bonds)
+          ? scan.bonds
+          : null;
+
+    if (scan && scan.ok && filtered && filtered.length === 0) {
+      return {
+        active: true,
+        empty: true,
+        hint: "Нет подходящих облигаций для сравнения (фильтры не пройдены)",
+      };
+    }
+
+    const ytm = num(bondYTM);
+    if (ytm == null || !(ytm > 15)) {
+      return { active: false, hint: "", empty: false };
     }
     const hint = `Сравните: акция дает потенциал роста, но ОФЗ с YTM ${ytm.toFixed(1)}% — безрисковая альтернатива`;
-    return { active: true, hint, bondYTM: ytm };
+    return { active: true, empty: false, hint, bondYTM: ytm };
   }
 
   function bestBondYtm(bonds) {
-    const list = bonds || (BA.lastScan && BA.lastScan.bonds) || [];
+    const list =
+      bonds ||
+      (BA.lastScan && !BA.lastScan.debug && BA.lastScan.filteredBonds) ||
+      (BA.lastScan && !BA.lastScan.debug && BA.lastScan.bonds) ||
+      [];
     let best = null;
     for (const b of list) {
       const y = num(b.EFFECTIVEYIELD);
       if (y == null) continue;
       if (best == null || y > best) best = y;
-    }
-    // Fallback: КБД 10Y из KPI терминала, если сканер пуст (часто при G-спреде ≤ 0 у ОФЗ).
-    if (best == null && global.DATA && DATA.kpi && DATA.kpi.ofz10) {
-      best = num(DATA.kpi.ofz10.value);
     }
     return best;
   }
@@ -462,10 +563,12 @@
     if (!ds.active) {
       el.hidden = true;
       el.textContent = "";
+      el.classList.toggle("ba-double--empty", false);
       return;
     }
     el.hidden = false;
     el.textContent = ds.hint;
+    el.classList.toggle("ba-double--empty", !!ds.empty);
   }
 
   function setStatus(text) {
@@ -491,9 +594,14 @@
     return n.toFixed(0) + " д";
   }
 
-  function fmtBp(v) {
+  /**
+   * G-спред из ISS приходит в базисных пунктах (ZSPREADBP=300 → 3.00%).
+   * Никогда не печатаем «300.00%».
+   */
+  function fmtGSpreadPct(v) {
     const n = num(v);
-    return n == null ? "—" : n.toFixed(0);
+    if (n == null) return "—";
+    return (n / 100).toFixed(2) + "%";
   }
 
   function fmtBln(v) {
@@ -509,24 +617,29 @@
       .replace(/"/g, "&quot;");
   }
 
-  function renderBondTable(bonds) {
+  function renderBondTable(bonds, opts) {
     const body = document.getElementById("baBondBody");
     const empty = document.getElementById("baBondEmpty");
+    const wrap = document.getElementById("baBondTable");
     if (!body) return;
     const rows = Array.isArray(bonds) ? bonds : [];
+    const debug = !!(opts && opts.debug);
+    if (wrap) wrap.classList.toggle("ba-table--debug", debug);
     if (!rows.length) {
       body.innerHTML = "";
       if (empty) {
         empty.hidden = false;
-        empty.textContent =
-          "Нет бумаг после жёстких фильтров (YTM 14–20%, G-спред > 0, оборот ≥ 5 млрд ₽, белый список).";
+        empty.textContent = debug
+          ? "DEBUG: ISS не вернул строк с YTM/оборотом."
+          : "Нет бумаг после жёстких фильтров (YTM 14–20%, G-спред > 0, оборот ≥ 5 млрд ₽, белый список).";
       }
       return;
     }
     if (empty) empty.hidden = true;
     body.innerHTML = rows
       .map((b) => {
-        const typeCls = b.typeKey === "float" ? "ba-type--float" : "ba-type--fixed";
+        const typeCls =
+          b.typeKey === "float" ? "ba-type--float" : b.typeKey === "fixed" ? "ba-type--fixed" : "ba-type--other";
         return (
           `<tr data-secid="${escapeHtml(b.SECID)}">` +
           `<td class="mono">${escapeHtml(b.SECID)}</td>` +
@@ -534,8 +647,8 @@
           `<td><span class="ba-type ${typeCls}">${escapeHtml(b.type)}</span></td>` +
           `<td class="num">${fmtYtm(b.EFFECTIVEYIELD)}</td>` +
           `<td class="num">${fmtDur(b.DURATION)}</td>` +
-          `<td class="num">${fmtBp(b.ZSPREADBP)}${b.zSpreadApprox ? "*" : ""}</td>` +
-          `<td class="num">${b.YSPREAD == null ? "—" : fmtBp(b.YSPREAD)}</td>` +
+          `<td class="num">${fmtGSpreadPct(b.ZSPREADBP)}${b.zSpreadApprox ? "*" : ""}</td>` +
+          `<td class="num">${b.YSPREAD == null ? "—" : fmtGSpreadPct(b.YSPREAD)}</td>` +
           `<td class="num">${fmtBln(b.VALTODAY_BLN)}</td>` +
           `</tr>`
         );
@@ -548,7 +661,16 @@
     if (btn && typeof btn.addEventListener === "function" && !btn._baWired) {
       btn._baWired = true;
       btn.addEventListener("click", () => {
-        scanBonds().catch(() => {});
+        const debugEl = document.getElementById("baDebugAll");
+        BA.debugMode = !!(debugEl && debugEl.checked);
+        scanBonds({ debug: BA.debugMode }).catch(() => {});
+      });
+    }
+    const dbg = typeof document !== "undefined" ? document.getElementById("baDebugAll") : null;
+    if (dbg && typeof dbg.addEventListener === "function" && !dbg._baWired) {
+      dbg._baWired = true;
+      dbg.addEventListener("change", () => {
+        BA.debugMode = !!dbg.checked;
       });
     }
     renderWarning(
@@ -576,7 +698,13 @@
     assert("ofz_su", issuerAllowed({ SECID: "SU26218RMFS6", SHORTNAME: "ОФЗ 26218" }).ok);
     assert("sber_white", issuerAllowed({ SECID: "RU000A0JX0J0", SHORTNAME: "Сбербанк 001P" }).ok);
     assert("aeroflot_a", issuerAllowed({ SECID: "RU000A0JX0J1", SHORTNAME: "Аэрофлот 001P" }).ok);
+    assert("sibur_white", issuerAllowed({ SECID: "RU000A0SIB", SHORTNAME: "СибурХолдинг 001P" }).ok);
+    assert("metalloinvest_white", issuerAllowed({ SECID: "RU000A0MET", SHORTNAME: "Металлоинвест БО" }).ok);
+    assert("eurochem_white", issuerAllowed({ SECID: "RU000A0EUR", SHORTNAME: "ЕвроХим 002P" }).ok);
+    assert("polymetal_white", issuerAllowed({ SECID: "RU000A0POL", SHORTNAME: "Полиметалл 001P" }).ok);
     assert("junk_reject", !issuerAllowed({ SECID: "RU000A0JUNK", SHORTNAME: "ООО Ромашка" }).ok);
+    assert("gspread_fmt_bp", fmtGSpreadPct(300) === "3.00%", fmtGSpreadPct(300));
+    assert("gspread_fmt_neg", fmtGSpreadPct(-27) === "-0.27%", fmtGSpreadPct(-27));
 
     const good = passesHardFilters({
       SECID: "SU26249RMFS1",
@@ -611,9 +739,19 @@
     assert("reject_null_ytm", !badNull.ok, badNull.reason);
 
     const ds = checkDoubleSignal(16.5, "Купить");
+    // Without a completed empty scan, classic compare hint when YTM>15.
     assert("double_signal_buy", ds.active && ds.hint.includes("16.5%"), ds.hint);
     const ds2 = checkDoubleSignal(16.5, "sell");
     assert("double_signal_no_sell", !ds2.active);
+
+    BA.lastScan = { ok: true, debug: false, bonds: [], filteredBonds: [] };
+    const dsEmpty = checkDoubleSignal(null, "Купить");
+    assert(
+      "double_signal_empty_filters",
+      dsEmpty.active && dsEmpty.empty && dsEmpty.hint.includes("фильтры не пройдены"),
+      dsEmpty.hint
+    );
+    BA.lastScan = null;
 
     const passed = results.filter((r) => r.ok).length;
     return { passed, failed: results.length - passed, total: results.length, results };
@@ -627,6 +765,8 @@
   BA.issuerAllowed = issuerAllowed;
   BA.passesHardFilters = passesHardFilters;
   BA.normalizeValtoday = normalizeValtoday;
+  BA.fmtGSpreadPct = fmtGSpreadPct;
+  BA.WHITELIST_AAA_AA = WHITELIST_AAA_AA;
   BA.runTests = runTests;
   BA.init = init;
   BA.MIN_VALTODAY = MIN_VALTODAY;
