@@ -7,7 +7,7 @@
   "use strict";
 
   const LW = {
-    version: "1.3.1",
+    version: "1.3.2",
     charts: null,
     series: null,
     syncing: false,
@@ -742,11 +742,47 @@
     return last > prev + 0.05;
   }
 
+  function seriesTurningUp(series, lookback) {
+    const n = Math.max(2, lookback | 0);
+    const last = lastFinite(series);
+    if (last == null || !series || !series.length) return null;
+    let prev = null;
+    let seen = 0;
+    for (let i = series.length - 2; i >= 0; i--) {
+      if (series[i] == null || !Number.isFinite(series[i])) continue;
+      seen += 1;
+      if (seen >= n) {
+        prev = series[i];
+        break;
+      }
+    }
+    if (prev == null) return null;
+    return last > prev;
+  }
+
+  function atSeasonalBottom(series) {
+    const last = lastFinite(series);
+    if (last == null || !series || series.length < 20) return false;
+    const window = [];
+    for (let i = series.length - 1; i >= 0 && window.length < 60; i--) {
+      if (series[i] != null && Number.isFinite(series[i])) window.push(series[i]);
+    }
+    if (window.length < 10) return false;
+    const lo = Math.min(...window);
+    const hi = Math.max(...window);
+    const span = hi - lo;
+    if (span <= 1e-9) return true;
+    // Near the low of the recent seasonal window (bottom zone).
+    return (last - lo) / span <= 0.25;
+  }
+
   /**
-   * Trading signal from pack:
-   * BUY  — MFI > 74 AND price > WillTrend AND seasonal10 rising
-   * SELL — MFI < 26
-   * WAIT — otherwise
+   * Trading signal (mean-reversion aware — do NOT sell into MFI oversold).
+   *
+   * BUY  — MFI < 30 (oversold) AND bounce (price > WillTrend OR WillTrend turning up)
+   *        AND seasonality not against (rising / flat / seasonal bottom).
+   * SELL — MFI > 70 (overbought) AND (price < WillTrend OR seasonality falling).
+   * WAIT — else, including oversold + still falling (no catching knives).
    */
   function signalFromPack(pack) {
     const bars = (pack && pack.bars) || [];
@@ -756,31 +792,50 @@
     const trend = lastFinite(pack && pack.willtrend);
     const season = lastFinite(pack && pack.seasonal10);
     const seasonUp = seasonalRising(pack && pack.seasonal10, 5);
-    const trendUp = price != null && trend != null ? price > trend : null;
+    const seasonDown = seasonUp === false;
+    const trendAbove = price != null && trend != null ? price > trend : null;
+    const willTrendTurningUp = seriesTurningUp(pack && pack.willtrend, 3);
+    const bouncing = trendAbove === true || willTrendTurningUp === true;
+    const stillFalling = trendAbove === false && willTrendTurningUp !== true;
+    const seasonOk = !seasonDown || atSeasonalBottom(pack && pack.seasonal10);
 
     let tone = "wait";
     let label = "Ждать";
     let badge = "ЖДАТЬ";
     let emoji = "🟡";
+    let reason = "Нет ясного сетапа — ждать подтверждения";
 
-    if (mfi != null && mfi < 26) {
+    if (mfi != null && mfi > 70 && (trendAbove === false || seasonDown)) {
       tone = "sell";
       label = "Продавать";
       badge = "СИГНАЛ НА ПРОДАЖУ";
       emoji = "🔴";
-    } else if (mfi != null && mfi > 74 && trendUp === true && seasonUp === true) {
+      reason = "Акция перекуплена, риск коррекции";
+    } else if (mfi != null && mfi < 30 && bouncing && seasonOk) {
       tone = "buy";
       label = "Купить";
       badge = "СИГНАЛ НА ПОКУПКУ";
       emoji = "🟢";
+      reason = "Акция перепродана, возможен отскок";
+    } else if (mfi != null && mfi < 30 && stillFalling) {
+      tone = "wait";
+      label = "Ждать";
+      badge = "ЖДАТЬ";
+      emoji = "🟡";
+      reason = "MFI перепродан, но цена ещё падает — не ловим нож";
     }
 
-    const mfiTxt =
-      mfi == null
-        ? "MFI: —"
-        : `MFI: ${mfi.toFixed(1)} (${mfi > 74 ? "Накопление" : mfi < 26 ? "Распределение" : "Нейтрально"})`;
+    const mfiZone =
+      mfi == null ? "—" : mfi < 30 ? "Перепроданность" : mfi > 70 ? "Перекупленность" : "Нейтрально";
+    const mfiTxt = mfi == null ? "MFI: —" : `MFI: ${mfi.toFixed(1)} (${mfiZone})`;
     const trendTxt =
-      trendUp == null ? "Тренд: —" : trendUp ? "Тренд: Вверх (цена > WillTrend)" : "Тренд: Вниз / ниже WillTrend";
+      trendAbove == null
+        ? "Тренд: —"
+        : trendAbove
+          ? "Тренд: Вверх (цена > WillTrend)"
+          : willTrendTurningUp
+            ? "Тренд: разворот WillTrend вверх"
+            : "Тренд: Вниз / ниже WillTrend";
     const seasonTxt =
       seasonUp == null
         ? `Сезонность: —${season == null ? "" : ` (${season.toFixed(2)})`}`
@@ -791,14 +846,17 @@
       label,
       badge,
       emoji,
+      reason,
       mfi,
       price,
       trend,
       season,
       seasonUp,
-      trendUp,
-      detail: `${mfiTxt} | ${trendTxt} | ${seasonTxt}`,
-      text: `${emoji} ${label} · ${mfiTxt} | ${trendTxt} | ${seasonTxt}`,
+      trendUp: trendAbove,
+      bouncing,
+      stillFalling,
+      detail: `${reason} · ${mfiTxt} | ${trendTxt} | ${seasonTxt}`,
+      text: `${emoji} ${label} · ${reason} · ${mfiTxt} | ${trendTxt} | ${seasonTxt}`,
       score: tone === "buy" ? 2 : tone === "sell" ? -2 : 0,
     };
   }
@@ -1659,14 +1717,66 @@
       `sample=${flatMfi[20]}`
     );
 
-    // Signal engine: sell on low MFI; wait otherwise on mock grind-up.
-    const sellSig = signalFromPack({
+    // Signal engine: oversold+falling = WAIT (no sell-the-bottom); overbought+broken = SELL.
+    const oversoldFalling = signalFromPack({
       bars: crash,
       mfi: crashMfi,
       willtrend: willTrend(crash),
-      seasonal10: crash.map(() => -1),
+      seasonal10: crash.map((_, i, arr) => -i), // falling seasonality
     });
-    assert("signal_sell_on_low_mfi", sellSig.tone === "sell", sellSig.label);
+    assert(
+      "signal_no_sell_oversold_falling",
+      oversoldFalling.tone !== "sell",
+      `${oversoldFalling.tone} ${oversoldFalling.reason}`
+    );
+    assert(
+      "signal_wait_falling_knife",
+      oversoldFalling.tone === "wait" || oversoldFalling.tone === "buy",
+      oversoldFalling.tone
+    );
+
+    const overbought = buildMockBars(80).map((b, i, arr) => {
+      const close = 100 + i * 0.8;
+      return { ...b, open: close - 0.3, high: close + 0.5, low: close - 0.6, close, volume: 9000 };
+    });
+    const obPack = computeAll(overbought, overbought);
+    // Force overbought MFI snapshot with price under a flat high WillTrend.
+    const sellSetup = signalFromPack({
+      bars: overbought,
+      mfi: overbought.map((_, i) => (i < 20 ? null : 82)),
+      willtrend: overbought.map((b) => b.close + 5), // price < WillTrend
+      seasonal10: overbought.map((_, i, arr) => -(i / arr.length) * 3),
+    });
+    assert("signal_sell_on_overbought", sellSetup.tone === "sell", sellSetup.reason);
+
+    const bounceBars = crash.slice();
+    const wt = willTrend(bounceBars);
+    // Lift last closes above WillTrend to simulate bounce from oversold.
+    const lastWt = lastFinite(wt);
+    if (lastWt != null) {
+      for (let k = 1; k <= 3; k++) {
+        const idx = bounceBars.length - k;
+        bounceBars[idx] = {
+          ...bounceBars[idx],
+          close: lastWt + 2 + k * 0.3,
+          high: lastWt + 2.5 + k * 0.3,
+          low: lastWt + 0.5,
+          open: lastWt + 1,
+        };
+      }
+    }
+    const buySetup = signalFromPack({
+      bars: bounceBars,
+      mfi: bounceBars.map((_, i) => (i < 20 ? null : 18)),
+      willtrend: willTrend(bounceBars),
+      seasonal10: bounceBars.map(() => -2), // flat/low season — bottom ok
+    });
+    assert(
+      "signal_buy_oversold_bounce",
+      buySetup.tone === "buy",
+      `${buySetup.tone} ${buySetup.reason}`
+    );
+
     const waitSig = signalFromPack(pack);
     assert(
       "signal_tone_valid",
