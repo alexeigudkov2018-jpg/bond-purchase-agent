@@ -6,7 +6,7 @@
   "use strict";
 
   const BA = {
-    version: "1.4.0",
+    version: "1.5.0",
     lastScan: null,
     scanning: false,
     debugMode: false,
@@ -223,6 +223,24 @@
     return { ok: false, bucket: "reject", reason: "нет в белом списке надёжности" };
   }
 
+  function getYtmRange(opts) {
+    const o = opts || {};
+    let min = num(o.ytmMin);
+    let max = num(o.ytmMax);
+    if (typeof document !== "undefined") {
+      if (min == null) min = num((document.getElementById("baYtmMin") || {}).value);
+      if (max == null) max = num((document.getElementById("baYtmMax") || {}).value);
+    }
+    if (min == null || !Number.isFinite(min)) min = YTM_MIN;
+    if (max == null || !Number.isFinite(max)) max = YTM_MAX;
+    if (min > max) {
+      const t = min;
+      min = max;
+      max = t;
+    }
+    return { min, max };
+  }
+
   function passesHardFilters(row, opts) {
     const cp = num(row.COUPONPERIOD);
     // Null/NaN guards — бумага отбрасывается. -1 (флоатер) допустим.
@@ -235,9 +253,12 @@
     const issuer = issuerAllowed(row, opts);
     if (!issuer.ok) return { ok: false, reason: issuer.reason };
 
+    const ytmRange = getYtmRange(opts);
     const ytm = num(row.EFFECTIVEYIELD != null ? row.EFFECTIVEYIELD : row.YIELD);
     if (ytm == null || !Number.isFinite(ytm)) return { ok: false, reason: "EFFECTIVEYIELD/YIELD null/NaN" };
-    if (ytm < YTM_MIN || ytm > YTM_MAX) return { ok: false, reason: `YTM ${ytm} вне 14–20%` };
+    if (ytm < ytmRange.min || ytm > ytmRange.max) {
+      return { ok: false, reason: `YTM ${ytm} вне ${ytmRange.min}–${ytmRange.max}%` };
+    }
 
     const z = num(row.ZSPREADBP);
     if (z == null || !Number.isFinite(z)) return { ok: false, reason: "ZSPREADBP null/NaN" };
@@ -467,6 +488,7 @@
     const maxDurYears =
       num(opts.maxDurationYears) != null ? num(opts.maxDurationYears) : getMaxDurationYears();
     const ofzOnly = opts.ofzOnly != null ? !!opts.ofzOnly : getOfzOnly();
+    const ytmRange = getYtmRange(opts);
     const debug =
       opts.debug === true ||
       BA.debugMode === true ||
@@ -543,7 +565,7 @@
         if (kind !== "float" && kind !== "fixed") continue;
         if (!issuerAllowed(row, { ofzOnly }).ok) continue;
         const ytm = num(row.YIELD);
-        if (ytm == null || ytm < YTM_MIN || ytm > YTM_MAX) continue;
+        if (ytm == null || ytm < ytmRange.min || ytm > ytmRange.max) continue;
         if (num(row.COUPONPERIOD) == null) continue;
         pre.push(row);
       }
@@ -572,7 +594,11 @@
       const rejected = [];
       for (const row of pre) {
         const checkRow = { ...row };
-        const verdict = passesHardFilters(checkRow, { ofzOnly });
+        const verdict = passesHardFilters(checkRow, {
+          ofzOnly,
+          ytmMin: ytmRange.min,
+          ytmMax: ytmRange.max,
+        });
         if (verdict.ok && num(row.AVG_VOLUME_20D) < minAvg) {
           rejected.push({ SECID: row.SECID, reason: `AVG_VOLUME_20D < порога ${minAvg}` });
           continue;
@@ -623,12 +649,14 @@
         minAvgVolume20d: minAvg,
         maxDurationYears: maxDurYears,
         ofzOnly,
+        ytmMin: ytmRange.min,
+        ytmMax: ytmRange.max,
         warning:
           "Рейтинг (AAA/AA/A) определяется эвристически через белый список, так как MOEX ISS API не отдаёт рейтинги бесплатно. Для точного рейтинга нужна подписка ЦКИ (/iss/cci/rating/). Ликвидность: средний VALUE за торговые дни с оборотом > 0 (окно ~20 сессий), порог ≥ 1 млрд ₽/день.",
       };
       BA.lastScan = result;
       setStatus(
-        `Готово: ${passed.length} бумаг · ${ofzOnly ? "ОФЗ" : "ОФЗ+корп"} · YTM 14–20% · ср. оборот ≥ ${(minAvg / 1e9).toFixed(1)} млрд · дюр. ≤ ${maxDurYears} г · ${result.elapsedMs} мс`
+        `Готово: ${passed.length} бумаг · ${ofzOnly ? "ОФЗ" : "ОФЗ+корп"} · YTM ${ytmRange.min}–${ytmRange.max}% · ср. оборот ≥ ${(minAvg / 1e9).toFixed(1)} млрд · дюр. ≤ ${maxDurYears} г · ${result.elapsedMs} мс`
       );
       renderBondTable(passed);
       renderWarning(result.warning);
@@ -917,7 +945,7 @@
         empty.hidden = false;
         empty.textContent = debug
           ? "DEBUG: ISS не вернул строк с YTM/оборотом."
-          : "Нет бумаг после жёстких фильтров (YTM 14–20%, G-спред > 0, ср. оборот 20д ≥ 1 млрд ₽, белый список).";
+          : "Нет бумаг после жёстких фильтров (коридор YTM, G-спред > 0, ср. оборот 20д ≥ 1 млрд ₽, дюрация / ОФЗ).";
       }
       return;
     }
@@ -950,10 +978,13 @@
       btn.addEventListener("click", () => {
         const debugEl = document.getElementById("baDebugAll");
         BA.debugMode = !!(debugEl && debugEl.checked);
+        const yr = getYtmRange();
         scanBonds({
           debug: BA.debugMode,
           maxDurationYears: getMaxDurationYears(),
           ofzOnly: getOfzOnly(),
+          ytmMin: yr.min,
+          ytmMax: yr.max,
         }).catch(() => {});
       });
     }
@@ -964,34 +995,38 @@
         BA.debugMode = !!dbg.checked;
       });
     }
+    function rescanIfNeeded() {
+      if (BA.lastScan && BA.lastScan.ok && !BA.scanning) {
+        const yr = getYtmRange();
+        scanBonds({
+          debug: BA.debugMode,
+          maxDurationYears: getMaxDurationYears(),
+          ofzOnly: getOfzOnly(),
+          ytmMin: yr.min,
+          ytmMax: yr.max,
+        }).catch(() => {});
+      }
+    }
     const ofz = typeof document !== "undefined" ? document.getElementById("baOfzOnly") : null;
     if (ofz && typeof ofz.addEventListener === "function" && !ofz._baWired) {
       ofz._baWired = true;
-      ofz.addEventListener("change", () => {
-        if (BA.lastScan && BA.lastScan.ok && !BA.scanning) {
-          scanBonds({
-            debug: BA.debugMode,
-            maxDurationYears: getMaxDurationYears(),
-            ofzOnly: getOfzOnly(),
-          }).catch(() => {});
-        }
-      });
+      ofz.addEventListener("change", rescanIfNeeded);
     }
     const dur = typeof document !== "undefined" ? document.getElementById("baMaxDuration") : null;
     if (dur && typeof dur.addEventListener === "function" && !dur._baWired) {
       dur._baWired = true;
       if (dur.value === "" || dur.value == null) dur.value = String(DEFAULT_MAX_DURATION_YEARS);
-      dur.addEventListener("change", () => {
-        // Перескан только если уже есть результаты — иначе просто запомним порог.
-        if (BA.lastScan && BA.lastScan.ok && !BA.scanning) {
-          scanBonds({
-            debug: BA.debugMode,
-            maxDurationYears: getMaxDurationYears(),
-            ofzOnly: getOfzOnly(),
-          }).catch(() => {});
-        }
-      });
+      dur.addEventListener("change", rescanIfNeeded);
     }
+    ["baYtmMin", "baYtmMax"].forEach((id) => {
+      const el = typeof document !== "undefined" ? document.getElementById(id) : null;
+      if (el && typeof el.addEventListener === "function" && !el._baWired) {
+        el._baWired = true;
+        if (id === "baYtmMin" && (el.value === "" || el.value == null)) el.value = String(YTM_MIN);
+        if (id === "baYtmMax" && (el.value === "" || el.value == null)) el.value = String(YTM_MAX);
+        el.addEventListener("change", rescanIfNeeded);
+      }
+    });
     renderWarning(
       "Рейтинг (AAA/AA/A) определяется эвристически через белый список, так как MOEX ISS API не отдаёт рейтинги бесплатно. Для точного рейтинга нужна подписка ЦКИ (/iss/cci/rating/)."
     );
@@ -1094,6 +1129,20 @@
 
     assert("duration_years_days", Math.abs(durationYears(1095) - 3) < 0.02, String(durationYears(1095)));
     assert("duration_years_short", durationYears(5) === 5, String(durationYears(5)));
+    const yr = getYtmRange({ ytmMin: 12, ytmMax: 18 });
+    assert("ytm_range_manual", yr.min === 12 && yr.max === 18, JSON.stringify(yr));
+    const lowOk = passesHardFilters(
+      {
+        SECID: "SU26218RMFS6",
+        SHORTNAME: "ОФЗ 26218",
+        COUPONPERIOD: 182,
+        EFFECTIVEYIELD: 13.5,
+        ZSPREADBP: 10,
+        AVG_VOLUME_20D: 2e9,
+      },
+      { ofzOnly: true, ytmMin: 12, ytmMax: 20 }
+    );
+    assert("ytm_manual_allows_13_5", lowOk.ok, lowOk.reason);
 
     // compareSignals: edge = stockPot - bondYtm
     BA.lastScan = {
@@ -1134,6 +1183,7 @@
   BA.durationYears = durationYears;
   BA.getMaxDurationYears = getMaxDurationYears;
   BA.getOfzOnly = getOfzOnly;
+  BA.getYtmRange = getYtmRange;
   BA.fmtGSpreadPct = fmtGSpreadPct;
   BA.WHITELIST_AAA_AA = WHITELIST_AAA_AA;
   BA.runTests = runTests;

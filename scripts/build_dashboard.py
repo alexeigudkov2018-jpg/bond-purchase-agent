@@ -3247,13 +3247,21 @@ __BOND_AGENT_CSS__
     <div class="ba-head">
       <div>
         <h2>Агент по облигациям</h2>
-        <p class="hint">Жёсткий фильтр MOEX ISS: флоатеры/простые, белый список, YTM 14–20%, G-спред &gt; 0, ср. оборот 20д ≥ 1 млрд ₽, дюрация ≤ лимита (лет). Не совет.</p>
+        <p class="hint">Фильтры MOEX ISS: флоатеры/простые, ОФЗ/whitelist, коридор YTM (вручную), G-спред &gt; 0, ср. оборот 20д ≥ 1 млрд ₽, дюрация ≤ лимита. Не совет.</p>
       </div>
       <div class="ba-controls">
         <button type="button" id="baScanBtn">Сканировать облигации</button>
         <label class="ba-dur-label" for="baMaxDuration">
           Максимальная дюрация (лет)
           <input type="number" id="baMaxDuration" min="0.5" max="40" step="0.5" value="10" />
+        </label>
+        <label class="ba-dur-label" for="baYtmMin">
+          YTM мин %
+          <input type="number" id="baYtmMin" min="0" max="50" step="0.1" value="14" />
+        </label>
+        <label class="ba-dur-label" for="baYtmMax">
+          YTM макс %
+          <input type="number" id="baYtmMax" min="0" max="50" step="0.1" value="20" />
         </label>
         <label class="ba-debug-label" for="baOfzOnly">
           <input type="checkbox" id="baOfzOnly" checked />
