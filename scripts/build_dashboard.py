@@ -1374,6 +1374,12 @@ def _rows_from_iss_candles(ticker: str, payload: dict) -> list[dict]:
 
 
 def _bars_fresh(rows: list[dict]) -> bool:
+    """True only if we already have today's MSK session bar.
+
+    Older 12-day / multi-day windows skipped ISS and left the terminal
+    on a previous close after rebuild/publish. Weekend/holiday: last
+    bar date < today → refetch (ISS returns the latest available).
+    """
     if len(rows) < 80:
         return False
     last = str(rows[-1].get("time") or "")
@@ -1383,7 +1389,7 @@ def _bars_fresh(rows: list[dict]) -> bool:
         last_ord = date.fromisoformat(last).toordinal()
     except ValueError:
         return False
-    return last_ord >= now_msk().date().toordinal() - 12
+    return last_ord >= now_msk().date().toordinal()
 
 
 def _rows_from_iss_history(secid: str, payload: dict) -> list[dict]:
