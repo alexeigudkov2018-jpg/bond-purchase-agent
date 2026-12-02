@@ -92,9 +92,7 @@
     if (!valid) {
       const t = ticker || "?";
       if (typeof console !== "undefined") {
-        console.error(
-          `Ошибка данных: цена закрытия для ${t} равна ${lastClose == null ? "NaN/null" : lastClose}. Проверьте API`
-        );
+        console.error(`Ошибка данных: цена закрытия для ${t} равна 0. Проверьте API`);
       }
     }
     return {
@@ -1948,6 +1946,7 @@
   LW.renderSignalTable = renderSignalTable;
   LW.applyPaneVisibility = applyPaneVisibility;
   LW.renderTicker = renderTicker;
+  LW.renderAllCharts = renderTicker;
   LW.setDynamicMode = setDynamicMode;
   LW.redrawDynamicPanel = redrawDynamicPanel;
   LW.runTests = runTests;
