@@ -7,7 +7,7 @@
   "use strict";
 
   const LW = {
-    version: "1.2.0",
+    version: "1.2.1",
     charts: null,
     series: null,
     syncing: false,
@@ -231,7 +231,7 @@
       let right = null;
       let leftDist = 0;
       let rightDist = 0;
-      for (let k = 1; k <= 30; k++) {
+      for (let k = 1; k <= 45; k++) {
         const l = ((d - 1 - k + 365) % 365) + 1;
         const r = ((d - 1 + k) % 365) + 1;
         if (left == null && profile[l] != null) {
@@ -250,23 +250,45 @@
       } else if (left != null) profile[d] = left;
       else if (right != null) profile[d] = right;
     }
-    // Leap-day slot mirrors day 365.
     profile[366] = profile[365];
     return profile;
+  }
+
+  /** Circular SMA on a 1..365 DOY ring (wraps year boundary). */
+  function circularDoySma(profile, window) {
+    const w = Math.max(1, window | 0);
+    const half = Math.floor(w / 2);
+    const out = new Array(367).fill(null);
+    for (let d = 1; d <= 365; d++) {
+      let sum = 0;
+      let n = 0;
+      for (let k = -half; k <= half; k++) {
+        const day = ((d - 1 + k) % 365 + 365) % 365 + 1;
+        if (profile[day] == null || !Number.isFinite(profile[day])) continue;
+        sum += profile[day];
+        n += 1;
+      }
+      out[d] = n ? sum / n : null;
+    }
+    out[366] = out[365];
+    return out;
   }
 
   /**
    * StockCharts / Larry Williams True Seasonal DETREND(lookbackYears).
    *
-   * 1) Bucket closes by day-of-year (1..365) over the lookback window.
-   * 2) Average price for each DOY.
-   * 3) DETREND: subtract SMA(365) of that 365-point seasonal average curve
-   *    (circular → grand mean) → pure cyclic seasonal wave around 0.
-   * 4) Map the wave onto `timelineBars` dates (same timestamps as price panel).
+   * Why the old DETREND(10) looked like a daily «пила»:
+   * each DOY was an independent noisy mean of absolute closes (sparse samples,
+   * different year price levels). Adjacent DOYs jumped at random → 30–40
+   * wiggles/month instead of one annual wave.
    *
-   * @param {Array} data history bars with {time, close} (preferably multi-year)
-   * @param {number} lookbackYears 1 → DETREND(1), 10 → DETREND(10)
-   * @param {Array} [timelineBars] chart bars for date sync (defaults to data)
+   * Correct pipeline:
+   * 1) Take lookback years of history.
+   * 2) Per calendar year, normalize closes by that year's mean (kills 5× secular growth).
+   * 3) Average normalized closes by day-of-year → 365-point seasonal curve.
+   * 4) DETREND: subtract circular SMA(365) of that curve (= grand mean).
+   * 5) Circular smooth (wide for 10y, light for 1y) → one smooth annual wave.
+   * 6) Map wave[DOY] onto the price-panel dates (Mar–Dec etc.).
    */
   function calculateTrueSeasonal(data, lookbackYears, timelineBars) {
     const history = Array.isArray(data) ? data : [];
@@ -282,40 +304,74 @@
     const cutoff =
       lastMs == null ? null : lastMs - lookback * 365.25 * 24 * 60 * 60 * 1000;
 
-    const buckets = Array.from({ length: 367 }, () => []);
+    // Group closes by calendar year inside the lookback window.
+    const byYear = Object.create(null);
     for (let i = 0; i < history.length; i++) {
       const bar = history[i];
       const close = num(bar && bar.close);
       if (close == null) continue;
       const ms = isoUtcMs(bar.time);
       if (cutoff != null && ms != null && ms < cutoff) continue;
-      let doy = dayOfYear(bar.time);
-      if (doy === 366) doy = 365; // fold leap day into 365-profile
-      if (doy < 1 || doy > 365) continue;
-      buckets[doy].push(close);
+      const m = String(bar.time).match(/^(\d{4})-/);
+      if (!m) continue;
+      const y = m[1];
+      if (!byYear[y]) byYear[y] = [];
+      byYear[y].push(bar);
     }
 
-    // Mean close for each calendar day-of-year.
+    // For each year: close / yearMean → then bucket by DOY (equal weight across years).
+    const buckets = Array.from({ length: 367 }, () => []);
+    Object.keys(byYear).forEach((y) => {
+      const rows = byYear[y];
+      const yearMean = avg(rows.map((b) => num(b.close)).filter((v) => v != null));
+      if (yearMean == null || yearMean === 0) return;
+      rows.forEach((bar) => {
+        const close = num(bar.close);
+        if (close == null) return;
+        let doy = dayOfYear(bar.time);
+        if (doy === 366) doy = 365;
+        if (doy < 1 || doy > 365) return;
+        buckets[doy].push(close / yearMean);
+      });
+    });
+
+    // 365 average seasonal prices (in units of yearly mean).
     const avgPrice = new Array(367).fill(null);
     for (let d = 1; d <= 365; d++) {
       avgPrice[d] = avg(buckets[d]);
     }
     fillDoyProfile(avgPrice);
 
-    // SMA(365) over the circular DOY curve == mean of the 365 averages.
-    const ring = [];
+    // DETREND: subtract circular SMA(365) of the 365-point curve (= mean of ring).
+    const sma365 = circularDoySma(avgPrice, 365);
+    let wave = new Array(367).fill(null);
     for (let d = 1; d <= 365; d++) {
-      if (avgPrice[d] != null) ring.push(avgPrice[d]);
-    }
-    const sma365 = avg(ring); // detrend baseline
-    const wave = new Array(367).fill(null);
-    for (let d = 1; d <= 365; d++) {
-      if (avgPrice[d] == null || sma365 == null) continue;
-      wave[d] = avgPrice[d] - sma365;
+      if (avgPrice[d] == null || sma365[d] == null) continue;
+      wave[d] = (avgPrice[d] - sma365[d]) * 100; // % of yearly mean above/below trend
     }
     wave[366] = wave[365];
 
-    // Critical UI sync: one seasonal point per price-panel timestamp.
+    // Smooth annual wave: 10y needs a wide circular window; 1y stays more reactive.
+    // Without this, independent DOY means produce a daily sawtooth — not seasonality.
+    const smoothWin = lookback >= 10 ? 21 : lookback >= 5 ? 13 : 5;
+    wave = circularDoySma(wave, smoothWin);
+    // Second pass for 10y → classic single summer-peak / winter-trough shape.
+    if (lookback >= 10) {
+      wave = circularDoySma(wave, 15);
+    }
+
+    // Re-center after smoothing.
+    const center = avg(
+      Array.from({ length: 365 }, (_, i) => wave[i + 1]).filter((v) => v != null)
+    );
+    if (center != null) {
+      for (let d = 1; d <= 365; d++) {
+        if (wave[d] != null) wave[d] -= center;
+      }
+      wave[366] = wave[365];
+    }
+
+    // Overlay on the same X dates as the price panel.
     return timeline.map((bar) => {
       if (!bar || !bar.time) return null;
       let doy = dayOfYear(bar.time);
@@ -1176,6 +1232,32 @@
       if (d > 1e-9) identical = false;
     }
     assert("detrend1_ne_detrend10", !identical && maxAbsDiff > 0.01, `maxDiff=${maxAbsDiff}`);
+
+    // DETREND(10) must be a smooth annual wave — not a daily sawtooth.
+    const countExtrema = (arr) => {
+      let n = 0;
+      for (let i = 2; i < arr.length; i++) {
+        const a = arr[i - 2];
+        const b = arr[i - 1];
+        const c = arr[i];
+        if (a == null || b == null || c == null) continue;
+        if ((b - a) * (c - b) < 0) n += 1;
+      }
+      return n;
+    };
+    const ext10 = countExtrema(w10);
+    const ext1 = countExtrema(w1);
+    // ~220 trading days ≈ 1 year window → a smooth annual wave has few turns (≪ 30/month).
+    assert(
+      "detrend10_smooth_wave",
+      ext10 <= 12,
+      `extrema10=${ext10} extrema1=${ext1} (saw would be ~60+)`
+    );
+    assert(
+      "detrend10_smoother_than_1",
+      ext10 <= ext1,
+      `extrema10=${ext10} extrema1=${ext1}`
+    );
 
     // Cyclic: same DOY → same value when mapped across years on full history.
     const full10 = calculateTrueSeasonal(seasonalBars, 10, seasonalBars);
