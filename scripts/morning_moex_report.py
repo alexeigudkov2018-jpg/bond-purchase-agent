@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[1]
 CACHE_DIR = Path(os.environ.get("MOEX_CACHE", "/tmp/moex_morning_cache"))
 USE_CACHE_ONLY = "--cache-only" in sys.argv
-REPORT_DATE = date(2026, 11, 28)
+REPORT_DATE = date(2026, 12, 2)
 SESSION = None  # определим по IMOEX
 
 INDEX_URL = "https://iss.moex.com/iss/history/engines/stock/markets/index/securities/{secid}.json"
@@ -362,7 +362,7 @@ def main() -> int:
     usd = fx_hist["USD000UTSTOM"].get(SESSION)
     usd_p = fx_hist["USD000UTSTOM"].get(prev_session)
     usd_day = pct(usd, usd_p) if usd and usd_p else None
-    phrase_rub = "крепче" if usd_day and usd_day < 0 else ("слабее" if usd_day and usd_day > 0 else "без сдвига")
+    phrase_rub = "слабее" if usd_day and usd_day > 0 else ("крепче" if usd_day and usd_day < 0 else "без сдвига")
     stocks_word = "ниже" if imoex_day < 0 else ("выше" if imoex_day > 0 else "без сдвига")
     bonds_word = "ниже" if rgb_day < 0 else ("выше" if rgb_day > 0 else "без сдвига")
     dow = REPORT_DATE.weekday()
@@ -374,7 +374,7 @@ def main() -> int:
     lines.append(
         f"**Дата отчёта:** {REPORT_DATE.isoformat()}, 07:00 МСК.{weekend_note} "
         f"**Сессия:** {SESSION}. "
-        f"Итог: акции {stocks_word}, индекс ОФЗ {bonds_word}, доллар {phrase_rub}."
+        f"Итог: акции {stocks_word}, индекс ОФЗ {bonds_word}, рубль {phrase_rub}."
     )
     lines.append("")
 
@@ -663,7 +663,16 @@ def main() -> int:
             "- marketdata акций: CURRENTVALUE ≠ history CLOSE — месяц и год в таблице акций не брались."
         )
     lines.append("- MOEXTL не использован (ряд застыл 19.03.2026).")
-    lines.append("- Скан TQCB: 900 строк за 27.11 и 26.11; полный рынок может быть шире.")
+    tqcb_n = 0
+    try:
+        tqcb_n = len(fetch_tqcb_day(SESSION))
+    except Exception:  # noqa: BLE001
+        pass
+    lines.append(
+        f"- Скан TQCB: {tqcb_n} строк за {SESSION}"
+        + (f" и {prev_session}" if prev_session else "")
+        + "; полный рынок может быть шире."
+    )
     stale = [c for c in OTHER if SESSION not in series.get(c, {})]
     if stale:
         lines.append(f"- Ряды без строки {SESSION}: {', '.join(stale)}.")
