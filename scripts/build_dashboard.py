@@ -1253,6 +1253,22 @@ def synthesize_candles(raw_rows: list[dict]) -> list[dict]:
     return out
 
 
+def synthesize_history_closes(raw_rows: list[dict], max_bars: int = 2600) -> list[dict]:
+    """Длинный ряд close-only для Larry Williams True Seasonal (1г vs 10л)."""
+    out: list[dict] = []
+    for row in raw_rows:
+        close = row.get("close")
+        if close is None:
+            continue
+        stamp = row.get("time") or ""
+        if not stamp:
+            continue
+        out.append({"time": stamp, "close": float(close)})
+    if len(out) > max_bars:
+        out = out[-max_bars:]
+    return out
+
+
 def _iss_history_urls(secid: str) -> list[str]:
     """Кандидаты ISS history для акции / индекса / вечного фьючерса."""
     end = now_msk().date()
@@ -1423,7 +1439,7 @@ def _rows_from_iss_history(secid: str, payload: dict) -> list[dict]:
 
 def ensure_iss_candles(needed: list[str], min_bars: int = 120) -> dict[str, int]:
     """Добирает недостающие дневные свечи (~1г) с iss.moex.com в candles_extra_daily.csv."""
-    existing = load_bars(needed)
+    existing, _history = load_bars(needed)
     fetched: dict[str, int] = {}
     new_rows: list[dict] = []
     for ticker in needed:
@@ -1514,7 +1530,7 @@ def apply_share_splits(bars: dict[str, dict[str, dict]]) -> None:
                     row[key] = float(value) / factor
 
 
-def load_bars(tickers: list[str]) -> dict[str, list[dict]]:
+def load_bars(tickers: list[str]) -> tuple[dict[str, list[dict]], dict[str, list[dict]]]:
     wanted = set(tickers) | set(TICKER_ORDER)
     bars: dict[str, dict[str, dict]] = {}
 
@@ -1558,19 +1574,27 @@ def load_bars(tickers: list[str]) -> dict[str, list[dict]]:
                 _ingest_bar_row(bars, ticker, stamp, open_, high, low, close, None)
 
     result: dict[str, list[dict]] = {}
+    history: dict[str, list[dict]] = {}
     for ticker in sorted(bars):
         raw = [bars[ticker][stamp] for stamp in sorted(bars[ticker])]
         candles = synthesize_candles(raw)
+        hist = synthesize_history_closes(raw, max_bars=2600)
         if candles:
             result[ticker] = candles
-    ordered: dict[str, list[dict]] = {}
-    for ticker in TICKER_ORDER:
-        if ticker in result:
-            ordered[ticker] = result[ticker]
-    for ticker in sorted(result):
-        if ticker not in ordered:
-            ordered[ticker] = result[ticker]
-    return ordered
+        if hist:
+            history[ticker] = hist
+
+    def _order(src: dict[str, list[dict]]) -> dict[str, list[dict]]:
+        ordered: dict[str, list[dict]] = {}
+        for ticker in TICKER_ORDER:
+            if ticker in src:
+                ordered[ticker] = src[ticker]
+        for ticker in sorted(src):
+            if ticker not in ordered:
+                ordered[ticker] = src[ticker]
+        return ordered
+
+    return _order(result), _order(history)
 
 
 def load_events() -> list[dict]:
@@ -1962,7 +1986,7 @@ def build_payload() -> dict:
     # Сначала читаем локальный кэш, затем добираем дыры с ISS (best-effort).
     universe = chart_universe()
     ensure_iss_candles(universe, min_bars=120)
-    bars = load_bars(universe)
+    bars, history = load_bars(universe)
     ps_names = ps_floor_tickers()
     ps_missing = [name for name in ps_names if PS_BAR_ALIAS.get(name, name) not in bars]
     print(f"ps charts {len(ps_names) - len(ps_missing)}/{len(ps_names)}" + (f" missing={','.join(ps_missing)}" if ps_missing else ""))
@@ -1986,6 +2010,7 @@ def build_payload() -> dict:
         "candles": {
             "tickers": tickers,
             "bars": bars,
+            "history": history,
             "events": events,
             "groups": groups,
             "default_group": "equities",

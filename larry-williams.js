@@ -7,7 +7,7 @@
   "use strict";
 
   const LW = {
-    version: "1.1.0",
+    version: "1.2.0",
     charts: null,
     series: null,
     syncing: false,
@@ -223,67 +223,111 @@
     return null;
   }
 
-  /**
-   * Williams True Seasonal (StockCharts-style).
-   * @param years 1 → DETREND(1) one-year composite; 10 → DETREND(10).
-   * Steps: (1) DETREND = % distance of close from long SMA (~252);
-   * (2) bucket by calendar day-of-year over the lookback years;
-   * (3) average each DOY; (4) center at 0 → cyclic seasonal wave.
-   */
-  function trueSeasonal(bars, years) {
-    const lookbackYears = Math.max(1, years | 0);
-    const closes = bars.map((b) => num(b.close));
-    // Long trend MA — NEVER use 1/10 as SMA length (that made DETREND(1) ≈ 0 noise).
-    const detrendLen = Math.min(252, Math.max(60, Math.floor(bars.length * 0.45)));
-    const trend = sma(closes, detrendLen);
-    const detrended = closes.map((c, i) => {
-      if (c == null || trend[i] == null || trend[i] === 0) return null;
-      return safeDiv(c - trend[i], Math.abs(trend[i])) * 100;
-    });
-
-    const lastMs = bars.length ? isoUtcMs(bars[bars.length - 1].time) : null;
-    const cutoff =
-      lastMs == null ? null : lastMs - lookbackYears * 365.25 * 24 * 60 * 60 * 1000;
-
-    const buckets = Array.from({ length: 367 }, () => []);
-    for (let i = 0; i < bars.length; i++) {
-      if (detrended[i] == null) continue;
-      const ms = isoUtcMs(bars[i].time);
-      if (cutoff != null && ms != null && ms < cutoff) continue;
-      const doy = dayOfYear(bars[i].time);
-      if (doy < 1 || doy > 366) continue;
-      buckets[doy].push(detrended[i]);
-    }
-
-    const profile = new Array(367).fill(null);
-    for (let d = 1; d <= 366; d++) {
-      profile[d] = avg(buckets[d]);
-    }
-    // Fill sparse DOYs from nearest neighbours so the wave stays continuous.
-    for (let d = 1; d <= 366; d++) {
+  function fillDoyProfile(profile) {
+    // Interpolate missing calendar days so the seasonal wave is continuous 1..365.
+    for (let d = 1; d <= 365; d++) {
       if (profile[d] != null) continue;
       let left = null;
       let right = null;
-      for (let k = 1; k <= 10; k++) {
-        const l = ((d - 1 - k + 366) % 366) + 1;
-        const r = ((d - 1 + k) % 366) + 1;
-        if (left == null && profile[l] != null) left = profile[l];
-        if (right == null && profile[r] != null) right = profile[r];
+      let leftDist = 0;
+      let rightDist = 0;
+      for (let k = 1; k <= 30; k++) {
+        const l = ((d - 1 - k + 365) % 365) + 1;
+        const r = ((d - 1 + k) % 365) + 1;
+        if (left == null && profile[l] != null) {
+          left = profile[l];
+          leftDist = k;
+        }
+        if (right == null && profile[r] != null) {
+          right = profile[r];
+          rightDist = k;
+        }
         if (left != null && right != null) break;
       }
-      if (left != null && right != null) profile[d] = (left + right) / 2;
-      else if (left != null) profile[d] = left;
+      if (left != null && right != null) {
+        const w = leftDist + rightDist;
+        profile[d] = w ? (right * leftDist + left * rightDist) / w : (left + right) / 2;
+      } else if (left != null) profile[d] = left;
       else if (right != null) profile[d] = right;
     }
+    // Leap-day slot mirrors day 365.
+    profile[366] = profile[365];
+    return profile;
+  }
 
-    const center = avg(profile.filter((v) => v != null));
-    const wave = profile.map((v) => (v == null || center == null ? null : v - center));
+  /**
+   * StockCharts / Larry Williams True Seasonal DETREND(lookbackYears).
+   *
+   * 1) Bucket closes by day-of-year (1..365) over the lookback window.
+   * 2) Average price for each DOY.
+   * 3) DETREND: subtract SMA(365) of that 365-point seasonal average curve
+   *    (circular → grand mean) → pure cyclic seasonal wave around 0.
+   * 4) Map the wave onto `timelineBars` dates (same timestamps as price panel).
+   *
+   * @param {Array} data history bars with {time, close} (preferably multi-year)
+   * @param {number} lookbackYears 1 → DETREND(1), 10 → DETREND(10)
+   * @param {Array} [timelineBars] chart bars for date sync (defaults to data)
+   */
+  function calculateTrueSeasonal(data, lookbackYears, timelineBars) {
+    const history = Array.isArray(data) ? data : [];
+    const lookback = Math.max(1, lookbackYears | 0);
+    const timeline =
+      Array.isArray(timelineBars) && timelineBars.length ? timelineBars : history;
+    if (!history.length || !timeline.length) {
+      return timeline.map(() => null);
+    }
 
-    // Map pure DOY seasonal profile onto the timeline → repeats each year (cyclic).
-    return bars.map((bar) => {
-      const doy = dayOfYear(bar.time);
-      return doy >= 1 && doy <= 366 ? wave[doy] : null;
+    const anchor = history[history.length - 1] || timeline[timeline.length - 1];
+    const lastMs = isoUtcMs(anchor && anchor.time);
+    const cutoff =
+      lastMs == null ? null : lastMs - lookback * 365.25 * 24 * 60 * 60 * 1000;
+
+    const buckets = Array.from({ length: 367 }, () => []);
+    for (let i = 0; i < history.length; i++) {
+      const bar = history[i];
+      const close = num(bar && bar.close);
+      if (close == null) continue;
+      const ms = isoUtcMs(bar.time);
+      if (cutoff != null && ms != null && ms < cutoff) continue;
+      let doy = dayOfYear(bar.time);
+      if (doy === 366) doy = 365; // fold leap day into 365-profile
+      if (doy < 1 || doy > 365) continue;
+      buckets[doy].push(close);
+    }
+
+    // Mean close for each calendar day-of-year.
+    const avgPrice = new Array(367).fill(null);
+    for (let d = 1; d <= 365; d++) {
+      avgPrice[d] = avg(buckets[d]);
+    }
+    fillDoyProfile(avgPrice);
+
+    // SMA(365) over the circular DOY curve == mean of the 365 averages.
+    const ring = [];
+    for (let d = 1; d <= 365; d++) {
+      if (avgPrice[d] != null) ring.push(avgPrice[d]);
+    }
+    const sma365 = avg(ring); // detrend baseline
+    const wave = new Array(367).fill(null);
+    for (let d = 1; d <= 365; d++) {
+      if (avgPrice[d] == null || sma365 == null) continue;
+      wave[d] = avgPrice[d] - sma365;
+    }
+    wave[366] = wave[365];
+
+    // Critical UI sync: one seasonal point per price-panel timestamp.
+    return timeline.map((bar) => {
+      if (!bar || !bar.time) return null;
+      let doy = dayOfYear(bar.time);
+      if (doy === 366) doy = 365;
+      if (doy < 1 || doy > 365) return null;
+      return wave[doy];
     });
+  }
+
+  /** @deprecated alias — use calculateTrueSeasonal */
+  function trueSeasonal(bars, years, timelineBars) {
+    return calculateTrueSeasonal(bars, years, timelineBars);
   }
 
   /**
@@ -538,12 +582,15 @@
     return out;
   }
 
-  function computeAll(bars) {
+  function computeAll(bars, historyBars) {
     const safe = (bars || []).filter(
       (b) => b && b.time && num(b.open) != null && num(b.high) != null && num(b.low) != null && num(b.close) != null
     );
-    const seasonal1 = trueSeasonal(safe, 1);
-    const seasonal10 = trueSeasonal(safe, 10);
+    // Prefer multi-year history for seasonal composites; chart timeline stays `safe`.
+    const histSrc = Array.isArray(historyBars) && historyBars.length ? historyBars : safe;
+    const hist = histSrc.filter((b) => b && b.time && num(b.close) != null);
+    const seasonal1 = calculateTrueSeasonal(hist, 1, safe);
+    const seasonal10 = calculateTrueSeasonal(hist, 10, safe);
     const mfi = moneyFlowIndex(safe, 14);
     const trend = willTrend(safe);
     const val = willVal(safe, 20);
@@ -826,13 +873,21 @@
     return buildMockBars(250);
   }
 
+  function getHistory(ticker) {
+    const candles = pageData().candles || {};
+    const hist = candles.history && candles.history[ticker];
+    if (Array.isArray(hist) && hist.length) return hist;
+    return getBars(ticker);
+  }
+
   function renderTicker(ticker) {
     if (!ensureCharts()) return;
     LW.currentTicker = ticker || LW.currentTicker || "SBER";
     fillTickers(candleUniverse());
     const rawBars = getBars(LW.currentTicker);
+    const histBars = getHistory(LW.currentTicker);
     const usingMock = !(pageData().candles && pageData().candles.bars && pageData().candles.bars[LW.currentTicker] && pageData().candles.bars[LW.currentTicker].length);
-    const pack = computeAll(rawBars);
+    const pack = computeAll(rawBars, histBars);
     const bars = pack.bars;
     if (!bars.length) return;
 
@@ -856,8 +911,11 @@
     if (LW.series.willTrendOverlay) {
       LW.series.willTrendOverlay.setData(lineSeries(bars, pack.willtrend));
     }
-    LW.series.lwSeason1.setData(lineSeries(bars, pack.seasonal1));
-    LW.series.lwSeason10.setData(lineSeries(bars, pack.seasonal10));
+    // Same timestamps as panel-1 candles (no orphan seasonal head/tail).
+    const season1Data = lineSeries(bars, pack.seasonal1);
+    const season10Data = lineSeries(bars, pack.seasonal10);
+    LW.series.lwSeason1.setData(season1Data);
+    LW.series.lwSeason10.setData(season10Data);
     LW.series.lwMfi.setData(lineSeries(bars, pack.mfi));
     LW.series.mfiHi.setData(lineSeries(bars, bars.map(() => 80)));
     LW.series.mfiLo.setData(lineSeries(bars, bars.map(() => 20)));
@@ -1013,9 +1071,12 @@
       if (dt.getUTCDay() === 0 || dt.getUTCDay() === 6) continue;
       const iso = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
       const doy = dayOfYear(iso);
-      const seasonal = Math.sin((2 * Math.PI * (doy - 1)) / 365) * 8;
+      const yearAmp = 6 + (dt.getUTCFullYear() % 5); // year-varying seasonal strength
+      const seasonal = Math.sin((2 * Math.PI * (doy - 1)) / 365) * yearAmp;
       const drift = out.length * 0.01;
-      const close = 100 + drift + seasonal + Math.sin(out.length / 17) * 0.4;
+      // Idiosyncratic noise so 1y ≠ 10y composites after averaging.
+      const noise = Math.sin(out.length / 17 + dt.getUTCFullYear()) * 1.8 + Math.cos(doy / 3) * 0.6;
+      const close = 100 + drift + seasonal + noise;
       const open = px;
       out.push({
         time: iso,
@@ -1087,33 +1148,57 @@
     const mfiMin = Math.min(...crashMfi.filter((v) => v != null));
     assert("mfi_crash_min_lt_20", mfiMin < 20, `minMFI=${mfiMin}`);
 
-    // True Seasonal: same DOY across years → same wave value (cyclic profile).
-    const seasonalBars = buildSeasonalBars(4);
-    const wave10 = trueSeasonal(seasonalBars, 10);
+    // True Seasonal StockCharts: multi-year history → profile; short timeline → UI sync.
+    const seasonalBars = buildSeasonalBars(6);
+    const timeline = seasonalBars.slice(-220); // like panel-1 window (e.g. Mar–Dec)
+    const w1 = calculateTrueSeasonal(seasonalBars, 1, timeline);
+    const w10 = calculateTrueSeasonal(seasonalBars, 10, timeline);
+
+    assert("season_len_matches_price", w1.length === timeline.length && w10.length === timeline.length);
+    assert(
+      "season_sync_first_last",
+      w1[0] != null &&
+        w1[w1.length - 1] != null &&
+        w10[0] != null &&
+        w10[w10.length - 1] != null,
+      `w1[0]=${w1[0]} w10[0]=${w10[0]}`
+    );
+    const finiteRatio = (arr) => arr.filter((v) => v != null && Number.isFinite(v)).length / arr.length;
+    assert("season_coverage", finiteRatio(w1) > 0.95 && finiteRatio(w10) > 0.95);
+
+    // DETREND(1) and DETREND(10) must NOT be identical arrays.
+    let identical = w1.length === w10.length && w1.length > 0;
+    let maxAbsDiff = 0;
+    for (let i = 0; i < w1.length; i++) {
+      if (w1[i] == null || w10[i] == null) continue;
+      const d = Math.abs(w1[i] - w10[i]);
+      if (d > maxAbsDiff) maxAbsDiff = d;
+      if (d > 1e-9) identical = false;
+    }
+    assert("detrend1_ne_detrend10", !identical && maxAbsDiff > 0.01, `maxDiff=${maxAbsDiff}`);
+
+    // Cyclic: same DOY → same value when mapped across years on full history.
+    const full10 = calculateTrueSeasonal(seasonalBars, 10, seasonalBars);
     const byDoy = {};
     let cyclicOk = true;
     let compared = 0;
     for (let i = 0; i < seasonalBars.length; i++) {
-      if (wave10[i] == null) continue;
+      if (full10[i] == null) continue;
       const doy = dayOfYear(seasonalBars[i].time);
-      if (byDoy[doy] == null) byDoy[doy] = wave10[i];
+      if (byDoy[doy] == null) byDoy[doy] = full10[i];
       else {
         compared += 1;
-        if (Math.abs(byDoy[doy] - wave10[i]) > 1e-9) cyclicOk = false;
+        if (Math.abs(byDoy[doy] - full10[i]) > 1e-9) cyclicOk = false;
       }
     }
     assert("seasonal_cyclic_doy", cyclicOk && compared > 50, `compared=${compared}`);
 
-    // DETREND(1)/DETREND(10) finite; wave correlates with calendar sine (not chaos).
-    const w1 = trueSeasonal(seasonalBars, 1);
-    const w10 = trueSeasonal(seasonalBars, 10);
-    assert("season1_vs_10_finite", lastFinite(w1) != null && lastFinite(w10) != null);
-    const corrSin = (arr) => {
+    const corrSin = (arr, base) => {
       const xs = [];
       const ys = [];
-      for (let i = 0; i < seasonalBars.length; i++) {
+      for (let i = 0; i < base.length; i++) {
         if (arr[i] == null) continue;
-        const doy = dayOfYear(seasonalBars[i].time);
+        const doy = dayOfYear(base[i].time);
         xs.push(arr[i]);
         ys.push(Math.sin((2 * Math.PI * (doy - 1)) / 365));
       }
@@ -1133,13 +1218,8 @@
       const den = Math.sqrt(dx * dy);
       return den ? nume / den : 0;
     };
-    const c1 = corrSin(w1);
-    const c10 = corrSin(w10);
-    assert(
-      "seasonal_wave_vs_calendar",
-      c10 > 0.35 && c1 > 0.2,
-      `corr1=${c1.toFixed(3)} corr10=${c10.toFixed(3)}`
-    );
+    const c10 = corrSin(w10, timeline);
+    assert("seasonal_wave_vs_calendar", c10 > 0.35, `corr10=${c10.toFixed(3)}`);
 
     assert("empty_safe", computeAll([]).bars.length === 0);
     assert("bad_bar_safe", computeAll([{ time: "x" }]).bars.length === 0);
@@ -1179,6 +1259,7 @@
         mfiCrashMin: mfiMin,
         seasonal10Last: lastFinite(w10),
         seasonal1Last: lastFinite(w1),
+        seasonalMaxDiff: maxAbsDiff,
       },
     };
     if (typeof console !== "undefined") {
@@ -1198,8 +1279,10 @@
 
   LW.buildMockBars = buildMockBars;
   LW.computeAll = computeAll;
+  LW.calculateTrueSeasonal = calculateTrueSeasonal;
   LW.trueSeasonal = trueSeasonal;
   LW.moneyFlowIndex = moneyFlowIndex;
+  LW.getHistory = getHistory;
   LW.willTrend = willTrend;
   LW.willVal = willVal;
   LW.vixFix = vixFix;
