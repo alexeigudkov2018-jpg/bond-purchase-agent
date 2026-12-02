@@ -3255,6 +3255,10 @@ __BOND_AGENT_CSS__
           Максимальная дюрация (лет)
           <input type="number" id="baMaxDuration" min="0.5" max="40" step="0.5" value="10" />
         </label>
+        <label class="ba-debug-label" for="baOfzOnly">
+          <input type="checkbox" id="baOfzOnly" checked />
+          Искать только ОФЗ
+        </label>
         <label class="ba-debug-label" for="baDebugAll">
           <input type="checkbox" id="baDebugAll" />
           Показать все (без фильтров)

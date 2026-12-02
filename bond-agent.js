@@ -6,7 +6,7 @@
   "use strict";
 
   const BA = {
-    version: "1.3.0",
+    version: "1.4.0",
     lastScan: null,
     scanning: false,
     debugMode: false,
@@ -199,9 +199,19 @@
     return null;
   }
 
-  function issuerAllowed(row) {
+  /** Чекбокс «Искать только ОФЗ» — по умолчанию включён. */
+  function getOfzOnly() {
+    if (typeof document === "undefined") return true;
+    const el = document.getElementById("baOfzOnly");
+    if (!el) return true;
+    return !!el.checked;
+  }
+
+  function issuerAllowed(row, opts) {
+    const ofzOnly = opts && opts.ofzOnly != null ? !!opts.ofzOnly : getOfzOnly();
     const secid = String(row.SECID || "");
     if (secid.startsWith("SU")) return { ok: true, bucket: "ofz", reason: "ОФЗ (SU)" };
+    if (ofzOnly) return { ok: false, bucket: "reject", reason: "только ОФЗ (SU)" };
 
     const blob = textOf(row.SHORTNAME, row.NAME);
     for (const key of WHITE_AAA_AA) {
@@ -213,7 +223,7 @@
     return { ok: false, bucket: "reject", reason: "нет в белом списке надёжности" };
   }
 
-  function passesHardFilters(row) {
+  function passesHardFilters(row, opts) {
     const cp = num(row.COUPONPERIOD);
     // Null/NaN guards — бумага отбрасывается. -1 (флоатер) допустим.
     if (cp == null) return { ok: false, reason: "COUPONPERIOD null/NaN" };
@@ -222,7 +232,7 @@
     if (kind === "discount") return { ok: false, reason: "дисконтная (COUPONPERIOD=0)" };
     if (kind !== "float" && kind !== "fixed") return { ok: false, reason: "неизвестный тип купона" };
 
-    const issuer = issuerAllowed(row);
+    const issuer = issuerAllowed(row, opts);
     if (!issuer.ok) return { ok: false, reason: issuer.reason };
 
     const ytm = num(row.EFFECTIVEYIELD != null ? row.EFFECTIVEYIELD : row.YIELD);
@@ -456,6 +466,7 @@
       num(opts.minAvgVolume20d) != null ? num(opts.minAvgVolume20d) : MIN_AVG_VOLUME_20D;
     const maxDurYears =
       num(opts.maxDurationYears) != null ? num(opts.maxDurationYears) : getMaxDurationYears();
+    const ofzOnly = opts.ofzOnly != null ? !!opts.ofzOnly : getOfzOnly();
     const debug =
       opts.debug === true ||
       BA.debugMode === true ||
@@ -521,14 +532,16 @@
         return result;
       }
 
-      setStatus(`Всего выпусков: ${universe.length}. Предфильтр купон / эмитент / YTM…`);
+      setStatus(
+        `Всего выпусков: ${universe.length}. Предфильтр · ${ofzOnly ? "только ОФЗ (SU)" : "ОФЗ + корп. whitelist"}…`
+      );
 
       // Cheap prefilter (без однодневного VALTODAY) → затем ср. оборот 20д + yields.
       const pre = [];
       for (const row of universe) {
         const kind = couponType(row);
         if (kind !== "float" && kind !== "fixed") continue;
-        if (!issuerAllowed(row).ok) continue;
+        if (!issuerAllowed(row, { ofzOnly }).ok) continue;
         const ytm = num(row.YIELD);
         if (ytm == null || ytm < YTM_MIN || ytm > YTM_MAX) continue;
         if (num(row.COUPONPERIOD) == null) continue;
@@ -559,7 +572,7 @@
       const rejected = [];
       for (const row of pre) {
         const checkRow = { ...row };
-        const verdict = passesHardFilters(checkRow);
+        const verdict = passesHardFilters(checkRow, { ofzOnly });
         if (verdict.ok && num(row.AVG_VOLUME_20D) < minAvg) {
           rejected.push({ SECID: row.SECID, reason: `AVG_VOLUME_20D < порога ${minAvg}` });
           continue;
@@ -609,12 +622,13 @@
         filteredBonds: passed,
         minAvgVolume20d: minAvg,
         maxDurationYears: maxDurYears,
+        ofzOnly,
         warning:
           "Рейтинг (AAA/AA/A) определяется эвристически через белый список, так как MOEX ISS API не отдаёт рейтинги бесплатно. Для точного рейтинга нужна подписка ЦКИ (/iss/cci/rating/). Ликвидность: средний VALUE за торговые дни с оборотом > 0 (окно ~20 сессий), порог ≥ 1 млрд ₽/день.",
       };
       BA.lastScan = result;
       setStatus(
-        `Готово: ${passed.length} бумаг · YTM 14–20% · ср. оборот ≥ ${(minAvg / 1e9).toFixed(1)} млрд · дюр. ≤ ${maxDurYears} г · ${result.elapsedMs} мс`
+        `Готово: ${passed.length} бумаг · ${ofzOnly ? "ОФЗ" : "ОФЗ+корп"} · YTM 14–20% · ср. оборот ≥ ${(minAvg / 1e9).toFixed(1)} млрд · дюр. ≤ ${maxDurYears} г · ${result.elapsedMs} мс`
       );
       renderBondTable(passed);
       renderWarning(result.warning);
@@ -939,6 +953,7 @@
         scanBonds({
           debug: BA.debugMode,
           maxDurationYears: getMaxDurationYears(),
+          ofzOnly: getOfzOnly(),
         }).catch(() => {});
       });
     }
@@ -947,6 +962,19 @@
       dbg._baWired = true;
       dbg.addEventListener("change", () => {
         BA.debugMode = !!dbg.checked;
+      });
+    }
+    const ofz = typeof document !== "undefined" ? document.getElementById("baOfzOnly") : null;
+    if (ofz && typeof ofz.addEventListener === "function" && !ofz._baWired) {
+      ofz._baWired = true;
+      ofz.addEventListener("change", () => {
+        if (BA.lastScan && BA.lastScan.ok && !BA.scanning) {
+          scanBonds({
+            debug: BA.debugMode,
+            maxDurationYears: getMaxDurationYears(),
+            ofzOnly: getOfzOnly(),
+          }).catch(() => {});
+        }
       });
     }
     const dur = typeof document !== "undefined" ? document.getElementById("baMaxDuration") : null;
@@ -959,6 +987,7 @@
           scanBonds({
             debug: BA.debugMode,
             maxDurationYears: getMaxDurationYears(),
+            ofzOnly: getOfzOnly(),
           }).catch(() => {});
         }
       });
@@ -985,14 +1014,24 @@
     assert("fixed_coupon", couponType({ COUPONPERIOD: 182, SHORTNAME: "ОФЗ 26218" }) === "fixed");
     assert("discount_drop", couponType({ COUPONPERIOD: 0, SHORTNAME: "DISC" }) === "discount");
 
-    assert("ofz_su", issuerAllowed({ SECID: "SU26218RMFS6", SHORTNAME: "ОФЗ 26218" }).ok);
-    assert("sber_white", issuerAllowed({ SECID: "RU000A0JX0J0", SHORTNAME: "Сбербанк 001P" }).ok);
-    assert("aeroflot_a", issuerAllowed({ SECID: "RU000A0JX0J1", SHORTNAME: "Аэрофлот 001P" }).ok);
-    assert("sibur_white", issuerAllowed({ SECID: "RU000A0SIB", SHORTNAME: "СибурХолдинг 001P" }).ok);
-    assert("metalloinvest_white", issuerAllowed({ SECID: "RU000A0MET", SHORTNAME: "Металлоинвест БО" }).ok);
-    assert("eurochem_white", issuerAllowed({ SECID: "RU000A0EUR", SHORTNAME: "ЕвроХим 002P" }).ok);
-    assert("polymetal_white", issuerAllowed({ SECID: "RU000A0POL", SHORTNAME: "Полиметалл 001P" }).ok);
-    assert("junk_reject", !issuerAllowed({ SECID: "RU000A0JUNK", SHORTNAME: "ООО Ромашка" }).ok);
+    assert("ofz_su", issuerAllowed({ SECID: "SU26218RMFS6", SHORTNAME: "ОФЗ 26218" }, { ofzOnly: true }).ok);
+    assert(
+      "sber_blocked_ofz_only",
+      !issuerAllowed({ SECID: "RU000A0JX0J0", SHORTNAME: "Сбербанк 001P" }, { ofzOnly: true }).ok
+    );
+    assert(
+      "sber_white",
+      issuerAllowed({ SECID: "RU000A0JX0J0", SHORTNAME: "Сбербанк 001P" }, { ofzOnly: false }).ok
+    );
+    assert("aeroflot_a", issuerAllowed({ SECID: "RU000A0JX0J1", SHORTNAME: "Аэрофлот 001P" }, { ofzOnly: false }).ok);
+    assert("sibur_white", issuerAllowed({ SECID: "RU000A0SIB", SHORTNAME: "СибурХолдинг 001P" }, { ofzOnly: false }).ok);
+    assert(
+      "metalloinvest_white",
+      issuerAllowed({ SECID: "RU000A0MET", SHORTNAME: "Металлоинвест БО" }, { ofzOnly: false }).ok
+    );
+    assert("eurochem_white", issuerAllowed({ SECID: "RU000A0EUR", SHORTNAME: "ЕвроХим 002P" }, { ofzOnly: false }).ok);
+    assert("polymetal_white", issuerAllowed({ SECID: "RU000A0POL", SHORTNAME: "Полиметалл 001P" }, { ofzOnly: false }).ok);
+    assert("junk_reject", !issuerAllowed({ SECID: "RU000A0JUNK", SHORTNAME: "ООО Ромашка" }, { ofzOnly: false }).ok);
     assert("gspread_fmt_bp", fmtGSpreadPct(300) === "3.00%", fmtGSpreadPct(300));
     assert("gspread_fmt_neg", fmtGSpreadPct(-27) === "-0.27%", fmtGSpreadPct(-27));
 
@@ -1094,6 +1133,7 @@
   BA.getAverageVolume = getAverageVolume;
   BA.durationYears = durationYears;
   BA.getMaxDurationYears = getMaxDurationYears;
+  BA.getOfzOnly = getOfzOnly;
   BA.fmtGSpreadPct = fmtGSpreadPct;
   BA.WHITELIST_AAA_AA = WHITELIST_AAA_AA;
   BA.runTests = runTests;
