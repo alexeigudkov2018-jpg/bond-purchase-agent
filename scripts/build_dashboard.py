@@ -3138,7 +3138,7 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
       <div class="lw-controls">
         <label for="lwDynamicSelect">5-я панель</label>
         <select id="lwDynamicSelect">
-          <option value="willtrend">WillTrend</option>
+          <option value="willtrend">WillTrend (цена)</option>
           <option value="willval">WillVal</option>
           <option value="vixfix">VIXFIX</option>
           <option value="pinch">Pinch / Paunch</option>
@@ -3153,11 +3153,11 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
       <div class="lw-chart" id="lwPrice"></div>
     </div>
     <div class="lw-pane">
-      <div class="lw-pane-h"><span>True Seasonal · DETREND(1)</span><span>панель 2</span></div>
+      <div class="lw-pane-h"><span>True Seasonal · DETREND(1г)</span><span>панель 2</span></div>
       <div class="lw-chart" id="lwSeason1"></div>
     </div>
     <div class="lw-pane">
-      <div class="lw-pane-h"><span>True Seasonal · DETREND(10)</span><span>панель 3</span></div>
+      <div class="lw-pane-h"><span>True Seasonal · DETREND(10л)</span><span>панель 3</span></div>
       <div class="lw-chart" id="lwSeason10"></div>
     </div>
     <div class="lw-pane">

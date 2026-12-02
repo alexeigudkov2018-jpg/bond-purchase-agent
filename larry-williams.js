@@ -7,7 +7,7 @@
   "use strict";
 
   const LW = {
-    version: "1.0.0",
+    version: "1.1.0",
     charts: null,
     series: null,
     syncing: false,
@@ -17,12 +17,13 @@
   };
 
   const DYNAMIC_MODES = {
-    willtrend: { label: "WillTrend", kind: "line" },
-    willval: { label: "WillVal", kind: "line" },
-    vixfix: { label: "VIXFIX", kind: "line" },
-    pinch: { label: "Pinch / Paunch", kind: "hist" },
-    cycle: { label: "Cycle Forecast", kind: "line" },
-    mfi: { label: "Money Flow Index", kind: "line" },
+    // WillTrend is a price-scale overlay (absolute levels), not a 0-centered oscillator.
+    willtrend: { label: "WillTrend (цена)", kind: "line", scale: "price" },
+    willval: { label: "WillVal", kind: "line", scale: "osc" },
+    vixfix: { label: "VIXFIX", kind: "line", scale: "osc" },
+    pinch: { label: "Pinch / Paunch", kind: "hist", scale: "osc" },
+    cycle: { label: "Cycle Forecast", kind: "line", scale: "osc" },
+    mfi: { label: "Money Flow Index", kind: "line", scale: "osc" },
   };
 
   function num(v) {
@@ -199,82 +200,182 @@
     }).filter((row) => row.color !== "transparent" || row.value === 0);
   }
 
-  /** True Seasonal after DETREND(period): percent distance from SMA trend, averaged by day-of-year. */
-  function trueSeasonal(bars, detrendPeriod) {
-    const period = Math.max(1, detrendPeriod | 0);
+  function isoUtcMs(iso) {
+    if (!iso || typeof iso !== "string") return null;
+    const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return null;
+    return Date.UTC(+m[1], +m[2] - 1, +m[3]);
+  }
+
+  function typicalPrice(bar) {
+    const h = num(bar.high);
+    const l = num(bar.low);
+    const c = num(bar.close);
+    if (h == null || l == null || c == null) return null;
+    return (h + l + c) / 3;
+  }
+
+  function barVolume(bar) {
+    const v = num(bar.volume);
+    if (v != null && v >= 0) return v;
+    const rub = num(bar.volume_rub);
+    if (rub != null && rub >= 0) return rub;
+    return null;
+  }
+
+  /**
+   * Williams True Seasonal (StockCharts-style).
+   * @param years 1 → DETREND(1) one-year composite; 10 → DETREND(10).
+   * Steps: (1) DETREND = % distance of close from long SMA (~252);
+   * (2) bucket by calendar day-of-year over the lookback years;
+   * (3) average each DOY; (4) center at 0 → cyclic seasonal wave.
+   */
+  function trueSeasonal(bars, years) {
+    const lookbackYears = Math.max(1, years | 0);
     const closes = bars.map((b) => num(b.close));
-    const trend = sma(closes, period);
+    // Long trend MA — NEVER use 1/10 as SMA length (that made DETREND(1) ≈ 0 noise).
+    const detrendLen = Math.min(252, Math.max(60, Math.floor(bars.length * 0.45)));
+    const trend = sma(closes, detrendLen);
     const detrended = closes.map((c, i) => {
       if (c == null || trend[i] == null || trend[i] === 0) return null;
       return safeDiv(c - trend[i], Math.abs(trend[i])) * 100;
     });
+
+    const lastMs = bars.length ? isoUtcMs(bars[bars.length - 1].time) : null;
+    const cutoff =
+      lastMs == null ? null : lastMs - lookbackYears * 365.25 * 24 * 60 * 60 * 1000;
+
     const buckets = Array.from({ length: 367 }, () => []);
-    bars.forEach((bar, i) => {
-      if (detrended[i] == null) return;
-      buckets[dayOfYear(bar.time)].push(detrended[i]);
-    });
-    const seasonal = buckets.map((arr) => avg(arr));
-    // Blend DOY seasonal with current detrended reading for a live oscillator.
-    return detrended.map((d, i) => {
-      const s = seasonal[dayOfYear(bars[i].time)];
-      if (s == null && d == null) return null;
-      if (s == null) return d;
-      if (d == null) return s;
-      return 0.65 * s + 0.35 * d;
+    for (let i = 0; i < bars.length; i++) {
+      if (detrended[i] == null) continue;
+      const ms = isoUtcMs(bars[i].time);
+      if (cutoff != null && ms != null && ms < cutoff) continue;
+      const doy = dayOfYear(bars[i].time);
+      if (doy < 1 || doy > 366) continue;
+      buckets[doy].push(detrended[i]);
+    }
+
+    const profile = new Array(367).fill(null);
+    for (let d = 1; d <= 366; d++) {
+      profile[d] = avg(buckets[d]);
+    }
+    // Fill sparse DOYs from nearest neighbours so the wave stays continuous.
+    for (let d = 1; d <= 366; d++) {
+      if (profile[d] != null) continue;
+      let left = null;
+      let right = null;
+      for (let k = 1; k <= 10; k++) {
+        const l = ((d - 1 - k + 366) % 366) + 1;
+        const r = ((d - 1 + k) % 366) + 1;
+        if (left == null && profile[l] != null) left = profile[l];
+        if (right == null && profile[r] != null) right = profile[r];
+        if (left != null && right != null) break;
+      }
+      if (left != null && right != null) profile[d] = (left + right) / 2;
+      else if (left != null) profile[d] = left;
+      else if (right != null) profile[d] = right;
+    }
+
+    const center = avg(profile.filter((v) => v != null));
+    const wave = profile.map((v) => (v == null || center == null ? null : v - center));
+
+    // Map pure DOY seasonal profile onto the timeline → repeats each year (cyclic).
+    return bars.map((bar) => {
+      const doy = dayOfYear(bar.time);
+      return doy >= 1 && doy <= 366 ? wave[doy] : null;
     });
   }
 
-  /** Classic Money Flow Index. */
+  /**
+   * Money Flow Index (StockCharts / LW classic), period default 14.
+   * TP=(H+L+C)/3; MF=TP*Volume; split by TP vs prior TP; MFI=100-100/(1+pos/neg).
+   */
   function moneyFlowIndex(bars, period) {
-    const p = Math.max(2, period | 0);
-    const tp = bars.map((b) => {
-      const h = num(b.high);
-      const l = num(b.low);
-      const c = num(b.close);
-      if (h == null || l == null || c == null) return null;
-      return (h + l + c) / 3;
-    });
+    const p = Math.max(1, period | 0);
+    const tp = bars.map((b) => typicalPrice(b));
     const rawMf = tp.map((t, i) => {
-      const vol = num(bars[i].volume);
-      if (t == null || vol == null || vol < 0) return null;
+      const vol = barVolume(bars[i]);
+      if (t == null || vol == null) return null;
       return t * vol;
     });
     const out = new Array(bars.length).fill(null);
+    // Need p money-flow observations → index i uses flows i-p+1..i (vs prior TP).
     for (let i = p; i < bars.length; i++) {
       let pos = 0;
       let neg = 0;
+      let used = 0;
       for (let j = i - p + 1; j <= i; j++) {
         const cur = tp[j];
         const prev = tp[j - 1];
         const mf = rawMf[j];
         if (cur == null || prev == null || mf == null) continue;
+        used += 1;
         if (cur > prev) pos += mf;
         else if (cur < prev) neg += mf;
+        // cur === prev → zero flow (neither pos nor neg), StockCharts convention
       }
-      if (pos + neg === 0) {
+      if (used === 0) {
+        out[i] = null;
+        continue;
+      }
+      if (pos === 0 && neg === 0) {
         out[i] = 50;
         continue;
       }
       if (neg === 0) {
-        out[i] = 100;
+        out[i] = 100; // only positive money flow
         continue;
       }
-      const ratio = safeDiv(pos, neg);
-      if (ratio == null) continue;
+      if (pos === 0) {
+        out[i] = 0; // only negative money flow — oversold extreme
+        continue;
+      }
+      const ratio = pos / neg; // neg !== 0
       out[i] = 100 - 100 / (1 + ratio);
     }
     return out;
   }
 
-  /** WillTrend: short LW momentum of close vs dual SMA ribbon. */
+  /**
+   * WillTrend — price-scale line (overlay), not a %-oscillator.
+   * Typical Price smoothed with an adaptive EMA (ER period 10 → length 5..21).
+   */
   function willTrend(bars) {
-    const closes = bars.map((b) => num(b.close));
-    const s5 = sma(closes, 5);
-    const s20 = sma(closes, 20);
-    return s5.map((a, i) => {
-      if (a == null || s20[i] == null || s20[i] === 0) return null;
-      return safeDiv(a - s20[i], Math.abs(s20[i])) * 100;
-    });
+    const tp = bars.map((b) => typicalPrice(b));
+    const erN = 10;
+    const out = new Array(bars.length).fill(null);
+    let prev = null;
+    for (let i = 0; i < bars.length; i++) {
+      const v = tp[i];
+      if (v == null) {
+        out[i] = null;
+        continue;
+      }
+      let period = 10;
+      if (i >= erN && tp[i - erN] != null) {
+        const change = Math.abs(v - tp[i - erN]);
+        let volatility = 0;
+        let ok = 0;
+        for (let j = i - erN + 1; j <= i; j++) {
+          if (tp[j] == null || tp[j - 1] == null) continue;
+          volatility += Math.abs(tp[j] - tp[j - 1]);
+          ok += 1;
+        }
+        const er = volatility > 0 ? Math.min(1, change / volatility) : 0;
+        // Fast when directional (high ER), slow when choppy.
+        period = Math.round(5 + (1 - er) * 16); // 5..21
+        if (ok < erN / 2) period = 10;
+      }
+      const k = 2 / (period + 1);
+      if (prev == null) {
+        prev = v;
+        out[i] = i >= 4 ? v : null;
+        continue;
+      }
+      prev = v * k + prev * (1 - k);
+      out[i] = i >= 4 ? prev : null;
+    }
+    return out;
   }
 
   /** WillVal: 0–100 value position in 20-day range (Williams-style valuation). */
@@ -580,6 +681,15 @@
       charts[id] = chart;
       if (id === "lwPrice") {
         series.price = chart.addCandlestickSeries(candleOpts());
+        // WillTrend lives on the price scale (overlay), matching LW / StockCharts usage.
+        series.willTrendOverlay = chart.addLineSeries({
+          color:
+            getComputedStyle(document.documentElement).getPropertyValue("--blue").trim() || "#1D3E6E",
+          lineWidth: 2,
+          priceLineVisible: false,
+          lastValueVisible: true,
+          title: "WillTrend",
+        });
       } else if (id === "lwDynamic") {
         series.dynamicLine = chart.addLineSeries({
           color: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() ||
@@ -743,6 +853,9 @@
         close: b.close,
       }))
     );
+    if (LW.series.willTrendOverlay) {
+      LW.series.willTrendOverlay.setData(lineSeries(bars, pack.willtrend));
+    }
     LW.series.lwSeason1.setData(lineSeries(bars, pack.seasonal1));
     LW.series.lwSeason10.setData(lineSeries(bars, pack.seasonal10));
     LW.series.lwMfi.setData(lineSeries(bars, pack.mfi));
@@ -782,10 +895,17 @@
     const note = document.getElementById("lwCycleNote");
     if (note) {
       const len = pack.cycle && pack.cycle.__cycleLen ? pack.cycle.__cycleLen : "—";
-      note.textContent =
-        mode === "cycle"
-          ? `Cycle Forecast · доминирующий лаг ≈ ${len} сессий`
-          : `5-я панель: ${meta.label}`;
+      if (mode === "cycle") {
+        note.textContent = `Cycle Forecast · доминирующий лаг ≈ ${len} сессий`;
+      } else if (mode === "willtrend") {
+        const lastT = lastFinite(pack.willtrend);
+        note.textContent =
+          lastT == null
+            ? "WillTrend · typical price (адапт. EMA) на шкале цены — также на панели 1"
+            : `WillTrend · цена ${lastT.toFixed(2)} (overlay на свечах + панель 5)`;
+      } else {
+        note.textContent = `5-я панель: ${meta.label}`;
+      }
     }
 
     Object.values(LW.charts).forEach((chart) => {
@@ -843,10 +963,80 @@
     }
   }
 
+  /** Synthetic crash tape: grind up, then heavy down-days → MFI must print < 20 at the low. */
+  function buildCrashBars() {
+    const out = [];
+    let px = 100;
+    const start = new Date(Date.UTC(2020, 0, 2));
+    let i = 0;
+    while (out.length < 80) {
+      const dt = new Date(start.getTime() + i * 86400000);
+      i += 1;
+      if (dt.getUTCDay() === 0 || dt.getUTCDay() === 6) continue;
+      const n = out.length;
+      let close;
+      let volume;
+      if (n < 50) {
+        close = px + 0.35;
+        volume = 8000 + (n % 5) * 200;
+      } else {
+        close = Math.max(40, px - 2.8 - (n - 50) * 0.15);
+        volume = 28000 + (n - 50) * 1200; // heavy sell volume
+      }
+      const open = px;
+      const high = Math.max(open, close) + 0.15;
+      const low = Math.min(open, close) - 0.15;
+      out.push({
+        time: `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`,
+        open: +open.toFixed(4),
+        high: +high.toFixed(4),
+        low: +low.toFixed(4),
+        close: +close.toFixed(4),
+        volume: Math.round(volume),
+      });
+      px = close;
+    }
+    return out;
+  }
+
+  /** Multi-year sine seasonality for True Seasonal cyclic-wave checks. */
+  function buildSeasonalBars(years) {
+    const yCount = Math.max(2, years | 0);
+    const out = [];
+    const start = new Date(Date.UTC(2016, 0, 4));
+    let i = 0;
+    let px = 100;
+    const target = yCount * 260;
+    while (out.length < target) {
+      const dt = new Date(start.getTime() + i * 86400000);
+      i += 1;
+      if (dt.getUTCDay() === 0 || dt.getUTCDay() === 6) continue;
+      const iso = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+      const doy = dayOfYear(iso);
+      const seasonal = Math.sin((2 * Math.PI * (doy - 1)) / 365) * 8;
+      const drift = out.length * 0.01;
+      const close = 100 + drift + seasonal + Math.sin(out.length / 17) * 0.4;
+      const open = px;
+      out.push({
+        time: iso,
+        open: +open.toFixed(4),
+        high: +(Math.max(open, close) + 0.3).toFixed(4),
+        low: +(Math.min(open, close) - 0.3).toFixed(4),
+        close: +close.toFixed(4),
+        volume: 10000,
+      });
+      px = close;
+    }
+    return out;
+  }
+
   function runTests() {
     const results = [];
     const assert = (name, cond, detail) => {
       results.push({ name, ok: !!cond, detail: detail || "" });
+      if (typeof console !== "undefined") {
+        console.log(`[LarryWilliams.test] ${cond ? "PASS" : "FAIL"} ${name}${detail ? " — " + detail : ""}`);
+      }
     };
     const mock = buildMockBars(250);
     assert("mock_len_250", mock.length === 250, `len=${mock.length}`);
@@ -866,20 +1056,130 @@
     assert("willval_bounds", pack.willval.filter((v) => v != null).every((v) => v >= 0 && v <= 100));
     assert("vixfix_nonneg", pack.vixfix.filter((v) => v != null).every((v) => v >= 0));
     assert("willtrend_has_values", pack.willtrend.some((v) => v != null));
+
+    // WillTrend must sit on the price scale (near typical price), not oscillate around 0.
+    const tpLast = typicalPrice(mock[mock.length - 1]);
+    const wtLast = lastFinite(pack.willtrend);
+    assert(
+      "willtrend_price_scale",
+      wtLast != null && tpLast != null && Math.abs(wtLast - tpLast) / tpLast < 0.08,
+      `willTrend=${wtLast} tp=${tpLast}`
+    );
+    assert(
+      "willtrend_not_oscillator",
+      pack.willtrend.filter((v) => v != null).every((v) => Math.abs(v) > 1),
+      "absolute price levels"
+    );
+
     assert("pinch_has_values", pack.pinch.some((v) => v != null));
     assert("cycle_has_values", pack.cycle.some((v) => v != null));
     assert("cycle_len", (pack.cycle.__cycleLen || 0) >= 10);
-    // NaN / empty guards
+
+    // MFI < 20 on a engineered historical low (heavy distribution).
+    const crash = buildCrashBars();
+    const crashMfi = moneyFlowIndex(crash, 14);
+    const lowIdx = crash.length - 1;
+    assert(
+      "mfi_oversold_at_low",
+      crashMfi[lowIdx] != null && crashMfi[lowIdx] < 20,
+      `MFI@low=${crashMfi[lowIdx]} close=${crash[lowIdx].close}`
+    );
+    const mfiMin = Math.min(...crashMfi.filter((v) => v != null));
+    assert("mfi_crash_min_lt_20", mfiMin < 20, `minMFI=${mfiMin}`);
+
+    // True Seasonal: same DOY across years → same wave value (cyclic profile).
+    const seasonalBars = buildSeasonalBars(4);
+    const wave10 = trueSeasonal(seasonalBars, 10);
+    const byDoy = {};
+    let cyclicOk = true;
+    let compared = 0;
+    for (let i = 0; i < seasonalBars.length; i++) {
+      if (wave10[i] == null) continue;
+      const doy = dayOfYear(seasonalBars[i].time);
+      if (byDoy[doy] == null) byDoy[doy] = wave10[i];
+      else {
+        compared += 1;
+        if (Math.abs(byDoy[doy] - wave10[i]) > 1e-9) cyclicOk = false;
+      }
+    }
+    assert("seasonal_cyclic_doy", cyclicOk && compared > 50, `compared=${compared}`);
+
+    // DETREND(1)/DETREND(10) finite; wave correlates with calendar sine (not chaos).
+    const w1 = trueSeasonal(seasonalBars, 1);
+    const w10 = trueSeasonal(seasonalBars, 10);
+    assert("season1_vs_10_finite", lastFinite(w1) != null && lastFinite(w10) != null);
+    const corrSin = (arr) => {
+      const xs = [];
+      const ys = [];
+      for (let i = 0; i < seasonalBars.length; i++) {
+        if (arr[i] == null) continue;
+        const doy = dayOfYear(seasonalBars[i].time);
+        xs.push(arr[i]);
+        ys.push(Math.sin((2 * Math.PI * (doy - 1)) / 365));
+      }
+      const mx = avg(xs);
+      const my = avg(ys);
+      if (mx == null || my == null || xs.length < 30) return 0;
+      let nume = 0;
+      let dx = 0;
+      let dy = 0;
+      for (let i = 0; i < xs.length; i++) {
+        const a = xs[i] - mx;
+        const b = ys[i] - my;
+        nume += a * b;
+        dx += a * a;
+        dy += b * b;
+      }
+      const den = Math.sqrt(dx * dy);
+      return den ? nume / den : 0;
+    };
+    const c1 = corrSin(w1);
+    const c10 = corrSin(w10);
+    assert(
+      "seasonal_wave_vs_calendar",
+      c10 > 0.35 && c1 > 0.2,
+      `corr1=${c1.toFixed(3)} corr10=${c10.toFixed(3)}`
+    );
+
     assert("empty_safe", computeAll([]).bars.length === 0);
     assert("bad_bar_safe", computeAll([{ time: "x" }]).bars.length === 0);
     const verdict = verdictFrom(pack);
     assert("verdict_text", typeof verdict.text === "string" && verdict.text.indexOf("Вердикт") >= 0);
+
+    // Division-by-zero guards on MFI
+    const flat = [];
+    const flatStart = new Date(Date.UTC(2024, 0, 2));
+    for (let i = 0; i < 30; i++) {
+      const dt = new Date(flatStart.getTime() + i * 86400000);
+      flat.push({
+        time: `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`,
+        open: 10,
+        high: 10,
+        low: 10,
+        close: 10,
+        volume: 1000,
+      });
+    }
+    const flatMfi = moneyFlowIndex(flat, 14);
+    assert(
+      "mfi_no_nan_flat",
+      flatMfi.every((v) => v == null || (Number.isFinite(v) && v >= 0 && v <= 100)),
+      `sample=${flatMfi[20]}`
+    );
+
     const failed = results.filter((r) => !r.ok);
     const summary = {
       passed: results.length - failed.length,
       failed: failed.length,
       total: results.length,
       results,
+      samples: {
+        willTrendLast: wtLast,
+        mfiAtCrashLow: crashMfi[lowIdx],
+        mfiCrashMin: mfiMin,
+        seasonal10Last: lastFinite(w10),
+        seasonal1Last: lastFinite(w1),
+      },
     };
     if (typeof console !== "undefined") {
       console.log("[LarryWilliams.runTests]", summary);
