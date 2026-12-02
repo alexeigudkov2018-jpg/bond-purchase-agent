@@ -25,6 +25,8 @@ CLEAN = ROOT / "data" / "clean"
 
 OUT = ROOT / "dashboard.html"
 PUBLISH_SCRIPT = ROOT / "scripts" / "publish_github_pages.sh"
+BOND_AGENT_JS = ROOT / "bond-agent.js"
+BOND_AGENT_CSS = ROOT / "bond-agent.css"
 
 
 def now_msk() -> datetime:
@@ -2134,14 +2136,29 @@ def _publish_github_pages_best_effort() -> None:
     print(f"pages: publish failed (non-fatal): {detail}")
 
 
+def _inline_bond_agent_assets() -> tuple[str, str]:
+    """CSS + JS вкладки «Агент по облигациям» (self-contained)."""
+    if not BOND_AGENT_CSS.exists() or not BOND_AGENT_JS.exists():
+        raise FileNotFoundError("нет bond-agent.css / bond-agent.js в корне репозитория")
+    css = BOND_AGENT_CSS.read_text(encoding="utf-8")
+    js = BOND_AGENT_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* BOND_AGENT_CSS_BEGIN */\n{css}\n/* BOND_AGENT_CSS_END */"
+    js_block = f"<!-- BOND_AGENT_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- BOND_AGENT_SCRIPT_END -->"
+    return css_block, js_block
+
+
 def build() -> None:
     payload = build_payload()
     stamp = now_msk()
     payload["built_at"] = stamp.strftime("%Y-%m-%dT%H:%M:%S%z")
     payload["built_at_label"] = stamp.strftime("%d.%m.%Y %H:%M МСК")
+    ba_css, ba_js = _inline_bond_agent_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
         .replace("__LWC_SCRIPT__", _inline_lwc_script())
+        .replace("__BOND_AGENT_CSS__", ba_css)
+        .replace("__BOND_AGENT_SCRIPT__", ba_js)
     )
     # Единый автономный HTML для localhost и GitHub Pages.
     OUT.write_text(html, encoding="utf-8")
@@ -2158,7 +2175,8 @@ def build() -> None:
         f"ps_rows={len(payload['ps_screener'])} "
         f"imoex={kpi['imoex']['value']} ps={kpi['ps']['value']} "
         f"built={payload['built_at_label']} "
-        f"lwc_inline={LWC_VENDOR.stat().st_size}"
+        f"lwc_inline={LWC_VENDOR.stat().st_size} "
+        f"bond_agent_js={BOND_AGENT_JS.stat().st_size}"
     )
     _publish_github_pages_best_effort()
 
@@ -2690,6 +2708,7 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
   .chart { height: 320px; }
   header.app { flex-direction: column; }
 }
+__BOND_AGENT_CSS__
 </style>
 </head>
 <body>
@@ -2708,6 +2727,7 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
   <button type="button" data-tab="ps">3. P/S Скринер</button>
   <button type="button" data-tab="fractions">4. Дроби и Сектора</button>
   <button type="button" data-tab="almanac">5. Сводка Альманаха</button>
+  <button type="button" data-tab="bonds">6. Агент по облигациям</button>
 </nav>
 
 <section class="panel active" id="tab-candles">
@@ -2969,6 +2989,42 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
   </div>
 </section>
 
+<section class="panel" id="tab-bonds">
+  <div class="board ba-board">
+    <div class="ba-head">
+      <div>
+        <h2>Агент по облигациям</h2>
+        <p class="hint">Жёсткий фильтр MOEX ISS: флоатеры/простые, белый список надёжности, YTM 14–20%, G-спред &gt; 0, оборот ≥ 5 млрд ₽. Не совет.</p>
+      </div>
+      <div class="ba-controls">
+        <button type="button" id="baScanBtn">Сканировать облигации</button>
+        <span id="baScanStatus">Сканер не запускался</span>
+      </div>
+    </div>
+    <div class="ba-warning" id="baRatingWarning"></div>
+    <div class="ba-double" id="baDoubleSignal" hidden></div>
+    <p class="ba-empty" id="baBondEmpty" hidden></p>
+    <div class="ba-table-wrap">
+      <table class="ba-table" id="baBondTable">
+        <thead>
+          <tr>
+            <th>SECID</th>
+            <th>SHORTNAME</th>
+            <th>Тип</th>
+            <th class="num">YTM</th>
+            <th class="num">DURATION</th>
+            <th class="num">ZSPREADBP</th>
+            <th class="num">YSPREAD</th>
+            <th class="num">VALTODAY, млрд</th>
+          </tr>
+        </thead>
+        <tbody id="baBondBody"></tbody>
+      </table>
+    </div>
+    <p class="ba-meta">* ZSPREADBP приближён из marketdata.ZSPREAD, если marketdata_yields пуст. YSPREAD в бесплатном ISS обычно отсутствует.</p>
+  </div>
+</section>
+
 <footer id="foot"></footer>
 
 <script>
@@ -3087,6 +3143,9 @@ document.getElementById("tabs").addEventListener("click", (event) => {
       priceChart.applyOptions({ width: priceEl.clientWidth });
       lowerChart.applyOptions({ width: lowerEl.clientWidth });
     });
+  }
+  if (id === "bonds" && window.BondAgent) {
+    BondAgent.init();
   }
 });
 
@@ -6265,6 +6324,7 @@ if (currentTicker) {
   safeRun("refreshHeadBadges:empty", () => refreshHeadBadges("", []));
 }
 </script>
+__BOND_AGENT_SCRIPT__
 </body>
 </html>
 """
