@@ -22,6 +22,9 @@ ROOT = Path(__file__).resolve().parents[1]
 CLEAN = ROOT / "data" / "clean"
 
 OUT = ROOT / "dashboard.html"
+OUT_INDEX = ROOT / "index.html"
+LARRY_JS = ROOT / "larry-williams.js"
+LARRY_CSS = ROOT / "larry-williams.css"
 
 
 def now_msk() -> datetime:
@@ -1123,22 +1126,41 @@ def _inline_lwc_script() -> str:
     return f"<script>\n{source}\n</script>"
 
 
+def _inline_larry_williams_assets() -> tuple[str, str]:
+    """CSS + JS вкладки Ларри Уильямса (self-contained)."""
+    if not LARRY_CSS.exists() or not LARRY_JS.exists():
+        raise FileNotFoundError(
+            "нет larry-williams.css / larry-williams.js в корне репозитория"
+        )
+    css = LARRY_CSS.read_text(encoding="utf-8")
+    js = LARRY_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"<!-- LARRY_WILLIAMS_CSS_BEGIN -->\n<style>\n{css}\n</style>\n<!-- LARRY_WILLIAMS_CSS_END -->"
+    js_block = f"<!-- LARRY_WILLIAMS_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- LARRY_WILLIAMS_SCRIPT_END -->"
+    return css_block, js_block
+
+
 def build() -> None:
     payload = build_payload()
+    lw_css, lw_js = _inline_larry_williams_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
         .replace("__LWC_SCRIPT__", _inline_lwc_script())
+        .replace("__LARRY_WILLIAMS_CSS__", lw_css)
+        .replace("__LARRY_WILLIAMS_SCRIPT__", lw_js)
     )
     OUT.write_text(html, encoding="utf-8")
+    OUT_INDEX.write_text(html, encoding="utf-8")
     kpi = payload["kpi"]
     print(
-        f"wrote {OUT.relative_to(ROOT)} "
+        f"wrote {OUT.relative_to(ROOT)} + {OUT_INDEX.name} "
         f"tickers={len(payload['candles']['tickers'])} "
         f"events={len(payload['candles']['events'])} "
         f"bonds={len(payload['bonds'])} "
         f"ps_rows={len(payload['ps_screener'])} "
         f"imoex={kpi['imoex']['value']} ps={kpi['ps']['value']} "
-        f"lwc_inline={LWC_VENDOR.stat().st_size}"
+        f"lwc_inline={LWC_VENDOR.stat().st_size} "
+        f"larry_js={LARRY_JS.stat().st_size}"
     )
 
 
@@ -1167,6 +1189,9 @@ __LWC_SCRIPT__
   --chart-bg: #FCF8E3;
   --chart-text: #1C1915;
   --chart-grid: rgba(160, 125, 58, 0.35);
+  --bg-color: var(--paper);
+  --text-color: var(--ink);
+  --accent: var(--blue);
 }
 [data-theme="dark"] {
   --paper: #0b0f14;
@@ -1185,7 +1210,11 @@ __LWC_SCRIPT__
   --chart-bg: #121820;
   --chart-text: #d7e0ea;
   --chart-grid: rgba(100, 140, 180, 0.25);
+  --bg-color: var(--paper);
+  --text-color: var(--ink);
+  --accent: var(--blue);
 }
+__LARRY_WILLIAMS_CSS__
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body {
@@ -1445,6 +1474,7 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
   <button type="button" data-tab="ps">3. P/S Скринер</button>
   <button type="button" data-tab="fractions">4. Дроби и Сектора</button>
   <button type="button" data-tab="almanac">5. Сводка Альманаха</button>
+  <button type="button" data-tab="larry">6. Индикаторы Ларри Уильямса</button>
 </nav>
 
 <section class="panel active" id="tab-candles">
@@ -1620,6 +1650,56 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
   </div>
 </section>
 
+<!-- LARRY_WILLIAMS_TAB_BEGIN -->
+<section class="panel" id="tab-larry">
+  <div class="lw-board">
+    <div class="lw-head">
+      <div>
+        <h2>Индикаторы Ларри Уильямса</h2>
+        <p class="hint">Пять синхронизированных панелей: цена, True Seasonal DETREND(1)/DETREND(10), Money Flow Index и динамическая панель. Вердикт = сезонность + деньги + WillVal. Не совет.</p>
+      </div>
+      <div class="lw-controls">
+        <label for="lwDynamicSelect">5-я панель</label>
+        <select id="lwDynamicSelect">
+          <option value="willtrend">WillTrend</option>
+          <option value="willval">WillVal</option>
+          <option value="vixfix">VIXFIX</option>
+          <option value="pinch">Pinch / Paunch</option>
+          <option value="cycle">Cycle Forecast</option>
+          <option value="mfi">Money Flow Index</option>
+        </select>
+      </div>
+    </div>
+    <div id="lwTickers" class="tickers"></div>
+    <div class="lw-pane">
+      <div class="lw-pane-h"><span>Цена OHLC</span><span id="lwPriceMeta">панель 1</span></div>
+      <div class="lw-chart" id="lwPrice"></div>
+    </div>
+    <div class="lw-pane">
+      <div class="lw-pane-h"><span>True Seasonal · DETREND(1)</span><span>панель 2</span></div>
+      <div class="lw-chart" id="lwSeason1"></div>
+    </div>
+    <div class="lw-pane">
+      <div class="lw-pane-h"><span>True Seasonal · DETREND(10)</span><span>панель 3</span></div>
+      <div class="lw-chart" id="lwSeason10"></div>
+    </div>
+    <div class="lw-pane">
+      <div class="lw-pane-h"><span>Money Flow Index (14)</span><span>панель 4</span></div>
+      <div class="lw-chart" id="lwMfi"></div>
+    </div>
+    <div class="lw-pane">
+      <div class="lw-pane-h"><span id="lwDynamicLabel">WillTrend</span><span>панель 5</span></div>
+      <div class="lw-chart" id="lwDynamic"></div>
+      <p id="lwCycleNote"></p>
+    </div>
+    <div id="lwVerdict">
+      <div class="lw-verdict-k">Вердикт системы</div>
+      <div class="lw-verdict-v">Выберите тикер — сводка появится здесь.</div>
+    </div>
+  </div>
+</section>
+<!-- LARRY_WILLIAMS_TAB_END -->
+
 <footer id="foot"></footer>
 
 <script>
@@ -1688,6 +1768,12 @@ document.getElementById("tabs").addEventListener("click", (event) => {
     requestAnimationFrame(() => {
       priceChart.applyOptions({ width: priceEl.clientWidth });
       lowerChart.applyOptions({ width: lowerEl.clientWidth });
+    });
+  }
+  if (id === "larry" && window.LarryWilliams) {
+    requestAnimationFrame(() => {
+      LarryWilliams.ensureCharts();
+      LarryWilliams.renderTicker(LarryWilliams.currentTicker || currentTicker || "SBER");
     });
   }
 });
@@ -4105,6 +4191,7 @@ if (currentTicker) {
   });
 }
 </script>
+__LARRY_WILLIAMS_SCRIPT__
 </body>
 </html>
 """
