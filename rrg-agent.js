@@ -1,0 +1,646 @@
+/**
+ * RRG Multi-TF Confluence — сектора МОЕХ (M + W + D).
+ * Порт Pine «RRG Multi-TF Confluence» на дневные ряды ISS (ресэмпл W/M).
+ * Бенчмарк по умолчанию: IMOEX (аналог IRUS на TV).
+ */
+(function (global) {
+  "use strict";
+
+  const RRG = {
+    version: "1.0.0",
+    lastScan: null,
+    universeId: "moex_sectors_iss",
+  };
+
+  const DEFAULTS = {
+    ratioLen: 14,
+    momLen: 14,
+    normLen: 45,
+    tailLen: 6,
+    plotScale: 2.5,
+  };
+
+  const QUAD_COLORS = {
+    Lead: "#2ecc71",
+    Weaken: "#f1c40f",
+    Lag: "#e74c3c",
+    Improve: "#3498db",
+  };
+
+  function num(v) {
+    if (v == null || v === "") return null;
+    const n = typeof v === "number" ? v : Number(String(v).replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function sma(arr, len) {
+    const out = new Array(arr.length).fill(null);
+    const p = Math.max(1, len | 0);
+    let sum = 0;
+    let cnt = 0;
+    for (let i = 0; i < arr.length; i++) {
+      const v = arr[i];
+      if (v != null && Number.isFinite(v)) {
+        sum += v;
+        cnt += 1;
+      }
+      if (i >= p) {
+        const old = arr[i - p];
+        if (old != null && Number.isFinite(old)) {
+          sum -= old;
+          cnt -= 1;
+        }
+      }
+      if (i >= p - 1 && cnt === p) out[i] = sum / p;
+    }
+    return out;
+  }
+
+  function stdev(arr, len) {
+    const out = new Array(arr.length).fill(null);
+    const p = Math.max(2, len | 0);
+    for (let i = p - 1; i < arr.length; i++) {
+      let sum = 0;
+      let cnt = 0;
+      for (let j = i - p + 1; j <= i; j++) {
+        const v = arr[j];
+        if (v != null && Number.isFinite(v)) {
+          sum += v;
+          cnt += 1;
+        }
+      }
+      if (cnt < p) continue;
+      const mean = sum / cnt;
+      let ss = 0;
+      for (let j = i - p + 1; j <= i; j++) {
+        const v = arr[j];
+        const d = v - mean;
+        ss += d * d;
+      }
+      const s = Math.sqrt(ss / cnt);
+      // Пол нуля: иначе RS-Mom ≈ const → stdev≈0 → точка пропадает (в Pine уходит в ±∞).
+      out[i] = Math.max(s, 1e-6);
+    }
+    return out;
+  }
+
+  /** Дневные close → последняя сессия ISO-недели / календарного месяца. */
+  function resample(dates, closes, mode) {
+    const outDates = [];
+    const outCloses = [];
+    let bucket = null;
+    let lastD = null;
+    let lastC = null;
+    const keyOf = (d) => {
+      if (mode === "M") return d.slice(0, 7);
+      // ISO week: Thursday-based year-week
+      const dt = new Date(d + "T12:00:00Z");
+      const day = dt.getUTCDay() || 7;
+      dt.setUTCDate(dt.getUTCDate() + 4 - day);
+      const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+      const week = Math.ceil(((dt - yearStart) / 86400000 + 1) / 7);
+      return `${dt.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+    };
+    for (let i = 0; i < dates.length; i++) {
+      const c = closes[i];
+      if (c == null || !Number.isFinite(c)) continue;
+      const k = keyOf(dates[i]);
+      if (bucket == null) bucket = k;
+      if (k !== bucket) {
+        if (lastD != null) {
+          outDates.push(lastD);
+          outCloses.push(lastC);
+        }
+        bucket = k;
+      }
+      lastD = dates[i];
+      lastC = c;
+    }
+    if (lastD != null) {
+      outDates.push(lastD);
+      outCloses.push(lastC);
+    }
+    return { dates: outDates, closes: outCloses };
+  }
+
+  /**
+   * RS-Ratio / RS-Momentum (нормированные), как в Pine f_rs.
+   * Возвращает { x:[], y:[], dates:[] }.
+   */
+  function computeRs(secCloses, benchCloses, dates, opts) {
+    const o = Object.assign({}, DEFAULTS, opts || {});
+    const n = Math.min(secCloses.length, benchCloses.length, dates.length);
+    // На коротких M-рядах ISS (~60–70 мес.) слегка ужимаем norm, иначе y/x так и не появятся.
+    const warm = (o.ratioLen | 0) + (o.momLen | 0);
+    const normLen = Math.min(
+      o.normLen | 0,
+      Math.max(20, n - warm)
+    );
+    const rsRaw = new Array(n).fill(null);
+    for (let i = 0; i < n; i++) {
+      const s = secCloses[i];
+      const b = benchCloses[i];
+      if (s == null || b == null || !b) continue;
+      rsRaw[i] = (s / b) * 100.0;
+    }
+    const rsSma = sma(rsRaw, o.ratioLen);
+    const rsRatio = new Array(n).fill(null);
+    for (let i = 0; i < n; i++) {
+      if (rsRaw[i] == null || rsSma[i] == null || !rsSma[i]) continue;
+      rsRatio[i] = (100.0 * rsRaw[i]) / rsSma[i];
+    }
+    const momSma = sma(rsRatio, o.momLen);
+    const rsMom = new Array(n).fill(null);
+    for (let i = 0; i < n; i++) {
+      if (rsRatio[i] == null || momSma[i] == null || !momSma[i]) continue;
+      rsMom[i] = (100.0 * rsRatio[i]) / momSma[i];
+    }
+    const rDev = rsRatio.map((v) => (v == null ? null : v - 100.0));
+    const mDev = rsMom.map((v) => (v == null ? null : v - 100.0));
+    const rSd = stdev(rDev, normLen);
+    const mSd = stdev(mDev, normLen);
+    const x = new Array(n).fill(null);
+    const y = new Array(n).fill(null);
+    for (let i = 0; i < n; i++) {
+      if (rDev[i] != null && rSd[i] != null) x[i] = rDev[i] / rSd[i];
+      if (mDev[i] != null && mSd[i] != null) y[i] = mDev[i] / mSd[i];
+    }
+    return { x, y, dates: dates.slice(0, n) };
+  }
+
+  function quadrant(x, y) {
+    if (x == null || y == null || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+    if (x > 0 && y > 0) return "Lead";
+    if (x > 0 && y < 0) return "Weaken";
+    if (x < 0 && y < 0) return "Lag";
+    return "Improve";
+  }
+
+  function quadShort(q) {
+    return q === "Lead" ? "LEAD" : q === "Weaken" ? "WEAK" : q === "Lag" ? "LAG" : q === "Improve" ? "IMPR" : "—";
+  }
+
+  function verdictLong(qM, qW) {
+    if (qM === "Lead" && qW === "Lead") return "СИЛЬНЫЙ BUY";
+    if (qM === "Lead" && qW === "Improve") return "BUY";
+    if (qM === "Improve" && qW === "Lead") return "BUY";
+    if (qM === "Lead" && qW === "Weaken") return "HOLD откат";
+    if (qM === "Improve" && qW === "Improve") return "ACCUM";
+    if (qM === "Lead" && qW === "Lag") return "WATCH разворот";
+    if (qM === "Weaken" && qW === "Weaken") return "TRIM";
+    if (qM === "Weaken" && qW === "Lead") return "HOLD старший слаб";
+    if (qM === "Lag" && qW === "Lag") return "СИЛЬНЫЙ SELL";
+    if (qM === "Lag" && qW === "Improve") return "WATCH разворот";
+    if (qM === "Lag" && qW === "Lead") return "WATCH разворот";
+    if (qM === "Improve" && qW === "Lag") return "AVOID";
+    if (qM === "Improve" && qW === "Weaken") return "AVOID";
+    if (qM === "Weaken" && qW === "Lag") return "AVOID";
+    return "HOLD";
+  }
+
+  function verdictWeek(qW, qD) {
+    if (qW === "Lead" && qD === "Lead") return "BUY DIP+";
+    if (qW === "Lead" && qD === "Weaken") return "BUY DIP";
+    if (qW === "Lead" && qD === "Improve") return "BUY";
+    if (qW === "Lead" && qD === "Lag") return "WAIT откат";
+    if (qW === "Improve" && qD === "Lead") return "BUY ранний";
+    if (qW === "Improve" && qD === "Lag") return "WAIT";
+    if (qW === "Improve" && qD === "Weaken") return "WAIT";
+    if (qW === "Improve" && qD === "Improve") return "ACCUM";
+    if (qW === "Weaken" && qD === "Lead") return "TRIM отскок";
+    if (qW === "Weaken" && qD === "Weaken") return "TRIM";
+    if (qW === "Weaken" && qD === "Lag") return "SELL";
+    if (qW === "Weaken" && qD === "Improve") return "WAIT";
+    if (qW === "Lag" && qD === "Lag") return "SELL/AVOID";
+    if (qW === "Lag" && qD === "Lead") return "AVOID ловушка";
+    if (qW === "Lag" && qD === "Improve") return "WATCH";
+    if (qW === "Lag" && qD === "Weaken") return "AVOID";
+    return "HOLD";
+  }
+
+  function confluence(qM, qW, qD) {
+    const bull =
+      (qM === "Lead" || qM === "Improve" ? 1 : 0) +
+      (qW === "Lead" || qW === "Improve" ? 1 : 0) +
+      (qD === "Lead" || qD === "Improve" ? 1 : 0);
+    const bear =
+      (qM === "Lag" || qM === "Weaken" ? 1 : 0) +
+      (qW === "Lag" || qW === "Weaken" ? 1 : 0) +
+      (qD === "Lag" || qD === "Weaken" ? 1 : 0);
+    if (bull === 3) return "BULL 3/3";
+    if (bear === 3) return "BEAR 3/3";
+    if (bull === 2) return "BULL 2/3";
+    if (bear === 2) return "BEAR 2/3";
+    return "MIX";
+  }
+
+  function lastValidPair(xArr, yArr, dates) {
+    for (let i = xArr.length - 1; i >= 0; i--) {
+      if (xArr[i] != null && yArr[i] != null) {
+        return { x: xArr[i], y: yArr[i], date: dates[i], i };
+      }
+    }
+    return null;
+  }
+
+  function tailPairs(xArr, yArr, dates, len) {
+    const out = [];
+    let got = 0;
+    for (let i = xArr.length - 1; i >= 0 && got < len; i--) {
+      if (xArr[i] == null || yArr[i] == null) continue;
+      out.push({ x: xArr[i], y: yArr[i], date: dates[i] });
+      got += 1;
+    }
+    return out.reverse();
+  }
+
+  function alignSeries(pack) {
+    const dates = pack.dates || [];
+    const closes = pack.closes || {};
+    const bench = pack.benchmark || "IMOEX";
+    const benchArr = closes[bench] || [];
+    return { dates, closes, bench, benchArr };
+  }
+
+  function scanUniverse(pack, opts) {
+    const o = Object.assign({}, DEFAULTS, opts || {});
+    const { dates, closes, bench, benchArr } = alignSeries(pack);
+    const sectors = pack.sectors || [];
+    const rows = [];
+
+    for (const sec of sectors) {
+      const code = sec.code;
+      const secArr = closes[code] || [];
+      if (!secArr.length || !benchArr.length) {
+        rows.push({
+          code,
+          short: sec.short,
+          title: sec.title,
+          missing: true,
+          qM: null,
+          qW: null,
+          qD: null,
+        });
+        continue;
+      }
+
+      const dPack = { dates, closes: secArr, bench: benchArr };
+      const w = resample(dates, secArr, "W");
+      const wb = resample(dates, benchArr, "W");
+      const m = resample(dates, secArr, "M");
+      const mb = resample(dates, benchArr, "M");
+
+      // Align weekly/monthly by date intersection
+      function pairAlign(aDates, aCl, bDates, bCl) {
+        const mapB = new Map();
+        for (let i = 0; i < bDates.length; i++) mapB.set(bDates[i], bCl[i]);
+        const d = [];
+        const sa = [];
+        const sb = [];
+        for (let i = 0; i < aDates.length; i++) {
+          if (!mapB.has(aDates[i])) continue;
+          d.push(aDates[i]);
+          sa.push(aCl[i]);
+          sb.push(mapB.get(aDates[i]));
+        }
+        return { dates: d, sec: sa, bench: sb };
+      }
+
+      const dAligned = pairAlign(dates, secArr, dates, benchArr);
+      const wAligned = pairAlign(w.dates, w.closes, wb.dates, wb.closes);
+      const mAligned = pairAlign(m.dates, m.closes, mb.dates, mb.closes);
+
+      const rsD = computeRs(dAligned.sec, dAligned.bench, dAligned.dates, o);
+      const rsW = computeRs(wAligned.sec, wAligned.bench, wAligned.dates, o);
+      const rsM = computeRs(mAligned.sec, mAligned.bench, mAligned.dates, o);
+
+      const lastD = lastValidPair(rsD.x, rsD.y, rsD.dates);
+      const lastW = lastValidPair(rsW.x, rsW.y, rsW.dates);
+      const lastM = lastValidPair(rsM.x, rsM.y, rsM.dates);
+
+      const qD = lastD ? quadrant(lastD.x, lastD.y) : null;
+      const qW = lastW ? quadrant(lastW.x, lastW.y) : null;
+      const qM = lastM ? quadrant(lastM.x, lastM.y) : null;
+
+      rows.push({
+        code,
+        short: sec.short,
+        title: sec.title,
+        missing: false,
+        qM,
+        qW,
+        qD,
+        xM: lastM && lastM.x,
+        yM: lastM && lastM.y,
+        xW: lastW && lastW.x,
+        yW: lastW && lastW.y,
+        xD: lastD && lastD.x,
+        yD: lastD && lastD.y,
+        asofM: lastM && lastM.date,
+        asofW: lastW && lastW.date,
+        asofD: lastD && lastD.date,
+        tailW: tailPairs(rsW.x, rsW.y, rsW.dates, o.tailLen),
+        conf: confluence(qM, qW, qD),
+        vLong: verdictLong(qM, qW),
+        vWeek: verdictWeek(qW, qD),
+      });
+    }
+
+    const summary = {
+      buy: [],
+      accum: [],
+      wait: [],
+      trim: [],
+      sell: [],
+    };
+    for (const r of rows) {
+      if (r.missing) continue;
+      if (r.conf === "BULL 3/3") summary.buy.push(r.short);
+      else if (r.conf === "BULL 2/3") summary.accum.push(r.short);
+      else if (r.conf === "MIX") summary.wait.push(r.short);
+      else if (r.conf === "BEAR 2/3") summary.trim.push(r.short);
+      else if (r.conf === "BEAR 3/3") summary.sell.push(r.short);
+    }
+
+    const result = {
+      ok: true,
+      asOf: new Date().toISOString(),
+      benchmark: bench,
+      universe: pack.universe || RRG.universeId,
+      opts: o,
+      rows,
+      summary,
+      note: pack.note || "",
+    };
+    RRG.lastScan = result;
+    return result;
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function verdictClass(v) {
+    const s = String(v || "");
+    if (s.includes("СИЛЬНЫЙ BUY") || s.includes("BUY DIP+")) return "rrg-v--strong-buy";
+    if (s.includes("BUY") || s.includes("ACCUM")) return "rrg-v--buy";
+    if (s.includes("СИЛЬНЫЙ SELL") || s.includes("SELL/AVOID")) return "rrg-v--strong-sell";
+    if (s.includes("SELL") || s.includes("AVOID")) return "rrg-v--sell";
+    if (s.includes("TRIM")) return "rrg-v--trim";
+    if (s.includes("WATCH") || s.includes("WAIT")) return "rrg-v--watch";
+    return "rrg-v--hold";
+  }
+
+  function confClass(c) {
+    if (c === "BULL 3/3") return "rrg-c--b3";
+    if (c === "BULL 2/3") return "rrg-c--b2";
+    if (c === "BEAR 3/3") return "rrg-c--s3";
+    if (c === "BEAR 2/3") return "rrg-c--s2";
+    return "rrg-c--mix";
+  }
+
+  function renderTable(result) {
+    const body = document.getElementById("rrgTableBody");
+    if (!body) return;
+    const rows = (result && result.rows) || [];
+    body.innerHTML = rows
+      .map((r) => {
+        if (r.missing) {
+          return (
+            `<tr><td>${escapeHtml(r.title)}</td><td class="mono">${escapeHtml(r.short)}</td>` +
+            `<td colspan="6" class="rrg-miss">нет ряда ISS</td></tr>`
+          );
+        }
+        return (
+          `<tr>` +
+          `<td>${escapeHtml(r.title)}</td>` +
+          `<td class="mono">${escapeHtml(r.short)}</td>` +
+          `<td><span class="rrg-q" style="background:${QUAD_COLORS[r.qM] || "#777"}">${quadShort(r.qM)}</span></td>` +
+          `<td><span class="rrg-q" style="background:${QUAD_COLORS[r.qW] || "#777"}">${quadShort(r.qW)}</span></td>` +
+          `<td><span class="rrg-q" style="background:${QUAD_COLORS[r.qD] || "#777"}">${quadShort(r.qD)}</span></td>` +
+          `<td><span class="rrg-c ${confClass(r.conf)}">${escapeHtml(r.conf)}</span></td>` +
+          `<td><span class="rrg-v ${verdictClass(r.vLong)}">${escapeHtml(r.vLong)}</span></td>` +
+          `<td><span class="rrg-v ${verdictClass(r.vWeek)}">${escapeHtml(r.vWeek)}</span></td>` +
+          `</tr>`
+        );
+      })
+      .join("");
+  }
+
+  function renderSummary(result) {
+    const el = document.getElementById("rrgSummary");
+    if (!el) return;
+    const s = (result && result.summary) || {};
+    const cell = (label, list, cls) =>
+      `<div class="rrg-sum-row ${cls}"><div class="rrg-sum-k">${label}</div>` +
+      `<div class="rrg-sum-v">${list && list.length ? escapeHtml(list.join(", ")) : "—"}</div>` +
+      `<div class="rrg-sum-n">${list ? list.length : 0}</div></div>`;
+    el.innerHTML =
+      cell("ПОКУПАЙ · BULL 3/3", s.buy, "rrg-sum--buy") +
+      cell("АККУМУЛИРОВАТЬ · BULL 2/3", s.accum, "rrg-sum--accum") +
+      cell("ЖДАТЬ · MIX", s.wait, "rrg-sum--wait") +
+      cell("СОКРАТИТЬ · BEAR 2/3", s.trim, "rrg-sum--trim") +
+      cell("ШОРТ / ИЗБЕГАТЬ · BEAR 3/3", s.sell, "rrg-sum--sell");
+  }
+
+  function renderChart(result) {
+    const host = document.getElementById("rrgChart");
+    if (!host) return;
+    const scale = num((document.getElementById("rrgPlotScale") || {}).value) || DEFAULTS.plotScale;
+    const W = Math.max(320, host.clientWidth || 640);
+    const H = 420;
+    const pad = 36;
+    const x0 = pad;
+    const y0 = pad;
+    const x1 = W - pad;
+    const y1 = H - pad;
+    const mapX = (x) => x0 + ((x + scale) / (2 * scale)) * (x1 - x0);
+    const mapY = (y) => y1 - ((y + scale) / (2 * scale)) * (y1 - y0);
+
+    const cx = mapX(0);
+    const cy = mapY(0);
+    let svg =
+      `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" class="rrg-svg" role="img" aria-label="Weekly RRG">` +
+      `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" class="rrg-frame"/>` +
+      `<line x1="${cx}" y1="${y0}" x2="${cx}" y2="${y1}" class="rrg-axis"/>` +
+      `<line x1="${x0}" y1="${cy}" x2="${x1}" y2="${cy}" class="rrg-axis"/>` +
+      `<text x="${mapX(scale * 0.55)}" y="${mapY(scale * 0.85)}" class="rrg-quad-label" fill="${QUAD_COLORS.Lead}">LEAD</text>` +
+      `<text x="${mapX(scale * 0.55)}" y="${mapY(-scale * 0.85)}" class="rrg-quad-label" fill="${QUAD_COLORS.Weaken}">WEAKEN</text>` +
+      `<text x="${mapX(-scale * 0.55)}" y="${mapY(-scale * 0.85)}" class="rrg-quad-label" fill="${QUAD_COLORS.Lag}">LAG</text>` +
+      `<text x="${mapX(-scale * 0.55)}" y="${mapY(scale * 0.85)}" class="rrg-quad-label" fill="${QUAD_COLORS.Improve}">IMPROVE</text>`;
+
+    for (const r of (result && result.rows) || []) {
+      if (r.missing || !r.tailW || !r.tailW.length) continue;
+      const col = QUAD_COLORS[r.qW] || "#888";
+      const pts = r.tailW
+        .map((p) => `${mapX(Math.max(-scale, Math.min(scale, p.x))).toFixed(1)},${mapY(Math.max(-scale, Math.min(scale, p.y))).toFixed(1)}`)
+        .join(" ");
+      svg += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-opacity="0.45" stroke-width="1.5"/>`;
+      const last = r.tailW[r.tailW.length - 1];
+      const lx = mapX(Math.max(-scale, Math.min(scale, last.x)));
+      const ly = mapY(Math.max(-scale, Math.min(scale, last.y)));
+      svg +=
+        `<circle cx="${lx}" cy="${ly}" r="10" fill="${col}" stroke="#111" stroke-width="0.6"/>` +
+        `<text x="${lx}" y="${ly + 3.5}" text-anchor="middle" class="rrg-dot-label">${escapeHtml(r.short)}</text>`;
+    }
+    svg += `</svg>`;
+    host.innerHTML = svg;
+  }
+
+  function readOptsFromUi() {
+    const g = (id, def) => {
+      const el = document.getElementById(id);
+      const v = el ? num(el.value) : null;
+      return v == null ? def : v;
+    };
+    return {
+      ratioLen: g("rrgRatioLen", DEFAULTS.ratioLen) | 0,
+      momLen: g("rrgMomLen", DEFAULTS.momLen) | 0,
+      normLen: g("rrgNormLen", DEFAULTS.normLen) | 0,
+      tailLen: g("rrgTailLen", DEFAULTS.tailLen) | 0,
+      plotScale: g("rrgPlotScale", DEFAULTS.plotScale),
+    };
+  }
+
+  function setStatus(msg) {
+    const el = document.getElementById("rrgStatus");
+    if (el) el.textContent = msg;
+  }
+
+  function getPack() {
+    const data = global.DATA || {};
+    return data.rrg || null;
+  }
+
+  function runScan() {
+    const pack = getPack();
+    if (!pack || !pack.dates || !pack.closes) {
+      setStatus("Нет DATA.rrg — пересоберите dashboard.");
+      return null;
+    }
+    const opts = readOptsFromUi();
+    const uni = document.getElementById("rrgUniverse");
+    if (uni) RRG.universeId = uni.value || pack.universe || "moex_sectors_iss";
+    setStatus("Считаю RRG M+W+D…");
+    const result = scanUniverse(pack, opts);
+    renderTable(result);
+    renderSummary(result);
+    renderChart(result);
+    const n = result.rows.filter((r) => !r.missing).length;
+    setStatus(
+      `Готово · ${n} секторов · бенчмарк ${result.benchmark} · ${opts.ratioLen}/${opts.momLen}/${opts.normLen} · не совет`
+    );
+    return result;
+  }
+
+  function wireUi() {
+    if (typeof document === "undefined") return;
+    const btn = document.getElementById("rrgScanBtn");
+    if (btn && !btn._rrgWired) {
+      btn._rrgWired = true;
+      btn.addEventListener("click", () => runScan());
+    }
+    ["rrgRatioLen", "rrgMomLen", "rrgNormLen", "rrgTailLen", "rrgPlotScale", "rrgUniverse"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el && !el._rrgWired) {
+        el._rrgWired = true;
+        el.addEventListener("change", () => {
+          if (RRG.lastScan) runScan();
+        });
+      }
+    });
+  }
+
+  function init() {
+    wireUi();
+  }
+
+  function ensureRendered() {
+    init();
+    if (!RRG.lastScan) runScan();
+    else {
+      renderChart(RRG.lastScan);
+    }
+  }
+
+  function runTests() {
+    const results = [];
+    const assert = (name, ok, detail) => {
+      results.push({ name, ok: !!ok, detail: detail || "" });
+      console.log(`[RRG.test] ${ok ? "PASS" : "FAIL"} ${name}${detail ? " — " + detail : ""}`);
+    };
+
+    assert("quad_lead", quadrant(0.5, 0.2) === "Lead");
+    assert("quad_weaken", quadrant(0.5, -0.2) === "Weaken");
+    assert("quad_lag", quadrant(-0.5, -0.2) === "Lag");
+    assert("quad_improve", quadrant(-0.5, 0.2) === "Improve");
+    assert("verdict_strong_buy", verdictLong("Lead", "Lead") === "СИЛЬНЫЙ BUY");
+    assert("verdict_bear", verdictLong("Lag", "Lag") === "СИЛЬНЫЙ SELL");
+    assert("conf_bull3", confluence("Lead", "Improve", "Lead") === "BULL 3/3");
+    assert("conf_bear3", confluence("Lag", "Weaken", "Lag") === "BEAR 3/3");
+    assert("conf_bull2", confluence("Lead", "Lag", "Improve") === "BULL 2/3");
+    // При трёх валидных квадрантах MIX недостижим (каждый LEAD/IMPR или LAG/WEAK).
+    assert("conf_mix_partial", confluence(null, "Lead", "Lag") === "MIX");
+
+    // Synthetic rising sector vs flat bench → positive RS over time.
+    // Нужно ≥ ~4г дневных точек, чтобы monthly norm_len=45 набрался.
+    const dates = [];
+    const bench = [];
+    const sec = [];
+    // ~8 лет календарных дней → ≥72 месяца после ресэмпла (warmup RS+Mom+Norm).
+    for (let i = 0; i < 3000; i++) {
+      const d = new Date(Date.UTC(2014, 0, 1 + i));
+      dates.push(d.toISOString().slice(0, 10));
+      bench.push(100);
+      sec.push(100 + i * 0.05);
+    }
+    const rs = computeRs(sec, bench, dates, { ratioLen: 14, momLen: 14, normLen: 45 });
+    const last = lastValidPair(rs.x, rs.y, rs.dates);
+    assert("rs_has_point", !!last, last ? `${last.x.toFixed(2)},${last.y.toFixed(2)}` : "null");
+    const w = resample(dates, sec, "W");
+    assert("resample_w_shorter", w.dates.length < dates.length && w.dates.length > 10, String(w.dates.length));
+    const m = resample(dates, sec, "M");
+    assert("resample_m_shorter", m.dates.length < w.dates.length, String(m.dates.length));
+
+    const pack = {
+      benchmark: "IMOEX",
+      sectors: [{ code: "MOEXOG", short: "OG", title: "Нефтегаз" }],
+      dates,
+      closes: { IMOEX: bench, MOEXOG: sec },
+    };
+    const scan = scanUniverse(pack, DEFAULTS);
+    assert("scan_ok", scan.ok && scan.rows.length === 1, scan.rows[0] && scan.rows[0].conf);
+    assert(
+      "scan_has_quads",
+      !!(scan.rows[0].qD && scan.rows[0].qW && scan.rows[0].qM),
+      JSON.stringify({ qD: scan.rows[0].qD, qW: scan.rows[0].qW, qM: scan.rows[0].qM })
+    );
+
+    const passed = results.filter((r) => r.ok).length;
+    return { passed, failed: results.length - passed, total: results.length, results };
+  }
+
+  RRG.scanUniverse = scanUniverse;
+  RRG.computeRs = computeRs;
+  RRG.resample = resample;
+  RRG.quadrant = quadrant;
+  RRG.verdictLong = verdictLong;
+  RRG.verdictWeek = verdictWeek;
+  RRG.confluence = confluence;
+  RRG.runScan = runScan;
+  RRG.init = init;
+  RRG.ensureRendered = ensureRendered;
+  RRG.runTests = runTests;
+  RRG.DEFAULTS = DEFAULTS;
+
+  global.RrgAgent = RRG;
+
+  if (typeof document !== "undefined") {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+    else init();
+  }
+})(typeof window !== "undefined" ? window : globalThis);

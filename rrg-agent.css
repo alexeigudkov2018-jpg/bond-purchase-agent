@@ -1,0 +1,256 @@
+/* RRG Multi-TF — вкладка «RRG» */
+#tab-rrg .rrg-board {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 18px 14px;
+  padding: 12px;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  box-shadow: 0 1px 0 var(--shadow);
+}
+
+#tab-rrg .rrg-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+#tab-rrg .rrg-head h2 {
+  margin: 0 0 4px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  font-size: 16px;
+}
+
+#tab-rrg .rrg-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+#tab-rrg .rrg-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+#tab-rrg .rrg-controls input,
+#tab-rrg .rrg-controls select {
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 6px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  max-width: 7rem;
+}
+
+#tab-rrg #rrgScanBtn {
+  appearance: none;
+  border: 1px solid var(--rule, #b89856);
+  background: rgba(184, 152, 86, 0.12);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+#tab-rrg #rrgScanBtn:hover {
+  background: rgba(184, 152, 86, 0.22);
+}
+
+#tab-rrg #rrgStatus {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+#tab-rrg .rrg-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(260px, 0.8fr);
+  gap: 12px;
+}
+
+@media (max-width: 960px) {
+  #tab-rrg .rrg-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+#tab-rrg .rrg-chart-wrap {
+  border: 1px solid var(--rule);
+  background: rgba(252, 248, 227, 0.55);
+  min-height: 420px;
+}
+
+#tab-rrg .rrg-frame {
+  fill: rgba(255, 255, 255, 0.35);
+  stroke: rgba(120, 100, 60, 0.45);
+  stroke-width: 1;
+}
+
+#tab-rrg .rrg-axis {
+  stroke: rgba(80, 70, 50, 0.45);
+  stroke-dasharray: 4 3;
+  stroke-width: 1;
+}
+
+#tab-rrg .rrg-quad-label {
+  font-size: 11px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  text-anchor: middle;
+  opacity: 0.85;
+}
+
+#tab-rrg .rrg-dot-label {
+  font-size: 9px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  fill: #111;
+  font-weight: 700;
+}
+
+#tab-rrg .rrg-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#tab-rrg .rrg-sum-row {
+  display: grid;
+  grid-template-columns: 1.2fr 1.4fr 2rem;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--rule);
+  font-size: 12px;
+}
+
+#tab-rrg .rrg-sum-k {
+  font-weight: 600;
+}
+
+#tab-rrg .rrg-sum-v {
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+#tab-rrg .rrg-sum-n {
+  text-align: right;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-weight: 700;
+}
+
+#tab-rrg .rrg-sum--buy {
+  background: rgba(14, 124, 58, 0.12);
+}
+#tab-rrg .rrg-sum--accum {
+  background: rgba(46, 204, 113, 0.12);
+}
+#tab-rrg .rrg-sum--wait {
+  background: rgba(52, 152, 219, 0.12);
+}
+#tab-rrg .rrg-sum--trim {
+  background: rgba(231, 76, 60, 0.1);
+}
+#tab-rrg .rrg-sum--sell {
+  background: rgba(139, 0, 0, 0.12);
+}
+
+#tab-rrg .rrg-table-wrap {
+  overflow-x: auto;
+}
+
+#tab-rrg .rrg-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+#tab-rrg .rrg-table th,
+#tab-rrg .rrg-table td {
+  border-bottom: 1px solid rgba(120, 100, 60, 0.25);
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+#tab-rrg .rrg-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
+#tab-rrg .rrg-table td.mono,
+#tab-rrg .rrg-table .mono {
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+#tab-rrg .rrg-q,
+#tab-rrg .rrg-c,
+#tab-rrg .rrg-v {
+  display: inline-block;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  color: #fff;
+}
+
+#tab-rrg .rrg-q[style*="f1c40f"],
+#tab-rrg .rrg-v--trim {
+  color: #111;
+}
+
+#tab-rrg .rrg-c--b3 {
+  background: #0e7c3a;
+}
+#tab-rrg .rrg-c--b2 {
+  background: #2ecc71;
+}
+#tab-rrg .rrg-c--s3 {
+  background: #8b0000;
+}
+#tab-rrg .rrg-c--s2 {
+  background: #e74c3c;
+}
+#tab-rrg .rrg-c--mix {
+  background: #7f8c8d;
+}
+
+#tab-rrg .rrg-v--strong-buy {
+  background: #0e7c3a;
+}
+#tab-rrg .rrg-v--buy {
+  background: #2ecc71;
+}
+#tab-rrg .rrg-v--strong-sell {
+  background: #8b0000;
+}
+#tab-rrg .rrg-v--sell {
+  background: #e74c3c;
+}
+#tab-rrg .rrg-v--trim {
+  background: #f1c40f;
+}
+#tab-rrg .rrg-v--watch {
+  background: #3498db;
+}
+#tab-rrg .rrg-v--hold {
+  background: #7f8c8d;
+}
+
+#tab-rrg .rrg-miss {
+  opacity: 0.7;
+  font-style: italic;
+}
+
+#tab-rrg .rrg-meta {
+  font-size: 11.5px;
+  opacity: 0.75;
+  margin: 0;
+}

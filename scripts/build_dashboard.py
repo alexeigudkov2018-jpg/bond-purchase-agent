@@ -30,6 +30,23 @@ LARRY_CSS = ROOT / "larry-williams.css"
 PUBLISH_SCRIPT = ROOT / "scripts" / "publish_github_pages.sh"
 BOND_AGENT_JS = ROOT / "bond-agent.js"
 BOND_AGENT_CSS = ROOT / "bond-agent.css"
+RRG_AGENT_JS = ROOT / "rrg-agent.js"
+RRG_AGENT_CSS = ROOT / "rrg-agent.css"
+
+# RRG Multi-TF Confluence — 9 отраслей МОЕХ vs IMOEX (аналог IRUS на TV).
+RRG_SECTORS = (
+    ("MOEXOG", "OG", "Нефть и газ"),
+    ("MOEXFN", "FN", "Финансы"),
+    ("MOEXMM", "MM", "Металлы и добыча"),
+    ("MOEXCN", "CN", "Потребительский"),
+    ("MOEXTL", "TL", "Телеком"),
+    ("MOEXCH", "CH", "Химия и нефтехимия"),
+    ("MOEXEU", "EU", "Электроэнергетика"),
+    ("MOEXTN", "TN", "Транспорт"),
+    ("MOEXIT", "IT", "IT"),
+)
+RRG_BENCHMARK = "IMOEX"
+RRG_MAX_DAYS = 1600
 
 
 def now_msk() -> datetime:
@@ -1987,7 +2004,10 @@ def build_payload() -> dict:
     events = load_events()
     # Сначала читаем локальный кэш, затем добираем дыры с ISS (best-effort).
     universe = chart_universe()
-    ensure_iss_candles(universe, min_bars=120)
+    if os.environ.get("SKIP_ISS_CANDLES") == "1":
+        print("iss candles: skip refresh (SKIP_ISS_CANDLES=1)")
+    else:
+        ensure_iss_candles(universe, min_bars=120)
     bars, history = load_bars(universe)
     ps_names = ps_floor_tickers()
     ps_missing = [name for name in ps_names if PS_BAR_ALIAS.get(name, name) not in bars]
@@ -2069,6 +2089,7 @@ def build_payload() -> dict:
         "sectors": build_sectors(series),
         "stovall": stovall,
         "sr_moex": sr_moex,
+        "rrg": build_rrg_payload(series),
         "almanac_diff": parse_almanac_diff(),
         "almanac_compare": build_almanac_compare(series, bars, kpi, stovall, sr_moex),
         "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией.",
@@ -2198,6 +2219,63 @@ def _inline_bond_agent_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def _inline_rrg_agent_assets() -> tuple[str, str]:
+    """CSS + JS вкладки «RRG» (self-contained)."""
+    if not RRG_AGENT_CSS.exists() or not RRG_AGENT_JS.exists():
+        raise FileNotFoundError("нет rrg-agent.css / rrg-agent.js в корне репозитория")
+    css = RRG_AGENT_CSS.read_text(encoding="utf-8")
+    js = RRG_AGENT_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* RRG_AGENT_CSS_BEGIN */\n{css}\n/* RRG_AGENT_CSS_END */"
+    js_block = f"<!-- RRG_AGENT_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- RRG_AGENT_SCRIPT_END -->"
+    return css_block, js_block
+
+
+def build_rrg_payload(series: dict[str, dict[str, float]]) -> dict:
+    """Дневные close для RRG Multi-TF: бенчмарк IMOEX + 9 секторов МОЕХ."""
+    codes = [RRG_BENCHMARK] + [code for code, _short, _title in RRG_SECTORS]
+    bench = series.get(RRG_BENCHMARK) or {}
+    dates = sorted(bench)[-RRG_MAX_DAYS:]
+    closes: dict[str, list[float | None]] = {}
+    coverage: dict[str, int] = {}
+    for code in codes:
+        own = series.get(code) or {}
+        arr: list[float | None] = []
+        hit = 0
+        for d in dates:
+            v = own.get(d)
+            if v is None:
+                arr.append(None)
+            else:
+                arr.append(float(v))
+                hit += 1
+        closes[code] = arr
+        coverage[code] = hit
+    return {
+        "universe": "moex_sectors_iss",
+        "universes": [
+            {
+                "id": "moex_sectors_iss",
+                "label": "Сектора МОЕХ (ISS)",
+                "benchmark": RRG_BENCHMARK,
+            }
+        ],
+        "benchmark": RRG_BENCHMARK,
+        "sectors": [
+            {"code": code, "short": short, "title": title} for code, short, title in RRG_SECTORS
+        ],
+        "dates": dates,
+        "closes": closes,
+        "coverage": coverage,
+        "params": {"ratio_len": 14, "mom_len": 14, "norm_len": 45, "tail_len": 6},
+        "note": (
+            "RRG Multi-TF Confluence · порт Pine на ISS. "
+            f"Бенчмарк {RRG_BENCHMARK} (аналог IRUS на TV). "
+            "W/M ресэмпл из дневных close. Не совет."
+        ),
+    }
+
+
 def build() -> None:
     payload = build_payload()
     stamp = now_msk()
@@ -2205,6 +2283,7 @@ def build() -> None:
     payload["built_at_label"] = stamp.strftime("%d.%m.%Y %H:%M МСК")
     ba_css, ba_js = _inline_bond_agent_assets()
     lw_css, lw_js = _inline_larry_williams_assets()
+    rrg_css, rrg_js = _inline_rrg_agent_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
         .replace("__LWC_SCRIPT__", _inline_lwc_script())
@@ -2212,6 +2291,8 @@ def build() -> None:
         .replace("__BOND_AGENT_SCRIPT__", ba_js)
         .replace("__LARRY_WILLIAMS_CSS__", lw_css)
         .replace("__LARRY_WILLIAMS_SCRIPT__", lw_js)
+        .replace("__RRG_AGENT_CSS__", rrg_css)
+        .replace("__RRG_AGENT_SCRIPT__", rrg_js)
     )
     # Единый автономный HTML для localhost и GitHub Pages.
     OUT.write_text(html, encoding="utf-8")
@@ -2229,7 +2310,8 @@ def build() -> None:
         f"built={payload['built_at_label']} "
         f"lwc_inline={LWC_VENDOR.stat().st_size} "
         f"bond_agent_js={BOND_AGENT_JS.stat().st_size} "
-        f"larry_js={LARRY_JS.stat().st_size}"
+        f"larry_js={LARRY_JS.stat().st_size} "
+        f"rrg_js={RRG_AGENT_JS.stat().st_size}"
     )
     _publish_github_pages_best_effort()
 
@@ -2836,6 +2918,7 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
   header.app { flex-direction: column; }
 }
 __BOND_AGENT_CSS__
+__RRG_AGENT_CSS__
 </style>
 </head>
 <body>
@@ -2856,6 +2939,7 @@ __BOND_AGENT_CSS__
   <button type="button" data-tab="almanac">5. Сводка Альманаха</button>
   <button type="button" data-tab="larry">6. Индикаторы Ларри Уильямса</button>
   <button type="button" data-tab="bonds">7. Агент по облигациям</button>
+  <button type="button" data-tab="rrg">8. RRG Multi-TF</button>
 </nav>
 
 <section class="panel active" id="tab-candles">
@@ -3242,6 +3326,71 @@ __BOND_AGENT_CSS__
 </section>
 <!-- LARRY_WILLIAMS_TAB_END -->
 
+<!-- RRG_TAB_BEGIN -->
+<section class="panel" id="tab-rrg">
+  <div class="rrg-board">
+    <div class="rrg-head">
+      <div>
+        <h2>RRG Multi-TF · Сектора МОЕХ</h2>
+        <p class="hint">Relative Rotation Graph: M (долгосрок) + W (среднесрок, график) + D (тактика). Бенчмарк IMOEX. Не совет.</p>
+      </div>
+      <div class="rrg-controls">
+        <label for="rrgUniverse">Данные
+          <select id="rrgUniverse">
+            <option value="moex_sectors_iss">Сектора МОЕХ (ISS)</option>
+          </select>
+        </label>
+        <label for="rrgRatioLen">RS-Ratio
+          <input type="number" id="rrgRatioLen" min="5" max="100" value="14" />
+        </label>
+        <label for="rrgMomLen">RS-Mom
+          <input type="number" id="rrgMomLen" min="5" max="100" value="14" />
+        </label>
+        <label for="rrgNormLen">Norm
+          <input type="number" id="rrgNormLen" min="20" max="252" value="45" />
+        </label>
+        <label for="rrgTailLen">Хвост W
+          <input type="number" id="rrgTailLen" min="3" max="20" value="6" />
+        </label>
+        <label for="rrgPlotScale">Оси ±
+          <input type="number" id="rrgPlotScale" min="1" max="5" step="0.5" value="2.5" />
+        </label>
+        <button type="button" id="rrgScanBtn">Считать RRG</button>
+        <span id="rrgStatus">RRG не считался</span>
+      </div>
+    </div>
+    <div class="rrg-grid">
+      <div>
+        <h3 style="margin:0 0 6px;font-size:13px;letter-spacing:0.04em;text-transform:uppercase">Weekly RRG</h3>
+        <div class="rrg-chart-wrap" id="rrgChart"></div>
+      </div>
+      <div>
+        <h3 style="margin:0 0 6px;font-size:13px;letter-spacing:0.04em;text-transform:uppercase">Сводка M+W+D</h3>
+        <div class="rrg-summary" id="rrgSummary"></div>
+      </div>
+    </div>
+    <div class="rrg-table-wrap">
+      <table class="rrg-table" id="rrgTable">
+        <thead>
+          <tr>
+            <th>Сектор</th>
+            <th>Код</th>
+            <th>M</th>
+            <th>W</th>
+            <th>D</th>
+            <th>Согласие</th>
+            <th>Долгосрок</th>
+            <th>Неделя</th>
+          </tr>
+        </thead>
+        <tbody id="rrgTableBody"></tbody>
+      </table>
+    </div>
+    <p class="rrg-meta">LEAD / IMPROVE / WEAKEN / LAG — квадранты RRG. BULL 3/3 = согласие на покупку на всех TF. Источник: DATA.rrg (indices_daily + indices_rotation). Дальше можно подключать другие вселенные в селекте «Данные».</p>
+  </div>
+</section>
+<!-- RRG_TAB_END -->
+
 <section class="panel" id="tab-bonds">
   <div class="board ba-board">
     <div class="ba-head">
@@ -3326,6 +3475,7 @@ const DATA = Object.assign({
   sectors: [],
   stovall: null,
   sr_moex: null,
+  rrg: null,
   almanac_diff: { file: "", rows: [] },
   almanac_compare: { file: "", rows: [] },
   disclaimer: "",
@@ -3480,6 +3630,11 @@ document.getElementById("tabs").addEventListener("click", (event) => {
   }
   if (id === "bonds" && window.BondAgent) {
     BondAgent.init();
+  }
+  if (id === "rrg" && window.RrgAgent) {
+    requestAnimationFrame(() => {
+      RrgAgent.ensureRendered();
+    });
   }
 });
 
@@ -7753,6 +7908,7 @@ if (currentTicker) {
 </script>
 __LARRY_WILLIAMS_SCRIPT__
 __BOND_AGENT_SCRIPT__
+__RRG_AGENT_SCRIPT__
 </body>
 </html>
 """
