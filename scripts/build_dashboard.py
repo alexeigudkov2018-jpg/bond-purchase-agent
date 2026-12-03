@@ -45,6 +45,72 @@ RRG_SECTORS = (
     ("MOEXTN", "TN", "Транспорт"),
     ("MOEXIT", "IT", "IT"),
 )
+# Провал внутрь сектора: акции vs индекс сектора (бенчмарк = код сектора).
+RRG_SECTOR_STOCKS: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "MOEXOG": (
+        ("LKOH", "LKOH", "Лукойл"),
+        ("ROSN", "ROSN", "Роснефть"),
+        ("GAZP", "GAZP", "Газпром"),
+        ("NVTK", "NVTK", "Новатэк"),
+        ("SIBN", "SIBN", "Газпром нефть"),
+        ("SURG", "SURG", "Сургутнефтегаз"),
+    ),
+    "MOEXFN": (
+        ("SBER", "SBER", "Сбер"),
+        ("SBERP", "SBERP", "Сбер-п"),
+        ("VTBR", "VTBR", "ВТБ"),
+        ("T", "T", "Т-Технологии"),
+        ("MOEX", "MOEX", "Мосбиржа"),
+    ),
+    "MOEXMM": (
+        ("GMKN", "GMKN", "Норникель"),
+        ("CHMF", "CHMF", "Северсталь"),
+        ("NLMK", "NLMK", "НЛМК"),
+        ("MAGN", "MAGN", "ММК"),
+        ("PLZL", "PLZL", "Полюс"),
+        ("ALRS", "ALRS", "АЛРОСА"),
+        ("RUAL", "RUAL", "РУСАЛ"),
+        ("MTLR", "MTLR", "Мечел"),
+    ),
+    "MOEXCN": (
+        ("MGNT", "MGNT", "Магнит"),
+        ("FIVE", "FIVE", "X5"),
+        ("MVID", "MVID", "М.Видео"),
+        ("BELU", "BELU", "НоваБев"),
+    ),
+    "MOEXTL": (
+        ("MTSS", "MTSS", "МТС"),
+        ("RTKM", "RTKM", "Ростелеком"),
+        ("RTKMP", "RTKMP", "Ростелеком-п"),
+    ),
+    "MOEXCH": (
+        ("PHOR", "PHOR", "ФосАгро"),
+        ("AKRN", "AKRN", "Акрон"),
+        ("ENPG", "ENPG", "ЭН+"),
+    ),
+    "MOEXEU": (
+        ("IRAO", "IRAO", "Интер РАО"),
+        ("HYDR", "HYDR", "РусГидро"),
+        ("FEES", "FEES", "ФСК-Россети"),
+        ("UPRO", "UPRO", "Юнипро"),
+        ("OGKB", "OGKB", "ОГК-2"),
+    ),
+    "MOEXTN": (
+        ("AFLT", "AFLT", "Аэрофлот"),
+        ("NMTP", "NMTP", "НМТП"),
+        ("FLOT", "FLOT", "Совкомфлот"),
+        ("TRNFP", "TRNFP", "Транснефть-п"),
+    ),
+    "MOEXIT": (
+        ("YDEX", "YDEX", "Яндекс"),
+        ("OZON", "OZON", "Ozon"),
+        ("POSI", "POSI", "Positive"),
+        ("VKCO", "VKCO", "VK"),
+        ("HEAD", "HEAD", "HeadHunter"),
+        ("ASTR", "ASTR", "Астра"),
+        ("DIAS", "DIAS", "Диасофт"),
+    ),
+}
 RRG_BENCHMARK = "IMOEX"
 RRG_MAX_DAYS = 1600
 
@@ -2089,7 +2155,7 @@ def build_payload() -> dict:
         "sectors": build_sectors(series),
         "stovall": stovall,
         "sr_moex": sr_moex,
-        "rrg": build_rrg_payload(series),
+        "rrg": build_rrg_payload(series, history),
         "almanac_diff": parse_almanac_diff(),
         "almanac_compare": build_almanac_compare(series, bars, kpi, stovall, sr_moex),
         "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией.",
@@ -2231,26 +2297,115 @@ def _inline_rrg_agent_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
-def build_rrg_payload(series: dict[str, dict[str, float]]) -> dict:
-    """Дневные close для RRG Multi-TF: бенчмарк IMOEX + 9 секторов МОЕХ."""
+def _rrg_align_closes(
+    own: dict[str, float], dates: list[str]
+) -> tuple[list[float | None], int]:
+    arr: list[float | None] = []
+    hit = 0
+    for d in dates:
+        v = own.get(d)
+        if v is None:
+            arr.append(None)
+        else:
+            arr.append(float(v))
+            hit += 1
+    return arr, hit
+
+
+def _rrg_stock_series_from_history(
+    history: dict[str, list[dict]] | None,
+) -> dict[str, dict[str, float]]:
+    """time/close из history → {ticker: {date: close}}."""
+    out: dict[str, dict[str, float]] = defaultdict(dict)
+    for ticker, rows in (history or {}).items():
+        for row in rows:
+            stamp = str(row.get("time") or row.get("date") or "")[:10]
+            close = _num(row.get("close"))
+            if stamp and close is not None:
+                out[ticker][stamp] = float(close)
+    return out
+
+
+def build_rrg_payload(
+    series: dict[str, dict[str, float]],
+    history: dict[str, list[dict]] | None = None,
+) -> dict:
+    """Дневные close для RRG: сектора vs IMOEX + drilldown акций vs индекс сектора."""
     codes = [RRG_BENCHMARK] + [code for code, _short, _title in RRG_SECTORS]
     bench = series.get(RRG_BENCHMARK) or {}
     dates = sorted(bench)[-RRG_MAX_DAYS:]
     closes: dict[str, list[float | None]] = {}
     coverage: dict[str, int] = {}
     for code in codes:
-        own = series.get(code) or {}
-        arr: list[float | None] = []
-        hit = 0
-        for d in dates:
-            v = own.get(d)
-            if v is None:
-                arr.append(None)
-            else:
-                arr.append(float(v))
-                hit += 1
+        arr, hit = _rrg_align_closes(series.get(code) or {}, dates)
         closes[code] = arr
         coverage[code] = hit
+
+    stock_series = _rrg_stock_series_from_history(history)
+    # Добираем/дополняем акции из prices_daily (длинные ряды).
+    needed_stocks = {
+        ticker
+        for members in RRG_SECTOR_STOCKS.values()
+        for ticker, _short, _title in members
+    }
+    prices_path = CLEAN / "prices_daily.csv"
+    # Канон кнопки → тикер в CSV (если переименован).
+    price_aliases = {"SURG": ("SURG", "SNGS"), "FIVE": ("FIVE", "X5")}
+    wanted_price_names = set(needed_stocks)
+    for alts in price_aliases.values():
+        wanted_price_names.update(alts)
+    if wanted_price_names and prices_path.exists():
+        with prices_path.open(encoding="utf-8", newline="") as handle:
+            for row in csv.DictReader(handle):
+                ticker = row.get("ticker") or ""
+                if ticker not in wanted_price_names:
+                    continue
+                stamp = row.get("date") or ""
+                close = _num(row.get("close_adj"))
+                if close is None:
+                    close = _num(row.get("close"))
+                if stamp and close is not None:
+                    stock_series[ticker][stamp] = float(close)
+    # Прокидываем алиасы в канонические ключи.
+    for canon, alts in price_aliases.items():
+        if len(stock_series.get(canon) or {}) >= 60:
+            continue
+        for alt in alts:
+            if alt != canon and stock_series.get(alt):
+                stock_series[canon] = dict(stock_series[alt])
+                break
+
+    drilldowns: dict[str, dict] = {}
+    for code, short, title in RRG_SECTORS:
+        members = RRG_SECTOR_STOCKS.get(code) or ()
+        d_closes: dict[str, list[float | None]] = {code: closes.get(code) or [None] * len(dates)}
+        d_cov: dict[str, int] = {code: coverage.get(code) or 0}
+        d_sectors = []
+        for ticker, t_short, t_title in members:
+            arr, hit = _rrg_align_closes(stock_series.get(ticker) or {}, dates)
+            # Пропускаем бумаги без ряда — иначе таблица засоряется «нет ряда».
+            if hit < 60:
+                continue
+            d_closes[ticker] = arr
+            d_cov[ticker] = hit
+            d_sectors.append({"code": ticker, "short": t_short, "title": t_title})
+        drilldowns[code] = {
+            "parent": "moex_sectors_iss",
+            "code": code,
+            "short": short,
+            "title": title,
+            "benchmark": code,
+            "sectors": d_sectors,
+            "dates": dates,
+            "closes": d_closes,
+            "coverage": d_cov,
+            "label": f"{title} · акции vs {short}",
+            "note": (
+                f"RRG внутри сектора {title}: бумаги относительно индекса {code}. "
+                "Клик «← Сектора» возвращает на рынок. Не совет."
+            ),
+        }
+
     return {
         "universe": "moex_sectors_iss",
         "universes": [
@@ -2267,11 +2422,12 @@ def build_rrg_payload(series: dict[str, dict[str, float]]) -> dict:
         "dates": dates,
         "closes": closes,
         "coverage": coverage,
+        "drilldowns": drilldowns,
         "params": {"ratio_len": 14, "mom_len": 14, "norm_len": 45, "tail_len": 6},
         "note": (
             "RRG Multi-TF Confluence · порт Pine на ISS. "
             f"Бенчмарк {RRG_BENCHMARK} (аналог IRUS на TV). "
-            "W/M ресэмпл из дневных close. Не совет."
+            "Клик по сектору — RRG акций внутри сектора. Не совет."
         ),
     }
 
@@ -3331,10 +3487,12 @@ __RRG_AGENT_CSS__
   <div class="rrg-board">
     <div class="rrg-head">
       <div>
-        <h2>RRG Multi-TF · Сектора МОЕХ</h2>
-        <p class="hint">Relative Rotation Graph: M (долгосрок) + W (среднесрок, график) + D (тактика). Бенчмарк IMOEX. Не совет.</p>
+        <h2 id="rrgTitle">RRG Multi-TF · Сектора МОЕХ</h2>
+        <p class="hint" id="rrgHint">Relative Rotation Graph: M + W + D. Клик по сектору — RRG акций внутри. Бенчмарк IMOEX. Не совет.</p>
+        <div class="rrg-breadcrumb" id="rrgBreadcrumb" hidden></div>
       </div>
       <div class="rrg-controls">
+        <button type="button" id="rrgBackBtn" hidden>← Сектора</button>
         <label for="rrgUniverse">Данные
           <select id="rrgUniverse">
             <option value="moex_sectors_iss">Сектора МОЕХ (ISS)</option>
@@ -3373,7 +3531,7 @@ __RRG_AGENT_CSS__
       <table class="rrg-table" id="rrgTable">
         <thead>
           <tr>
-            <th>Сектор</th>
+            <th id="rrgColEntity">Сектор</th>
             <th>Код</th>
             <th>M</th>
             <th>W</th>
@@ -3386,7 +3544,7 @@ __RRG_AGENT_CSS__
         <tbody id="rrgTableBody"></tbody>
       </table>
     </div>
-    <p class="rrg-meta">LEAD / IMPROVE / WEAKEN / LAG — квадранты RRG. BULL 3/3 = согласие на покупку на всех TF. Источник: DATA.rrg (indices_daily + indices_rotation). Дальше можно подключать другие вселенные в селекте «Данные».</p>
+    <p class="rrg-meta" id="rrgMeta">LEAD / IMPROVE / WEAKEN / LAG — квадранты RRG. Клик по строке сектора — провал к акциям. Источник: DATA.rrg.</p>
   </div>
 </section>
 <!-- RRG_TAB_END -->

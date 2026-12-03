@@ -254,3 +254,49 @@
   opacity: 0.75;
   margin: 0;
 }
+
+#tab-rrg .rrg-breadcrumb {
+  margin-top: 6px;
+  font-size: 12.5px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+#tab-rrg .rrg-crumb-sep {
+  opacity: 0.5;
+  margin: 0 4px;
+}
+
+#tab-rrg .rrg-crumb-link,
+#tab-rrg #rrgBackBtn {
+  appearance: none;
+  border: 1px solid var(--rule, #b89856);
+  background: rgba(184, 152, 86, 0.1);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+#tab-rrg .rrg-crumb-link:hover,
+#tab-rrg #rrgBackBtn:hover {
+  background: rgba(184, 152, 86, 0.22);
+}
+
+#tab-rrg tr.rrg-row--drill {
+  cursor: pointer;
+}
+
+#tab-rrg tr.rrg-row--drill:hover {
+  background: rgba(184, 152, 86, 0.12);
+}
+
+#tab-rrg .rrg-name-drill .rrg-drill-hint {
+  opacity: 0.45;
+  font-size: 11px;
+  margin-left: 4px;
+}
+
+#tab-rrg tr.rrg-row--drill:hover .rrg-drill-hint {
+  opacity: 0.9;
+}

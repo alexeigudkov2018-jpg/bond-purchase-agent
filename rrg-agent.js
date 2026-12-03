@@ -7,9 +7,13 @@
   "use strict";
 
   const RRG = {
-    version: "1.0.0",
+    version: "1.1.0",
     lastScan: null,
     universeId: "moex_sectors_iss",
+    /** market | sector */
+    viewLevel: "market",
+    /** код сектора при провале, напр. MOEXFN */
+    viewSector: null,
   };
 
   const DEFAULTS = {
@@ -407,6 +411,7 @@
     const body = document.getElementById("rrgTableBody");
     if (!body) return;
     const rows = (result && result.rows) || [];
+    const drillable = RRG.viewLevel === "market";
     body.innerHTML = rows
       .map((r) => {
         if (r.missing) {
@@ -415,9 +420,13 @@
             `<td colspan="6" class="rrg-miss">нет ряда ISS</td></tr>`
           );
         }
+        const trCls = drillable ? ` class="rrg-row--drill" data-rrg-sector="${escapeHtml(r.code)}" title="Открыть RRG акций сектора"` : "";
+        const nameCell = drillable
+          ? `<td class="rrg-name-drill">${escapeHtml(r.title)} <span class="rrg-drill-hint">↘</span></td>`
+          : `<td>${escapeHtml(r.title)}</td>`;
         return (
-          `<tr>` +
-          `<td>${escapeHtml(r.title)}</td>` +
+          `<tr${trCls}>` +
+          nameCell +
           `<td class="mono">${escapeHtml(r.short)}</td>` +
           `<td><span class="rrg-q" style="background:${QUAD_COLORS[r.qM] || "#777"}">${quadShort(r.qM)}</span></td>` +
           `<td><span class="rrg-q" style="background:${QUAD_COLORS[r.qW] || "#777"}">${quadShort(r.qW)}</span></td>` +
@@ -511,13 +520,87 @@
     if (el) el.textContent = msg;
   }
 
-  function getPack() {
+  function getRootPack() {
     // В dashboard DATA объявлен как const — не свойство window.
     const data =
       (typeof DATA !== "undefined" && DATA) ||
       global.DATA ||
       {};
     return data.rrg || null;
+  }
+
+  /** Активный пакет: рынок или drilldown сектора. */
+  function getPack() {
+    const root = getRootPack();
+    if (!root) return null;
+    if (RRG.viewLevel === "sector" && RRG.viewSector) {
+      const d = root.drilldowns && root.drilldowns[RRG.viewSector];
+      if (d && d.dates && d.closes) {
+        return Object.assign({}, d, {
+          universe: "sector_" + RRG.viewSector,
+          drillable: false,
+        });
+      }
+    }
+    return Object.assign({}, root, { drillable: true });
+  }
+
+  function updateChrome(pack) {
+    const p = pack || getPack() || {};
+    const title = document.getElementById("rrgTitle");
+    const hint = document.getElementById("rrgHint");
+    const crumb = document.getElementById("rrgBreadcrumb");
+    const back = document.getElementById("rrgBackBtn");
+    const col0 = document.getElementById("rrgColEntity");
+    const meta = document.getElementById("rrgMeta");
+    if (RRG.viewLevel === "sector") {
+      if (title) title.textContent = `RRG · ${p.title || p.short || RRG.viewSector} · акции`;
+      if (hint)
+        hint.textContent = `Провал в сектор: бумаги относительно индекса ${p.benchmark || RRG.viewSector}. Не совет.`;
+      if (crumb) {
+        crumb.hidden = false;
+        crumb.innerHTML =
+          `<button type="button" class="rrg-crumb-link" id="rrgCrumbMarket">Сектора МОЕХ</button>` +
+          ` <span class="rrg-crumb-sep">/</span> ` +
+          `<span>${escapeHtml(p.title || RRG.viewSector)}</span>`;
+      }
+      if (back) back.hidden = false;
+      if (col0) col0.textContent = "Бумага";
+      if (meta)
+        meta.textContent =
+          "Бенчмарк — индекс сектора. ← Сектора возвращает на рынок. BULL 3/3 = согласие M+W+D.";
+    } else {
+      if (title) title.textContent = "RRG Multi-TF · Сектора МОЕХ";
+      if (hint)
+        hint.textContent =
+          "Relative Rotation Graph: M + W + D. Клик по сектору — RRG акций внутри. Бенчмарк IMOEX. Не совет.";
+      if (crumb) {
+        crumb.hidden = true;
+        crumb.innerHTML = "";
+      }
+      if (back) back.hidden = true;
+      if (col0) col0.textContent = "Сектор";
+      if (meta)
+        meta.textContent =
+          "LEAD / IMPROVE / WEAKEN / LAG — квадранты RRG. Клик по строке сектора — провал к акциям. Источник: DATA.rrg.";
+    }
+  }
+
+  function enterSector(code) {
+    const root = getRootPack();
+    if (!root || !root.drilldowns || !root.drilldowns[code]) {
+      setStatus(`Нет drilldown для ${code}`);
+      return;
+    }
+    RRG.viewLevel = "sector";
+    RRG.viewSector = code;
+    runScan();
+  }
+
+  function exitSector() {
+    RRG.viewLevel = "market";
+    RRG.viewSector = null;
+    runScan();
   }
 
   function runScan() {
@@ -528,15 +611,21 @@
     }
     const opts = readOptsFromUi();
     const uni = document.getElementById("rrgUniverse");
-    if (uni) RRG.universeId = uni.value || pack.universe || "moex_sectors_iss";
+    if (uni && RRG.viewLevel === "market") {
+      RRG.universeId = uni.value || pack.universe || "moex_sectors_iss";
+    }
+    updateChrome(pack);
     setStatus("Считаю RRG M+W+D…");
     const result = scanUniverse(pack, opts);
+    result.viewLevel = RRG.viewLevel;
+    result.viewSector = RRG.viewSector;
     renderTable(result);
     renderSummary(result);
     renderChart(result);
     const n = result.rows.filter((r) => !r.missing).length;
+    const unit = RRG.viewLevel === "sector" ? "бумаг" : "секторов";
     setStatus(
-      `Готово · ${n} секторов · бенчмарк ${result.benchmark} · ${opts.ratioLen}/${opts.momLen}/${opts.normLen} · не совет`
+      `Готово · ${n} ${unit} · бенчмарк ${result.benchmark} · ${opts.ratioLen}/${opts.momLen}/${opts.normLen} · не совет`
     );
     return result;
   }
@@ -547,6 +636,29 @@
     if (btn && !btn._rrgWired) {
       btn._rrgWired = true;
       btn.addEventListener("click", () => runScan());
+    }
+    const back = document.getElementById("rrgBackBtn");
+    if (back && !back._rrgWired) {
+      back._rrgWired = true;
+      back.addEventListener("click", () => exitSector());
+    }
+    const crumb = document.getElementById("rrgBreadcrumb");
+    if (crumb && !crumb._rrgWired) {
+      crumb._rrgWired = true;
+      crumb.addEventListener("click", (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest("#rrgCrumbMarket") : null;
+        if (btn) exitSector();
+      });
+    }
+    const table = document.getElementById("rrgTable");
+    if (table && !table._rrgDrillWired) {
+      table._rrgDrillWired = true;
+      table.addEventListener("click", (ev) => {
+        const tr = ev.target && ev.target.closest ? ev.target.closest("tr[data-rrg-sector]") : null;
+        if (!tr || RRG.viewLevel !== "market") return;
+        const code = tr.getAttribute("data-rrg-sector");
+        if (code) enterSector(code);
+      });
     }
     ["rrgRatioLen", "rrgMomLen", "rrgNormLen", "rrgTailLen", "rrgPlotScale", "rrgUniverse"].forEach((id) => {
       const el = document.getElementById(id);
@@ -624,11 +736,29 @@
       JSON.stringify({ qD: scan.rows[0].qD, qW: scan.rows[0].qW, qM: scan.rows[0].qM })
     );
 
+    // Drilldown pack: stocks vs sector index.
+    const stock = sec.map((v, i) => v + Math.sin(i / 17) * 2);
+    const drillPack = {
+      benchmark: "MOEXFN",
+      title: "Финансы",
+      sectors: [
+        { code: "SBER", short: "SBER", title: "Сбер" },
+        { code: "VTBR", short: "VTBR", title: "ВТБ" },
+      ],
+      dates,
+      closes: { MOEXFN: sec, SBER: stock, VTBR: bench },
+    };
+    const drill = scanUniverse(drillPack, DEFAULTS);
+    assert("drill_scan_rows", drill.rows.length === 2, String(drill.rows.length));
+    assert("drill_bench", drill.benchmark === "MOEXFN");
+
     const passed = results.filter((r) => r.ok).length;
     return { passed, failed: results.length - passed, total: results.length, results };
   }
 
   RRG.scanUniverse = scanUniverse;
+  RRG.enterSector = enterSector;
+  RRG.exitSector = exitSector;
   RRG.computeRs = computeRs;
   RRG.resample = resample;
   RRG.quadrant = quadrant;
