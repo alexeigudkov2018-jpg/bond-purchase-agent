@@ -3489,7 +3489,7 @@ __RRG_AGENT_CSS__
     <div class="rrg-head">
       <div>
         <h2 id="rrgTitle">RRG Multi-TF · Сектора МОЕХ</h2>
-        <p class="hint" id="rrgHint">Relative Rotation Graph: M + W + D. Клик по сектору — RRG акций внутри. Бенчмарк IMOEX. Не совет.</p>
+        <p class="hint" id="rrgHint">Три слоя анализа секторов. Смотри сверху вниз: ① кому весит макро → ② куда крутится RS → ③ кто реально обгоняет рынок. Не совет.</p>
         <div class="rrg-breadcrumb" id="rrgBreadcrumb" hidden></div>
       </div>
       <div class="rrg-controls">
@@ -3519,11 +3519,22 @@ __RRG_AGENT_CSS__
       </div>
     </div>
 
+    <div class="rrg-howto" id="rrgHowTo">
+      <div class="rrg-howto-title">Как читать эту вкладку</div>
+      <ol class="rrg-howto-steps">
+        <li><strong>① SR MOEX</strong> — куда смотреть сначала: фаза ставки RUSFAR и score «кому сейчас весит макро». Согласие топа с фазой = сильный консенсус.</li>
+        <li><strong>② RRG M+W+D</strong> — подтверждение вращения: LEAD/IMPR/WEAK/LAG на месяце, неделе и дне. BULL 3/3 = все ТФ за покупку; расхождение с ① = осторожнее.</li>
+        <li><strong>③ Мёрфи</strong> — кто реально обгоняет IMOEX (ratio↑) и какие акции внутри сектора сильнее индекса. Live-тикеры в ① берутся отсюда.</li>
+      </ol>
+      <p class="rrg-howto-note">Если блоки спорят (например SR SELL+, а RRG BULL 2/3) — это нормально: разные окна и вопросы. Ищем пересечение, а не одинаковый топ.</p>
+    </div>
+
     <div class="sr-handy" id="srHandyBlock">
       <div class="sr-handy-head">
         <div>
-          <h3 class="sr-handy-title">Sector Rotation MOEX · под рукой</h3>
-          <p class="sr-handy-sub" id="srHandySub">Стовалл + RS + RUSFAR · рядом с RRG/Мёрфи для совместного разбора</p>
+          <h3 class="sr-handy-title"><span class="rrg-step">①</span> SR MOEX · макро + score</h3>
+          <p class="sr-handy-sub" id="srHandySub">Сначала: фаза денежного цикла и кто лидирует по Z(RS/Mom) с бонусом ставки</p>
+          <p class="rrg-readas">Что понимаем: «кому весит макро сейчас». BUY+/BUY без согласия фазы — только сила цены, не макро-тезис.</p>
         </div>
         <div class="sr-handy-controls">
           <label for="srHandyHorizon">Горизонт
@@ -3554,9 +3565,14 @@ __RRG_AGENT_CSS__
           <tbody id="srHandyBody"></tbody>
         </table>
       </div>
-      <p class="rrg-meta" id="srHandyNote">Score = Z(RS)+Z(MOM)+0.5·Z(ACC)+бонус ставки+бонус фазы. Полная диагностика — вкладка 4.</p>
+      <p class="rrg-meta" id="srHandyNote">Score = Z(RS)+Z(MOM)+0.5·Z(ACC)+бонус ставки+бонус фазы. Сигнал по рангу (не по знаку score). Полная диагностика — вкладка 4.</p>
     </div>
 
+    <div class="rrg-layer" id="rrgLayerBlock">
+      <div class="rrg-layer-head">
+        <h3 class="rrg-layer-title"><span class="rrg-step">②</span> RRG · куда крутится относительная сила</h3>
+        <p class="rrg-readas">Что понимаем: «в какой фазе вращения сектор на M / W / D». BULL 3/3 = согласие ТФ. Клик по строке — акции сектора.</p>
+      </div>
     <div class="rrg-grid">
       <div>
         <h3 style="margin:0 0 6px;font-size:13px;letter-spacing:0.04em;text-transform:uppercase">Weekly RRG</h3>
@@ -3584,13 +3600,15 @@ __RRG_AGENT_CSS__
         <tbody id="rrgTableBody"></tbody>
       </table>
     </div>
-    <p class="rrg-meta" id="rrgMeta">LEAD / IMPROVE / WEAKEN / LAG — квадранты RRG. Клик по строке сектора — провал к акциям. Источник: DATA.rrg.</p>
+    <p class="rrg-meta" id="rrgMeta">LEAD / IMPROVE / WEAKEN / LAG — квадранты RRG. Нет MERETR (девелопмент есть только в ①). Источник: DATA.rrg.</p>
+    </div>
 
     <div class="murphy-block" id="murphyBlock">
       <div class="murphy-head">
         <div>
-          <h3 class="murphy-title">Соотношения секторов vs бенчмарк · Мёрфи</h3>
+          <h3 class="murphy-title"><span class="rrg-step">③</span> Мёрфи · кто обгоняет рынок</h3>
           <p class="murphy-sub" id="murphyModeLabel">ТАКТИКА (день)  ·  Перевес на 1–3 мес</p>
+          <p class="rrg-readas">Что понимаем: «сектор/IMOEX растёт или падает» + лучшие бумаги внутри. БЫЧИЙ OUT = ratio↑ и цена↑.</p>
         </div>
         <div class="murphy-controls">
           <label for="murphyMode">Режим

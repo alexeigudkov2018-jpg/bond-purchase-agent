@@ -1207,10 +1207,18 @@
     const back = document.getElementById("rrgBackBtn");
     const col0 = document.getElementById("rrgColEntity");
     const meta = document.getElementById("rrgMeta");
+    const howto = document.getElementById("rrgHowTo");
+    const layer = document.getElementById("rrgLayerBlock");
     if (RRG.viewLevel === "sector") {
       if (title) title.textContent = `RRG · ${p.title || p.short || RRG.viewSector} · акции`;
       if (hint)
-        hint.textContent = `Провал в сектор: бумаги относительно индекса ${p.benchmark || RRG.viewSector}. Не совет.`;
+        hint.textContent =
+          `Провал в сектор: RRG и Мёрфи по бумагам vs индекс ${p.benchmark || RRG.viewSector}. Не совет.`;
+      if (howto) howto.hidden = true;
+      if (layer) {
+        const head = layer.querySelector(".rrg-layer-head");
+        if (head) head.hidden = true;
+      }
       if (crumb) {
         crumb.hidden = false;
         crumb.innerHTML =
@@ -1227,7 +1235,12 @@
       if (title) title.textContent = "RRG Multi-TF · Сектора МОЕХ";
       if (hint)
         hint.textContent =
-          "Relative Rotation Graph: M + W + D. Клик по сектору — RRG акций внутри. Бенчмарк IMOEX. Не совет.";
+          "Три слоя анализа секторов. Смотри сверху вниз: ① кому весит макро → ② куда крутится RS → ③ кто реально обгоняет рынок. Не совет.";
+      if (howto) howto.hidden = false;
+      if (layer) {
+        const head = layer.querySelector(".rrg-layer-head");
+        if (head) head.hidden = false;
+      }
       if (crumb) {
         crumb.hidden = true;
         crumb.innerHTML = "";
@@ -1236,7 +1249,7 @@
       if (col0) col0.textContent = "Сектор";
       if (meta)
         meta.textContent =
-          "LEAD / IMPROVE / WEAKEN / LAG — квадранты RRG. Клик по строке сектора — провал к акциям. Источник: DATA.rrg.";
+          "LEAD / IMPROVE / WEAKEN / LAG — квадранты RRG. Нет MERETR (девелопмент есть только в ①). Источник: DATA.rrg.";
     }
   }
 

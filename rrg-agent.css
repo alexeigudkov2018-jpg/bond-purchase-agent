@@ -601,6 +601,71 @@
   padding: 6px 0;
 }
 
+/* ── How-to / reading order ───────────────────────────────────────────── */
+#tab-rrg .rrg-howto {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px dashed rgba(184, 152, 86, 0.55);
+  background: rgba(184, 152, 86, 0.08);
+}
+
+#tab-rrg .rrg-howto-title {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+#tab-rrg .rrg-howto-steps {
+  margin: 0;
+  padding-left: 1.2em;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+#tab-rrg .rrg-howto-steps li {
+  margin: 0 0 4px;
+}
+
+#tab-rrg .rrg-howto-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+#tab-rrg .rrg-step {
+  display: inline-block;
+  min-width: 1.4em;
+  margin-right: 4px;
+  color: #8a6a2f;
+  font-weight: 700;
+}
+
+#tab-rrg .rrg-readas {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  opacity: 0.82;
+  max-width: 62ch;
+}
+
+#tab-rrg .rrg-layer {
+  margin: 0 0 18px;
+  padding-top: 4px;
+}
+
+#tab-rrg .rrg-layer-head {
+  margin-bottom: 8px;
+}
+
+#tab-rrg .rrg-layer-title {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 /* ── SR MOEX handy (рядом с RRG) ──────────────────────────────────────── */
 #tab-rrg .sr-handy {
   margin: 0 0 18px;
