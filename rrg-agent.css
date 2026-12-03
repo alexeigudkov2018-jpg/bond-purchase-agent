@@ -600,3 +600,178 @@
   opacity: 0.6;
   padding: 6px 0;
 }
+
+/* ── SR MOEX handy (рядом с RRG) ──────────────────────────────────────── */
+#tab-rrg .sr-handy {
+  margin: 0 0 18px;
+  padding: 12px 12px 10px;
+  border: 1px solid rgba(184, 152, 86, 0.4);
+  background: rgba(255, 255, 255, 0.28);
+}
+
+#tab-rrg .sr-handy-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+#tab-rrg .sr-handy-title {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+#tab-rrg .sr-handy-sub {
+  margin: 4px 0 0;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+#tab-rrg .sr-handy-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+#tab-rrg .sr-handy-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+}
+
+#tab-rrg .sr-handy-controls select,
+#tab-rrg .sr-handy-controls button {
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 8px;
+  background: rgba(0, 0, 0, 0.12);
+  color: inherit;
+  border: 1px solid rgba(184, 152, 86, 0.45);
+  cursor: pointer;
+}
+
+#tab-rrg .sr-handy-verdict {
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+  background: rgba(25, 118, 210, 0.12);
+  border-left: 3px solid #1976d2;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+#tab-rrg .sr-handy-verdict .sr-phase {
+  font-family: "Libre Baskerville", Georgia, serif;
+  font-weight: 700;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+
+#tab-rrg .sr-handy-verdict .sr-top3 {
+  margin-top: 4px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+}
+
+#tab-rrg .sr-handy-cycle {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+#tab-rrg .sr-handy-cycle .cell {
+  padding: 6px 8px;
+  background: rgba(0, 0, 0, 0.04);
+  font-size: 12px;
+}
+
+#tab-rrg .sr-handy-cycle .k {
+  display: block;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.65;
+}
+
+#tab-rrg .sr-handy-cycle .v {
+  display: block;
+  margin-top: 2px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+#tab-rrg .sr-handy-table-wrap {
+  overflow-x: auto;
+}
+
+#tab-rrg .sr-handy-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+#tab-rrg .sr-handy-table th,
+#tab-rrg .sr-handy-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  text-align: left;
+}
+
+#tab-rrg .sr-handy-table th {
+  background: #1976d2;
+  color: #fff;
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+#tab-rrg .sr-handy-table .mono {
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+#tab-rrg .sr-handy-sig--buyplus,
+#tab-rrg .sr-handy-sig--buy {
+  background: rgba(0, 137, 123, 0.85);
+  color: #fff;
+  padding: 1px 6px;
+  font-weight: 600;
+}
+
+#tab-rrg .sr-handy-sig--sell,
+#tab-rrg .sr-handy-sig--sellplus {
+  background: rgba(198, 40, 40, 0.85);
+  color: #fff;
+  padding: 1px 6px;
+  font-weight: 600;
+}
+
+#tab-rrg .sr-handy-sig--hold {
+  background: rgba(158, 158, 158, 0.55);
+  color: #111;
+  padding: 1px 6px;
+}
+
+#tab-rrg .sr-handy-row--buyplus td:first-child,
+#tab-rrg .sr-handy-row--buy td:first-child {
+  box-shadow: inset 3px 0 0 #00897b;
+}
+
+#tab-rrg .sr-handy-row--sell td:first-child,
+#tab-rrg .sr-handy-row--sellplus td:first-child {
+  box-shadow: inset 3px 0 0 #c62828;
+}
+
+#tab-rrg .sr-handy-stocks {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11.5px;
+}
+
+#tab-rrg .sr-handy-stocks .live {
+  color: #0e7c3a;
+  font-weight: 600;
+}

@@ -790,6 +790,7 @@ def build_sr_moex_rotation(series: dict[str, dict[str, float]]) -> dict:
             row["signal"] = _signal_for_rank(rank0)
         top3 = [
             {
+                "code": row["code"],
                 "title": row["title"],
                 "alias": row["alias"],
                 "top_stocks": row["top_stocks"],
@@ -3091,7 +3092,7 @@ __RRG_AGENT_CSS__
   <button type="button" data-tab="candles" class="active">1. Свечи и Нарративы</button>
   <button type="button" data-tab="ofz">2. ОФЗ и КБД</button>
   <button type="button" data-tab="ps">3. P/S Скринер</button>
-  <button type="button" data-tab="fractions">4. Дроби и Сектора</button>
+  <button type="button" data-tab="fractions">4. SR MOEX · Сектора</button>
   <button type="button" data-tab="almanac">5. Сводка Альманаха</button>
   <button type="button" data-tab="larry">6. Индикаторы Ларри Уильямса</button>
   <button type="button" data-tab="bonds">7. Агент по облигациям</button>
@@ -3517,6 +3518,45 @@ __RRG_AGENT_CSS__
         <span id="rrgStatus">RRG не считался</span>
       </div>
     </div>
+
+    <div class="sr-handy" id="srHandyBlock">
+      <div class="sr-handy-head">
+        <div>
+          <h3 class="sr-handy-title">Sector Rotation MOEX · под рукой</h3>
+          <p class="sr-handy-sub" id="srHandySub">Стовалл + RS + RUSFAR · рядом с RRG/Мёрфи для совместного разбора</p>
+        </div>
+        <div class="sr-handy-controls">
+          <label for="srHandyHorizon">Горизонт
+            <select id="srHandyHorizon">
+              <option value="tactical">Тактика (20/10)</option>
+              <option value="cycle" selected>Цикл (60/30)</option>
+              <option value="long">Долгосрок (120/60)</option>
+              <option value="invest">Инвест (252/126)</option>
+            </select>
+          </label>
+          <button type="button" id="srHandyOpenTab" title="Полный блок во вкладке 4">Открыть вкладку 4</button>
+        </div>
+      </div>
+      <div class="sr-handy-verdict" id="srHandyVerdict"></div>
+      <div class="sr-handy-cycle" id="srHandyCycle"></div>
+      <div class="sr-handy-table-wrap">
+        <table class="sr-handy-table" id="srHandyTable">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Сектор</th>
+              <th>Тикер</th>
+              <th>Score</th>
+              <th>Сигнал</th>
+              <th>Акции (live / список)</th>
+            </tr>
+          </thead>
+          <tbody id="srHandyBody"></tbody>
+        </table>
+      </div>
+      <p class="rrg-meta" id="srHandyNote">Score = Z(RS)+Z(MOM)+0.5·Z(ACC)+бонус ставки+бонус фазы. Полная диагностика — вкладка 4.</p>
+    </div>
+
     <div class="rrg-grid">
       <div>
         <h3 style="margin:0 0 6px;font-size:13px;letter-spacing:0.04em;text-transform:uppercase">Weekly RRG</h3>

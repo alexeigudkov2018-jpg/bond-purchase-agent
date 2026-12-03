@@ -7,7 +7,7 @@
   "use strict";
 
   const RRG = {
-    version: "1.2.0",
+    version: "1.3.0",
     lastScan: null,
     lastMurphy: null,
     universeId: "moex_sectors_iss",
@@ -17,6 +17,8 @@
     viewSector: null,
     /** tactical | long — режим Мёрфи */
     murphyMode: "tactical",
+    /** tactical | cycle | long | invest — SR MOEX handy */
+    srHorizon: "cycle",
   };
 
   const DEFAULTS = {
@@ -1010,6 +1012,7 @@
     if (!pack || !pack.dates || !pack.closes) {
       RRG.lastMurphy = null;
       renderMurphy(null);
+      renderSrHandy();
       return null;
     }
     const sel = document.getElementById("murphyMode");
@@ -1024,7 +1027,131 @@
     }
     RRG.lastMurphy = result;
     renderMurphy(result);
+    renderSrHandy();
     return result;
+  }
+
+  function getSrMoexPack() {
+    const data =
+      (typeof DATA !== "undefined" && DATA) ||
+      global.DATA ||
+      {};
+    return data.sr_moex || null;
+  }
+
+  function srSignalClass(sig) {
+    const s = String(sig || "").toUpperCase();
+    if (s === "BUY+") return "sr-handy-sig--buyplus";
+    if (s === "BUY") return "sr-handy-sig--buy";
+    if (s === "SELL+") return "sr-handy-sig--sellplus";
+    if (s === "SELL") return "sr-handy-sig--sell";
+    return "sr-handy-sig--hold";
+  }
+
+  function srRowClass(sig) {
+    const s = String(sig || "").toUpperCase();
+    if (s === "BUY+") return "sr-handy-row--buyplus";
+    if (s === "BUY") return "sr-handy-row--buy";
+    if (s === "SELL+") return "sr-handy-row--sellplus";
+    if (s === "SELL") return "sr-handy-row--sell";
+    return "";
+  }
+
+  /** Live акции из Murphy-лидеров, иначе статический список Pine. */
+  function stocksLabelForSector(code, fallback) {
+    const leaders = (RRG.lastMurphy && RRG.lastMurphy.leaders) || [];
+    const g = leaders.find((x) => x.code === code);
+    if (g && g.leaders && g.leaders.length) {
+      return {
+        text: g.leaders.map((r) => r.short).join("/"),
+        live: true,
+      };
+    }
+    return { text: fallback || "—", live: false };
+  }
+
+  function renderSrHandy() {
+    const block = document.getElementById("srHandyBlock");
+    const body = document.getElementById("srHandyBody");
+    const verdictEl = document.getElementById("srHandyVerdict");
+    const cycleEl = document.getElementById("srHandyCycle");
+    const noteEl = document.getElementById("srHandyNote");
+    const subEl = document.getElementById("srHandySub");
+    if (!block || !body) return;
+
+    // На провале в акции компактный SR прячем — фокус на бумагах сектора.
+    if (RRG.viewLevel === "sector") {
+      block.hidden = true;
+      return;
+    }
+    block.hidden = false;
+
+    const pack = getSrMoexPack();
+    const sel = document.getElementById("srHandyHorizon");
+    if (sel) RRG.srHorizon = sel.value || "cycle";
+    if (!pack || !pack.cycle) {
+      body.innerHTML = `<tr><td colspan="6">Нет DATA.sr_moex — пересоберите dashboard.</td></tr>`;
+      if (verdictEl) verdictEl.innerHTML = "";
+      if (cycleEl) cycleEl.innerHTML = "";
+      return;
+    }
+
+    const c = pack.cycle || {};
+    const horizons = pack.horizons || {};
+    const h = horizons[RRG.srHorizon] || horizons.cycle || { rows: [], label: "", top3: [] };
+    const posPct = c.cycle_pos == null ? "—" : `${(100 * c.cycle_pos).toFixed(0)}%`;
+    const top3 =
+      (h.top3 || [])
+        .map((r) => {
+          const st = stocksLabelForSector(r.code || "", r.top_stocks);
+          return `${r.title} (${st.text})`;
+        })
+        .join(", ") || "—";
+
+    if (subEl) {
+      subEl.textContent = `${pack.model || "SR MOEX v1.0"} · ${h.label || RRG.srHorizon}`;
+    }
+    if (verdictEl) {
+      verdictEl.innerHTML =
+        `<div class="sr-phase">ФАЗА: ${escapeHtml(c.phase || "—")}</div>` +
+        `<div>${escapeHtml(c.recommendation || "")}</div>` +
+        `<div class="sr-top3">ТОП-3: ${escapeHtml(top3)}</div>`;
+    }
+    if (cycleEl) {
+      const dir = c.delta_dir || "—";
+      cycleEl.innerHTML =
+        `<div class="cell"><span class="k">RUSFAR</span><span class="v">${fmtNum(c.rate, 2)}% · ${escapeHtml(c.asof || "")}</span></div>` +
+        `<div class="cell"><span class="k">Δ 60д</span><span class="v">${c.delta_60 == null ? "—" : ((c.delta_60 >= 0 ? "+" : "") + Number(c.delta_60).toFixed(2) + " п.п.")} (${fmtNum(c.delta_pct_60, 1)}%) · ${escapeHtml(dir)}</span></div>` +
+        `<div class="cell"><span class="k">Позиция цикла</span><span class="v">${escapeHtml(posPct)}</span></div>` +
+        `<div class="cell"><span class="k">Кривая</span><span class="v">${escapeHtml((c.curve && c.curve.shape) || "—")}</span></div>`;
+    }
+
+    body.innerHTML = (h.rows || [])
+      .map((row) => {
+        const st = stocksLabelForSector(row.code, row.top_stocks);
+        const score =
+          row.score == null || !Number.isFinite(row.score) ? "—" : Number(row.score).toFixed(2);
+        const stocksHtml = st.live
+          ? `<span class="live">${escapeHtml(st.text)}</span>`
+          : escapeHtml(st.text);
+        return (
+          `<tr class="${srRowClass(row.signal)}">` +
+          `<td>${escapeHtml(row.rank)}</td>` +
+          `<td>${escapeHtml(row.title)}</td>` +
+          `<td class="mono">${escapeHtml(row.alias || row.code)}</td>` +
+          `<td class="mono"><strong>${score}</strong></td>` +
+          `<td><span class="${srSignalClass(row.signal)}">${escapeHtml(row.signal)}</span></td>` +
+          `<td class="sr-handy-stocks">${stocksHtml}</td>` +
+          `</tr>`
+        );
+      })
+      .join("");
+
+    if (noteEl) {
+      noteEl.textContent =
+        `${pack.model || "SR MOEX"} · ${h.label || ""} · RS=${h.rs || "?"} / MOM=${h.mom || "?"} / ACC=${h.accel || "?"} · ` +
+        `зелёные тикеры — live Murphy top-3 vs индекс сектора. Полный блок: вкладка 4.`;
+    }
   }
 
   function readOptsFromUi() {
@@ -1207,6 +1334,22 @@
         if (code) enterSector(code);
       });
     }
+    const srHorizon = document.getElementById("srHandyHorizon");
+    if (srHorizon && !srHorizon._rrgWired) {
+      srHorizon._rrgWired = true;
+      srHorizon.addEventListener("change", () => {
+        RRG.srHorizon = srHorizon.value || "cycle";
+        renderSrHandy();
+      });
+    }
+    const srOpen = document.getElementById("srHandyOpenTab");
+    if (srOpen && !srOpen._rrgWired) {
+      srOpen._rrgWired = true;
+      srOpen.addEventListener("click", () => {
+        const btn = document.querySelector('button[data-tab="fractions"]');
+        if (btn) btn.click();
+      });
+    }
     ["rrgRatioLen", "rrgMomLen", "rrgNormLen", "rrgTailLen", "rrgPlotScale", "rrgUniverse"].forEach((id) => {
       const el = document.getElementById(id);
       if (el && !el._rrgWired) {
@@ -1227,8 +1370,10 @@
     if (!RRG.lastScan) runScan();
     else {
       renderChart(RRG.lastScan);
-      if (RRG.lastMurphy) renderMurphy(RRG.lastMurphy);
-      else runMurphy();
+      if (RRG.lastMurphy) {
+        renderMurphy(RRG.lastMurphy);
+        renderSrHandy();
+      } else runMurphy();
     }
   }
 
@@ -1376,6 +1521,7 @@
   RRG.computeRs = computeRs;
   RRG.computeMurphy = computeMurphy;
   RRG.computeMurphySectorLeaders = computeMurphySectorLeaders;
+  RRG.renderSrHandy = renderSrHandy;
   RRG.resample = resample;
   RRG.quadrant = quadrant;
   RRG.verdictLong = verdictLong;
