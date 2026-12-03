@@ -44,14 +44,27 @@ SPOT_MAP: dict[str, tuple[str, str, float]] = {
 STOCK_LIKE = re.compile(r"^[A-Z]{2,6}$")
 
 
-def iss_json(url: str) -> dict:
+def iss_json(url: str, timeout_s: int = 25, tries: int = 2) -> dict:
     tmp = Path(f"/tmp/iss_{abs(hash(url)) % 10**8}.json")
-    subprocess.run(
-        ["curl", "-sk", "--max-time", "45", "-o", str(tmp), url],
-        check=True,
-        timeout=60,
-    )
-    return json.loads(tmp.read_text(encoding="utf-8"))
+    last_err: Exception | None = None
+    for attempt in range(tries):
+        try:
+            tmp.unlink(missing_ok=True)
+            subprocess.run(
+                ["curl", "-sk", "--max-time", str(timeout_s), "-o", str(tmp), url],
+                check=True,
+                timeout=timeout_s + 10,
+            )
+            if tmp.stat().st_size < 50:
+                raise ValueError("empty ISS response")
+            return json.loads(tmp.read_text(encoding="utf-8"))
+        except Exception as e:
+            last_err = e
+            if attempt < tries - 1:
+                import time
+
+                time.sleep(1.0)
+    raise last_err or RuntimeError("iss_json failed")
 
 
 def iss_paged(base: str, cols: str, block: str, limit: int = 1000) -> list[list]:
@@ -111,8 +124,11 @@ def hist_close(secid: str, tradedate: str) -> float | None:
     return None
 
 
-def _curl_json(url: str, dest: Path) -> dict:
-    if not dest.exists() or dest.stat().st_size < 100:
+def _curl_json(url: str, dest: Path, max_age_s: int = 0) -> dict:
+    fresh = dest.exists() and dest.stat().st_size >= 100
+    if max_age_s and fresh:
+        fresh = dest.stat().st_mtime >= __import__("time").time() - max_age_s
+    if not fresh:
         subprocess.run(
             ["curl", "-sk", "--max-time", "45", "-o", str(dest), url],
             check=True,
@@ -124,17 +140,21 @@ def _curl_json(url: str, dest: Path) -> dict:
 def fetch_forts() -> tuple[dict, dict]:
     cache = Path("/tmp/forts_iss")
     cache.mkdir(exist_ok=True)
+    snap = cache / "spec_md_snapshot.json"
+    if snap.exists() and snap.stat().st_mtime > __import__("time").time() - 3600:
+        data = json.loads(snap.read_text(encoding="utf-8"))
+        return data["spec"], data["md"]
     base = "https://iss.moex.com/iss/engines/futures/markets/forts/securities.json"
     spec_url = (
-        f"{base}?iss.meta=off&iss.only=securities&limit=600"
+        f"{base}?iss.meta=off&iss.only=securities&limit=50"
         "&securities.columns=SECID,ASSETCODE,SHORTNAME,LASTTRADEDATE,LOTVOLUME,SECTYPE"
     )
     md_url = (
-        f"{base}?iss.meta=off&iss.only=marketdata&limit=600"
+        f"{base}?iss.meta=off&iss.only=marketdata&limit=50"
         "&marketdata.columns=SECID,LAST,SETTLEPRICE,OPENPOSITION,VALTODAY,SYSTIME,TRADEDATE,NUMTRADES"
     )
-    spec_rows = _curl_json(spec_url, cache / "spec.json")["securities"]["data"]
-    md_rows = _curl_json(md_url, cache / "md.json")["marketdata"]["data"]
+    spec_rows = _curl_json(spec_url, cache / "spec.json", max_age_s=7200)["securities"]["data"]
+    md_rows = _curl_json(md_url, cache / "md.json", max_age_s=600)["marketdata"]["data"]
     spec: dict[str, dict] = {}
     for r in spec_rows:
         spec[r[0]] = {
@@ -157,6 +177,7 @@ def fetch_forts() -> tuple[dict, dict]:
             "TRADEDATE": r[6],
             "NUMTRADES": int(r[7] or 0),
         }
+    snap.write_text(json.dumps({"spec": spec, "md": md}, ensure_ascii=False), encoding="utf-8")
     return spec, md
 
 
@@ -194,10 +215,7 @@ def fetch_spots() -> dict[str, dict]:
         except Exception:
             pass
     # shares — точечно для ликвидных спот-ног (полный TQBR не гоняем)
-    for secid in (
-        "LKOH", "X5", "SBER", "GAZP", "GMKN", "YDEX", "ROSN", "NVTK", "TATN", "PLZL",
-        "MGNT", "AFKS", "AFLT", "MTSS", "VTBR", "MOEX", "POSI", "FIXP",
-    ):
+    for secid in ("LKOH", "X5", "SBER", "GAZP"):
         url = (
             "https://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR/"
             f"securities/{secid}.json?iss.meta=off&marketdata.columns=LAST,SETTLEPRICE,SYSTIME,TRADEDATE"
@@ -500,7 +518,7 @@ def fetch_options(assets: set[str]) -> list[dict]:
     )
     start = 0
     limit = 1000
-    for _ in range(45):
+    for _ in range(25):
         url = (
             "https://iss.moex.com/iss/engines/futures/markets/options/securities.json"
             f"?iss.meta=off&start={start}&limit={limit}"
@@ -602,7 +620,7 @@ def main() -> int:
         "pairs": pairs,
         "spots": {k: {"px": v.get("px"), "tradedate": v.get("TRADEDATE"), "systime": v.get("SYSTIME")} for k, v in spots.items()},
     }
-    cache = Path("/tmp/dr_evening_0212.json")
+    cache = Path(f"/tmp/dr_evening_{tradedate.replace('-', '')}.json")
     cache.write_text(json.dumps(out_json, ensure_ascii=False, indent=2), encoding="utf-8")
 
     recalc = []
@@ -630,6 +648,10 @@ def main() -> int:
 
     rb = md.get("RBZ6", {})
     rbx, _ = px(rb)
+    if rbx is None:
+        rbx = hist_close("RBZ6", tradedate) or hist_close("RBZ6", "2026-12-02")
+    if rbx is None and spots.get("RGBI", {}).get("px"):
+        rbx = round(float(spots["RGBI"]["px"]) * 100, 1)
 
     opt_assets = {"RGBI", "Si", "CNY", "GOLD", "SILV", "MIX", "RTS", "BTC", "X5", "LKOH", "NG", "BR", "WHEAT", "FIXR"}
     opts = fetch_options(opt_assets)
@@ -643,11 +665,11 @@ def main() -> int:
     lines.append(f"**Слот:** ВЕЧЕР 19:00 · **TRADEDATE:** {tradedate} · **SYSTIME:** {systime} МСК\n")
     lines.append(f"**Источник:** ISS marketdata LAST/SETTLE **{status_tag}**\n")
     lines.append(
-        f"**Статус:** вторник · ядро **M2711-1…5** (журнал + `data/derivatives/2026-11-27-open.md`) · OPEN NGM **N=300×2** · односторонний **RBZ6**\n"
+        f"**Статус:** ядро **M2711-1…5** (журнал + `data/derivatives/2026-11-27-open.md`) · OPEN NGM **N=300×2** · односторонний **RBZ6**\n"
     )
     lines.append(f"**Режим:** {'предварительный вечер' if preliminary else 'сессия'} · ГО не считаю\n")
     lines.append(
-        f"**Журнал:** OPEN=M2711-1, U2711-rgbi · PLAN=M2711-2…5 · vs срез **[B]** 27.11 ~11:04 МСК (утреннего {tradedate} нет)\n"
+        f"**Журнал:** OPEN=M2711-1, U2711-rgbi · PLAN=M2711-2…5 · vs срез **[B]** 27.11 ~11:04 МСК (утреннего отчёта {tradedate} нет)\n"
     )
     lines.append("**ГО не считаю** — размер и маржу считает пользователь\n")
     lines.append("\n---\n\n## 1. Базис / скан FORTS\n\n")
