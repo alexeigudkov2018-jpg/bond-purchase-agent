@@ -865,3 +865,8 @@
 #tab-rrg tr.sctr-row--drill:hover .rrg-drill-hint {
   opacity: 0.9;
 }
+
+#tab-rrg .sctr-svg .murphy-frame {
+  fill: rgba(255, 255, 255, 0.35);
+  stroke: rgba(184, 152, 86, 0.25);
+}

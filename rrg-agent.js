@@ -199,46 +199,40 @@
     return Math.max(0, Math.min(100, v));
   }
 
-  /** Wilder RSI. */
+  /** Wilder RSI; переживает ведущие null в ISS-рядах (новые листинги). */
   function rsi(arr, len) {
     const out = new Array(arr.length).fill(null);
     const p = Math.max(1, len | 0);
     let avgGain = null;
     let avgLoss = null;
+    const seedGains = [];
+    const seedLosses = [];
     for (let i = 1; i < arr.length; i++) {
       const a = arr[i - 1];
       const b = arr[i];
       if (a == null || b == null || !Number.isFinite(a) || !Number.isFinite(b)) {
-        out[i] = out[i - 1];
+        out[i] = avgGain == null ? null : out[i - 1];
         continue;
       }
       const ch = b - a;
       const gain = ch > 0 ? ch : 0;
       const loss = ch < 0 ? -ch : 0;
-      if (i < p) continue;
-      if (i === p) {
+      if (avgGain == null) {
+        seedGains.push(gain);
+        seedLosses.push(loss);
+        if (seedGains.length < p) continue;
         let gSum = 0;
         let lSum = 0;
-        let ok = true;
-        for (let j = 1; j <= p; j++) {
-          const x0 = arr[j - 1];
-          const x1 = arr[j];
-          if (x0 == null || x1 == null) {
-            ok = false;
-            break;
-          }
-          const d = x1 - x0;
-          if (d > 0) gSum += d;
-          else lSum -= d;
+        for (let k = 0; k < p; k++) {
+          gSum += seedGains[k];
+          lSum += seedLosses[k];
         }
-        if (!ok) continue;
         avgGain = gSum / p;
         avgLoss = lSum / p;
-      } else if (avgGain != null) {
+      } else {
         avgGain = (avgGain * (p - 1) + gain) / p;
         avgLoss = (avgLoss * (p - 1) + loss) / p;
       }
-      if (avgGain == null) continue;
       if (!avgLoss) out[i] = 100;
       else {
         const rs = avgGain / avgLoss;
@@ -494,10 +488,24 @@
     const n = Math.min(closes.length, benchCloses.length);
     const cl = closes.slice(0, n);
     const bc = benchCloses.slice(0, n);
-    const emaL = ema(cl, mode.emaLong);
-    const emaM = ema(cl, mode.emaMed);
-    const rocL = roc(cl, mode.rocLong);
-    const rocM = roc(cl, mode.rocMed);
+    // Считаем только валидные точки с конца — короткие IPO/листинг ужимают окна.
+    let valid = 0;
+    for (let i = 0; i < n; i++) {
+      if (cl[i] != null && Number.isFinite(cl[i]) && bc[i] != null && Number.isFinite(bc[i]) && bc[i]) {
+        valid += 1;
+      }
+    }
+    const emaLong = Math.min(mode.emaLong, Math.max(20, valid - 30));
+    const emaMed = Math.min(mode.emaMed, Math.max(10, Math.floor(emaLong / 4)));
+    const rocLong = Math.min(mode.rocLong, Math.max(10, valid - 40));
+    const rocMed = Math.min(mode.rocMed, Math.max(5, Math.floor(rocLong / 4)));
+    const rsLen = Math.min(mode.rsLen, Math.max(10, valid - 20));
+    if (valid < 40) return new Array(n).fill(null);
+
+    const emaL = ema(cl, emaLong);
+    const emaM = ema(cl, emaMed);
+    const rocL = roc(cl, rocLong);
+    const rocM = roc(cl, rocMed);
     const ema12 = ema(cl, 12);
     const ema26 = ema(cl, 26);
     const ppo = new Array(n).fill(null);
@@ -507,8 +515,8 @@
     }
     const ppoSig = ema(ppo, 9);
     const rsiV = rsi(cl, mode.rsiLen);
-    const secRocRs = roc(cl, mode.rsLen);
-    const benchRocRs = roc(bc, mode.rsLen);
+    const secRocRs = roc(cl, rsLen);
+    const benchRocRs = roc(bc, rsLen);
     const out = new Array(n).fill(null);
 
     for (let i = 0; i < n; i++) {
