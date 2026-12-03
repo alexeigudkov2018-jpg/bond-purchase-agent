@@ -297,7 +297,56 @@
       best,
       worst,
       asOf: rows[0] && rows[0].asof,
+      leaders: [],
     };
+  }
+
+  /**
+   * Лучшие акции внутри каждого сектора (Murphy vs индекс сектора).
+   * Берём topN по diffM среди строк с валидным вердиктом.
+   */
+  function computeMurphySectorLeaders(rootPack, modeId, topN) {
+    const n = Math.max(1, (topN | 0) || 3);
+    const drilldowns = (rootPack && rootPack.drilldowns) || {};
+    const sectors = (rootPack && rootPack.sectors) || [];
+    const out = [];
+    for (const sec of sectors) {
+      const pack = drilldowns[sec.code];
+      if (!pack || !pack.dates || !pack.closes) {
+        out.push({
+          code: sec.code,
+          short: sec.short,
+          title: sec.title,
+          benchmark: sec.code,
+          leaders: [],
+          missing: true,
+        });
+        continue;
+      }
+      const mur = computeMurphy(pack, modeId);
+      const leaders = (mur.rows || [])
+        .filter((r) => r.diffM != null && r.verdict !== "—")
+        .slice(0, n)
+        .map((r) => ({
+          code: r.code,
+          short: r.short,
+          title: r.title,
+          ratio: r.ratio,
+          diffM: r.diffM,
+          verdict: r.verdict,
+          action: r.action,
+        }));
+      out.push({
+        code: sec.code,
+        short: sec.short,
+        title: sec.title,
+        benchmark: mur.benchmark || pack.benchmark || sec.code,
+        leaders,
+        missing: false,
+        asOf: mur.asOf,
+      });
+    }
+    return out;
   }
 
   function stdev(arr, len) {
@@ -825,6 +874,53 @@
     }
 
     renderMurphyChart(result);
+    renderMurphyLeaders(result);
+  }
+
+  function renderMurphyLeaders(result) {
+    const host = document.getElementById("murphyLeaders");
+    if (!host) return;
+    const groups = (result && result.leaders) || [];
+    if (RRG.viewLevel !== "market" || !groups.length) {
+      host.hidden = true;
+      host.innerHTML = "";
+      return;
+    }
+    host.hidden = false;
+    const mode = (result && result.mode) || MURPHY_MODES[RRG.murphyMode] || MURPHY_MODES.tactical;
+    const cards = groups
+      .map((g) => {
+        const rows =
+          g.missing || !g.leaders.length
+            ? `<div class="murphy-lead-empty">нет рядов ISS</div>`
+            : g.leaders
+                .map((r, i) => {
+                  const vCol = murphyColor(r.verdict);
+                  return (
+                    `<div class="murphy-lead-row">` +
+                    `<span class="murphy-lead-rank">${i + 1}</span>` +
+                    `<span class="mono murphy-lead-ticker" title="${escapeHtml(r.title)}">${escapeHtml(r.short)}</span>` +
+                    `<span class="murphy-lead-diff" style="background:${diffColor(r.diffM)}">${fmtPct(r.diffM, 1)}</span>` +
+                    `<span class="murphy-lead-verdict" style="background:${vCol}">${escapeHtml(r.verdict)}</span>` +
+                    `</div>`
+                  );
+                })
+                .join("");
+        return (
+          `<div class="murphy-lead-card" data-sector="${escapeHtml(g.code)}">` +
+          `<button type="button" class="murphy-lead-head" data-rrg-sector="${escapeHtml(g.code)}" title="Открыть RRG акций">` +
+          `<span class="murphy-lead-sec">${escapeHtml(g.short)}</span>` +
+          `<span class="murphy-lead-title">${escapeHtml(g.title)}</span>` +
+          `<span class="murphy-lead-go">↘</span>` +
+          `</button>` +
+          `<div class="murphy-lead-body">${rows}</div>` +
+          `</div>`
+        );
+      })
+      .join("");
+    host.innerHTML =
+      `<div class="murphy-lead-cap">Лучшие акции внутри сектора · vs индекс сектора · ${escapeHtml(mode.periodM)}</div>` +
+      `<div class="murphy-lead-grid">${cards}</div>`;
   }
 
   function renderMurphyChart(result) {
@@ -919,6 +1015,13 @@
     const sel = document.getElementById("murphyMode");
     if (sel) RRG.murphyMode = sel.value === "long" ? "long" : "tactical";
     const result = computeMurphy(pack, RRG.murphyMode);
+    // На уровне рынка — лидеры акций внутри каждого сектора (drilldowns).
+    if (RRG.viewLevel === "market") {
+      const root = getRootPack();
+      result.leaders = computeMurphySectorLeaders(root, RRG.murphyMode, 3);
+    } else {
+      result.leaders = [];
+    }
     RRG.lastMurphy = result;
     renderMurphy(result);
     return result;
@@ -1094,6 +1197,16 @@
         runMurphy();
       });
     }
+    const leaders = document.getElementById("murphyLeaders");
+    if (leaders && !leaders._rrgDrillWired) {
+      leaders._rrgDrillWired = true;
+      leaders.addEventListener("click", (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest("[data-rrg-sector]") : null;
+        if (!btn || RRG.viewLevel !== "market") return;
+        const code = btn.getAttribute("data-rrg-sector");
+        if (code) enterSector(code);
+      });
+    }
     ["rrgRatioLen", "rrgMomLen", "rrgNormLen", "rrgTailLen", "rrgPlotScale", "rrgUniverse"].forEach((id) => {
       const el = document.getElementById(id);
       if (el && !el._rrgWired) {
@@ -1226,6 +1339,33 @@
       murphyVerdict(true, false) === "ЗАЩИТНЫЙ" && murphyAction("МЕДВ UNDER") === "ПРОДАВАЙ"
     );
 
+    const rootWithDrill = {
+      benchmark: "IMOEX",
+      sectors: [
+        { code: "MOEXFN", short: "FN", title: "Финансы" },
+        { code: "MOEXOG", short: "OG", title: "Нефтегаз" },
+      ],
+      dates,
+      closes: { IMOEX: bench, MOEXFN: sec, MOEXOG: accel },
+      drilldowns: {
+        MOEXFN: drillPack,
+        MOEXOG: {
+          benchmark: "MOEXOG",
+          title: "Нефтегаз",
+          sectors: [{ code: "ROSN", short: "ROSN", title: "Роснефть" }],
+          dates,
+          closes: { MOEXOG: accel, ROSN: accel.map((v) => v * 1.01) },
+        },
+      },
+    };
+    const leaders = computeMurphySectorLeaders(rootWithDrill, "tactical", 2);
+    assert("murphy_leaders_n", leaders.length === 2, String(leaders.length));
+    assert(
+      "murphy_leaders_fn",
+      leaders[0].leaders.length >= 1 && leaders[0].short === "FN",
+      JSON.stringify(leaders[0].leaders.map((x) => x.short))
+    );
+
     const passed = results.filter((r) => r.ok).length;
     return { passed, failed: results.length - passed, total: results.length, results };
   }
@@ -1235,6 +1375,7 @@
   RRG.exitSector = exitSector;
   RRG.computeRs = computeRs;
   RRG.computeMurphy = computeMurphy;
+  RRG.computeMurphySectorLeaders = computeMurphySectorLeaders;
   RRG.resample = resample;
   RRG.quadrant = quadrant;
   RRG.verdictLong = verdictLong;

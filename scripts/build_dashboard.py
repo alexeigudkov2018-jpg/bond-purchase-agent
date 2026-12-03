@@ -3583,7 +3583,8 @@ __RRG_AGENT_CSS__
         <div class="murphy-foot-best" id="murphyBest">СИЛЬНЕЕ РЫНКА: —</div>
         <div class="murphy-foot-worst" id="murphyWorst">СЛАБЕЕ РЫНКА: —</div>
       </div>
-      <p class="rrg-meta">Ratio = сектор/бенчмарк, нормировано к 100 на старте окна. Растёт → OUTPERFORM. Квадранты Мёрфи: Ratio↑+Цена↑ БЫЧИЙ OUT · Ratio↑+Цена↓ ЗАЩИТНЫЙ · Ratio↓+Цена↑ ОТСТАЁТ · Ratio↓+Цена↓ МЕДВ UNDER. Не совет.</p>
+      <div class="murphy-leaders" id="murphyLeaders" hidden></div>
+      <p class="rrg-meta">Ratio = сектор/бенчмарк, нормировано к 100 на старте окна. Растёт → OUTPERFORM. Квадранты Мёрфи: Ratio↑+Цена↑ БЫЧИЙ OUT · Ratio↑+Цена↓ ЗАЩИТНЫЙ · Ratio↓+Цена↑ ОТСТАЁТ · Ratio↓+Цена↓ МЕДВ UNDER. Лучшие акции — top-3 vs индекс сектора. Не совет.</p>
     </div>
   </div>
 </section>
