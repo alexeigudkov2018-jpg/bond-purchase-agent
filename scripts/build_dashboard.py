@@ -3545,6 +3545,46 @@ __RRG_AGENT_CSS__
       </table>
     </div>
     <p class="rrg-meta" id="rrgMeta">LEAD / IMPROVE / WEAKEN / LAG — квадранты RRG. Клик по строке сектора — провал к акциям. Источник: DATA.rrg.</p>
+
+    <div class="murphy-block" id="murphyBlock">
+      <div class="murphy-head">
+        <div>
+          <h3 class="murphy-title">Соотношения секторов vs бенчмарк · Мёрфи</h3>
+          <p class="murphy-sub" id="murphyModeLabel">ТАКТИКА (день)  ·  Перевес на 1–3 мес</p>
+        </div>
+        <div class="murphy-controls">
+          <label for="murphyMode">Режим
+            <select id="murphyMode">
+              <option value="tactical" selected>ТАКТИКА (день)</option>
+              <option value="long">ДОЛГОСРОК (неделя)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="murphy-chart-wrap" id="murphyChart"></div>
+      <div class="murphy-table-wrap">
+        <table class="murphy-table" id="murphyTable">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th id="murphyColEntity">Сектор</th>
+              <th>Ratio</th>
+              <th id="murphyThS">1М</th>
+              <th id="murphyThM">3М</th>
+              <th id="murphyThL">6М</th>
+              <th>Квадрант</th>
+              <th>Действие</th>
+            </tr>
+          </thead>
+          <tbody id="murphyTableBody"></tbody>
+        </table>
+      </div>
+      <div class="murphy-foot">
+        <div class="murphy-foot-best" id="murphyBest">СИЛЬНЕЕ РЫНКА: —</div>
+        <div class="murphy-foot-worst" id="murphyWorst">СЛАБЕЕ РЫНКА: —</div>
+      </div>
+      <p class="rrg-meta">Ratio = сектор/бенчмарк, нормировано к 100 на старте окна. Растёт → OUTPERFORM. Квадранты Мёрфи: Ratio↑+Цена↑ БЫЧИЙ OUT · Ratio↑+Цена↓ ЗАЩИТНЫЙ · Ratio↓+Цена↑ ОТСТАЁТ · Ratio↓+Цена↓ МЕДВ UNDER. Не совет.</p>
+    </div>
   </div>
 </section>
 <!-- RRG_TAB_END -->

@@ -300,3 +300,194 @@
 #tab-rrg tr.rrg-row--drill:hover .rrg-drill-hint {
   opacity: 0.9;
 }
+
+/* ── Murphy sector ratios ─────────────────────────────────────────────── */
+#tab-rrg .murphy-block {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(184, 152, 86, 0.35);
+}
+
+#tab-rrg .murphy-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+#tab-rrg .murphy-title {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+#tab-rrg .murphy-sub {
+  margin: 4px 0 0;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+#tab-rrg .murphy-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  opacity: 0.9;
+}
+
+#tab-rrg .murphy-controls select {
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 8px;
+  min-width: 180px;
+  background: rgba(0, 0, 0, 0.2);
+  color: inherit;
+  border: 1px solid rgba(184, 152, 86, 0.45);
+}
+
+#tab-rrg .murphy-chart-wrap {
+  margin: 8px 0 14px;
+  min-height: 260px;
+}
+
+#tab-rrg .murphy-svg .murphy-frame {
+  fill: rgba(0, 0, 0, 0.12);
+  stroke: rgba(184, 152, 86, 0.25);
+}
+
+#tab-rrg .murphy-svg .murphy-base {
+  stroke: #7f8c8d;
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+  stroke-opacity: 0.7;
+}
+
+#tab-rrg .murphy-svg .murphy-guide {
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+  stroke-opacity: 0.35;
+}
+
+#tab-rrg .murphy-svg .murphy-guide--up {
+  stroke: #2ecc71;
+}
+
+#tab-rrg .murphy-svg .murphy-guide--dn {
+  stroke: #e74c3c;
+}
+
+#tab-rrg .murphy-svg .murphy-axis-label,
+#tab-rrg .murphy-svg .murphy-line-label {
+  font-size: 10px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  fill: currentColor;
+  opacity: 0.85;
+}
+
+#tab-rrg .murphy-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 6px;
+  font-size: 11px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+#tab-rrg .murphy-leg-item i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  vertical-align: -1px;
+}
+
+#tab-rrg .murphy-empty {
+  padding: 24px;
+  text-align: center;
+  opacity: 0.6;
+  font-size: 13px;
+}
+
+#tab-rrg .murphy-table-wrap {
+  overflow-x: auto;
+}
+
+#tab-rrg .murphy-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+#tab-rrg .murphy-table th,
+#tab-rrg .murphy-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  text-align: left;
+  color: #fff;
+}
+
+#tab-rrg .murphy-table th {
+  background: #16517a;
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+#tab-rrg .murphy-table .mono {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-weight: 600;
+}
+
+#tab-rrg .murphy-rank {
+  text-align: center;
+  font-weight: 700;
+  width: 2.2em;
+}
+
+#tab-rrg .murphy-rank--1 {
+  background: rgba(241, 196, 15, 0.35);
+}
+
+#tab-rrg .murphy-rank--2 {
+  background: rgba(189, 195, 199, 0.35);
+}
+
+#tab-rrg .murphy-rank--3 {
+  background: rgba(205, 127, 50, 0.35);
+}
+
+#tab-rrg .murphy-ratio {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-weight: 700;
+}
+
+#tab-rrg .murphy-foot {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 10px 0 6px;
+  font-size: 12.5px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+#tab-rrg .murphy-foot-best {
+  padding: 8px 10px;
+  background: rgba(14, 124, 58, 0.35);
+  color: #fff;
+}
+
+#tab-rrg .murphy-foot-worst {
+  padding: 8px 10px;
+  background: rgba(139, 0, 0, 0.4);
+  color: #fff;
+}
+
+@media (max-width: 720px) {
+  #tab-rrg .murphy-foot {
+    grid-template-columns: 1fr;
+  }
+}

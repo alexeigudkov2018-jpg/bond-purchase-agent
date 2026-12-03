@@ -7,13 +7,16 @@
   "use strict";
 
   const RRG = {
-    version: "1.1.0",
+    version: "1.2.0",
     lastScan: null,
+    lastMurphy: null,
     universeId: "moex_sectors_iss",
     /** market | sector */
     viewLevel: "market",
     /** код сектора при провале, напр. MOEXFN */
     viewSector: null,
+    /** tactical | long — режим Мёрфи */
+    murphyMode: "tactical",
   };
 
   const DEFAULTS = {
@@ -22,6 +25,49 @@
     normLen: 45,
     tailLen: 6,
     plotScale: 2.5,
+  };
+
+  const MURPHY_MODES = {
+    tactical: {
+      id: "tactical",
+      label: "ТАКТИКА (день)",
+      hint: "Перевес на 1–3 мес",
+      tf: "D",
+      rocS: 21,
+      rocM: 63,
+      rocL: 126,
+      emaLen: 50,
+      normLen: 252,
+      periodS: "1М",
+      periodM: "3М",
+      periodL: "6М",
+    },
+    long: {
+      id: "long",
+      label: "ДОЛГОСРОК (неделя)",
+      hint: "Перевес на 6–24 мес",
+      tf: "W",
+      rocS: 4,
+      rocM: 13,
+      rocL: 26,
+      emaLen: 40,
+      normLen: 52,
+      periodS: "1М",
+      periodM: "3М",
+      periodL: "6М",
+    },
+  };
+
+  const LINE_COLORS = {
+    OG: "#e74c3c",
+    FN: "#3498db",
+    MM: "#95a5a6",
+    CN: "#e67e22",
+    TL: "#9b59b6",
+    CH: "#1abc9c",
+    EU: "#f1c40f",
+    TN: "#16a085",
+    IT: "#2ecc71",
   };
 
   const QUAD_COLORS = {
@@ -58,6 +104,199 @@
       if (i >= p - 1 && cnt === p) out[i] = sum / p;
     }
     return out;
+  }
+
+  function ema(arr, len) {
+    const out = new Array(arr.length).fill(null);
+    const p = Math.max(1, len | 0);
+    const k = 2 / (p + 1);
+    let prev = null;
+    let seed = 0;
+    let seedCnt = 0;
+    for (let i = 0; i < arr.length; i++) {
+      const v = arr[i];
+      if (v == null || !Number.isFinite(v)) {
+        out[i] = prev;
+        continue;
+      }
+      if (prev == null) {
+        seed += v;
+        seedCnt += 1;
+        if (seedCnt >= p) {
+          prev = seed / seedCnt;
+          out[i] = prev;
+        }
+        continue;
+      }
+      prev = v * k + prev * (1 - k);
+      out[i] = prev;
+    }
+    return out;
+  }
+
+  function roc(arr, period) {
+    const out = new Array(arr.length).fill(null);
+    const p = Math.max(1, period | 0);
+    for (let i = p; i < arr.length; i++) {
+      const a = arr[i - p];
+      const b = arr[i];
+      if (a == null || b == null || !a || !Number.isFinite(a) || !Number.isFinite(b)) continue;
+      out[i] = ((b - a) / a) * 100.0;
+    }
+    return out;
+  }
+
+  function lastFinite(arr) {
+    for (let i = arr.length - 1; i >= 0; i--) {
+      if (arr[i] != null && Number.isFinite(arr[i])) return { v: arr[i], i };
+    }
+    return null;
+  }
+
+  function murphyVerdict(ratioUp, priceUp) {
+    if (ratioUp && priceUp) return "БЫЧИЙ OUT";
+    if (ratioUp && !priceUp) return "ЗАЩИТНЫЙ";
+    if (!ratioUp && priceUp) return "ОТСТАЁТ";
+    return "МЕДВ UNDER";
+  }
+
+  function murphyAction(v) {
+    if (v === "БЫЧИЙ OUT") return "ПОКУПАЙ";
+    if (v === "ЗАЩИТНЫЙ") return "защита";
+    if (v === "ОТСТАЁТ") return "пропусти";
+    return "ПРОДАВАЙ";
+  }
+
+  function murphyColor(v) {
+    if (v === "БЫЧИЙ OUT") return "#0e7c3a";
+    if (v === "ЗАЩИТНЫЙ") return "#16a085";
+    if (v === "ОТСТАЁТ") return "#e67e22";
+    return "#8b0000";
+  }
+
+  function diffColor(d) {
+    if (d == null) return "#34495e";
+    if (d >= 2) return "#0e7c3a";
+    if (d >= 0.5) return "#16a085";
+    if (d <= -2) return "#8b0000";
+    if (d <= -0.5) return "#c0392b";
+    return "#34495e";
+  }
+
+  /**
+   * Соотношения секторов vs бенчмарк (Мёрфи).
+   * ratio = (sec/bench) / (sec/bench)[norm] * 100
+   */
+  function computeMurphy(pack, modeId) {
+    const mode = MURPHY_MODES[modeId] || MURPHY_MODES.tactical;
+    const { dates, closes, bench } = alignSeries(pack);
+    const sectors = pack.sectors || [];
+    if (!dates.length || !bench || !closes[bench]) {
+      return { ok: false, mode, rows: [], series: {} };
+    }
+
+    let useDates = dates;
+    let benchCl = closes[bench].slice();
+    const memberCloses = {};
+
+    if (mode.tf === "W") {
+      const wb = resample(dates, closes[bench], "W");
+      useDates = wb.dates;
+      benchCl = wb.closes;
+      for (const sec of sectors) {
+        const ws = resample(dates, closes[sec.code] || [], "W");
+        const map = new Map();
+        for (let i = 0; i < ws.dates.length; i++) map.set(ws.dates[i], ws.closes[i]);
+        memberCloses[sec.code] = useDates.map((d) => (map.has(d) ? map.get(d) : null));
+      }
+    } else {
+      for (const sec of sectors) memberCloses[sec.code] = (closes[sec.code] || []).slice();
+    }
+
+    const benchRocS = roc(benchCl, mode.rocS);
+    const benchRocM = roc(benchCl, mode.rocM);
+    const benchRocL = roc(benchCl, mode.rocL);
+    const rows = [];
+    const seriesOut = {};
+
+    for (const sec of sectors) {
+      const secCl = memberCloses[sec.code] || [];
+      const raw = new Array(useDates.length).fill(null);
+      for (let i = 0; i < useDates.length; i++) {
+        const s = secCl[i];
+        const b = benchCl[i];
+        if (s == null || b == null || !b) continue;
+        raw[i] = s / b;
+      }
+      const ratio = new Array(useDates.length).fill(null);
+      for (let i = mode.normLen; i < useDates.length; i++) {
+        const now = raw[i];
+        const past = raw[i - mode.normLen];
+        if (now == null || past == null || !past) continue;
+        ratio[i] = (now / past) * 100.0;
+      }
+      const ratioEma = ema(ratio, mode.emaLen);
+      const secRocS = roc(secCl, mode.rocS);
+      const secRocM = roc(secCl, mode.rocM);
+      const secRocL = roc(secCl, mode.rocL);
+
+      const lastR = lastFinite(ratio);
+      if (!lastR) continue;
+      const i = lastR.i;
+      const ratioNow = lastR.v;
+      const emaNow = ratioEma[i];
+      const ratioUp = emaNow != null ? ratioNow > emaNow : null;
+      const priceRocM = secRocM[i];
+      const priceUp = priceRocM != null ? priceRocM > 0 : null;
+      const dS = secRocS[i] != null && benchRocS[i] != null ? secRocS[i] - benchRocS[i] : null;
+      const dM = secRocM[i] != null && benchRocM[i] != null ? secRocM[i] - benchRocM[i] : null;
+      const dL = secRocL[i] != null && benchRocL[i] != null ? secRocL[i] - benchRocL[i] : null;
+      const verdict =
+        ratioUp == null || priceUp == null ? "—" : murphyVerdict(ratioUp, priceUp);
+      const action = verdict === "—" ? "—" : murphyAction(verdict);
+
+      // Хвост ratio для мини-графика (~60 точек).
+      const tail = [];
+      for (let j = Math.max(0, ratio.length - 80); j < ratio.length; j++) {
+        if (ratio[j] != null) tail.push({ d: useDates[j], v: ratio[j] });
+      }
+      seriesOut[sec.short] = tail;
+
+      rows.push({
+        code: sec.code,
+        short: sec.short,
+        title: sec.title,
+        ratio: ratioNow,
+        diffS: dS,
+        diffM: dM,
+        diffL: dL,
+        ratioUp,
+        priceUp,
+        verdict,
+        action,
+        asof: useDates[i],
+      });
+    }
+
+    rows.sort((a, b) => (b.diffM == null ? -1e9 : b.diffM) - (a.diffM == null ? -1e9 : a.diffM));
+    let best = null;
+    let worst = null;
+    for (const r of rows) {
+      if (r.diffM == null) continue;
+      if (!best || r.diffM > best.diffM) best = r;
+      if (!worst || r.diffM < worst.diffM) worst = r;
+    }
+
+    return {
+      ok: true,
+      mode,
+      benchmark: bench,
+      rows,
+      series: seriesOut,
+      best,
+      worst,
+      asOf: rows[0] && rows[0].asof,
+    };
   }
 
   function stdev(arr, len) {
@@ -500,6 +739,190 @@
     host.innerHTML = svg;
   }
 
+  function fmtPct(v, digits) {
+    if (v == null || !Number.isFinite(v)) return "—";
+    const d = digits == null ? 1 : digits;
+    const s = v.toFixed(d);
+    return (v >= 0 ? "+" : "") + s + "%";
+  }
+
+  function fmtNum(v, digits) {
+    if (v == null || !Number.isFinite(v)) return "—";
+    return v.toFixed(digits == null ? 1 : digits);
+  }
+
+  function lineColor(short) {
+    if (LINE_COLORS[short]) return LINE_COLORS[short];
+    let h = 0;
+    const s = String(short || "");
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    const hue = h % 360;
+    return `hsl(${hue} 55% 48%)`;
+  }
+
+  function ratioBg(rt) {
+    if (rt == null) return "#34495e";
+    if (rt >= 105) return "#0e7c3a";
+    if (rt >= 100) return "#16a085";
+    if (rt >= 95) return "#c0392b";
+    return "#8b0000";
+  }
+
+  function renderMurphy(result) {
+    const body = document.getElementById("murphyTableBody");
+    const modeEl = document.getElementById("murphyModeLabel");
+    const footBest = document.getElementById("murphyBest");
+    const footWorst = document.getElementById("murphyWorst");
+    const thS = document.getElementById("murphyThS");
+    const thM = document.getElementById("murphyThM");
+    const thL = document.getElementById("murphyThL");
+    const entity = document.getElementById("murphyColEntity");
+    if (!body) return;
+
+    const mode = (result && result.mode) || MURPHY_MODES[RRG.murphyMode] || MURPHY_MODES.tactical;
+    if (modeEl) modeEl.textContent = `${mode.label}  ·  ${mode.hint}`;
+    if (thS) thS.textContent = mode.periodS;
+    if (thM) thM.textContent = mode.periodM;
+    if (thL) thL.textContent = mode.periodL;
+    if (entity) entity.textContent = RRG.viewLevel === "sector" ? "Бумага" : "Сектор";
+
+    const rows = (result && result.rows) || [];
+    body.innerHTML = rows
+      .map((r, idx) => {
+        const rank =
+          idx === 0 ? "1" : idx === 1 ? "2" : idx === 2 ? "3" : String(idx + 1);
+        const rankCls =
+          idx === 0 ? "murphy-rank--1" : idx === 1 ? "murphy-rank--2" : idx === 2 ? "murphy-rank--3" : "";
+        const vCol = murphyColor(r.verdict);
+        return (
+          `<tr>` +
+          `<td class="murphy-rank ${rankCls}">${rank}</td>` +
+          `<td class="mono" title="${escapeHtml(r.title)}">${escapeHtml(r.short)}</td>` +
+          `<td class="murphy-ratio" style="background:${ratioBg(r.ratio)}">${fmtNum(r.ratio, 1)}</td>` +
+          `<td style="background:${diffColor(r.diffS)}">${fmtPct(r.diffS, 1)}</td>` +
+          `<td style="background:${diffColor(r.diffM)}">${fmtPct(r.diffM, 1)}</td>` +
+          `<td style="background:${diffColor(r.diffL)}">${fmtPct(r.diffL, 1)}</td>` +
+          `<td style="background:${vCol}">${escapeHtml(r.verdict)}</td>` +
+          `<td style="background:${vCol}">${escapeHtml(r.action)}</td>` +
+          `</tr>`
+        );
+      })
+      .join("");
+
+    const pm = mode.periodM;
+    if (footBest) {
+      if (result && result.best) {
+        footBest.textContent =
+          `СИЛЬНЕЕ РЫНКА: ${result.best.short} (${fmtPct(result.best.diffM, 1)} за ${pm})`;
+      } else footBest.textContent = "СИЛЬНЕЕ РЫНКА: —";
+    }
+    if (footWorst) {
+      if (result && result.worst) {
+        footWorst.textContent =
+          `СЛАБЕЕ РЫНКА: ${result.worst.short} (${fmtPct(result.worst.diffM, 1)} за ${pm})`;
+      } else footWorst.textContent = "СЛАБЕЕ РЫНКА: —";
+    }
+
+    renderMurphyChart(result);
+  }
+
+  function renderMurphyChart(result) {
+    const host = document.getElementById("murphyChart");
+    if (!host) return;
+    const series = (result && result.series) || {};
+    const keys = Object.keys(series);
+    if (!keys.length) {
+      host.innerHTML = `<div class="murphy-empty">Нет данных для линий ratio</div>`;
+      return;
+    }
+
+    let minV = 100;
+    let maxV = 100;
+    let maxN = 0;
+    for (const k of keys) {
+      const arr = series[k] || [];
+      maxN = Math.max(maxN, arr.length);
+      for (const p of arr) {
+        if (p.v < minV) minV = p.v;
+        if (p.v > maxV) maxV = p.v;
+      }
+    }
+    const padY = Math.max(2, (maxV - minV) * 0.08);
+    minV -= padY;
+    maxV += padY;
+    if (maxV - minV < 4) {
+      minV = 98;
+      maxV = 102;
+    }
+
+    const W = Math.max(320, host.clientWidth || 640);
+    const H = 260;
+    const padL = 40;
+    const padR = 12;
+    const padT = 16;
+    const padB = 28;
+    const x0 = padL;
+    const y0 = padT;
+    const x1 = W - padR;
+    const y1 = H - padB;
+    const mapX = (i, n) => x0 + (n <= 1 ? 0 : (i / (n - 1)) * (x1 - x0));
+    const mapY = (v) => y1 - ((v - minV) / (maxV - minV)) * (y1 - y0);
+
+    const y100 = mapY(100);
+    const y110 = mapY(110);
+    const y90 = mapY(90);
+
+    let svg =
+      `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" class="murphy-svg" role="img" aria-label="Sector ratios vs benchmark">` +
+      `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" class="murphy-frame"/>`;
+    if (y110 >= y0 && y110 <= y1) {
+      svg += `<line x1="${x0}" y1="${y110}" x2="${x1}" y2="${y110}" class="murphy-guide murphy-guide--up"/>`;
+    }
+    if (y90 >= y0 && y90 <= y1) {
+      svg += `<line x1="${x0}" y1="${y90}" x2="${x1}" y2="${y90}" class="murphy-guide murphy-guide--dn"/>`;
+    }
+    svg +=
+      `<line x1="${x0}" y1="${y100}" x2="${x1}" y2="${y100}" class="murphy-base"/>` +
+      `<text x="${x0 - 6}" y="${y100 + 3}" text-anchor="end" class="murphy-axis-label">100</text>`;
+
+    for (const k of keys) {
+      const arr = series[k] || [];
+      if (arr.length < 2) continue;
+      const col = lineColor(k);
+      const pts = arr
+        .map((p, i) => `${mapX(i, arr.length).toFixed(1)},${mapY(p.v).toFixed(1)}`)
+        .join(" ");
+      svg += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.8"/>`;
+      const last = arr[arr.length - 1];
+      const lx = mapX(arr.length - 1, arr.length);
+      const ly = mapY(last.v);
+      svg +=
+        `<circle cx="${lx}" cy="${ly}" r="3.2" fill="${col}"/>` +
+        `<text x="${lx - 4}" y="${ly - 6}" text-anchor="end" class="murphy-line-label" fill="${col}">${escapeHtml(k)}</text>`;
+    }
+    svg += `</svg>`;
+
+    const legend = keys
+      .map((k) => `<span class="murphy-leg-item"><i style="background:${lineColor(k)}"></i>${escapeHtml(k)}</span>`)
+      .join("");
+    host.innerHTML = svg + `<div class="murphy-legend">${legend}</div>`;
+  }
+
+  function runMurphy() {
+    const pack = getPack();
+    if (!pack || !pack.dates || !pack.closes) {
+      RRG.lastMurphy = null;
+      renderMurphy(null);
+      return null;
+    }
+    const sel = document.getElementById("murphyMode");
+    if (sel) RRG.murphyMode = sel.value === "long" ? "long" : "tactical";
+    const result = computeMurphy(pack, RRG.murphyMode);
+    RRG.lastMurphy = result;
+    renderMurphy(result);
+    return result;
+  }
+
   function readOptsFromUi() {
     const g = (id, def) => {
       const el = document.getElementById(id);
@@ -622,10 +1045,12 @@
     renderTable(result);
     renderSummary(result);
     renderChart(result);
+    runMurphy();
     const n = result.rows.filter((r) => !r.missing).length;
     const unit = RRG.viewLevel === "sector" ? "бумаг" : "секторов";
+    const mRows = (RRG.lastMurphy && RRG.lastMurphy.rows) || [];
     setStatus(
-      `Готово · ${n} ${unit} · бенчмарк ${result.benchmark} · ${opts.ratioLen}/${opts.momLen}/${opts.normLen} · не совет`
+      `Готово · ${n} ${unit} · Мёрфи ${mRows.length} · бенчмарк ${result.benchmark} · ${opts.ratioLen}/${opts.momLen}/${opts.normLen} · не совет`
     );
     return result;
   }
@@ -660,6 +1085,14 @@
         if (code) enterSector(code);
       });
     }
+    const murphyMode = document.getElementById("murphyMode");
+    if (murphyMode && !murphyMode._rrgWired) {
+      murphyMode._rrgWired = true;
+      murphyMode.addEventListener("change", () => {
+        RRG.murphyMode = murphyMode.value === "long" ? "long" : "tactical";
+        runMurphy();
+      });
+    }
     ["rrgRatioLen", "rrgMomLen", "rrgNormLen", "rrgTailLen", "rrgPlotScale", "rrgUniverse"].forEach((id) => {
       const el = document.getElementById(id);
       if (el && !el._rrgWired) {
@@ -680,6 +1113,8 @@
     if (!RRG.lastScan) runScan();
     else {
       renderChart(RRG.lastScan);
+      if (RRG.lastMurphy) renderMurphy(RRG.lastMurphy);
+      else runMurphy();
     }
   }
 
@@ -752,6 +1187,44 @@
     assert("drill_scan_rows", drill.rows.length === 2, String(drill.rows.length));
     assert("drill_bench", drill.benchmark === "MOEXFN");
 
+    // Murphy: линейный рост vs flat → ratio>100, цена↑; ratio может быть ниже EMA (ОТСТАЁТ).
+    const mur = computeMurphy(pack, "tactical");
+    assert("murphy_ok", mur.ok && mur.rows.length === 1, String(mur.rows.length));
+    assert(
+      "murphy_ratio_gt_100",
+      mur.rows[0].ratio != null && mur.rows[0].ratio > 100,
+      mur.rows[0] && String(mur.rows[0].ratio)
+    );
+    assert(
+      "murphy_price_up",
+      mur.rows[0].priceUp === true,
+      mur.rows[0] && String(mur.rows[0].priceUp)
+    );
+    assert("murphy_best", mur.best && mur.best.short === "OG", mur.best && mur.best.short);
+
+    // Ускоряющийся сектор → ratio↑ EMA → БЫЧИЙ OUT.
+    const accel = [];
+    for (let i = 0; i < 3000; i++) accel.push(100 * Math.pow(1.00035, i));
+    const bullPack = {
+      benchmark: "IMOEX",
+      sectors: [{ code: "MOEXOG", short: "OG", title: "Нефтегаз" }],
+      dates,
+      closes: { IMOEX: bench, MOEXOG: accel },
+    };
+    const murBull = computeMurphy(bullPack, "tactical");
+    assert(
+      "murphy_bull_out",
+      murBull.rows[0] && murBull.rows[0].verdict === "БЫЧИЙ OUT",
+      murBull.rows[0] && murBull.rows[0].verdict
+    );
+
+    const murW = computeMurphy(pack, "long");
+    assert("murphy_long_ok", murW.ok && murW.rows.length === 1, String(murW.rows && murW.rows.length));
+    assert(
+      "murphy_verdict_fn",
+      murphyVerdict(true, false) === "ЗАЩИТНЫЙ" && murphyAction("МЕДВ UNDER") === "ПРОДАВАЙ"
+    );
+
     const passed = results.filter((r) => r.ok).length;
     return { passed, failed: results.length - passed, total: results.length, results };
   }
@@ -760,16 +1233,20 @@
   RRG.enterSector = enterSector;
   RRG.exitSector = exitSector;
   RRG.computeRs = computeRs;
+  RRG.computeMurphy = computeMurphy;
   RRG.resample = resample;
   RRG.quadrant = quadrant;
   RRG.verdictLong = verdictLong;
   RRG.verdictWeek = verdictWeek;
   RRG.confluence = confluence;
+  RRG.murphyVerdict = murphyVerdict;
   RRG.runScan = runScan;
+  RRG.runMurphy = runMurphy;
   RRG.init = init;
   RRG.ensureRendered = ensureRendered;
   RRG.runTests = runTests;
   RRG.DEFAULTS = DEFAULTS;
+  RRG.MURPHY_MODES = MURPHY_MODES;
 
   global.RrgAgent = RRG;
 
