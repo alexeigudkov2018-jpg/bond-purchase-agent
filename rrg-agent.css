@@ -840,3 +840,28 @@
   color: #0e7c3a;
   font-weight: 600;
 }
+
+/* ── SCTR ─────────────────────────────────────────────────────────────── */
+#tab-rrg .sctr-block {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(184, 152, 86, 0.35);
+}
+
+#tab-rrg tr.sctr-row--drill {
+  cursor: pointer;
+}
+
+#tab-rrg tr.sctr-row--drill:hover {
+  background: rgba(184, 152, 86, 0.12);
+}
+
+#tab-rrg .sctr-name-drill .rrg-drill-hint {
+  opacity: 0.45;
+  font-size: 11px;
+  margin-left: 4px;
+}
+
+#tab-rrg tr.sctr-row--drill:hover .rrg-drill-hint {
+  opacity: 0.9;
+}

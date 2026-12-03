@@ -7,9 +7,10 @@
   "use strict";
 
   const RRG = {
-    version: "1.3.0",
+    version: "1.4.0",
     lastScan: null,
     lastMurphy: null,
+    lastSctr: null,
     universeId: "moex_sectors_iss",
     /** market | sector */
     viewLevel: "market",
@@ -17,6 +18,8 @@
     viewSector: null,
     /** tactical | long — режим Мёрфи */
     murphyMode: "tactical",
+    /** tactical | long — SCTR */
+    sctrMode: "tactical",
     /** tactical | cycle | long | invest — SR MOEX handy */
     srHorizon: "cycle",
   };
@@ -58,6 +61,49 @@
       periodM: "3М",
       periodL: "6М",
     },
+  };
+
+  /** SCTR (StockCharts Technical Rank) — как в Pine «SCTR МОЕХ». */
+  const SCTR_MODES = {
+    tactical: {
+      id: "tactical",
+      label: "ТАКТИКА (день)",
+      hint: "Входы 1–3 мес",
+      tf: "D",
+      emaLong: 200,
+      rocLong: 125,
+      emaMed: 50,
+      rocMed: 20,
+      rsiLen: 14,
+      rsLen: 63,
+      deltaPeriod: 5,
+      deltaLabel: "Δ нед",
+      periodHint: "за неделю",
+    },
+    long: {
+      id: "long",
+      label: "ДОЛГОСРОК (неделя)",
+      hint: "Удержание 6–24 мес",
+      tf: "W",
+      emaLong: 150,
+      rocLong: 52,
+      emaMed: 40,
+      rocMed: 13,
+      rsiLen: 14,
+      rsLen: 52,
+      deltaPeriod: 4,
+      deltaLabel: "Δ мес",
+      periodHint: "за месяц",
+    },
+  };
+
+  const SCTR_THRESH = {
+    leader: 80,
+    strong: 65,
+    above: 55,
+    below: 45,
+    weak: 35,
+    loser: 20,
   };
 
   const LINE_COLORS = {
@@ -144,6 +190,60 @@
       const b = arr[i];
       if (a == null || b == null || !a || !Number.isFinite(a) || !Number.isFinite(b)) continue;
       out[i] = ((b - a) / a) * 100.0;
+    }
+    return out;
+  }
+
+  function clamp01(v) {
+    if (v == null || !Number.isFinite(v)) return null;
+    return Math.max(0, Math.min(100, v));
+  }
+
+  /** Wilder RSI. */
+  function rsi(arr, len) {
+    const out = new Array(arr.length).fill(null);
+    const p = Math.max(1, len | 0);
+    let avgGain = null;
+    let avgLoss = null;
+    for (let i = 1; i < arr.length; i++) {
+      const a = arr[i - 1];
+      const b = arr[i];
+      if (a == null || b == null || !Number.isFinite(a) || !Number.isFinite(b)) {
+        out[i] = out[i - 1];
+        continue;
+      }
+      const ch = b - a;
+      const gain = ch > 0 ? ch : 0;
+      const loss = ch < 0 ? -ch : 0;
+      if (i < p) continue;
+      if (i === p) {
+        let gSum = 0;
+        let lSum = 0;
+        let ok = true;
+        for (let j = 1; j <= p; j++) {
+          const x0 = arr[j - 1];
+          const x1 = arr[j];
+          if (x0 == null || x1 == null) {
+            ok = false;
+            break;
+          }
+          const d = x1 - x0;
+          if (d > 0) gSum += d;
+          else lSum -= d;
+        }
+        if (!ok) continue;
+        avgGain = gSum / p;
+        avgLoss = lSum / p;
+      } else if (avgGain != null) {
+        avgGain = (avgGain * (p - 1) + gain) / p;
+        avgLoss = (avgLoss * (p - 1) + loss) / p;
+      }
+      if (avgGain == null) continue;
+      if (!avgLoss) out[i] = 100;
+      else {
+        const rs = avgGain / avgLoss;
+        out[i] = 100 - 100 / (1 + rs);
+      }
     }
     return out;
   }
@@ -349,6 +449,181 @@
       });
     }
     return out;
+  }
+
+  function sctrVerdict(score) {
+    if (score == null || !Number.isFinite(score)) return "—";
+    if (score >= SCTR_THRESH.leader) return "ЛИДЕР";
+    if (score >= SCTR_THRESH.strong) return "СИЛЬНЫЙ";
+    if (score >= SCTR_THRESH.above) return "ВЫШЕ СРЕДН";
+    if (score >= SCTR_THRESH.below) return "НЕЙТР";
+    if (score >= SCTR_THRESH.weak) return "НИЖЕ СРЕДН";
+    if (score >= SCTR_THRESH.loser) return "СЛАБЫЙ";
+    return "АУТСАЙДЕР";
+  }
+
+  function sctrVerdictColor(v) {
+    if (v === "ЛИДЕР") return "#0e7c3a";
+    if (v === "СИЛЬНЫЙ") return "#2ecc71";
+    if (v === "ВЫШЕ СРЕДН") return "#16a085";
+    if (v === "НЕЙТР") return "#7f8c8d";
+    if (v === "НИЖЕ СРЕДН") return "#e67e22";
+    if (v === "СЛАБЫЙ") return "#e74c3c";
+    if (v === "АУТСАЙДЕР") return "#8b0000";
+    return "#5d6d7e";
+  }
+
+  function sctrTrend(d) {
+    if (d == null || !Number.isFinite(d)) return "—";
+    if (d >= 5) return "↑↑↑";
+    if (d >= 2) return "↑↑";
+    if (d >= 0.5) return "↑";
+    if (d <= -5) return "↓↓↓";
+    if (d <= -2) return "↓↓";
+    if (d <= -0.5) return "↓";
+    return "→";
+  }
+
+  function rsScoreFromDiff(diff) {
+    if (diff == null || !Number.isFinite(diff)) return null;
+    return clamp01((diff + 30.0) * 1.6667);
+  }
+
+  /** Ядро SCTR + ряд для delta (Pine f_sctr_core + RS). */
+  function sctrSeries(closes, benchCloses, mode) {
+    const n = Math.min(closes.length, benchCloses.length);
+    const cl = closes.slice(0, n);
+    const bc = benchCloses.slice(0, n);
+    const emaL = ema(cl, mode.emaLong);
+    const emaM = ema(cl, mode.emaMed);
+    const rocL = roc(cl, mode.rocLong);
+    const rocM = roc(cl, mode.rocMed);
+    const ema12 = ema(cl, 12);
+    const ema26 = ema(cl, 26);
+    const ppo = new Array(n).fill(null);
+    for (let i = 0; i < n; i++) {
+      if (ema12[i] == null || ema26[i] == null || !ema26[i]) continue;
+      ppo[i] = ((ema12[i] - ema26[i]) / ema26[i]) * 100.0;
+    }
+    const ppoSig = ema(ppo, 9);
+    const rsiV = rsi(cl, mode.rsiLen);
+    const secRocRs = roc(cl, mode.rsLen);
+    const benchRocRs = roc(bc, mode.rsLen);
+    const out = new Array(n).fill(null);
+
+    for (let i = 0; i < n; i++) {
+      const c = cl[i];
+      if (c == null || !Number.isFinite(c)) continue;
+      if (emaL[i] == null || !emaL[i]) continue;
+      const distLong = ((c - emaL[i]) / emaL[i]) * 100.0;
+      const posLong = clamp01((distLong + 25.0) * 2.0);
+      if (rocL[i] == null) continue;
+      const posRocL = clamp01((rocL[i] + 40.0) * 1.25);
+      if (emaM[i] == null || !emaM[i]) continue;
+      const distMed = ((c - emaM[i]) / emaM[i]) * 100.0;
+      const posMed = clamp01((distMed + 15.0) * 3.333);
+      if (rocM[i] == null) continue;
+      const posRocM = clamp01((rocM[i] + 15.0) * 3.333);
+      if (ppo[i] == null || ppoSig[i] == null) continue;
+      const ppoHist = ppo[i] - ppoSig[i];
+      const posPpo = clamp01((ppoHist + 2.0) * 25.0);
+      if (rsiV[i] == null) continue;
+      const posRsi = rsiV[i];
+      const core =
+        0.3 * posLong +
+        0.15 * posRocL +
+        0.15 * posMed +
+        0.15 * posRocM +
+        0.05 * posPpo +
+        0.05 * posRsi;
+      let rsDiff = null;
+      if (secRocRs[i] != null && benchRocRs[i] != null) rsDiff = secRocRs[i] - benchRocRs[i];
+      const rsPart = rsScoreFromDiff(rsDiff);
+      if (rsPart == null) continue;
+      out[i] = core + 0.15 * rsPart;
+    }
+    return out;
+  }
+
+  /**
+   * SCTR ранги по pack (сектора или акции в drilldown).
+   * Бенчмарк — pack.benchmark (IMOEX или индекс сектора).
+   */
+  function computeSctr(pack, modeId) {
+    const mode = SCTR_MODES[modeId] || SCTR_MODES.tactical;
+    const { dates, closes, bench } = alignSeries(pack);
+    const sectors = pack.sectors || [];
+    if (!dates.length || !bench || !closes[bench]) {
+      return { ok: false, mode, rows: [], moneyIn: null, moneyOut: null };
+    }
+
+    let useDates = dates;
+    let benchCl = closes[bench].slice();
+    const memberCloses = {};
+    if (mode.tf === "W") {
+      const wb = resample(dates, closes[bench], "W");
+      useDates = wb.dates;
+      benchCl = wb.closes;
+      for (const sec of sectors) {
+        const ws = resample(dates, closes[sec.code] || [], "W");
+        const map = new Map();
+        for (let i = 0; i < ws.dates.length; i++) map.set(ws.dates[i], ws.closes[i]);
+        memberCloses[sec.code] = useDates.map((d) => (map.has(d) ? map.get(d) : null));
+      }
+    } else {
+      for (const sec of sectors) memberCloses[sec.code] = (closes[sec.code] || []).slice();
+    }
+
+    const rows = [];
+    const seriesOut = {};
+    for (const sec of sectors) {
+      const secCl = memberCloses[sec.code] || [];
+      const sctr = sctrSeries(secCl, benchCl, mode);
+      const last = lastFinite(sctr);
+      if (!last) continue;
+      const i = last.i;
+      const score = last.v;
+      const pastIdx = i - mode.deltaPeriod;
+      const past = pastIdx >= 0 ? sctr[pastIdx] : null;
+      const delta = past != null ? score - past : null;
+      const verdict = sctrVerdict(score);
+      const tail = [];
+      for (let j = Math.max(0, sctr.length - 80); j < sctr.length; j++) {
+        if (sctr[j] != null) tail.push({ d: useDates[j], v: sctr[j] });
+      }
+      seriesOut[sec.short] = tail;
+      rows.push({
+        code: sec.code,
+        short: sec.short,
+        title: sec.title,
+        sctr: score,
+        delta,
+        trend: sctrTrend(delta),
+        verdict,
+        asof: useDates[i],
+      });
+    }
+
+    rows.sort((a, b) => (b.sctr == null ? -1e9 : b.sctr) - (a.sctr == null ? -1e9 : a.sctr));
+    let moneyIn = null;
+    let moneyOut = null;
+    for (const r of rows) {
+      if (r.delta == null) continue;
+      if (!moneyIn || r.delta > moneyIn.delta) moneyIn = r;
+      if (!moneyOut || r.delta < moneyOut.delta) moneyOut = r;
+    }
+
+    return {
+      ok: true,
+      mode,
+      benchmark: bench,
+      rows,
+      series: seriesOut,
+      moneyIn,
+      moneyOut,
+      asOf: rows[0] && rows[0].asof,
+      thresholds: SCTR_THRESH,
+    };
   }
 
   function stdev(arr, len) {
@@ -1013,6 +1288,7 @@
       RRG.lastMurphy = null;
       renderMurphy(null);
       renderSrHandy();
+      runSctr();
       return null;
     }
     const sel = document.getElementById("murphyMode");
@@ -1028,6 +1304,147 @@
     RRG.lastMurphy = result;
     renderMurphy(result);
     renderSrHandy();
+    runSctr();
+    return result;
+  }
+
+  function renderSctrChart(result) {
+    const host = document.getElementById("sctrChart");
+    if (!host) return;
+    const series = (result && result.series) || {};
+    const keys = Object.keys(series);
+    if (!keys.length) {
+      host.innerHTML = `<div class="murphy-empty">Нет данных SCTR</div>`;
+      return;
+    }
+    let minV = 0;
+    let maxV = 100;
+    for (const k of keys) {
+      for (const p of series[k] || []) {
+        if (p.v < minV) minV = p.v;
+        if (p.v > maxV) maxV = p.v;
+      }
+    }
+    minV = Math.max(0, minV - 2);
+    maxV = Math.min(100, maxV + 2);
+    if (maxV - minV < 10) {
+      minV = 0;
+      maxV = 100;
+    }
+    const W = Math.max(320, host.clientWidth || 640);
+    const H = 220;
+    const padL = 36;
+    const padR = 12;
+    const padT = 12;
+    const padB = 24;
+    const x0 = padL;
+    const y0 = padT;
+    const x1 = W - padR;
+    const y1 = H - padB;
+    const mapX = (i, n) => x0 + (n <= 1 ? 0 : (i / (n - 1)) * (x1 - x0));
+    const mapY = (v) => y1 - ((v - minV) / (maxV - minV)) * (y1 - y0);
+    const th = (result && result.thresholds) || SCTR_THRESH;
+    let svg =
+      `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" class="sctr-svg" role="img" aria-label="SCTR lines">` +
+      `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" class="murphy-frame"/>`;
+    const guides = [
+      [th.leader, "#2ecc71"],
+      [50, "#7f8c8d"],
+      [th.loser, "#e74c3c"],
+    ];
+    for (const [lv, col] of guides) {
+      if (lv < minV || lv > maxV) continue;
+      const y = mapY(lv);
+      svg += `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="${col}" stroke-opacity="0.45" stroke-dasharray="4 4"/>`;
+    }
+    for (const k of keys) {
+      const arr = series[k] || [];
+      if (arr.length < 2) continue;
+      const col = lineColor(k);
+      const pts = arr
+        .map((p, i) => `${mapX(i, arr.length).toFixed(1)},${mapY(p.v).toFixed(1)}`)
+        .join(" ");
+      svg += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.6"/>`;
+      const last = arr[arr.length - 1];
+      svg += `<text x="${mapX(arr.length - 1, arr.length) - 2}" y="${mapY(last.v) - 4}" text-anchor="end" class="murphy-line-label" fill="${col}">${escapeHtml(k)}</text>`;
+    }
+    svg += `</svg>`;
+    host.innerHTML = svg;
+  }
+
+  function renderSctr(result) {
+    const body = document.getElementById("sctrTableBody");
+    const modeEl = document.getElementById("sctrModeLabel");
+    const thDelta = document.getElementById("sctrThDelta");
+    const entity = document.getElementById("sctrColEntity");
+    const footIn = document.getElementById("sctrMoneyIn");
+    const footOut = document.getElementById("sctrMoneyOut");
+    const block = document.getElementById("sctrBlock");
+    if (!body) return;
+
+    const mode = (result && result.mode) || SCTR_MODES[RRG.sctrMode] || SCTR_MODES.tactical;
+    if (modeEl) modeEl.textContent = `${mode.label}  ·  ${mode.hint}`;
+    if (thDelta) thDelta.textContent = mode.deltaLabel;
+    if (entity) entity.textContent = RRG.viewLevel === "sector" ? "Бумага" : "Сектор";
+
+    const drillable = RRG.viewLevel === "market";
+    const rows = (result && result.rows) || [];
+    body.innerHTML = rows
+      .map((r, idx) => {
+        const rank = String(idx + 1);
+        const rankCls =
+          idx === 0 ? "murphy-rank--1" : idx === 1 ? "murphy-rank--2" : idx === 2 ? "murphy-rank--3" : "";
+        const vCol = sctrVerdictColor(r.verdict);
+        const dBg =
+          r.delta == null ? "#34495e" : r.delta >= 0 ? "rgba(22,160,133,0.55)" : "rgba(192,57,43,0.55)";
+        const trAttrs = drillable
+          ? ` class="sctr-row--drill" data-rrg-sector="${escapeHtml(r.code)}" title="Провал: SCTR + RRG + Мёрфи по акциям"`
+          : "";
+        const nameCell = drillable
+          ? `<td class="mono sctr-name-drill">${escapeHtml(r.short)} <span class="rrg-drill-hint">↘</span></td>`
+          : `<td class="mono">${escapeHtml(r.short)}</td>`;
+        return (
+          `<tr${trAttrs}>` +
+          `<td class="murphy-rank ${rankCls}">${rank}</td>` +
+          nameCell +
+          `<td class="murphy-ratio" style="background:${vCol}">${fmtNum(r.sctr, 0)}</td>` +
+          `<td class="murphy-diff" style="background:${dBg}">${r.delta == null ? "—" : (r.delta >= 0 ? "+" : "") + Number(r.delta).toFixed(0)}</td>` +
+          `<td>${escapeHtml(r.trend)}</td>` +
+          `<td class="murphy-verdict" style="background:${vCol}">${escapeHtml(r.verdict)}</td>` +
+          `</tr>`
+        );
+      })
+      .join("");
+
+    const ph = mode.periodHint;
+    if (footIn) {
+      footIn.textContent =
+        result && result.moneyIn
+          ? `ВХОДЯТ ДЕНЬГИ: ${result.moneyIn.short} (${result.moneyIn.delta >= 0 ? "+" : ""}${Number(result.moneyIn.delta).toFixed(0)} ${ph})`
+          : "ВХОДЯТ ДЕНЬГИ: —";
+    }
+    if (footOut) {
+      footOut.textContent =
+        result && result.moneyOut
+          ? `ВЫХОДЯТ ДЕНЬГИ: ${result.moneyOut.short} (${Number(result.moneyOut.delta).toFixed(0)} ${ph})`
+          : "ВЫХОДЯТ ДЕНЬГИ: —";
+    }
+    if (block) block.hidden = false;
+    renderSctrChart(result);
+  }
+
+  function runSctr() {
+    const pack = getPack();
+    if (!pack || !pack.dates || !pack.closes) {
+      RRG.lastSctr = null;
+      renderSctr(null);
+      return null;
+    }
+    const sel = document.getElementById("sctrMode");
+    if (sel) RRG.sctrMode = sel.value === "long" ? "long" : "tactical";
+    const result = computeSctr(pack, RRG.sctrMode);
+    RRG.lastSctr = result;
+    renderSctr(result);
     return result;
   }
 
@@ -1235,7 +1652,7 @@
       if (title) title.textContent = "RRG Multi-TF · Сектора МОЕХ";
       if (hint)
         hint.textContent =
-          "Три слоя анализа секторов. Смотри сверху вниз: ① кому весит макро → ② куда крутится RS → ③ кто реально обгоняет рынок. Не совет.";
+          "Четыре слоя. Сверху вниз: ① макро → ② RRG → ③ Мёрфи → ④ SCTR. Клик по сектору — подвал: SCTR/RRG/Мёрфи по акциям. Не совет.";
       if (howto) howto.hidden = false;
       if (layer) {
         const head = layer.querySelector(".rrg-layer-head");
@@ -1293,8 +1710,9 @@
     const n = result.rows.filter((r) => !r.missing).length;
     const unit = RRG.viewLevel === "sector" ? "бумаг" : "секторов";
     const mRows = (RRG.lastMurphy && RRG.lastMurphy.rows) || [];
+    const sRows = (RRG.lastSctr && RRG.lastSctr.rows) || [];
     setStatus(
-      `Готово · ${n} ${unit} · Мёрфи ${mRows.length} · бенчмарк ${result.benchmark} · ${opts.ratioLen}/${opts.momLen}/${opts.normLen} · не совет`
+      `Готово · ${n} ${unit} · Мёрфи ${mRows.length} · SCTR ${sRows.length} · бенчмарк ${result.benchmark} · ${opts.ratioLen}/${opts.momLen}/${opts.normLen} · не совет`
     );
     return result;
   }
@@ -1363,6 +1781,24 @@
         if (btn) btn.click();
       });
     }
+    const sctrMode = document.getElementById("sctrMode");
+    if (sctrMode && !sctrMode._rrgWired) {
+      sctrMode._rrgWired = true;
+      sctrMode.addEventListener("change", () => {
+        RRG.sctrMode = sctrMode.value === "long" ? "long" : "tactical";
+        runSctr();
+      });
+    }
+    const sctrTable = document.getElementById("sctrTable");
+    if (sctrTable && !sctrTable._rrgDrillWired) {
+      sctrTable._rrgDrillWired = true;
+      sctrTable.addEventListener("click", (ev) => {
+        const tr = ev.target && ev.target.closest ? ev.target.closest("tr[data-rrg-sector]") : null;
+        if (!tr || RRG.viewLevel !== "market") return;
+        const code = tr.getAttribute("data-rrg-sector");
+        if (code) enterSector(code);
+      });
+    }
     ["rrgRatioLen", "rrgMomLen", "rrgNormLen", "rrgTailLen", "rrgPlotScale", "rrgUniverse"].forEach((id) => {
       const el = document.getElementById(id);
       if (el && !el._rrgWired) {
@@ -1387,6 +1823,8 @@
         renderMurphy(RRG.lastMurphy);
         renderSrHandy();
       } else runMurphy();
+      if (RRG.lastSctr) renderSctr(RRG.lastSctr);
+      else runSctr();
     }
   }
 
@@ -1524,6 +1962,25 @@
       JSON.stringify(leaders[0].leaders.map((x) => x.short))
     );
 
+    // SCTR: ускоряющийся сектор vs flat bench → высокий ранг / не аутсайдер.
+    const sctr = computeSctr(bullPack, "tactical");
+    assert("sctr_ok", sctr.ok && sctr.rows.length === 1, String(sctr.rows.length));
+    assert(
+      "sctr_score_range",
+      sctr.rows[0].sctr != null && sctr.rows[0].sctr >= 0 && sctr.rows[0].sctr <= 100,
+      String(sctr.rows[0] && sctr.rows[0].sctr)
+    );
+    assert(
+      "sctr_not_loser",
+      sctr.rows[0].verdict !== "АУТСАЙДЕР" && sctr.rows[0].verdict !== "СЛАБЫЙ",
+      sctr.rows[0] && sctr.rows[0].verdict
+    );
+    assert("sctr_verdict_fn", sctrVerdict(85) === "ЛИДЕР" && sctrVerdict(10) === "АУТСАЙДЕР");
+    const sctrW = computeSctr(bullPack, "long");
+    assert("sctr_long_ok", sctrW.ok && sctrW.rows.length === 1, String(sctrW.rows && sctrW.rows.length));
+    const sctrDrill = computeSctr(drillPack, "tactical");
+    assert("sctr_drill_rows", sctrDrill.rows.length === 2, String(sctrDrill.rows.length));
+
     const passed = results.filter((r) => r.ok).length;
     return { passed, failed: results.length - passed, total: results.length, results };
   }
@@ -1534,13 +1991,16 @@
   RRG.computeRs = computeRs;
   RRG.computeMurphy = computeMurphy;
   RRG.computeMurphySectorLeaders = computeMurphySectorLeaders;
+  RRG.computeSctr = computeSctr;
   RRG.renderSrHandy = renderSrHandy;
+  RRG.runSctr = runSctr;
   RRG.resample = resample;
   RRG.quadrant = quadrant;
   RRG.verdictLong = verdictLong;
   RRG.verdictWeek = verdictWeek;
   RRG.confluence = confluence;
   RRG.murphyVerdict = murphyVerdict;
+  RRG.sctrVerdict = sctrVerdict;
   RRG.runScan = runScan;
   RRG.runMurphy = runMurphy;
   RRG.init = init;
@@ -1548,6 +2008,7 @@
   RRG.runTests = runTests;
   RRG.DEFAULTS = DEFAULTS;
   RRG.MURPHY_MODES = MURPHY_MODES;
+  RRG.SCTR_MODES = SCTR_MODES;
 
   global.RrgAgent = RRG;
 

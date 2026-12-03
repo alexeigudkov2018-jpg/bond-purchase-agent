@@ -3489,7 +3489,7 @@ __RRG_AGENT_CSS__
     <div class="rrg-head">
       <div>
         <h2 id="rrgTitle">RRG Multi-TF · Сектора МОЕХ</h2>
-        <p class="hint" id="rrgHint">Три слоя анализа секторов. Смотри сверху вниз: ① кому весит макро → ② куда крутится RS → ③ кто реально обгоняет рынок. Не совет.</p>
+        <p class="hint" id="rrgHint">Четыре слоя. Сверху вниз: ① макро → ② RRG → ③ Мёрфи → ④ SCTR. Клик по сектору — подвал: SCTR/RRG/Мёрфи по акциям. Не совет.</p>
         <div class="rrg-breadcrumb" id="rrgBreadcrumb" hidden></div>
       </div>
       <div class="rrg-controls">
@@ -3525,8 +3525,9 @@ __RRG_AGENT_CSS__
         <li><strong>① SR MOEX</strong> — куда смотреть сначала: фаза ставки RUSFAR и score «кому сейчас весит макро». Согласие топа с фазой = сильный консенсус.</li>
         <li><strong>② RRG M+W+D</strong> — подтверждение вращения: LEAD/IMPR/WEAK/LAG на месяце, неделе и дне. BULL 3/3 = все ТФ за покупку; расхождение с ① = осторожнее.</li>
         <li><strong>③ Мёрфи</strong> — кто реально обгоняет IMOEX (ratio↑) и какие акции внутри сектора сильнее индекса. Live-тикеры в ① берутся отсюда.</li>
+        <li><strong>④ SCTR</strong> — технический ранг сектора (StockCharts). Клик по строке — провал в акции: там же SCTR + RRG + Мёрфи по бумагам.</li>
       </ol>
-      <p class="rrg-howto-note">Если блоки спорят (например SR SELL+, а RRG BULL 2/3) — это нормально: разные окна и вопросы. Ищем пересечение, а не одинаковый топ.</p>
+      <p class="rrg-howto-note">Если блоки спорят — это нормально: разные окна и вопросы. Ищем пересечение. Провал в сектор показывает те же линзы уже по акциям.</p>
     </div>
 
     <div class="sr-handy" id="srHandyBlock">
@@ -3643,6 +3644,45 @@ __RRG_AGENT_CSS__
       </div>
       <div class="murphy-leaders" id="murphyLeaders" hidden></div>
       <p class="rrg-meta">Ratio = сектор/бенчмарк, нормировано к 100 на старте окна. Растёт → OUTPERFORM. Квадранты Мёрфи: Ratio↑+Цена↑ БЫЧИЙ OUT · Ratio↑+Цена↓ ЗАЩИТНЫЙ · Ratio↓+Цена↑ ОТСТАЁТ · Ratio↓+Цена↓ МЕДВ UNDER. Лучшие акции — top-3 vs индекс сектора. Не совет.</p>
+    </div>
+
+    <div class="sctr-block" id="sctrBlock">
+      <div class="murphy-head">
+        <div>
+          <h3 class="murphy-title"><span class="rrg-step">④</span> SCTR · технический ранг</h3>
+          <p class="murphy-sub" id="sctrModeLabel">ТАКТИКА (день)  ·  Входы 1–3 мес</p>
+          <p class="rrg-readas">Что понимаем: «насколько технически силён сектор/бумага» (EMA, ROC, PPO, RSI + RS к бенчмарку). Клик по сектору — SCTR акций в подвале вместе с RRG и Мёрфи.</p>
+        </div>
+        <div class="murphy-controls">
+          <label for="sctrMode">Режим
+            <select id="sctrMode">
+              <option value="tactical" selected>ТАКТИКА (день)</option>
+              <option value="long">ДОЛГОСРОК (неделя)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="murphy-chart-wrap" id="sctrChart"></div>
+      <div class="murphy-table-wrap">
+        <table class="murphy-table sctr-table" id="sctrTable">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th id="sctrColEntity">Сектор</th>
+              <th>SCTR</th>
+              <th id="sctrThDelta">Δ нед</th>
+              <th>Тренд</th>
+              <th>Вердикт</th>
+            </tr>
+          </thead>
+          <tbody id="sctrTableBody"></tbody>
+        </table>
+      </div>
+      <div class="murphy-foot">
+        <div class="murphy-foot-best" id="sctrMoneyIn">ВХОДЯТ ДЕНЬГИ: —</div>
+        <div class="murphy-foot-worst" id="sctrMoneyOut">ВЫХОДЯТ ДЕНЬГИ: —</div>
+      </div>
+      <p class="rrg-meta">SCTR = 30% длинная EMA-дистанция + 15% длинный ROC + 15% средняя EMA + 15% средний ROC + 5% PPO + 5% RSI + 15% RS к бенчмарку. ЛИДЕР ≥80 · АУТСАЙДЕР &lt;20. Не совет.</p>
     </div>
   </div>
 </section>
