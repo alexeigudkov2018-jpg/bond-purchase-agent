@@ -171,7 +171,8 @@
     if (v === "БЫЧИЙ OUT") return "#0e7c3a";
     if (v === "ЗАЩИТНЫЙ") return "#16a085";
     if (v === "ОТСТАЁТ") return "#e67e22";
-    return "#8b0000";
+    if (v === "МЕДВ UNDER") return "#8b0000";
+    return "#5d6d7e";
   }
 
   function diffColor(d) {
@@ -799,11 +800,11 @@
           `<td class="murphy-rank ${rankCls}">${rank}</td>` +
           `<td class="mono" title="${escapeHtml(r.title)}">${escapeHtml(r.short)}</td>` +
           `<td class="murphy-ratio" style="background:${ratioBg(r.ratio)}">${fmtNum(r.ratio, 1)}</td>` +
-          `<td style="background:${diffColor(r.diffS)}">${fmtPct(r.diffS, 1)}</td>` +
-          `<td style="background:${diffColor(r.diffM)}">${fmtPct(r.diffM, 1)}</td>` +
-          `<td style="background:${diffColor(r.diffL)}">${fmtPct(r.diffL, 1)}</td>` +
-          `<td style="background:${vCol}">${escapeHtml(r.verdict)}</td>` +
-          `<td style="background:${vCol}">${escapeHtml(r.action)}</td>` +
+          `<td class="murphy-diff" style="background:${diffColor(r.diffS)}">${fmtPct(r.diffS, 1)}</td>` +
+          `<td class="murphy-diff" style="background:${diffColor(r.diffM)}">${fmtPct(r.diffM, 1)}</td>` +
+          `<td class="murphy-diff" style="background:${diffColor(r.diffL)}">${fmtPct(r.diffL, 1)}</td>` +
+          `<td class="murphy-verdict" style="background:${vCol}">${escapeHtml(r.verdict)}</td>` +
+          `<td class="murphy-verdict" style="background:${vCol}">${escapeHtml(r.action)}</td>` +
           `</tr>`
         );
       })

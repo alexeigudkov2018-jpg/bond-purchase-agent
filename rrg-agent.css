@@ -424,17 +424,25 @@
 #tab-rrg .murphy-table th,
 #tab-rrg .murphy-table td {
   padding: 5px 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
   text-align: left;
-  color: #fff;
+  color: inherit;
 }
 
 #tab-rrg .murphy-table th {
   background: #16517a;
+  color: #fff;
   font-weight: 600;
   font-size: 11px;
   letter-spacing: 0.03em;
   text-transform: uppercase;
+}
+
+/* Цветные ячейки (ratio / ROC / квадрант) — светлый текст на тёмном фоне. */
+#tab-rrg .murphy-table td.murphy-ratio,
+#tab-rrg .murphy-table td.murphy-diff,
+#tab-rrg .murphy-table td.murphy-verdict {
+  color: #fff;
 }
 
 #tab-rrg .murphy-table .mono {
