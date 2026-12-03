@@ -512,7 +512,11 @@
   }
 
   function getPack() {
-    const data = global.DATA || {};
+    // В dashboard DATA объявлен как const — не свойство window.
+    const data =
+      (typeof DATA !== "undefined" && DATA) ||
+      global.DATA ||
+      {};
     return data.rrg || null;
   }
 
