@@ -319,11 +319,34 @@ def _json_blob(payload) -> str:
     return json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
 
 
+def _is_index_series_name(name: str) -> bool:
+    if not name:
+        return False
+    if name in INDEX_UNIVERSE:
+        return True
+    if name.startswith("MOEX") or name in {"RGBI", "RGBITR", "RVI", "RTSI", "RUSFAR"}:
+        return True
+    return any(name == code for code, _label in SECTOR_INDICES) or any(
+        name == code for code, _label in STOVALL_SECTORS
+    )
+
+
 def load_index_series() -> dict[str, dict[str, float]]:
     series: dict[str, dict[str, float]] = defaultdict(dict)
     for path in (CLEAN / "indices_daily.csv", ROTATION_CSV):
         for row in read_csv(path):
             name = row.get("index") or ""
+            stamp = row.get("date") or ""
+            close = _num(row.get("close"))
+            if name and stamp and close is not None:
+                series[name][stamp] = close
+    # Overlay ISS candle cache so KPI/rotation track ensure_iss_candles,
+    # not only the slower indices_daily.csv path from GHA.
+    if CANDLES_EXTRA.exists():
+        for row in read_csv(CANDLES_EXTRA):
+            name = row.get("ticker") or ""
+            if not _is_index_series_name(name):
+                continue
             stamp = row.get("date") or ""
             close = _num(row.get("close"))
             if name and stamp and close is not None:
@@ -1360,7 +1383,7 @@ def _iss_history_urls(secid: str) -> list[str]:
     end = now_msk().date()
     start = end.fromordinal(end.toordinal() - 400)
     window = f"from={start.isoformat()}&till={end.isoformat()}&iss.meta=off"
-    if secid in INDEX_UNIVERSE:
+    if _is_index_series_name(secid):
         return [
             f"https://iss.moex.com/iss/history/engines/stock/markets/index/securities/{secid}.json?{window}",
             f"https://iss.moex.com/iss/history/engines/stock/markets/index/boards/SNDX/securities/{secid}.json?{window}",
@@ -1436,7 +1459,7 @@ def _iss_candle_url(secid: str) -> str:
     end = now_msk().date()
     start = end.fromordinal(end.toordinal() - 400)
     window = f"interval=24&from={start.isoformat()}&till={end.isoformat()}&iss.meta=off"
-    if secid in INDEX_UNIVERSE:
+    if _is_index_series_name(secid):
         return f"https://iss.moex.com/iss/engines/stock/markets/index/securities/{secid}/candles.json?{window}"
     if secid in METAL_UNIVERSE or secid in FX_UNIVERSE or secid in OIL_UNIVERSE:
         return f"https://iss.moex.com/iss/engines/futures/markets/forts/securities/{secid}/candles.json?{window}"
@@ -1484,11 +1507,11 @@ def _bars_fresh(rows: list[dict]) -> bool:
     """
     if len(rows) < 80:
         return False
-    last = str(rows[-1].get("time") or "")
+    last = str(rows[-1].get("time") or rows[-1].get("date") or "")
     try:
         from datetime import date
 
-        last_ord = date.fromisoformat(last).toordinal()
+        last_ord = date.fromisoformat(last[:10]).toordinal()
     except ValueError:
         return False
     return last_ord >= now_msk().date().toordinal()
@@ -2060,6 +2083,12 @@ def chart_universe() -> list[str]:
             continue
         names.append(canon)
         seen.add(canon)
+    # Sector / Stovall indices: keep rotation + KPI overlays fresh via ISS.
+    for code, _title in (*SECTOR_INDICES, *STOVALL_SECTORS):
+        if code in seen:
+            continue
+        names.append(code)
+        seen.add(code)
     return names
 
 
@@ -3106,7 +3135,7 @@ __RRG_AGENT_CSS__
         <div class="chart-head">
           <div>
             <h2>Свечи, уровни и индикаторы · <span id="chartTickerLabel">—</span></h2>
-            <p class="hint">Полные дневные свечи (~1 год). Все панели синхронизированы по времени. Флажки — <span class="mono">radar_events.csv</span>.</p>
+            <p class="hint">Полные дневные свечи (~1 год, ISS). Флажки, новостной индикатор и лента — из ручного <span class="mono">radar_events.csv</span> (отчёты <span class="mono">radar/reports/</span>), не из автообновления котировок.</p>
             <div class="chart-head-meta">
               <div class="head-badge" id="badgeLastCandle"><span class="k">Последняя свеча</span><span class="v" id="badgeLastCandleVal">—</span></div>
               <div class="head-badge" id="badgeBuiltAt"><span class="k">Данные обновлены</span><span class="v" id="badgeBuiltAtVal">—</span></div>
@@ -4140,7 +4169,14 @@ function renderTickerPicker() {
 renderTickerPicker();
 
 function eventsOf(ticker) {
-  return (candleData.events || []).filter((row) => row.ticker === ticker);
+  return (candleData.events || [])
+    .filter((row) => row.ticker === ticker)
+    .slice()
+    .sort((a, b) => {
+      const byDate = String(b.date || "").localeCompare(String(a.date || ""));
+      if (byDate) return byDate;
+      return String(b.time_msk || "").localeCompare(String(a.time_msk || ""));
+    });
 }
 function dayPanel(rows) {
   const byDay = new Map();
@@ -4148,7 +4184,20 @@ function dayPanel(rows) {
     const prev = byDay.get(row.date);
     if (!prev || row.heat > prev.heat) byDay.set(row.date, row);
   });
+  // Histogram stays chronological left→right on the time axis.
   return Array.from(byDay.values()).sort((a, b) => a.date.localeCompare(b.date));
+}
+function eventsLagNote(ticker, bars, rows) {
+  const lastBar = bars.length ? String(bars[bars.length - 1].time || "") : "";
+  const lastEvent = rows.length ? String(rows[0].date || "") : "";
+  if (!lastBar) return "";
+  if (!lastEvent) {
+    return `<p class="hint">Событий в <span class="mono">radar_events.csv</span> для ${esc(ticker)} нет — индикатор пуст. Свечи обновляются с ISS отдельно.</p>`;
+  }
+  if (lastEvent >= lastBar) {
+    return `<p class="hint">События по ${esc(ticker)} до ${esc(lastEvent)} (свечи до ${esc(lastBar)}).</p>`;
+  }
+  return `<p class="hint">Свечи до <strong>${esc(lastBar)}</strong>, а события/индикатор — только до <strong>${esc(lastEvent)}</strong>: лента не ездит за ISS, её дописывают в <span class="mono">radar_events.csv</span> после отчёта радара.</p>`;
 }
 function markerColor(toneValue) {
   if (toneValue > 0) return getComputedStyle(root).getPropertyValue("--up").trim();
@@ -7135,9 +7184,11 @@ function showTicker(ticker) {
   };
   focus();
   requestAnimationFrame(focus);
-  listEl.innerHTML = `<h2 style="font-size:14px;margin:12px 0 6px">${esc(ticker)}</h2>` + rows.map((row) => (
+  listEl.innerHTML = `<h2 style="font-size:14px;margin:12px 0 6px">${esc(ticker)}</h2>`
+    + eventsLagNote(ticker, bars, rows)
+    + (rows.map((row) => (
     `<article style="border-top:1px solid var(--rule);padding:6px 0"><div class="meta">${esc(row.date)} ${esc(row.time_msk)} МСК · жар ${esc(row.heat)} · тон ${esc(row.tone)} · ${esc(row.category)} · ${esc(row.source_channel)}</div><div>${esc(row.thesis)}</div></article>`
-  )).join("") || `<p class="hint">Событий нет.</p>`;
+  )).join("") || `<p class="hint">Событий нет.</p>`);
 }
 
 priceChart.subscribeCrosshairMove((event) => {
