@@ -2818,7 +2818,7 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
         <div class="chart-head">
           <div>
             <h2>Свечи, уровни и индикаторы · <span id="chartTickerLabel">—</span></h2>
-            <p class="hint">Полные дневные свечи (~1 год). Все панели синхронизированы по времени. Флажки — <span class="mono">radar_events.csv</span>.</p>
+            <p class="hint">Полные дневные свечи (~1 год, ISS). Флажки, новостной индикатор и лента — из ручного <span class="mono">radar_events.csv</span> (отчёты <span class="mono">radar/reports/</span>), не из автообновления котировок.</p>
             <div class="chart-head-meta">
               <div class="head-badge" id="badgeLastCandle"><span class="k">Последняя свеча</span><span class="v" id="badgeLastCandleVal">—</span></div>
               <div class="head-badge" id="badgeBuiltAt"><span class="k">Данные обновлены</span><span class="v" id="badgeBuiltAtVal">—</span></div>
@@ -3494,7 +3494,14 @@ function renderTickerPicker() {
 renderTickerPicker();
 
 function eventsOf(ticker) {
-  return (candleData.events || []).filter((row) => row.ticker === ticker);
+  return (candleData.events || [])
+    .filter((row) => row.ticker === ticker)
+    .slice()
+    .sort((a, b) => {
+      const byDate = String(b.date || "").localeCompare(String(a.date || ""));
+      if (byDate) return byDate;
+      return String(b.time_msk || "").localeCompare(String(a.time_msk || ""));
+    });
 }
 function dayPanel(rows) {
   const byDay = new Map();
@@ -3502,7 +3509,20 @@ function dayPanel(rows) {
     const prev = byDay.get(row.date);
     if (!prev || row.heat > prev.heat) byDay.set(row.date, row);
   });
+  // Histogram stays chronological left→right on the time axis.
   return Array.from(byDay.values()).sort((a, b) => a.date.localeCompare(b.date));
+}
+function eventsLagNote(ticker, bars, rows) {
+  const lastBar = bars.length ? String(bars[bars.length - 1].time || "") : "";
+  const lastEvent = rows.length ? String(rows[0].date || "") : "";
+  if (!lastBar) return "";
+  if (!lastEvent) {
+    return `<p class="hint">Событий в <span class="mono">radar_events.csv</span> для ${esc(ticker)} нет — индикатор пуст. Свечи обновляются с ISS отдельно.</p>`;
+  }
+  if (lastEvent >= lastBar) {
+    return `<p class="hint">События по ${esc(ticker)} до ${esc(lastEvent)} (свечи до ${esc(lastBar)}).</p>`;
+  }
+  return `<p class="hint">Свечи до <strong>${esc(lastBar)}</strong>, а события/индикатор — только до <strong>${esc(lastEvent)}</strong>: лента не ездит за ISS, её дописывают в <span class="mono">radar_events.csv</span> после отчёта радара.</p>`;
 }
 function markerColor(toneValue) {
   if (toneValue > 0) return getComputedStyle(root).getPropertyValue("--up").trim();
@@ -6489,9 +6509,11 @@ function showTicker(ticker) {
   };
   focus();
   requestAnimationFrame(focus);
-  listEl.innerHTML = `<h2 style="font-size:14px;margin:12px 0 6px">${esc(ticker)}</h2>` + rows.map((row) => (
+  listEl.innerHTML = `<h2 style="font-size:14px;margin:12px 0 6px">${esc(ticker)}</h2>`
+    + eventsLagNote(ticker, bars, rows)
+    + (rows.map((row) => (
     `<article style="border-top:1px solid var(--rule);padding:6px 0"><div class="meta">${esc(row.date)} ${esc(row.time_msk)} МСК · жар ${esc(row.heat)} · тон ${esc(row.tone)} · ${esc(row.category)} · ${esc(row.source_channel)}</div><div>${esc(row.thesis)}</div></article>`
-  )).join("") || `<p class="hint">Событий нет.</p>`;
+  )).join("") || `<p class="hint">Событий нет.</p>`);
 }
 
 priceChart.subscribeCrosshairMove((event) => {
