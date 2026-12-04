@@ -24,95 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CLEAN = ROOT / "data" / "clean"
 
 OUT = ROOT / "dashboard.html"
-OUT_INDEX = ROOT / "index.html"
-LARRY_JS = ROOT / "larry-williams.js"
-LARRY_CSS = ROOT / "larry-williams.css"
 PUBLISH_SCRIPT = ROOT / "scripts" / "publish_github_pages.sh"
-BOND_AGENT_JS = ROOT / "bond-agent.js"
-BOND_AGENT_CSS = ROOT / "bond-agent.css"
-RRG_AGENT_JS = ROOT / "rrg-agent.js"
-RRG_AGENT_CSS = ROOT / "rrg-agent.css"
-
-# RRG Multi-TF Confluence — 9 отраслей МОЕХ vs IMOEX (аналог IRUS на TV).
-RRG_SECTORS = (
-    ("MOEXOG", "OG", "Нефть и газ"),
-    ("MOEXFN", "FN", "Финансы"),
-    ("MOEXMM", "MM", "Металлы и добыча"),
-    ("MOEXCN", "CN", "Потребительский"),
-    ("MOEXTL", "TL", "Телеком"),
-    ("MOEXCH", "CH", "Химия и нефтехимия"),
-    ("MOEXEU", "EU", "Электроэнергетика"),
-    ("MOEXTN", "TN", "Транспорт"),
-    ("MOEXIT", "IT", "IT"),
-)
-# Провал внутрь сектора: акции vs индекс сектора (бенчмарк = код сектора).
-RRG_SECTOR_STOCKS: dict[str, tuple[tuple[str, str, str], ...]] = {
-    "MOEXOG": (
-        ("LKOH", "LKOH", "Лукойл"),
-        ("ROSN", "ROSN", "Роснефть"),
-        ("GAZP", "GAZP", "Газпром"),
-        ("NVTK", "NVTK", "Новатэк"),
-        ("SIBN", "SIBN", "Газпром нефть"),
-        ("SURG", "SURG", "Сургутнефтегаз"),
-    ),
-    "MOEXFN": (
-        ("SBER", "SBER", "Сбер"),
-        ("SBERP", "SBERP", "Сбер-п"),
-        ("VTBR", "VTBR", "ВТБ"),
-        ("T", "T", "Т-Технологии"),
-        ("MOEX", "MOEX", "Мосбиржа"),
-    ),
-    "MOEXMM": (
-        ("GMKN", "GMKN", "Норникель"),
-        ("CHMF", "CHMF", "Северсталь"),
-        ("NLMK", "NLMK", "НЛМК"),
-        ("MAGN", "MAGN", "ММК"),
-        ("PLZL", "PLZL", "Полюс"),
-        ("ALRS", "ALRS", "АЛРОСА"),
-        ("RUAL", "RUAL", "РУСАЛ"),
-        ("MTLR", "MTLR", "Мечел"),
-    ),
-    "MOEXCN": (
-        ("MGNT", "MGNT", "Магнит"),
-        ("FIVE", "FIVE", "X5"),
-        ("MVID", "MVID", "М.Видео"),
-        ("BELU", "BELU", "НоваБев"),
-    ),
-    "MOEXTL": (
-        ("MTSS", "MTSS", "МТС"),
-        ("RTKM", "RTKM", "Ростелеком"),
-        ("RTKMP", "RTKMP", "Ростелеком-п"),
-    ),
-    "MOEXCH": (
-        ("PHOR", "PHOR", "ФосАгро"),
-        ("AKRN", "AKRN", "Акрон"),
-        ("ENPG", "ENPG", "ЭН+"),
-    ),
-    "MOEXEU": (
-        ("IRAO", "IRAO", "Интер РАО"),
-        ("HYDR", "HYDR", "РусГидро"),
-        ("FEES", "FEES", "ФСК-Россети"),
-        ("UPRO", "UPRO", "Юнипро"),
-        ("OGKB", "OGKB", "ОГК-2"),
-    ),
-    "MOEXTN": (
-        ("AFLT", "AFLT", "Аэрофлот"),
-        ("NMTP", "NMTP", "НМТП"),
-        ("FLOT", "FLOT", "Совкомфлот"),
-        ("TRNFP", "TRNFP", "Транснефть-п"),
-    ),
-    "MOEXIT": (
-        ("YDEX", "YDEX", "Яндекс"),
-        ("OZON", "OZON", "Ozon"),
-        ("POSI", "POSI", "Positive"),
-        ("VKCO", "VKCO", "VK"),
-        ("HEAD", "HEAD", "HeadHunter"),
-        ("ASTR", "ASTR", "Астра"),
-        ("DIAS", "DIAS", "Диасофт"),
-    ),
-}
-RRG_BENCHMARK = "IMOEX"
-RRG_MAX_DAYS = 1600
 
 
 def now_msk() -> datetime:
@@ -319,11 +231,32 @@ def _json_blob(payload) -> str:
     return json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
 
 
+def _is_index_series_name(name: str) -> bool:
+    if not name:
+        return False
+    if name in INDEX_UNIVERSE:
+        return True
+    if name.startswith("MOEX") or name in {"RGBI", "RGBITR", "RVI", "RTSI", "RUSFAR"}:
+        return True
+    return any(name == code for code, _label in SECTOR_INDICES)
+
+
 def load_index_series() -> dict[str, dict[str, float]]:
     series: dict[str, dict[str, float]] = defaultdict(dict)
     for path in (CLEAN / "indices_daily.csv", ROTATION_CSV):
         for row in read_csv(path):
             name = row.get("index") or ""
+            stamp = row.get("date") or ""
+            close = _num(row.get("close"))
+            if name and stamp and close is not None:
+                series[name][stamp] = close
+    # Overlay ISS candle cache so KPI/rotation track ensure_iss_candles,
+    # not only the slower indices_daily.csv path from GHA.
+    if CANDLES_EXTRA.exists():
+        for row in read_csv(CANDLES_EXTRA):
+            name = row.get("ticker") or ""
+            if not _is_index_series_name(name):
+                continue
             stamp = row.get("date") or ""
             close = _num(row.get("close"))
             if name and stamp and close is not None:
@@ -790,7 +723,6 @@ def build_sr_moex_rotation(series: dict[str, dict[str, float]]) -> dict:
             row["signal"] = _signal_for_rank(rank0)
         top3 = [
             {
-                "code": row["code"],
                 "title": row["title"],
                 "alias": row["alias"],
                 "top_stocks": row["top_stocks"],
@@ -1339,28 +1271,12 @@ def synthesize_candles(raw_rows: list[dict]) -> list[dict]:
     return out
 
 
-def synthesize_history_closes(raw_rows: list[dict], max_bars: int = 2600) -> list[dict]:
-    """Длинный ряд close-only для Larry Williams True Seasonal (1г vs 10л)."""
-    out: list[dict] = []
-    for row in raw_rows:
-        close = row.get("close")
-        if close is None:
-            continue
-        stamp = row.get("time") or ""
-        if not stamp:
-            continue
-        out.append({"time": stamp, "close": float(close)})
-    if len(out) > max_bars:
-        out = out[-max_bars:]
-    return out
-
-
 def _iss_history_urls(secid: str) -> list[str]:
     """Кандидаты ISS history для акции / индекса / вечного фьючерса."""
     end = now_msk().date()
     start = end.fromordinal(end.toordinal() - 400)
     window = f"from={start.isoformat()}&till={end.isoformat()}&iss.meta=off"
-    if secid in INDEX_UNIVERSE:
+    if _is_index_series_name(secid):
         return [
             f"https://iss.moex.com/iss/history/engines/stock/markets/index/securities/{secid}.json?{window}",
             f"https://iss.moex.com/iss/history/engines/stock/markets/index/boards/SNDX/securities/{secid}.json?{window}",
@@ -1436,7 +1352,7 @@ def _iss_candle_url(secid: str) -> str:
     end = now_msk().date()
     start = end.fromordinal(end.toordinal() - 400)
     window = f"interval=24&from={start.isoformat()}&till={end.isoformat()}&iss.meta=off"
-    if secid in INDEX_UNIVERSE:
+    if _is_index_series_name(secid):
         return f"https://iss.moex.com/iss/engines/stock/markets/index/securities/{secid}/candles.json?{window}"
     if secid in METAL_UNIVERSE or secid in FX_UNIVERSE or secid in OIL_UNIVERSE:
         return f"https://iss.moex.com/iss/engines/futures/markets/forts/securities/{secid}/candles.json?{window}"
@@ -1478,17 +1394,17 @@ def _rows_from_iss_candles(ticker: str, payload: dict) -> list[dict]:
 def _bars_fresh(rows: list[dict]) -> bool:
     """True only if we already have today's MSK session bar.
 
-    Older 12-day / multi-day windows skipped ISS and left the terminal
-    on a previous close after rebuild/publish. Weekend/holiday: last
-    bar date < today → refetch (ISS returns the latest available).
+    The old 12-day window skipped ISS and left equity charts on a prior
+    close (e.g. 02.12) after rebuild/publish. Weekend/holiday: last bar
+    date < today → refetch (ISS returns the latest available session).
     """
     if len(rows) < 80:
         return False
-    last = str(rows[-1].get("time") or "")
+    last = str(rows[-1].get("time") or rows[-1].get("date") or "")
     try:
         from datetime import date
 
-        last_ord = date.fromisoformat(last).toordinal()
+        last_ord = date.fromisoformat(last[:10]).toordinal()
     except ValueError:
         return False
     return last_ord >= now_msk().date().toordinal()
@@ -1525,7 +1441,7 @@ def _rows_from_iss_history(secid: str, payload: dict) -> list[dict]:
 
 def ensure_iss_candles(needed: list[str], min_bars: int = 120) -> dict[str, int]:
     """Добирает недостающие дневные свечи (~1г) с iss.moex.com в candles_extra_daily.csv."""
-    existing, _history = load_bars(needed)
+    existing = load_bars(needed)
     fetched: dict[str, int] = {}
     new_rows: list[dict] = []
     for ticker in needed:
@@ -1616,7 +1532,7 @@ def apply_share_splits(bars: dict[str, dict[str, dict]]) -> None:
                     row[key] = float(value) / factor
 
 
-def load_bars(tickers: list[str]) -> tuple[dict[str, list[dict]], dict[str, list[dict]]]:
+def load_bars(tickers: list[str]) -> dict[str, list[dict]]:
     wanted = set(tickers) | set(TICKER_ORDER)
     bars: dict[str, dict[str, dict]] = {}
 
@@ -1660,27 +1576,19 @@ def load_bars(tickers: list[str]) -> tuple[dict[str, list[dict]], dict[str, list
                 _ingest_bar_row(bars, ticker, stamp, open_, high, low, close, None)
 
     result: dict[str, list[dict]] = {}
-    history: dict[str, list[dict]] = {}
     for ticker in sorted(bars):
         raw = [bars[ticker][stamp] for stamp in sorted(bars[ticker])]
         candles = synthesize_candles(raw)
-        hist = synthesize_history_closes(raw, max_bars=2600)
         if candles:
             result[ticker] = candles
-        if hist:
-            history[ticker] = hist
-
-    def _order(src: dict[str, list[dict]]) -> dict[str, list[dict]]:
-        ordered: dict[str, list[dict]] = {}
-        for ticker in TICKER_ORDER:
-            if ticker in src:
-                ordered[ticker] = src[ticker]
-        for ticker in sorted(src):
-            if ticker not in ordered:
-                ordered[ticker] = src[ticker]
-        return ordered
-
-    return _order(result), _order(history)
+    ordered: dict[str, list[dict]] = {}
+    for ticker in TICKER_ORDER:
+        if ticker in result:
+            ordered[ticker] = result[ticker]
+    for ticker in sorted(result):
+        if ticker not in ordered:
+            ordered[ticker] = result[ticker]
+    return ordered
 
 
 def load_events() -> list[dict]:
@@ -2060,6 +1968,13 @@ def chart_universe() -> list[str]:
             continue
         names.append(canon)
         seen.add(canon)
+    # Sector / Stovall indices: keep rotation + KPI overlays fresh via ISS,
+    # not only the twice-daily GHA merge into indices_daily.csv.
+    for code, _title in (*SECTOR_INDICES, *STOVALL_SECTORS):
+        if code in seen:
+            continue
+        names.append(code)
+        seen.add(code)
     return names
 
 
@@ -2071,11 +1986,8 @@ def build_payload() -> dict:
     events = load_events()
     # Сначала читаем локальный кэш, затем добираем дыры с ISS (best-effort).
     universe = chart_universe()
-    if os.environ.get("SKIP_ISS_CANDLES") == "1":
-        print("iss candles: skip refresh (SKIP_ISS_CANDLES=1)")
-    else:
-        ensure_iss_candles(universe, min_bars=120)
-    bars, history = load_bars(universe)
+    ensure_iss_candles(universe, min_bars=120)
+    bars = load_bars(universe)
     ps_names = ps_floor_tickers()
     ps_missing = [name for name in ps_names if PS_BAR_ALIAS.get(name, name) not in bars]
     print(f"ps charts {len(ps_names) - len(ps_missing)}/{len(ps_names)}" + (f" missing={','.join(ps_missing)}" if ps_missing else ""))
@@ -2099,7 +2011,6 @@ def build_payload() -> dict:
         "candles": {
             "tickers": tickers,
             "bars": bars,
-            "history": history,
             "events": events,
             "groups": groups,
             "default_group": "equities",
@@ -2156,7 +2067,6 @@ def build_payload() -> dict:
         "sectors": build_sectors(series),
         "stovall": stovall,
         "sr_moex": sr_moex,
-        "rrg": build_rrg_payload(series, history),
         "almanac_diff": parse_almanac_diff(),
         "almanac_compare": build_almanac_compare(series, bars, kpi, stovall, sr_moex),
         "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией.",
@@ -2173,22 +2083,6 @@ def _inline_lwc_script() -> str:
     # Не дать закрыть HTML-тег script изнутри бандла.
     source = source.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
     return f"<script>\n{source}\n</script>"
-
-
-def _inline_larry_williams_assets() -> tuple[str, str]:
-    """CSS + JS вкладки Ларри Уильямса (self-contained)."""
-    if not LARRY_CSS.exists() or not LARRY_JS.exists():
-        raise FileNotFoundError(
-            "нет larry-williams.css / larry-williams.js в корне репозитория"
-        )
-    css = LARRY_CSS.read_text(encoding="utf-8")
-    js = LARRY_JS.read_text(encoding="utf-8")
-    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
-    # Placeholder sits inside the page <style> block — inject rules only,
-    # never a nested <style>…</style> (that closes the parent and dumps CSS as text).
-    css_block = f"/* LARRY_WILLIAMS_CSS_BEGIN */\n{css}\n/* LARRY_WILLIAMS_CSS_END */"
-    js_block = f"<!-- LARRY_WILLIAMS_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- LARRY_WILLIAMS_SCRIPT_END -->"
-    return css_block, js_block
 
 
 def _env_file_has_token(path: Path) -> bool:
@@ -2274,201 +2168,31 @@ def _publish_github_pages_best_effort() -> None:
     print(f"pages: publish failed (non-fatal): {detail}")
 
 
-def _inline_bond_agent_assets() -> tuple[str, str]:
-    """CSS + JS вкладки «Агент по облигациям» (self-contained)."""
-    if not BOND_AGENT_CSS.exists() or not BOND_AGENT_JS.exists():
-        raise FileNotFoundError("нет bond-agent.css / bond-agent.js в корне репозитория")
-    css = BOND_AGENT_CSS.read_text(encoding="utf-8")
-    js = BOND_AGENT_JS.read_text(encoding="utf-8")
-    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
-    css_block = f"/* BOND_AGENT_CSS_BEGIN */\n{css}\n/* BOND_AGENT_CSS_END */"
-    js_block = f"<!-- BOND_AGENT_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- BOND_AGENT_SCRIPT_END -->"
-    return css_block, js_block
-
-
-def _inline_rrg_agent_assets() -> tuple[str, str]:
-    """CSS + JS вкладки «RRG» (self-contained)."""
-    if not RRG_AGENT_CSS.exists() or not RRG_AGENT_JS.exists():
-        raise FileNotFoundError("нет rrg-agent.css / rrg-agent.js в корне репозитория")
-    css = RRG_AGENT_CSS.read_text(encoding="utf-8")
-    js = RRG_AGENT_JS.read_text(encoding="utf-8")
-    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
-    css_block = f"/* RRG_AGENT_CSS_BEGIN */\n{css}\n/* RRG_AGENT_CSS_END */"
-    js_block = f"<!-- RRG_AGENT_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- RRG_AGENT_SCRIPT_END -->"
-    return css_block, js_block
-
-
-def _rrg_align_closes(
-    own: dict[str, float], dates: list[str]
-) -> tuple[list[float | None], int]:
-    arr: list[float | None] = []
-    hit = 0
-    for d in dates:
-        v = own.get(d)
-        if v is None:
-            arr.append(None)
-        else:
-            arr.append(float(v))
-            hit += 1
-    return arr, hit
-
-
-def _rrg_stock_series_from_history(
-    history: dict[str, list[dict]] | None,
-) -> dict[str, dict[str, float]]:
-    """time/close из history → {ticker: {date: close}}."""
-    out: dict[str, dict[str, float]] = defaultdict(dict)
-    for ticker, rows in (history or {}).items():
-        for row in rows:
-            stamp = str(row.get("time") or row.get("date") or "")[:10]
-            close = _num(row.get("close"))
-            if stamp and close is not None:
-                out[ticker][stamp] = float(close)
-    return out
-
-
-def build_rrg_payload(
-    series: dict[str, dict[str, float]],
-    history: dict[str, list[dict]] | None = None,
-) -> dict:
-    """Дневные close для RRG: сектора vs IMOEX + drilldown акций vs индекс сектора."""
-    codes = [RRG_BENCHMARK] + [code for code, _short, _title in RRG_SECTORS]
-    bench = series.get(RRG_BENCHMARK) or {}
-    dates = sorted(bench)[-RRG_MAX_DAYS:]
-    closes: dict[str, list[float | None]] = {}
-    coverage: dict[str, int] = {}
-    for code in codes:
-        arr, hit = _rrg_align_closes(series.get(code) or {}, dates)
-        closes[code] = arr
-        coverage[code] = hit
-
-    stock_series = _rrg_stock_series_from_history(history)
-    # Добираем/дополняем акции из prices_daily (длинные ряды).
-    needed_stocks = {
-        ticker
-        for members in RRG_SECTOR_STOCKS.values()
-        for ticker, _short, _title in members
-    }
-    prices_path = CLEAN / "prices_daily.csv"
-    # Канон кнопки → тикер в CSV (если переименован).
-    price_aliases = {"SURG": ("SURG", "SNGS"), "FIVE": ("FIVE", "X5")}
-    wanted_price_names = set(needed_stocks)
-    for alts in price_aliases.values():
-        wanted_price_names.update(alts)
-    if wanted_price_names and prices_path.exists():
-        with prices_path.open(encoding="utf-8", newline="") as handle:
-            for row in csv.DictReader(handle):
-                ticker = row.get("ticker") or ""
-                if ticker not in wanted_price_names:
-                    continue
-                stamp = row.get("date") or ""
-                close = _num(row.get("close_adj"))
-                if close is None:
-                    close = _num(row.get("close"))
-                if stamp and close is not None:
-                    stock_series[ticker][stamp] = float(close)
-    # Прокидываем алиасы в канонические ключи.
-    for canon, alts in price_aliases.items():
-        if len(stock_series.get(canon) or {}) >= 60:
-            continue
-        for alt in alts:
-            if alt != canon and stock_series.get(alt):
-                stock_series[canon] = dict(stock_series[alt])
-                break
-
-    drilldowns: dict[str, dict] = {}
-    for code, short, title in RRG_SECTORS:
-        members = RRG_SECTOR_STOCKS.get(code) or ()
-        d_closes: dict[str, list[float | None]] = {code: closes.get(code) or [None] * len(dates)}
-        d_cov: dict[str, int] = {code: coverage.get(code) or 0}
-        d_sectors = []
-        for ticker, t_short, t_title in members:
-            arr, hit = _rrg_align_closes(stock_series.get(ticker) or {}, dates)
-            # Пропускаем бумаги без ряда — иначе таблица засоряется «нет ряда».
-            if hit < 60:
-                continue
-            d_closes[ticker] = arr
-            d_cov[ticker] = hit
-            d_sectors.append({"code": ticker, "short": t_short, "title": t_title})
-        drilldowns[code] = {
-            "parent": "moex_sectors_iss",
-            "code": code,
-            "short": short,
-            "title": title,
-            "benchmark": code,
-            "sectors": d_sectors,
-            "dates": dates,
-            "closes": d_closes,
-            "coverage": d_cov,
-            "label": f"{title} · акции vs {short}",
-            "note": (
-                f"RRG внутри сектора {title}: бумаги относительно индекса {code}. "
-                "Клик «← Сектора» возвращает на рынок. Не совет."
-            ),
-        }
-
-    return {
-        "universe": "moex_sectors_iss",
-        "universes": [
-            {
-                "id": "moex_sectors_iss",
-                "label": "Сектора МОЕХ (ISS)",
-                "benchmark": RRG_BENCHMARK,
-            }
-        ],
-        "benchmark": RRG_BENCHMARK,
-        "sectors": [
-            {"code": code, "short": short, "title": title} for code, short, title in RRG_SECTORS
-        ],
-        "dates": dates,
-        "closes": closes,
-        "coverage": coverage,
-        "drilldowns": drilldowns,
-        "params": {"ratio_len": 14, "mom_len": 14, "norm_len": 45, "tail_len": 6},
-        "note": (
-            "RRG Multi-TF Confluence · порт Pine на ISS. "
-            f"Бенчмарк {RRG_BENCHMARK} (аналог IRUS на TV). "
-            "Клик по сектору — RRG акций внутри сектора. Не совет."
-        ),
-    }
-
-
 def build() -> None:
     payload = build_payload()
     stamp = now_msk()
     payload["built_at"] = stamp.strftime("%Y-%m-%dT%H:%M:%S%z")
     payload["built_at_label"] = stamp.strftime("%d.%m.%Y %H:%M МСК")
-    ba_css, ba_js = _inline_bond_agent_assets()
-    lw_css, lw_js = _inline_larry_williams_assets()
-    rrg_css, rrg_js = _inline_rrg_agent_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
         .replace("__LWC_SCRIPT__", _inline_lwc_script())
-        .replace("__BOND_AGENT_CSS__", ba_css)
-        .replace("__BOND_AGENT_SCRIPT__", ba_js)
-        .replace("__LARRY_WILLIAMS_CSS__", lw_css)
-        .replace("__LARRY_WILLIAMS_SCRIPT__", lw_js)
-        .replace("__RRG_AGENT_CSS__", rrg_css)
-        .replace("__RRG_AGENT_SCRIPT__", rrg_js)
     )
     # Единый автономный HTML для localhost и GitHub Pages.
     OUT.write_text(html, encoding="utf-8")
-    OUT_INDEX.write_text(html, encoding="utf-8")
-    if OUT.read_bytes() != OUT_INDEX.read_bytes():
+    index_path = ROOT / "index.html"
+    index_path.write_text(html, encoding="utf-8")
+    if OUT.read_bytes() != index_path.read_bytes():
         raise RuntimeError("dashboard.html and index.html diverged after build")
     kpi = payload["kpi"]
     print(
-        f"wrote {OUT.relative_to(ROOT)} + {OUT_INDEX.name} "
+        f"wrote {OUT.relative_to(ROOT)} + index.html "
         f"tickers={len(payload['candles']['tickers'])} "
         f"events={len(payload['candles']['events'])} "
         f"bonds={len(payload['bonds'])} "
         f"ps_rows={len(payload['ps_screener'])} "
         f"imoex={kpi['imoex']['value']} ps={kpi['ps']['value']} "
         f"built={payload['built_at_label']} "
-        f"lwc_inline={LWC_VENDOR.stat().st_size} "
-        f"bond_agent_js={BOND_AGENT_JS.stat().st_size} "
-        f"larry_js={LARRY_JS.stat().st_size} "
-        f"rrg_js={RRG_AGENT_JS.stat().st_size}"
+        f"lwc_inline={LWC_VENDOR.stat().st_size}"
     )
     _publish_github_pages_best_effort()
 
@@ -2498,9 +2222,6 @@ __LWC_SCRIPT__
   --chart-bg: #FCF8E3;
   --chart-text: #1C1915;
   --chart-grid: rgba(160, 125, 58, 0.35);
-  --bg-color: var(--paper);
-  --text-color: var(--ink);
-  --accent: var(--blue);
 }
 [data-theme="dark"] {
   --paper: #0b0f14;
@@ -2519,11 +2240,7 @@ __LWC_SCRIPT__
   --chart-bg: #121820;
   --chart-text: #d7e0ea;
   --chart-grid: rgba(100, 140, 180, 0.25);
-  --bg-color: var(--paper);
-  --text-color: var(--ink);
-  --accent: var(--blue);
 }
-__LARRY_WILLIAMS_CSS__
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body {
@@ -3074,8 +2791,6 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
   .chart { height: 320px; }
   header.app { flex-direction: column; }
 }
-__BOND_AGENT_CSS__
-__RRG_AGENT_CSS__
 </style>
 </head>
 <body>
@@ -3092,11 +2807,8 @@ __RRG_AGENT_CSS__
   <button type="button" data-tab="candles" class="active">1. Свечи и Нарративы</button>
   <button type="button" data-tab="ofz">2. ОФЗ и КБД</button>
   <button type="button" data-tab="ps">3. P/S Скринер</button>
-  <button type="button" data-tab="fractions">4. SR MOEX · Сектора</button>
+  <button type="button" data-tab="fractions">4. Дроби и Сектора</button>
   <button type="button" data-tab="almanac">5. Сводка Альманаха</button>
-  <button type="button" data-tab="larry">6. Индикаторы Ларри Уильямса</button>
-  <button type="button" data-tab="bonds">7. Агент по облигациям</button>
-  <button type="button" data-tab="rrg">8. RRG Multi-TF</button>
 </nav>
 
 <section class="panel active" id="tab-candles">
@@ -3413,349 +3125,6 @@ __RRG_AGENT_CSS__
   </div>
 </section>
 
-<!-- LARRY_WILLIAMS_TAB_BEGIN -->
-<section class="panel" id="tab-larry">
-  <div class="lw-board">
-    <div class="lw-head">
-      <div>
-        <h2>Индикаторы Ларри Уильямса</h2>
-        <p class="hint">Глобальный сканер сигналов + пять панелей (сезонность, MFI, динамика). Не совет.</p>
-      </div>
-      <div class="lw-controls">
-        <label for="lwDynamicSelect">5-я панель</label>
-        <select id="lwDynamicSelect">
-          <option value="willtrend">WillTrend (цена)</option>
-          <option value="vixfix">VIXFIX</option>
-          <option value="pinch">Pinch / Paunch</option>
-          <option value="willval">WillVal</option>
-          <option value="cycle">Cycle Forecast</option>
-          <option value="mfi">Money Flow Index</option>
-        </select>
-      </div>
-    </div>
-    <div class="lw-scanner-bar">
-      <button type="button" id="lwScanBtn">Сканировать все тикеры</button>
-      <span id="lwScanStatus">Сигналы: не сканировано</span>
-    </div>
-    <div id="lwTickers" class="lw-tickers" hidden></div>
-    <div class="lw-signal-wrap">
-      <table class="lw-signal-table" id="lwSignalTable">
-        <thead>
-          <tr><th>Тикер</th><th>Сигнал</th><th>Статус</th><th>MFI</th></tr>
-        </thead>
-        <tbody id="lwSignalBody"></tbody>
-      </table>
-    </div>
-    <div class="lw-pane-toggles" id="lwPaneToggles">
-      <span class="lw-pane-toggles-label">Панели:</span>
-      <label><input type="checkbox" data-lw-pane="season1" checked> Сезонность 1г</label>
-      <label><input type="checkbox" data-lw-pane="season10" checked> Сезонность 10л</label>
-      <label><input type="checkbox" data-lw-pane="mfi" checked> Money Flow</label>
-      <label><input type="checkbox" data-lw-pane="dynamic" checked> 5-я панель</label>
-    </div>
-    <div class="lw-pane" data-lw-pane="price">
-      <div class="lw-pane-h"><span>Цена OHLC</span><span id="lwPriceMeta">панель 1</span></div>
-      <div class="lw-chart" id="lwPrice"></div>
-    </div>
-    <div class="lw-pane" data-lw-pane="season1">
-      <div class="lw-pane-h"><span>True Seasonal · DETREND(1г)</span><span>панель 2</span></div>
-      <div class="lw-chart" id="lwSeason1"></div>
-    </div>
-    <div class="lw-pane" data-lw-pane="season10">
-      <div class="lw-pane-h"><span>True Seasonal · DETREND(10л)</span><span>панель 3</span></div>
-      <div class="lw-chart" id="lwSeason10"></div>
-    </div>
-    <div class="lw-pane" data-lw-pane="mfi">
-      <div class="lw-pane-h"><span>Money Flow Index (14)</span><span>панель 4</span></div>
-      <div class="lw-chart" id="lwMfi"></div>
-    </div>
-    <div class="lw-pane" data-lw-pane="dynamic">
-      <div class="lw-pane-h"><span id="lwDynamicLabel">WillTrend</span><span>панель 5</span></div>
-      <div class="lw-chart" id="lwDynamic"></div>
-      <p id="lwCycleNote"></p>
-    </div>
-    <div id="lwVerdict" class="lw-verdict lw-verdict--wait" data-tone="wait">
-      <div class="lw-verdict-badge" id="lwVerdictBadge">ЖДАТЬ</div>
-      <div class="lw-verdict-k" id="lwVerdictTitle">Вердикт системы</div>
-      <div class="lw-verdict-v" id="lwVerdictDetail">Выберите тикер — сводка появится здесь.</div>
-    </div>
-  </div>
-</section>
-<!-- LARRY_WILLIAMS_TAB_END -->
-
-<!-- RRG_TAB_BEGIN -->
-<section class="panel" id="tab-rrg">
-  <div class="rrg-board">
-    <div class="rrg-head">
-      <div>
-        <h2 id="rrgTitle">RRG Multi-TF · Сектора МОЕХ</h2>
-        <p class="hint" id="rrgHint">Четыре слоя. Сверху вниз: ① макро → ② RRG → ③ Мёрфи → ④ SCTR. Клик по сектору — подвал: SCTR/RRG/Мёрфи по акциям. Не совет.</p>
-        <div class="rrg-breadcrumb" id="rrgBreadcrumb" hidden></div>
-      </div>
-      <div class="rrg-controls">
-        <button type="button" id="rrgBackBtn" hidden>← Сектора</button>
-        <label for="rrgUniverse">Данные
-          <select id="rrgUniverse">
-            <option value="moex_sectors_iss">Сектора МОЕХ (ISS)</option>
-          </select>
-        </label>
-        <label for="rrgRatioLen">RS-Ratio
-          <input type="number" id="rrgRatioLen" min="5" max="100" value="14" />
-        </label>
-        <label for="rrgMomLen">RS-Mom
-          <input type="number" id="rrgMomLen" min="5" max="100" value="14" />
-        </label>
-        <label for="rrgNormLen">Norm
-          <input type="number" id="rrgNormLen" min="20" max="252" value="45" />
-        </label>
-        <label for="rrgTailLen">Хвост W
-          <input type="number" id="rrgTailLen" min="3" max="20" value="6" />
-        </label>
-        <label for="rrgPlotScale">Оси ±
-          <input type="number" id="rrgPlotScale" min="1" max="5" step="0.5" value="2.5" />
-        </label>
-        <button type="button" id="rrgScanBtn">Считать RRG</button>
-        <span id="rrgStatus">RRG не считался</span>
-      </div>
-    </div>
-
-    <div class="rrg-howto" id="rrgHowTo">
-      <div class="rrg-howto-title">Как читать эту вкладку</div>
-      <ol class="rrg-howto-steps">
-        <li><strong>① SR MOEX</strong> — куда смотреть сначала: фаза ставки RUSFAR и score «кому сейчас весит макро». Согласие топа с фазой = сильный консенсус.</li>
-        <li><strong>② RRG M+W+D</strong> — подтверждение вращения: LEAD/IMPR/WEAK/LAG на месяце, неделе и дне. BULL 3/3 = все ТФ за покупку; расхождение с ① = осторожнее.</li>
-        <li><strong>③ Мёрфи</strong> — кто реально обгоняет IMOEX (ratio↑) и какие акции внутри сектора сильнее индекса. Live-тикеры в ① берутся отсюда.</li>
-        <li><strong>④ SCTR</strong> — технический ранг сектора (StockCharts). Клик по строке — провал в акции: там же SCTR + RRG + Мёрфи по бумагам.</li>
-      </ol>
-      <p class="rrg-howto-note">Если блоки спорят — это нормально: разные окна и вопросы. Ищем пересечение. Провал в сектор показывает те же линзы уже по акциям.</p>
-    </div>
-
-    <div class="sr-handy" id="srHandyBlock">
-      <div class="sr-handy-head">
-        <div>
-          <h3 class="sr-handy-title"><span class="rrg-step">①</span> SR MOEX · макро + score</h3>
-          <p class="sr-handy-sub" id="srHandySub">Сначала: фаза денежного цикла и кто лидирует по Z(RS/Mom) с бонусом ставки</p>
-          <p class="rrg-readas">Что понимаем: «кому весит макро сейчас». BUY+/BUY без согласия фазы — только сила цены, не макро-тезис.</p>
-        </div>
-        <div class="sr-handy-controls">
-          <label for="srHandyHorizon">Горизонт
-            <select id="srHandyHorizon">
-              <option value="tactical">Тактика (20/10)</option>
-              <option value="cycle" selected>Цикл (60/30)</option>
-              <option value="long">Долгосрок (120/60)</option>
-              <option value="invest">Инвест (252/126)</option>
-            </select>
-          </label>
-          <button type="button" id="srHandyOpenTab" title="Полный блок во вкладке 4">Открыть вкладку 4</button>
-        </div>
-      </div>
-      <div class="sr-handy-verdict" id="srHandyVerdict"></div>
-      <div class="sr-handy-cycle" id="srHandyCycle"></div>
-      <div class="sr-handy-table-wrap">
-        <table class="sr-handy-table" id="srHandyTable">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Сектор</th>
-              <th>Тикер</th>
-              <th>Score</th>
-              <th>Сигнал</th>
-              <th>Акции (live / список)</th>
-            </tr>
-          </thead>
-          <tbody id="srHandyBody"></tbody>
-        </table>
-      </div>
-      <p class="rrg-meta" id="srHandyNote">Score = Z(RS)+Z(MOM)+0.5·Z(ACC)+бонус ставки+бонус фазы. Сигнал по рангу (не по знаку score). Полная диагностика — вкладка 4.</p>
-    </div>
-
-    <div class="rrg-layer" id="rrgLayerBlock">
-      <div class="rrg-layer-head">
-        <h3 class="rrg-layer-title"><span class="rrg-step">②</span> RRG · куда крутится относительная сила</h3>
-        <p class="rrg-readas">Что понимаем: «в какой фазе вращения сектор на M / W / D». BULL 3/3 = согласие ТФ. Клик по строке — акции сектора.</p>
-      </div>
-    <div class="rrg-grid">
-      <div>
-        <h3 style="margin:0 0 6px;font-size:13px;letter-spacing:0.04em;text-transform:uppercase">Weekly RRG</h3>
-        <div class="rrg-chart-wrap" id="rrgChart"></div>
-      </div>
-      <div>
-        <h3 style="margin:0 0 6px;font-size:13px;letter-spacing:0.04em;text-transform:uppercase">Сводка M+W+D</h3>
-        <div class="rrg-summary" id="rrgSummary"></div>
-      </div>
-    </div>
-    <div class="rrg-table-wrap">
-      <table class="rrg-table" id="rrgTable">
-        <thead>
-          <tr>
-            <th id="rrgColEntity">Сектор</th>
-            <th>Код</th>
-            <th>M</th>
-            <th>W</th>
-            <th>D</th>
-            <th>Согласие</th>
-            <th>Долгосрок</th>
-            <th>Неделя</th>
-          </tr>
-        </thead>
-        <tbody id="rrgTableBody"></tbody>
-      </table>
-    </div>
-    <p class="rrg-meta" id="rrgMeta">LEAD / IMPROVE / WEAKEN / LAG — квадранты RRG. Нет MERETR (девелопмент есть только в ①). Источник: DATA.rrg.</p>
-    </div>
-
-    <div class="murphy-block" id="murphyBlock">
-      <div class="murphy-head">
-        <div>
-          <h3 class="murphy-title"><span class="rrg-step">③</span> Мёрфи · кто обгоняет рынок</h3>
-          <p class="murphy-sub" id="murphyModeLabel">ТАКТИКА (день)  ·  Перевес на 1–3 мес</p>
-          <p class="rrg-readas">Что понимаем: «сектор/IMOEX растёт или падает» + лучшие бумаги внутри. БЫЧИЙ OUT = ratio↑ и цена↑.</p>
-        </div>
-        <div class="murphy-controls">
-          <label for="murphyMode">Режим
-            <select id="murphyMode">
-              <option value="tactical" selected>ТАКТИКА (день)</option>
-              <option value="long">ДОЛГОСРОК (неделя)</option>
-            </select>
-          </label>
-        </div>
-      </div>
-      <div class="murphy-chart-wrap" id="murphyChart"></div>
-      <div class="murphy-table-wrap">
-        <table class="murphy-table" id="murphyTable">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th id="murphyColEntity">Сектор</th>
-              <th>Ratio</th>
-              <th id="murphyThS">1М</th>
-              <th id="murphyThM">3М</th>
-              <th id="murphyThL">6М</th>
-              <th>Квадрант</th>
-              <th>Действие</th>
-            </tr>
-          </thead>
-          <tbody id="murphyTableBody"></tbody>
-        </table>
-      </div>
-      <div class="murphy-foot">
-        <div class="murphy-foot-best" id="murphyBest">СИЛЬНЕЕ РЫНКА: —</div>
-        <div class="murphy-foot-worst" id="murphyWorst">СЛАБЕЕ РЫНКА: —</div>
-      </div>
-      <div class="murphy-leaders" id="murphyLeaders" hidden></div>
-      <p class="rrg-meta">Ratio = сектор/бенчмарк, нормировано к 100 на старте окна. Растёт → OUTPERFORM. Квадранты Мёрфи: Ratio↑+Цена↑ БЫЧИЙ OUT · Ratio↑+Цена↓ ЗАЩИТНЫЙ · Ratio↓+Цена↑ ОТСТАЁТ · Ratio↓+Цена↓ МЕДВ UNDER. Лучшие акции — top-3 vs индекс сектора. Не совет.</p>
-    </div>
-
-    <div class="sctr-block" id="sctrBlock">
-      <div class="murphy-head">
-        <div>
-          <h3 class="murphy-title"><span class="rrg-step">④</span> SCTR · технический ранг</h3>
-          <p class="murphy-sub" id="sctrModeLabel">ТАКТИКА (день)  ·  Входы 1–3 мес</p>
-          <p class="rrg-readas">Что понимаем: «насколько технически силён сектор/бумага» (EMA, ROC, PPO, RSI + RS к бенчмарку). Клик по сектору — SCTR акций в подвале вместе с RRG и Мёрфи.</p>
-        </div>
-        <div class="murphy-controls">
-          <label for="sctrMode">Режим
-            <select id="sctrMode">
-              <option value="tactical" selected>ТАКТИКА (день)</option>
-              <option value="long">ДОЛГОСРОК (неделя)</option>
-            </select>
-          </label>
-        </div>
-      </div>
-      <div class="murphy-chart-wrap" id="sctrChart"></div>
-      <div class="murphy-table-wrap">
-        <table class="murphy-table sctr-table" id="sctrTable">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th id="sctrColEntity">Сектор</th>
-              <th>SCTR</th>
-              <th id="sctrThDelta">Δ нед</th>
-              <th>Тренд</th>
-              <th>Вердикт</th>
-            </tr>
-          </thead>
-          <tbody id="sctrTableBody"></tbody>
-        </table>
-      </div>
-      <div class="murphy-foot">
-        <div class="murphy-foot-best" id="sctrMoneyIn">ВХОДЯТ ДЕНЬГИ: —</div>
-        <div class="murphy-foot-worst" id="sctrMoneyOut">ВЫХОДЯТ ДЕНЬГИ: —</div>
-      </div>
-      <p class="rrg-meta">SCTR = 30% длинная EMA-дистанция + 15% длинный ROC + 15% средняя EMA + 15% средний ROC + 5% PPO + 5% RSI + 15% RS к бенчмарку. ЛИДЕР ≥80 · АУТСАЙДЕР &lt;20. Не совет.</p>
-    </div>
-  </div>
-</section>
-<!-- RRG_TAB_END -->
-
-<section class="panel" id="tab-bonds">
-  <div class="board ba-board">
-    <div class="ba-head">
-      <div>
-        <h2>Агент по облигациям</h2>
-        <p class="hint">Фильтры MOEX ISS + пресеты тенора; корп. — LISTLEVEL 1|2 и объём ≥ 3 млрд (без рейтинга из API). Не совет.</p>
-      </div>
-      <div class="ba-controls">
-        <button type="button" id="baScanBtn">Сканировать облигации</button>
-        <label class="ba-dur-label" for="baMaxDuration">
-          Максимальная дюрация (лет)
-          <input type="number" id="baMaxDuration" min="0.5" max="40" step="0.5" value="10" />
-        </label>
-        <label class="ba-dur-label" for="baYtmMin">
-          YTM мин %
-          <input type="number" id="baYtmMin" min="0" max="50" step="0.1" value="14" />
-        </label>
-        <label class="ba-dur-label" for="baYtmMax">
-          YTM макс %
-          <input type="number" id="baYtmMax" min="0" max="50" step="0.1" value="20" />
-        </label>
-        <label class="ba-debug-label" for="baOfzOnly">
-          <input type="checkbox" id="baOfzOnly" checked />
-          Искать только ОФЗ
-        </label>
-        <label class="ba-debug-label" for="baDebugAll">
-          <input type="checkbox" id="baDebugAll" />
-          Показать все (без фильтров)
-        </label>
-        <span id="baScanStatus">Сканер не запускался</span>
-      </div>
-      <div class="ba-presets" id="baTenorPresets">
-        <span class="ba-presets-label">Тенор (короткие → средние):</span>
-        <button type="button" data-ba-tenor="short2">Короткие ≤2г</button>
-        <button type="button" data-ba-tenor="short3">≤3г</button>
-        <button type="button" data-ba-tenor="mid5">≤5г</button>
-        <button type="button" data-ba-tenor="mid7">Средние ≤7г</button>
-        <button type="button" data-ba-tenor="strict" class="active">Строгий</button>
-      </div>
-    </div>
-    <div class="ba-warning" id="baRatingWarning"></div>
-    <div class="ba-double" id="baDoubleSignal" hidden></div>
-    <p class="ba-empty" id="baBondEmpty" hidden></p>
-    <div class="ba-table-wrap">
-      <table class="ba-table" id="baBondTable">
-        <thead>
-          <tr>
-            <th>SECID</th>
-            <th>SHORTNAME</th>
-            <th>Тип</th>
-            <th class="num">YTM</th>
-            <th class="num">DURATION</th>
-            <th class="num">ZSPREADBP</th>
-            <th class="num">YSPREAD</th>
-            <th class="num">VALTODAY, млрд</th>
-            <th class="num">Ср. оборот 20д (млрд)</th>
-            <th class="num">Уровень</th>
-            <th class="num">Объём в обращении (млрд)</th>
-            <th>Примечание</th>
-          </tr>
-        </thead>
-        <tbody id="baBondBody"></tbody>
-      </table>
-    </div>
-    <p class="ba-meta">Ликвидность: средний VALUE за торговые дни с оборотом &gt; 0 (ISS history, кеш 24ч). Корп.: LISTLEVEL 1|2 + объём ≥ 3 млрд ₽; оферта &lt;1г — в «Примечание». Рейтинг — белый список (не ACRA API). G-спред — % (ZSPREADBP / 100).</p>
-  </div>
-</section>
-
 <footer id="foot"></footer>
 
 <script>
@@ -3772,7 +3141,6 @@ const DATA = Object.assign({
   sectors: [],
   stovall: null,
   sr_moex: null,
-  rrg: null,
   almanac_diff: { file: "", rows: [] },
   almanac_compare: { file: "", rows: [] },
   disclaimer: "",
@@ -3917,20 +3285,6 @@ document.getElementById("tabs").addEventListener("click", (event) => {
     requestAnimationFrame(() => {
       priceChart.applyOptions({ width: priceEl.clientWidth });
       lowerChart.applyOptions({ width: lowerEl.clientWidth });
-    });
-  }
-  if (id === "larry" && window.LarryWilliams) {
-    requestAnimationFrame(() => {
-      LarryWilliams.ensureCharts();
-      LarryWilliams.renderTicker(LarryWilliams.currentTicker || currentTicker || "SBER");
-    });
-  }
-  if (id === "bonds" && window.BondAgent) {
-    BondAgent.init();
-  }
-  if (id === "rrg" && window.RrgAgent) {
-    requestAnimationFrame(() => {
-      RrgAgent.ensureRendered();
     });
   }
 });
@@ -8203,9 +7557,6 @@ if (currentTicker) {
   safeRun("refreshHeadBadges:empty", () => refreshHeadBadges("", []));
 }
 </script>
-__LARRY_WILLIAMS_SCRIPT__
-__BOND_AGENT_SCRIPT__
-__RRG_AGENT_SCRIPT__
 </body>
 </html>
 """
