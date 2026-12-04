@@ -44,20 +44,26 @@ SPOT_MAP: dict[str, tuple[str, str, float]] = {
 STOCK_LIKE = re.compile(r"^[A-Z]{2,6}$")
 
 
+def _urllib_json(url: str, timeout_s: int = 60) -> dict:
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    req = urllib.request.Request(url, headers={"User-Agent": "DERIVATIVES-RADAR/1.0"})
+    with urllib.request.urlopen(req, timeout=timeout_s, context=ctx) as resp:
+        body = resp.read()
+    if len(body) < 50:
+        raise ValueError("empty ISS response")
+    return json.loads(body.decode("utf-8"))
+
+
 def iss_json(url: str, timeout_s: int = 25, tries: int = 2) -> dict:
     tmp = Path(f"/tmp/iss_{abs(hash(url)) % 10**8}.json")
     last_err: Exception | None = None
     for attempt in range(tries):
         try:
-            tmp.unlink(missing_ok=True)
-            subprocess.run(
-                ["curl", "-sk", "--max-time", str(timeout_s), "-o", str(tmp), url],
-                check=True,
-                timeout=timeout_s + 10,
-            )
-            if tmp.stat().st_size < 50:
-                raise ValueError("empty ISS response")
-            return json.loads(tmp.read_text(encoding="utf-8"))
+            data = _urllib_json(url, timeout_s=max(timeout_s, 60))
+            tmp.write_text(json.dumps(data), encoding="utf-8")
+            return data
         except Exception as e:
             last_err = e
             if attempt < tries - 1:
@@ -110,12 +116,17 @@ def px(md: dict) -> tuple[float | None, str]:
 
 
 def hist_close(secid: str, tradedate: str) -> float | None:
+    cache_path = Path("/tmp/dr_hist_close_cache.json")
+    if cache_path.exists():
+        cache = json.loads(cache_path.read_text(encoding="utf-8"))
+        if secid in cache:
+            return float(cache[secid])
     url = (
         "https://iss.moex.com/iss/history/engines/futures/markets/forts/"
         f"securities/{secid}.json?iss.meta=off&history.columns=CLOSE,TRADEDATE&from={tradedate}&till={tradedate}"
     )
     try:
-        data = iss_json(url)
+        data = iss_json(url, timeout_s=8, tries=1)
         for row in data.get("history", {}).get("data", []):
             if row[1] == tradedate and row[0]:
                 return float(row[0])
@@ -129,11 +140,7 @@ def _curl_json(url: str, dest: Path, max_age_s: int = 0) -> dict:
     if max_age_s and fresh:
         fresh = dest.stat().st_mtime >= __import__("time").time() - max_age_s
     if not fresh:
-        subprocess.run(
-            ["curl", "-sk", "--max-time", "45", "-o", str(dest), url],
-            check=True,
-            timeout=60,
-        )
+        dest.write_text(json.dumps(_urllib_json(url, timeout_s=90)), encoding="utf-8")
     return json.loads(dest.read_text(encoding="utf-8"))
 
 
@@ -182,6 +189,9 @@ def fetch_forts() -> tuple[dict, dict]:
 
 
 def fetch_spots() -> dict[str, dict]:
+    override = Path("/tmp/dr_spots_override.json")
+    if override.exists():
+        return json.loads(override.read_text(encoding="utf-8"))
     spots: dict[str, dict] = {}
     # CETS TOM
     for secid in ("USD000UTSTOM", "CNYRUB_TOM", "EUR_RUB__TOM", "GLDRUB_TOM", "SLVRUB_TOM", "CNYRUBTODTOM"):
@@ -512,6 +522,10 @@ JOURNAL_ROWS = [
 
 def fetch_options(assets: set[str]) -> list[dict]:
     """ROPD: постраничный снимок OI, агрегат по ближайшей серии для запрошенных активов."""
+    offline = Path("/tmp/dr_options_agg.json")
+    if offline.exists():
+        data = json.loads(offline.read_text(encoding="utf-8"))
+        return [o for o in data if o["asset"] in assets]
     targets = set(assets)
     buckets: dict[str, dict[str, dict]] = defaultdict(
         lambda: defaultdict(lambda: {"call_oi": 0, "put_oi": 0, "call_vol": 0, "put_vol": 0})
@@ -668,8 +682,13 @@ def main() -> int:
         f"**Статус:** ядро **M2711-1…5** (журнал + `data/derivatives/2026-11-27-open.md`) · OPEN NGM **N=300×2** · односторонний **RBZ6**\n"
     )
     lines.append(f"**Режим:** {'предварительный вечер' if preliminary else 'сессия'} · ГО не считаю\n")
+    morning_note = (
+        f"утреннего отчёта {tradedate} нет"
+        if tradedate == date.today().isoformat()
+        else f"утреннего отчёта {tradedate}"
+    )
     lines.append(
-        f"**Журнал:** OPEN=M2711-1, U2711-rgbi · PLAN=M2711-2…5 · vs срез **[B]** 27.11 ~11:04 МСК (утреннего отчёта {tradedate} нет)\n"
+        f"**Журнал:** OPEN=M2711-1, U2711-rgbi · PLAN=M2711-2…5 · vs срез **[B]** 27.11 ~11:04 МСК ({morning_note})\n"
     )
     lines.append("**ГО не считаю** — размер и маржу считает пользователь\n")
     lines.append("\n---\n\n## 1. Базис / скан FORTS\n\n")
