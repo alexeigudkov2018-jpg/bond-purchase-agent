@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[1]
 CACHE_DIR = Path(os.environ.get("MOEX_CACHE", "/tmp/moex_morning_cache"))
 USE_CACHE_ONLY = "--cache-only" in sys.argv
-REPORT_DATE = date(2026, 12, 2)
+REPORT_DATE = date(2026, 12, 4)
 SESSION = None  # определим по IMOEX
 
 INDEX_URL = "https://iss.moex.com/iss/history/engines/stock/markets/index/securities/{secid}.json"
