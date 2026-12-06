@@ -594,14 +594,18 @@
     });
   }
 
-  /** Larry Williams VIX Fix. */
+  /**
+   * Larry Williams VIX Fix (Active Trader):
+   * WVF = (Highest(Close, period) - Low) / Highest(Close, period) * 100
+   */
   function vixFix(bars, period) {
     const p = Math.max(2, period | 0);
     const closes = bars.map((b) => num(b.close));
+    const lows = bars.map((b) => num(b.low));
     const hh = highest(closes, p);
-    return closes.map((c, i) => {
-      if (c == null || hh[i] == null || hh[i] === 0) return null;
-      return safeDiv(hh[i] - c, hh[i]) * 100;
+    return lows.map((lo, i) => {
+      if (lo == null || hh[i] == null || hh[i] === 0) return null;
+      return safeDiv(hh[i] - lo, hh[i]) * 100;
     });
   }
 
@@ -1645,6 +1649,24 @@
     );
     assert("willval_bounds", pack.willval.filter((v) => v != null).every((v) => v >= 0 && v <= 100));
     assert("vixfix_nonneg", pack.vixfix.filter((v) => v != null).every((v) => v >= 0));
+    // Canonical WVF uses Low, not Close: with a wick below the close the reading is higher.
+    {
+      const sample = [
+        { open: 10, high: 11, low: 9.5, close: 10.5, volume: 1, time: "2026-01-01" },
+        { open: 10.5, high: 12, low: 10.2, close: 11.8, volume: 1, time: "2026-01-02" },
+        { open: 11.8, high: 12.1, low: 10.0, close: 11.5, volume: 1, time: "2026-01-03" },
+      ];
+      const wvf = vixFix(sample, 3);
+      const last = wvf[wvf.length - 1];
+      const hh = 11.8;
+      const expected = ((hh - 10.0) / hh) * 100;
+      const closeOnly = ((hh - 11.5) / hh) * 100;
+      assert(
+        "vixfix_uses_low_not_close",
+        last != null && Math.abs(last - expected) < 1e-9 && last > closeOnly + 1e-9,
+        `got=${last} expected=${expected} closeOnly=${closeOnly}`
+      );
+    }
     assert("willtrend_has_values", pack.willtrend.some((v) => v != null));
 
     // WillTrend must sit on the price scale (near typical price), not oscillate around 0.
