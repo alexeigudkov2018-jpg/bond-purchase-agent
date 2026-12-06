@@ -725,9 +725,34 @@
     const price = global.priceChart;
     if (!price || !MR.leiPaneChart) return;
     try {
-      const range = price.timeScale().getVisibleLogicalRange();
-      if (range) MR.leiPaneChart.timeScale().setVisibleLogicalRange(range);
-    } catch (_) {}
+      // Time range (not logical indices) — LEI and candles have different bar counts.
+      const range = price.timeScale().getVisibleRange();
+      if (range) MR.leiPaneChart.timeScale().setVisibleRange(range);
+    } catch (_) {
+      try {
+        const logical = price.timeScale().getVisibleLogicalRange();
+        if (logical) MR.leiPaneChart.timeScale().setVisibleLogicalRange(logical);
+      } catch (__) {}
+    }
+  }
+
+  /** Align LEI points onto the active ticker candle times (forward-fill). */
+  function leiSeriesForCandles(leiSeries) {
+    const ticker = global.currentTicker || "";
+    const candles = (pageData().candles || {}).bars || {};
+    const bars = candles[ticker] || [];
+    if (!bars.length || !leiSeries || !leiSeries.length) return leiSeries || [];
+    const byTime = Object.create(null);
+    leiSeries.forEach((p) => {
+      byTime[p.time] = p.value;
+    });
+    const out = [];
+    let last = null;
+    bars.forEach((b) => {
+      if (byTime[b.time] != null) last = byTime[b.time];
+      if (last != null) out.push({ time: b.time, value: last });
+    });
+    return out.length ? out : leiSeries;
   }
 
   function ensureLeiPaneChart() {
@@ -743,7 +768,6 @@
       title: "LEI",
       priceFormat: { type: "price", precision: 2, minMove: 0.01 },
     });
-    // zero-ish baseline around 100 for visual center
     try {
       MR.leiBaseSeries = ch.addLineSeries({
         color: "rgba(92,79,56,0.35)",
@@ -757,12 +781,24 @@
     const price = global.priceChart;
     if (price && price.timeScale && !MR.leiRangeUnsub) {
       try {
-        MR.leiRangeUnsub = price.timeScale().subscribeVisibleLogicalRangeChange(() => {
+        MR.leiRangeUnsub = price.timeScale().subscribeVisibleTimeRangeChange(() => {
           if (!MR.leiPaneOn) return;
           syncLeiPaneRange();
         });
-      } catch (_) {}
+      } catch (_) {
+        try {
+          MR.leiRangeUnsub = price.timeScale().subscribeVisibleLogicalRangeChange(() => {
+            if (!MR.leiPaneOn) return;
+            syncLeiPaneRange();
+          });
+        } catch (__) {}
+      }
     }
+    // Join dashboard pane sync so zoom matches other basements.
+    try {
+      if (typeof global.bindRangeSync === "function") global.bindRangeSync(ch);
+      if (typeof global.bindCrosshairSync === "function") global.bindCrosshairSync(ch);
+    } catch (_) {}
     return ch;
   }
 
@@ -788,11 +824,12 @@
     if (box) box.style.display = "block";
     ensureLeiPaneChart();
     if (!MR.leiPaneSeries) return;
+    const aligned = leiSeriesForCandles(lei.series);
     const color = leiColor(lei.tone);
     MR.leiPaneSeries.applyOptions({ color });
-    MR.leiPaneSeries.setData(lei.series);
+    MR.leiPaneSeries.setData(aligned);
     if (MR.leiBaseSeries) {
-      MR.leiBaseSeries.setData(lei.series.map((p) => ({ time: p.time, value: 100 })));
+      MR.leiBaseSeries.setData(aligned.map((p) => ({ time: p.time, value: 100 })));
     }
     if (hint) {
       const toneLabel =
@@ -812,10 +849,10 @@
     }
     requestAnimationFrame(() => {
       resizeLeiPane(160);
-      syncLeiPaneRange();
       try {
         MR.leiPaneChart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
       } catch (_) {}
+      syncLeiPaneRange();
     });
     try {
       if (typeof global.refreshActiveBadges === "function") global.refreshActiveBadges();
@@ -1017,6 +1054,8 @@
     toggleLeiPane,
     isLeiPaneOn,
     resizeLeiPane,
+    getLeiPaneChart: () => MR.leiPaneChart,
+    getLeiPaneSeries: () => MR.leiPaneSeries,
     runTests,
     getState: () => ({
       ready: MR.ready,

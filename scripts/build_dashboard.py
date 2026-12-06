@@ -4368,7 +4368,8 @@ lowerChart.priceScale("axis").applyOptions({ visible: false, autoScale: false })
 let syncingRange = false;
 let syncingCrosshair = false;
 function paneCharts() {
-  return [priceChart, lowerChart, optChart, pctRChart, rsiStochChart, rsxChart, haChart].filter(Boolean);
+  const leiCh = window.MacroRadar && MacroRadar.getLeiPaneChart ? MacroRadar.getLeiPaneChart() : null;
+  return [priceChart, lowerChart, optChart, pctRChart, rsiStochChart, rsxChart, haChart, leiCh].filter(Boolean);
 }
 function paneSeriesOf(chart) {
   if (chart === priceChart) return priceSeries;
@@ -4378,6 +4379,9 @@ function paneSeriesOf(chart) {
   if (chart === rsiStochChart) return rsiStochMain;
   if (chart === rsxChart) return rsxLine;
   if (chart === haChart) return haCandleSeries;
+  if (window.MacroRadar && MacroRadar.getLeiPaneChart && chart === MacroRadar.getLeiPaneChart()) {
+    return MacroRadar.getLeiPaneSeries ? MacroRadar.getLeiPaneSeries() : null;
+  }
   return null;
 }
 function syncLogicalRange(source, range) {
