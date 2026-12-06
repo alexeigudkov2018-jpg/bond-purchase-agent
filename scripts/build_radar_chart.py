@@ -281,6 +281,19 @@ function weekdays(from, to) {
   return days;
 }
 
+let currentBarDays = [];
+
+function barDayFor(date) {
+  let found = "";
+  for (const day of currentBarDays) {
+    if (day > date) break;
+    found = day;
+  }
+  if (!found) return "";
+  const gap = (Date.parse(date + "T00:00:00Z") - Date.parse(found + "T00:00:00Z")) / 86400000;
+  return gap <= 4 ? found : "";
+}
+
 function show(ticker) {
   current = ticker;
   Object.entries(buttons).forEach(([name, button]) => {
@@ -288,9 +301,9 @@ function show(ticker) {
   });
   const bars = DATA.bars[ticker] || [];
   const rows = eventsOf(ticker);
-  const barDays = new Set(bars.map((bar) => bar.time));
-  const markers = rows.filter((row) => barDays.has(row.date)).map((row) => ({
-    time: row.date,
+  currentBarDays = bars.map((bar) => bar.time);
+  const markers = rows.filter((row) => barDayFor(row.date)).map((row) => ({
+    time: barDayFor(row.date),
     position: row.tone < 0 ? "aboveBar" : "belowBar",
     color: markerColor(row.tone),
     shape: row.tone < 0 ? "arrowDown" : "circle",
@@ -363,7 +376,7 @@ priceChart.subscribeCrosshairMove((event) => {
     return;
   }
   const day = typeof event.time === "string" ? event.time : "";
-  const rows = eventsOf(current).filter((row) => row.date === day);
+  const rows = eventsOf(current).filter((row) => barDayFor(row.date) === day);
   if (!rows.length) {
     tipEl.style.display = "none";
     return;

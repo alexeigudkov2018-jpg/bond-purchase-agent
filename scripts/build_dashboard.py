@@ -5488,6 +5488,18 @@ function resizeAllCharts() {
   if (haChart && haChartEl) haChart.applyOptions(Object.assign(chartBase(haH), { width: haChartEl.clientWidth, height: haChartEl.clientHeight || haH }));
 }
 
+let currentBarDays = [];
+function barDayFor(date) {
+  let found = "";
+  for (const day of currentBarDays) {
+    if (day > date) break;
+    found = day;
+  }
+  if (!found) return "";
+  const gap = (Date.parse(date + "T00:00:00Z") - Date.parse(found + "T00:00:00Z")) / 86400000;
+  return gap <= 4 ? found : "";
+}
+
 function showTicker(ticker) {
   currentTicker = ticker;
   Object.entries(buttons).forEach(([name, button]) => button.classList.toggle("active", name === ticker));
@@ -5496,9 +5508,9 @@ function showTicker(ticker) {
   const bars = candleData.bars[ticker] || [];
   refreshHeadBadges(ticker, bars);
   const rows = eventsOf(ticker);
-  const barDays = new Set(bars.map((bar) => bar.time));
-  let markers = rows.filter((row) => barDays.has(row.date)).map((row) => ({
-    time: row.date,
+  currentBarDays = bars.map((bar) => bar.time);
+  let markers = rows.filter((row) => barDayFor(row.date)).map((row) => ({
+    time: barDayFor(row.date),
     position: row.tone < 0 ? "aboveBar" : "belowBar",
     color: markerColor(row.tone),
     shape: row.tone < 0 ? "arrowDown" : "circle",
@@ -5568,7 +5580,7 @@ function showTicker(ticker) {
 priceChart.subscribeCrosshairMove((event) => {
   if (!event.time || !event.point) { tipEl.style.display = "none"; return; }
   const day = typeof event.time === "string" ? event.time : "";
-  const rows = eventsOf(currentTicker).filter((row) => row.date === day);
+  const rows = eventsOf(currentTicker).filter((row) => barDayFor(row.date) === day);
   if (!rows.length) { tipEl.style.display = "none"; return; }
   tipEl.innerHTML = rows.map((row) => (
     `<div class="meta">${esc(row.time_msk)} МСК · ${esc(row.short_label)} · жар ${esc(row.heat)} · тон ${esc(row.tone)}</div><div>${esc(row.thesis)}</div>`
