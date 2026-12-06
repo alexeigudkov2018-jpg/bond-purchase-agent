@@ -279,12 +279,43 @@
   font-size: 13px;
   line-height: 1.45;
 }
-#tab-larry #lwCycleNote {
+#tab-larry #lwCycleNote,
+#tab-larry .lw-pane-note {
   margin: 6px 0 0;
   font-size: 11px;
   color: var(--muted);
   font-family: "JetBrains Mono", Consolas, monospace;
 }
+#tab-larry .lw-howto {
+  margin: 8px 0 10px;
+  border: 1px solid var(--rule);
+  background: var(--bg-color);
+  padding: 6px 10px;
+}
+#tab-larry .lw-howto summary {
+  cursor: pointer;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink);
+  list-style: none;
+}
+#tab-larry .lw-howto summary::-webkit-details-marker { display: none; }
+#tab-larry .lw-howto summary::before {
+  content: "▸ ";
+  color: var(--muted);
+}
+#tab-larry .lw-howto[open] summary::before { content: "▾ "; }
+#tab-larry .lw-howto ul {
+  margin: 8px 0 4px;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-color);
+}
+#tab-larry .lw-howto li { margin: 4px 0; }
+#tab-larry #lwBreadth { height: 150px; }
 @media (max-width: 720px) {
   #tab-larry .lw-board { margin: 0 10px 12px; }
   #tab-larry #lwPrice { height: 220px; }

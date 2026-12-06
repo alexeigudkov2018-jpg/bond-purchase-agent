@@ -30,13 +30,14 @@ TAB_HTML = r'''<!-- LARRY_WILLIAMS_TAB_BEGIN -->
     <div class="lw-head">
       <div>
         <h2>Индикаторы Ларри Уильямса</h2>
-        <p class="hint">Глобальный сканер сигналов + пять панелей (сезонность, MFI, динамика). Не совет.</p>
+        <p class="hint">Сканер + панели по тикеру + MOEX A/D по вселенной акций терминала. Не совет.</p>
       </div>
       <div class="lw-controls">
         <label for="lwDynamicSelect">5-я панель</label>
         <select id="lwDynamicSelect">
           <option value="willtrend">WillTrend (цена)</option>
           <option value="vixfix">VIXFIX</option>
+          <option value="wad">WAD (A/D цены)</option>
           <option value="pinch">Pinch / Paunch</option>
           <option value="willval">WillVal</option>
           <option value="cycle">Cycle Forecast</option>
@@ -44,6 +45,20 @@ TAB_HTML = r'''<!-- LARRY_WILLIAMS_TAB_BEGIN -->
         </select>
       </div>
     </div>
+    <details class="lw-howto">
+      <summary>Как читать индикаторы</summary>
+      <ul>
+        <li><strong>WillTrend</strong> — typical price на шкале цены; смотреть, где close относительно линии.</li>
+        <li><strong>True Seasonal DETREND(1г / 10л)</strong> — сезонная волна по календарю после снятия тренда; 10л сглаженнее.</li>
+        <li><strong>MFI(14)</strong> — денежный поток 0–100; &lt;20 перепроданность, &gt;80 перекупленность.</li>
+        <li><strong>VIXFIX</strong> — (макс. close за 22 − Low) / макс. close × 100; пики = «страх».</li>
+        <li><strong>WAD (A/D цены)</strong> — кумулятив Williams Accumulation/Distribution по OHLC тикера (без объёма). Дивергенция с ценой важнее уровня.</li>
+        <li><strong>WillVal</strong> — где close в 20-дневном диапазоне хай–лоу (0–100).</li>
+        <li><strong>Pinch / Paunch</strong> — сжатие BB внутри KC / импульс после сжатия.</li>
+        <li><strong>Cycle Forecast</strong> — доминирующий лаг цикла по цене.</li>
+        <li><strong>MOEX A/D</strong> — кумулятив advances−declines по акциям терминала (не NYSE). Дивергенции с индексом/тикером.</li>
+      </ul>
+    </details>
     <div class="lw-scanner-bar">
       <button type="button" id="lwScanBtn">Сканировать все тикеры</button>
       <span id="lwScanStatus">Сигналы: не сканировано</span>
@@ -63,6 +78,7 @@ TAB_HTML = r'''<!-- LARRY_WILLIAMS_TAB_BEGIN -->
       <label><input type="checkbox" data-lw-pane="season10" checked> Сезонность 10л</label>
       <label><input type="checkbox" data-lw-pane="mfi" checked> Money Flow</label>
       <label><input type="checkbox" data-lw-pane="dynamic" checked> 5-я панель</label>
+      <label><input type="checkbox" data-lw-pane="breadth" checked> MOEX A/D</label>
     </div>
     <div class="lw-pane" data-lw-pane="price">
       <div class="lw-pane-h"><span>Цена OHLC</span><span id="lwPriceMeta">панель 1</span></div>
@@ -83,7 +99,12 @@ TAB_HTML = r'''<!-- LARRY_WILLIAMS_TAB_BEGIN -->
     <div class="lw-pane" data-lw-pane="dynamic">
       <div class="lw-pane-h"><span id="lwDynamicLabel">WillTrend</span><span>панель 5</span></div>
       <div class="lw-chart" id="lwDynamic"></div>
-      <p id="lwCycleNote"></p>
+      <p id="lwCycleNote" class="lw-pane-note"></p>
+    </div>
+    <div class="lw-pane" data-lw-pane="breadth">
+      <div class="lw-pane-h"><span>MOEX Advance/Decline</span><span id="lwBreadthMeta">панель 6</span></div>
+      <div class="lw-chart" id="lwBreadth"></div>
+      <p id="lwBreadthNote" class="lw-pane-note"></p>
     </div>
     <div id="lwVerdict" class="lw-verdict lw-verdict--wait" data-tone="wait">
       <div class="lw-verdict-badge" id="lwVerdictBadge">ЖДАТЬ</div>

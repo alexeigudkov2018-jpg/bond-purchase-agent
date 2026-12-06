@@ -7,7 +7,7 @@
   "use strict";
 
   const LW = {
-    version: "1.3.3",
+    version: "1.4.0",
     charts: null,
     series: null,
     syncing: false,
@@ -16,8 +16,9 @@
     dynamicMode: "willtrend",
     scanResults: Object.create(null),
     lastPack: null,
+    lastBreadth: null,
     scanning: false,
-    paneVisible: { season1: true, season10: true, mfi: true, dynamic: true, price: true },
+    paneVisible: { season1: true, season10: true, mfi: true, dynamic: true, breadth: true, price: true },
   };
 
   const PANE_CHART_IDS = {
@@ -26,6 +27,7 @@
     season10: "lwSeason10",
     mfi: "lwMfi",
     dynamic: "lwDynamic",
+    breadth: "lwBreadth",
   };
 
   const PANE_DEFAULT_HEIGHT = {
@@ -34,13 +36,29 @@
     lwSeason10: 140,
     lwMfi: 140,
     lwDynamic: 160,
+    lwBreadth: 150,
   };
+
+  const BREADTH_SKIP = new Set([
+    "IMOEX",
+    "RGBI",
+    "RGBITR",
+    "RVI",
+    "GLDRUBF",
+    "SLVRUBF",
+    "PLTRUBF",
+    "PLDRUBF",
+    "USDRUBF",
+    "CNYRUBF",
+    "BR",
+  ]);
 
   const DYNAMIC_MODES = {
     // WillTrend is a price-scale overlay (absolute levels), not a 0-centered oscillator.
     willtrend: { label: "WillTrend (цена)", kind: "line", scale: "price" },
     willval: { label: "WillVal", kind: "line", scale: "osc" },
     vixfix: { label: "VIXFIX", kind: "line", scale: "osc" },
+    wad: { label: "WAD (A/D цены)", kind: "line", scale: "osc" },
     pinch: { label: "Pinch / Paunch", kind: "hist", scale: "osc" },
     cycle: { label: "Cycle Forecast", kind: "line", scale: "osc" },
     mfi: { label: "Money Flow Index", kind: "line", scale: "osc" },
@@ -609,6 +627,131 @@
     });
   }
 
+  /**
+   * Williams Accumulation/Distribution of Price (WAD / A/D of Price).
+   * TRH = max(prevClose, high); TRL = min(prevClose, low);
+   * up day → Close−TRL; down day → Close−TRH; flat → 0; then cumulative.
+   */
+  function williamsAD(bars) {
+    const out = new Array(bars.length).fill(null);
+    let cum = 0;
+    for (let i = 0; i < bars.length; i++) {
+      const c = num(bars[i].close);
+      const h = num(bars[i].high);
+      const l = num(bars[i].low);
+      if (c == null || h == null || l == null) {
+        out[i] = i === 0 ? 0 : cum;
+        continue;
+      }
+      if (i === 0) {
+        cum = 0;
+        out[i] = 0;
+        continue;
+      }
+      const pc = num(bars[i - 1].close);
+      if (pc == null) {
+        out[i] = cum;
+        continue;
+      }
+      const trh = Math.max(pc, h);
+      const trl = Math.min(pc, l);
+      let ad = 0;
+      if (c > pc) ad = c - trl;
+      else if (c < pc) ad = c - trh;
+      cum += ad;
+      out[i] = cum;
+    }
+    return out;
+  }
+
+  function equityTickersForBreadth() {
+    const data = pageData();
+    const groups = data.candles && data.candles.groups;
+    if (groups && groups.equities && Array.isArray(groups.equities.tickers) && groups.equities.tickers.length) {
+      return groups.equities.tickers.filter((t) => t && !BREADTH_SKIP.has(t) && !String(t).startsWith("MOEX"));
+    }
+    return candleUniverse().filter((t) => t && !BREADTH_SKIP.has(t) && !String(t).startsWith("MOEX"));
+  }
+
+  /**
+   * MOEX Advance/Decline Line (Williams-style breadth on our equity universe).
+   * Daily net = advances − declines (close vs prior close); line is cumulative.
+   * Aligned to the active ticker's bar timeline when provided.
+   */
+  function moexBreadthAD(timelineBars) {
+    const candles = pageData().candles || {};
+    const barsMap = candles.bars || {};
+    const tickers = equityTickersForBreadth();
+    const closesByTicker = Object.create(null);
+    tickers.forEach((t) => {
+      const rows = barsMap[t];
+      if (!Array.isArray(rows) || !rows.length) return;
+      const map = Object.create(null);
+      rows.forEach((b) => {
+        if (!b || !b.time) return;
+        const c = num(b.close);
+        if (c == null) return;
+        map[String(b.time)] = c;
+      });
+      closesByTicker[t] = map;
+    });
+    const keys = Object.keys(closesByTicker);
+    const timeline =
+      Array.isArray(timelineBars) && timelineBars.length
+        ? timelineBars.map((b) => String(b.time))
+        : Array.from(
+            new Set(
+              keys.flatMap((t) => Object.keys(closesByTicker[t]))
+            )
+          ).sort();
+    const out = new Array(timeline.length).fill(null);
+    let cum = 0;
+    const prevClose = Object.create(null);
+    for (let i = 0; i < timeline.length; i++) {
+      const day = timeline[i];
+      let adv = 0;
+      let dec = 0;
+      let used = 0;
+      keys.forEach((t) => {
+        const c = closesByTicker[t][day];
+        if (c == null) return;
+        const pc = prevClose[t];
+        prevClose[t] = c;
+        if (pc == null) return;
+        used += 1;
+        if (c > pc) adv += 1;
+        else if (c < pc) dec += 1;
+      });
+      if (used < 5) {
+        out[i] = i === 0 ? 0 : cum;
+        continue;
+      }
+      cum += adv - dec;
+      out[i] = cum;
+    }
+    out.__universe = keys.length;
+    out.__lastAdvDec = null;
+    if (timeline.length) {
+      // Recompute last day net for the note (not cumulative).
+      const day = timeline[timeline.length - 1];
+      let adv = 0;
+      let dec = 0;
+      keys.forEach((t) => {
+        const map = closesByTicker[t];
+        const dates = Object.keys(map).sort();
+        const idx = dates.indexOf(day);
+        if (idx <= 0) return;
+        const c = map[day];
+        const pc = map[dates[idx - 1]];
+        if (c == null || pc == null) return;
+        if (c > pc) adv += 1;
+        else if (c < pc) dec += 1;
+      });
+      out.__lastAdvDec = { adv, dec, net: adv - dec, day };
+    }
+    return out;
+  }
+
   /** Pinch (BB inside KC) / Paunch momentum histogram. */
   function pinchPaunch(bars) {
     const closes = bars.map((b) => num(b.close));
@@ -757,6 +900,7 @@
     const trend = alignSeriesToBars(willTrend(safe), safe, "willtrend");
     const val = alignSeriesToBars(willVal(safe, 20), safe, "willval");
     const vix = alignSeriesToBars(vixFix(safe, 22), safe, "vixfix");
+    const wad = alignSeriesToBars(williamsAD(safe), safe, "wad");
     const pinch = alignSeriesToBars(pinchPaunch(safe), safe, "pinch");
     const cycleRaw = cycleForecast(safe);
     const cycle = alignSeriesToBars(cycleRaw, safe, "cycle");
@@ -772,6 +916,7 @@
       willtrend: trend,
       willval: val,
       vixfix: vix,
+      wad,
       pinch,
       cycle,
     };
@@ -1147,9 +1292,9 @@
 
   function ensureCharts() {
     if (LW.charts || typeof LightweightCharts === "undefined") return !!LW.charts;
-    const ids = ["lwPrice", "lwSeason1", "lwSeason10", "lwMfi", "lwDynamic"];
+    const ids = ["lwPrice", "lwSeason1", "lwSeason10", "lwMfi", "lwDynamic", "lwBreadth"];
     if (ids.some((id) => !document.getElementById(id))) return false;
-    const heights = [280, 140, 140, 140, 160];
+    const heights = [280, 140, 140, 140, 160, 150];
     const charts = {};
     const series = {};
     ids.forEach((id, idx) => {
@@ -1183,6 +1328,15 @@
         series.dynamicHist = chart.addHistogramSeries({
           priceLineVisible: false,
           lastValueVisible: false,
+        });
+      } else if (id === "lwBreadth") {
+        series.lwBreadth = chart.addLineSeries({
+          color:
+            getComputedStyle(document.documentElement).getPropertyValue("--blue").trim() || "#1D3E6E",
+          lineWidth: 2,
+          priceLineVisible: false,
+          lastValueVisible: true,
+          title: "A/D",
         });
       } else {
         const color =
@@ -1280,7 +1434,14 @@
 
   function applyTheme() {
     if (!LW.charts) return;
-    const heights = { lwPrice: 280, lwSeason1: 140, lwSeason10: 140, lwMfi: 140, lwDynamic: 160 };
+    const heights = {
+      lwPrice: 280,
+      lwSeason1: 140,
+      lwSeason10: 140,
+      lwMfi: 140,
+      lwDynamic: 160,
+      lwBreadth: 150,
+    };
     Object.entries(LW.charts).forEach(([id, chart]) => {
       try {
         chart.applyOptions(themeChart(heights[id] || 140));
@@ -1309,11 +1470,13 @@
           ? pack.willval
           : mode === "vixfix"
             ? pack.vixfix
-            : mode === "pinch"
-              ? pack.pinch
-              : mode === "cycle"
-                ? pack.cycle
-                : pack.mfi;
+            : mode === "wad"
+              ? pack.wad
+              : mode === "pinch"
+                ? pack.pinch
+                : mode === "cycle"
+                  ? pack.cycle
+                  : pack.mfi;
     if (meta.kind === "hist") {
       LW.series.dynamicLine.setData([]);
       LW.series.dynamicHist.setData(histSeries(bars, values));
@@ -1331,6 +1494,13 @@
           lastT == null || !isValidClose(lastT)
             ? "WillTrend · typical price на шкале цены"
             : `WillTrend · цена ${formatPrice(lastT)}`;
+      } else if (mode === "vixfix") {
+        note.textContent = "VIXFIX · (HH close 22 − Low) / HH × 100 — суррогат страха по свечам тикера";
+      } else if (mode === "wad") {
+        note.textContent =
+          "WAD · накопление/распределение цены (Close vs true high/low). Дивергенция с ценой важнее уровня.";
+      } else if (mode === "willval") {
+        note.textContent = "WillVal · позиция close в 20-дневном диапазоне хай–лоу (0–100)";
       } else note.textContent = `5-я панель: ${meta.label}`;
     }
     try {
@@ -1454,6 +1624,25 @@
     LW.series.lwMfi.setData(lineSeries(bars, pack.mfi));
     LW.series.mfiHi.setData(lineSeries(bars, bars.map(() => 80)));
     LW.series.mfiLo.setData(lineSeries(bars, bars.map(() => 20)));
+
+    const breadth = moexBreadthAD(bars);
+    LW.lastBreadth = breadth;
+    if (LW.series.lwBreadth) {
+      LW.series.lwBreadth.setData(lineSeries(bars, breadth));
+    }
+    const breadthMeta = document.getElementById("lwBreadthMeta");
+    if (breadthMeta) {
+      const last = breadth && breadth.__lastAdvDec;
+      const n = breadth && breadth.__universe != null ? breadth.__universe : "—";
+      breadthMeta.textContent = last
+        ? `вселенная ${n} · ${last.day}: +${last.adv} / −${last.dec} (net ${last.net >= 0 ? "+" : ""}${last.net})`
+        : `вселенная ${n} · мало пересечений дат`;
+    }
+    const breadthNote = document.getElementById("lwBreadthNote");
+    if (breadthNote) {
+      breadthNote.textContent =
+        "MOEX A/D · кумулятив (advances − declines) по акциям терминала. Смотреть дивергенции с IMOEX/тикером, не абсолют.";
+    }
 
     if (quality.ok) redrawDynamicPanel(pack);
     else if (LW.series.dynamicLine && LW.series.dynamicHist) {
@@ -1667,7 +1856,21 @@
         `got=${last} expected=${expected} closeOnly=${closeOnly}`
       );
     }
+    {
+      // Rising bar: AD = Close − min(prevClose, Low); falling: Close − max(prevClose, High).
+      const sample = [
+        { open: 10, high: 11, low: 9, close: 10, volume: 1, time: "2026-01-01" },
+        { open: 10, high: 12, low: 9.5, close: 11.5, volume: 1, time: "2026-01-02" },
+        { open: 11.5, high: 11.8, low: 10.2, close: 10.5, volume: 1, time: "2026-01-03" },
+      ];
+      const wad = williamsAD(sample);
+      const up = 11.5 - Math.min(10, 9.5); // 2.0
+      const down = 10.5 - Math.max(11.5, 11.8); // -1.3
+      assert("wad_up_day", Math.abs(wad[1] - up) < 1e-9, `wad1=${wad[1]} expected=${up}`);
+      assert("wad_down_cum", Math.abs(wad[2] - (up + down)) < 1e-9, `wad2=${wad[2]}`);
+    }
     assert("willtrend_has_values", pack.willtrend.some((v) => v != null));
+    assert("wad_has_values", pack.wad.some((v) => v != null));
 
     // WillTrend must sit on the price scale (near typical price), not oscillate around 0.
     const tpLast = typicalPrice(mock[mock.length - 1]);
@@ -1987,6 +2190,8 @@
   LW.willTrend = willTrend;
   LW.willVal = willVal;
   LW.vixFix = vixFix;
+  LW.williamsAD = williamsAD;
+  LW.moexBreadthAD = moexBreadthAD;
   LW.pinchPaunch = pinchPaunch;
   LW.cycleForecast = cycleForecast;
   LW.verdictFrom = verdictFrom;
