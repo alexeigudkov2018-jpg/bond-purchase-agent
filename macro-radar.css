@@ -1,0 +1,256 @@
+/* Macro Radar — Murphy intermarket + Russian LEI */
+#tab-macro {
+  --mr-up: #1b6b3a;
+  --mr-down: #a62626;
+  --mr-alert: #c41e1e;
+  --mr-warn-bg: rgba(196, 30, 30, 0.12);
+}
+#tab-macro .mr-board {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  padding: 12px;
+  margin: 0 18px 14px;
+  box-shadow: 0 1px 0 var(--shadow);
+}
+#tab-macro .mr-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 10px;
+}
+#tab-macro .mr-head h2 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+#tab-macro .mr-head .hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  max-width: 760px;
+}
+#tab-macro .mr-howto {
+  margin: 0 0 12px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#tab-macro .mr-howto summary {
+  cursor: pointer;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  color: var(--ink);
+}
+#tab-macro .mr-howto ul {
+  margin: 8px 0 4px;
+  padding-left: 18px;
+}
+#tab-macro .mr-warn {
+  display: none;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--mr-alert);
+  background: var(--mr-warn-bg);
+  color: var(--mr-alert);
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+}
+#tab-macro .mr-warn.visible {
+  display: block;
+}
+#tab-macro .mr-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+#tab-macro .mr-kpi {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  padding: 8px 10px;
+}
+#tab-macro .mr-kpi .k {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+#tab-macro .mr-kpi .v {
+  display: block;
+  margin-top: 4px;
+  font-size: 15px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  color: var(--ink);
+}
+#tab-macro .mr-kpi .s {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  color: var(--muted);
+}
+#tab-macro .mr-kpi.tone-up .v { color: var(--mr-up); }
+#tab-macro .mr-kpi.tone-down .v { color: var(--mr-down); }
+#tab-macro .mr-kpi.tone-alert .v { color: var(--mr-alert); font-weight: 700; }
+#tab-macro .mr-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 10px;
+}
+@media (max-width: 980px) {
+  #tab-macro .mr-grid { grid-template-columns: 1fr; }
+}
+#tab-macro .mr-pane {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  min-height: 220px;
+}
+#tab-macro .mr-pane-h {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 11px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+#tab-macro .mr-chart {
+  height: 240px;
+  width: 100%;
+}
+#tab-macro .mr-legend {
+  padding: 6px 10px 8px;
+  font-size: 11px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  color: var(--muted);
+}
+#tab-macro .mr-components {
+  margin-top: 12px;
+  overflow-x: auto;
+}
+#tab-macro .mr-components table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+#tab-macro .mr-components th,
+#tab-macro .mr-components td {
+  border-bottom: 1px solid var(--rule);
+  padding: 6px 8px;
+  text-align: left;
+}
+#tab-macro .mr-components th { color: var(--muted); font-weight: 500; }
+#tab-macro .mr-note {
+  margin: 10px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Floating dock — available on every tab / chart */
+#mrDock {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+#mrDock > * { pointer-events: auto; }
+#mrDockFab {
+  border: 1px solid var(--rule);
+  background: var(--card);
+  color: var(--ink);
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  padding: 8px 12px;
+  box-shadow: 0 2px 10px var(--shadow);
+  cursor: pointer;
+}
+#mrDockFab:hover { border-color: var(--blue); }
+#mrDockFab.alert {
+  border-color: #c41e1e;
+  color: #c41e1e;
+}
+#mrDockPanel {
+  display: none;
+  width: min(380px, calc(100vw - 28px));
+  background: var(--card);
+  border: 1px solid var(--rule);
+  box-shadow: 0 4px 18px var(--shadow);
+  padding: 10px;
+}
+#mrDockPanel.open { display: block; }
+#mrDockPanel .mr-dock-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+#mrDockPanel .mr-dock-h strong {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+#mrDockPanel .mr-dock-actions {
+  display: flex;
+  gap: 6px;
+}
+#mrDockPanel .mr-dock-actions button {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  padding: 4px 8px;
+  cursor: pointer;
+}
+#mrDockSpark {
+  height: 110px;
+  width: 100%;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+#mrDockMeta {
+  margin-top: 6px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+#mrDockMeta .tone-up { color: #1b6b3a; }
+#mrDockMeta .tone-down { color: #a62626; }
+#mrDockMeta .tone-alert { color: #c41e1e; font-weight: 700; }
+#mrDockWarn {
+  display: none;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border: 1px solid #c41e1e;
+  background: rgba(196, 30, 30, 0.1);
+  color: #c41e1e;
+  font-size: 11px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  line-height: 1.35;
+}
+#mrDockWarn.visible { display: block; }
+
+/* Candles toolbar LEI toggle */
+#btnMacroLei.active {
+  border-color: var(--blue);
+  color: var(--blue);
+}

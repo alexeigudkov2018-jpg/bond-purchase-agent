@@ -17,7 +17,7 @@ import re
 import subprocess
 import sys
 from collections import defaultdict
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,6 +27,8 @@ OUT = ROOT / "dashboard.html"
 OUT_INDEX = ROOT / "index.html"
 LARRY_JS = ROOT / "larry-williams.js"
 LARRY_CSS = ROOT / "larry-williams.css"
+MACRO_RADAR_JS = ROOT / "macro-radar.js"
+MACRO_RADAR_CSS = ROOT / "macro-radar.css"
 PUBLISH_SCRIPT = ROOT / "scripts" / "publish_github_pages.sh"
 BOND_AGENT_JS = ROOT / "bond-agent.js"
 BOND_AGENT_CSS = ROOT / "bond-agent.css"
@@ -2092,6 +2094,200 @@ def chart_universe() -> list[str]:
     return names
 
 
+def _interp_ytm(points: list[tuple[float, float]], target_years: float) -> float | None:
+    """Linear interpolate YTM vs modified duration (years)."""
+    if len(points) < 2:
+        return None
+    pts = sorted(points, key=lambda item: item[0])
+    if target_years <= pts[0][0]:
+        return pts[0][1]
+    if target_years >= pts[-1][0]:
+        return pts[-1][1]
+    for i in range(len(pts) - 1):
+        x0, y0 = pts[i]
+        x1, y1 = pts[i + 1]
+        if x0 <= target_years <= x1:
+            if x1 == x0:
+                return y0
+            weight = (target_years - x0) / (x1 - x0)
+            return y0 * (1.0 - weight) + y1 * weight
+    return None
+
+
+def build_ofz_curve_history() -> dict[str, dict[str, float]]:
+    """Daily КБД tenors from classic fixed OFZ (SU262*) + official zcyc overlays."""
+    by_date: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    for row in read_csv(CLEAN / "ofz_daily.csv"):
+        secid = (row.get("secid") or "").upper()
+        if not secid.startswith("SU262"):
+            continue
+        ytm = _num(row.get("ytm"))
+        duration_days = _num(row.get("duration_days"))
+        if ytm is None or duration_days is None or ytm <= 0 or duration_days <= 0:
+            continue
+        by_date[row.get("date") or ""].append((duration_days / 365.0, ytm))
+
+    history: dict[str, dict[str, float]] = {}
+    for stamp, pts in by_date.items():
+        if not stamp or len(pts) < 4:
+            continue
+        row_out: dict[str, float] = {}
+        for years, key in ((1.0, "t_1y"), (2.0, "t_2y"), (5.0, "t_5y"), (10.0, "t_10y")):
+            value = _interp_ytm(pts, years)
+            if value is not None:
+                row_out[key] = round(value, 4)
+        if "t_2y" in row_out and "t_10y" in row_out:
+            history[stamp] = row_out
+
+    # Official MOEX zcyc snapshots override interpolated points when present.
+    for row in read_csv(CLEAN / "ofz_curve_daily.csv"):
+        stamp = row.get("date") or ""
+        if not stamp:
+            continue
+        patched = dict(history.get(stamp) or {})
+        for key in ("t_1y", "t_2y", "t_5y", "t_10y"):
+            value = _num(row.get(key))
+            if value is not None:
+                patched[key] = value
+        if "t_2y" in patched and "t_10y" in patched:
+            history[stamp] = patched
+    return history
+
+
+def build_key_rate_series() -> dict[str, float]:
+    """Step series of CBR key rate from decision events + monthly backfill."""
+    events = sorted(
+        (row for row in read_csv(CLEAN / "key_rate_events.csv") if row.get("date")),
+        key=lambda row: row["date"],
+    )
+    monthly: list[tuple[str, float]] = []
+    for row in read_csv(CLEAN / "macro_monthly.csv"):
+        rate = _num(row.get("key_rate"))
+        month = row.get("month") or ""
+        if rate is None or not month:
+            continue
+        monthly.append((month + "-01", rate))
+    monthly.sort()
+
+    series: dict[str, float] = {}
+    if not events and not monthly:
+        return series
+
+    # Seed from monthly, then overlay decision steps.
+    cursor = monthly[0][1] if monthly else _num(events[0].get("rate_old")) or _num(events[0].get("rate_new"))
+    event_i = 0
+    months = [m for m, _ in monthly] or ([events[0]["date"][:7] + "-01"] if events else [])
+    # Build daily calendar from earliest month/event to latest known date.
+    start = months[0] if months else events[0]["date"]
+    end_candidates = [e["date"] for e in events]
+    end_candidates.extend(m[0] for m in monthly)
+    for row in read_csv(CLEAN / "indices_daily.csv"):
+        if row.get("index") == "IMOEX" and row.get("date"):
+            end_candidates.append(row["date"])
+    end = max(end_candidates) if end_candidates else start
+
+    def parse(stamp: str) -> date:
+        return date.fromisoformat(stamp[:10])
+
+    # Only weekdays — LEI aligns to trading calendars of RGBI/IMOEX.
+    day = parse(start)
+    last = parse(end)
+    month_map = {m[:7]: rate for m, rate in monthly}
+    while day <= last:
+        stamp = day.isoformat()
+        while event_i < len(events) and events[event_i]["date"] <= stamp:
+            rate_new = _num(events[event_i].get("rate_new"))
+            if rate_new is not None:
+                cursor = rate_new
+            event_i += 1
+        if cursor is None:
+            cursor = month_map.get(stamp[:7])
+        if cursor is not None and day.weekday() < 5:
+            series[stamp] = float(cursor)
+        day += timedelta(days=1)
+    return series
+
+
+def _close_map_from_series_and_bars(
+    series: dict[str, dict[str, float]],
+    bars: dict[str, list[dict]],
+    code: str,
+) -> dict[str, float]:
+    out = dict(series.get(code) or {})
+    for bar in bars.get(code) or []:
+        stamp = bar.get("time") or bar.get("date")
+        close = _num(bar.get("close"))
+        if stamp and close is not None:
+            out[str(stamp)] = close
+    return out
+
+
+def build_macro_radar_payload(
+    series: dict[str, dict[str, float]],
+    bars: dict[str, list[dict]],
+    curve: dict,
+) -> dict:
+    """Pack for Macro Radar tab / floating dock (Murphy LEI inputs)."""
+    curve_hist = build_ofz_curve_history()
+    slope = {
+        stamp: vals["t_10y"] - vals["t_2y"]
+        for stamp, vals in curve_hist.items()
+        if vals.get("t_10y") is not None and vals.get("t_2y") is not None
+    }
+    latest_points = [
+        {"tenor": "1Y", "years": 1, "ytm": _num(curve.get("t_1y"))},
+        {"tenor": "2Y", "years": 2, "ytm": _num(curve.get("t_2y"))},
+        {"tenor": "5Y", "years": 5, "ytm": _num(curve.get("t_5y"))},
+        {"tenor": "10Y", "years": 10, "ytm": _num(curve.get("t_10y"))},
+    ]
+    if not any(p["ytm"] is not None for p in latest_points) and curve_hist:
+        last_stamp = max(curve_hist)
+        last = curve_hist[last_stamp]
+        latest_points = [
+            {"tenor": "1Y", "years": 1, "ytm": last.get("t_1y")},
+            {"tenor": "2Y", "years": 2, "ytm": last.get("t_2y")},
+            {"tenor": "5Y", "years": 5, "ytm": last.get("t_5y")},
+            {"tenor": "10Y", "years": 10, "ytm": last.get("t_10y")},
+        ]
+
+    usdrub = _close_map_from_series_and_bars(series, bars, "USDRUBF")
+    # Monthly USD/RUB backfill before futures history starts.
+    for row in read_csv(CLEAN / "macro_monthly.csv"):
+        month = row.get("month") or ""
+        value = _num(row.get("usdrub"))
+        if not month or value is None:
+            continue
+        stamp = month + "-15"
+        if stamp not in usdrub:
+            usdrub[stamp] = value
+
+    key_rate = build_key_rate_series()
+    rgbi = _close_map_from_series_and_bars(series, bars, "RGBI")
+    imoex = _close_map_from_series_and_bars(series, bars, "IMOEX")
+    cnyrub = _close_map_from_series_and_bars(series, bars, "CNYRUBF")
+
+    as_of_candidates = []
+    for mapping in (rgbi, imoex, slope, key_rate, usdrub):
+        if mapping:
+            as_of_candidates.append(max(mapping))
+    # history kept off the HTML payload (large); JS LEI uses slope + latest only.
+    return {
+        "asOf": max(as_of_candidates) if as_of_candidates else None,
+        "source": "ofz_daily+ofz_curve+key_rate_events+indices+candles_extra+macro_monthly",
+        "keyRate": key_rate,
+        "curve": {
+            "latest": [p for p in latest_points if p["ytm"] is not None],
+            "slope": slope,
+            "historySize": len(curve_hist),
+        },
+        "rgbi": rgbi,
+        "imoex": imoex,
+        "usdrub": usdrub,
+        "cnyrub": cnyrub,
+        "weights": {"rate": 0.3, "slope": 0.2, "rgbi": 0.2, "imoex": 0.15, "fx": 0.15},
+    }
+
+
 def build_payload() -> dict:
     series = load_index_series()
     curve = load_curve()
@@ -2116,6 +2312,15 @@ def build_payload() -> dict:
     kpi = build_kpi(series, curve, ps_history, extras)
     stovall = build_stovall_rotation(series)
     sr_moex = build_sr_moex_rotation(series)
+    macro_radar = build_macro_radar_payload(series, bars, curve)
+    print(
+        "macro radar "
+        f"rate={len(macro_radar['keyRate'])} "
+        f"slope={len(macro_radar['curve']['slope'])} "
+        f"rgbi={len(macro_radar['rgbi'])} "
+        f"imoex={len(macro_radar['imoex'])} "
+        f"usd={len(macro_radar['usdrub'])}"
+    )
     groups = {
         key: {
             "label": cfg["label"],
@@ -2134,6 +2339,7 @@ def build_payload() -> dict:
             "default_group": "equities",
         },
         "loops": parse_soros_loops(),
+        "macroRadar": macro_radar,
         "curve": {
             "date": curve.get("date"),
             "points": [
@@ -2144,6 +2350,7 @@ def build_payload() -> dict:
                 {"tenor": "15Y", "years": 15, "ytm": _num(curve.get("t_15y"))},
             ],
         },
+
         "bonds": [
             {
                 "status": row.get("status") or "",
@@ -2217,6 +2424,20 @@ def _inline_larry_williams_assets() -> tuple[str, str]:
     # never a nested <style>…</style> (that closes the parent and dumps CSS as text).
     css_block = f"/* LARRY_WILLIAMS_CSS_BEGIN */\n{css}\n/* LARRY_WILLIAMS_CSS_END */"
     js_block = f"<!-- LARRY_WILLIAMS_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- LARRY_WILLIAMS_SCRIPT_END -->"
+    return css_block, js_block
+
+
+def _inline_macro_radar_assets() -> tuple[str, str]:
+    """CSS + JS вкладки Макро-Радар (Russian LEI)."""
+    if not MACRO_RADAR_CSS.exists() or not MACRO_RADAR_JS.exists():
+        raise FileNotFoundError(
+            "нет macro-radar.css / macro-radar.js в корне репозитория"
+        )
+    css = MACRO_RADAR_CSS.read_text(encoding="utf-8")
+    js = MACRO_RADAR_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* MACRO_RADAR_CSS_BEGIN */\n{css}\n/* MACRO_RADAR_CSS_END */"
+    js_block = f"<!-- MACRO_RADAR_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- MACRO_RADAR_SCRIPT_END -->"
     return css_block, js_block
 
 
@@ -2469,6 +2690,7 @@ def build() -> None:
     payload["built_at_label"] = stamp.strftime("%d.%m.%Y %H:%M МСК")
     ba_css, ba_js = _inline_bond_agent_assets()
     lw_css, lw_js = _inline_larry_williams_assets()
+    mr_css, mr_js = _inline_macro_radar_assets()
     rrg_css, rrg_js = _inline_rrg_agent_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
@@ -2477,6 +2699,8 @@ def build() -> None:
         .replace("__BOND_AGENT_SCRIPT__", ba_js)
         .replace("__LARRY_WILLIAMS_CSS__", lw_css)
         .replace("__LARRY_WILLIAMS_SCRIPT__", lw_js)
+        .replace("__MACRO_RADAR_CSS__", mr_css)
+        .replace("__MACRO_RADAR_SCRIPT__", mr_js)
         .replace("__RRG_AGENT_CSS__", rrg_css)
         .replace("__RRG_AGENT_SCRIPT__", rrg_js)
     )
@@ -2497,6 +2721,7 @@ def build() -> None:
         f"lwc_inline={LWC_VENDOR.stat().st_size} "
         f"bond_agent_js={BOND_AGENT_JS.stat().st_size} "
         f"larry_js={LARRY_JS.stat().st_size} "
+        f"macro_js={MACRO_RADAR_JS.stat().st_size} "
         f"rrg_js={RRG_AGENT_JS.stat().st_size}"
     )
     _publish_github_pages_best_effort()
@@ -2553,6 +2778,7 @@ __LWC_SCRIPT__
   --accent: var(--blue);
 }
 __LARRY_WILLIAMS_CSS__
+__MACRO_RADAR_CSS__
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body {
@@ -3126,6 +3352,7 @@ __RRG_AGENT_CSS__
   <button type="button" data-tab="larry">6. Индикаторы Ларри Уильямса</button>
   <button type="button" data-tab="bonds">7. Агент по облигациям</button>
   <button type="button" data-tab="rrg">8. RRG Multi-TF</button>
+  <button type="button" data-tab="macro">9. Макро-Радар</button>
 </nav>
 
 <section class="panel active" id="tab-candles">
@@ -3153,6 +3380,7 @@ __RRG_AGENT_CSS__
               <button type="button" data-interact="fibtime" id="btnFibTime" title="Проекция времени Фибоначчи · 2 клика">Φ Время</button>
               <button type="button" data-interact="move" id="btnDrawMove" title="Сдвинуть линии мышью · двойной клик — удалить">✥ Двигать</button>
             </div>
+            <button type="button" id="btnMacroLei" class="fs-btn" title="Показать Российский LEI на нижнем графике">LEI</button>
             <button type="button" id="btnClearDraw" class="fs-btn" title="Удалить линии рисования">✕ Линии</button>
             <button type="button" id="btnFullscreen" class="fs-btn" title="Развернуть график">⛶ На весь экран</button>
           </div>
@@ -3533,6 +3761,57 @@ __RRG_AGENT_CSS__
 </section>
 <!-- LARRY_WILLIAMS_TAB_END -->
 
+<!-- MACRO_RADAR_TAB_BEGIN -->
+<section class="panel" id="tab-macro">
+  <div class="mr-board">
+    <div class="mr-head">
+      <div>
+        <h2>Макро-Радар · Российский LEI</h2>
+        <p class="hint">Межрыночный анализ по Джону Мерфи: ставка ЦБ, наклон КБД, RGBI, IMOEX, USD/RUB. Опережающий композит для раннего сигнала замедления. Не совет.</p>
+      </div>
+    </div>
+    <div id="mrWarn" class="mr-warn" role="alert"></div>
+    <details class="mr-howto">
+      <summary>Как читается Российский LEI</summary>
+      <ul>
+        <li><strong>Ставка ЦБ (30%)</strong> — рост ставки = минус для кредитования и LEI.</li>
+        <li><strong>Наклон КБД 10−2 (20%)</strong> — инверсия (отрицательный спред) = сильный сигнал рецессии.</li>
+        <li><strong>RGBI (20%)</strong> — падение гособлигаций = ожидание роста ставок/инфляции.</li>
+        <li><strong>IMOEX (15%)</strong> — падение акций = ухудшение ожиданий бизнеса.</li>
+        <li><strong>USD/RUB (15%)</strong> — резкое ослабление рубля = инфляционное давление.</li>
+        <li><strong>Цвет LEI</strong>: зелёный — ускорение; красный — замедление; ярко-красный — падение ≥4% за ~6 месяцев.</li>
+        <li>Плавающая кнопка «Макро-Радар» доступна на всех вкладках; на свечах — кнопка <span class="mono">LEI</span> на нижнем графике.</li>
+      </ul>
+    </details>
+    <div id="mrKpis" class="mr-kpis"></div>
+    <div class="mr-grid">
+      <div class="mr-pane">
+        <div class="mr-pane-h"><span>Российский LEI</span><span id="mrLeiMeta">—</span></div>
+        <div class="mr-chart" id="mrLeiChart"></div>
+      </div>
+      <div class="mr-pane">
+        <div class="mr-pane-h"><span>КБД (кривая)</span><span>1Y–10Y</span></div>
+        <div class="mr-chart" id="mrCurveChart"></div>
+        <div class="mr-legend" id="mrCurveLegend"></div>
+      </div>
+      <div class="mr-pane">
+        <div class="mr-pane-h"><span>RGBI</span><span>гособлигации</span></div>
+        <div class="mr-chart" id="mrRgbiChart"></div>
+      </div>
+    </div>
+    <div class="mr-components">
+      <table>
+        <thead>
+          <tr><th>Компонент</th><th>Вес</th><th>Уровень</th><th>Вклад в LEI</th></tr>
+        </thead>
+        <tbody id="mrCompBody"></tbody>
+      </table>
+    </div>
+    <p class="mr-note">Данные: <span class="mono">DATA.macroRadar</span> (ЦБ / ofz_daily / indices / candles). Live ISS — best-effort при наличии сети. Не является индивидуальной инвестиционной рекомендацией.</p>
+  </div>
+</section>
+<!-- MACRO_RADAR_TAB_END -->
+
 <!-- RRG_TAB_BEGIN -->
 <section class="panel" id="tab-rrg">
   <div class="rrg-board">
@@ -3808,12 +4087,29 @@ __RRG_AGENT_CSS__
 
 <footer id="foot"></footer>
 
+<div id="mrDock" aria-live="polite">
+  <div id="mrDockPanel">
+    <div class="mr-dock-h">
+      <strong>Макро-Радар</strong>
+      <div class="mr-dock-actions">
+        <button type="button" id="mrDockOpenTab">Вкладка</button>
+        <button type="button" id="mrDockClose">✕</button>
+      </div>
+    </div>
+    <div id="mrDockSpark"></div>
+    <div id="mrDockMeta">LEI —</div>
+    <div id="mrDockWarn"></div>
+  </div>
+  <button type="button" id="mrDockFab" title="Открыть Макро-Радар на любом графике">Макро-Радар</button>
+</div>
+
 <script>
 const DATA = Object.assign({
   kpi: {},
   candles: { tickers: [], bars: {}, events: [] },
   loops: [],
   curve: { date: null, points: [] },
+  macroRadar: null,
   bonds: [],
   ps_screener: [],
   ps_history: [],
@@ -3981,6 +4277,11 @@ document.getElementById("tabs").addEventListener("click", (event) => {
   if (id === "rrg" && window.RrgAgent) {
     requestAnimationFrame(() => {
       RrgAgent.ensureRendered();
+    });
+  }
+  if (id === "macro" && window.MacroRadar) {
+    requestAnimationFrame(() => {
+      MacroRadar.renderAll({ refresh: false });
     });
   }
 });
@@ -8276,6 +8577,7 @@ if (currentTicker) {
 }
 </script>
 __LARRY_WILLIAMS_SCRIPT__
+__MACRO_RADAR_SCRIPT__
 __BOND_AGENT_SCRIPT__
 __RRG_AGENT_SCRIPT__
 </body>
