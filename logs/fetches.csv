@@ -318,3 +318,11 @@ data/raw/stooq/silver_2026-11-26.csv,https://stooq.com/q/d/l/?s=si.f&i=d,2026-11
 data/raw/stooq/platinum_2026-11-26.csv,https://stooq.com/q/d/l/?s=pl.f&i=d,2026-11-26T08:03:14+03:00
 data/raw/stooq/palladium_2026-11-26.csv,https://stooq.com/q/d/l/?s=pa.f&i=d,2026-11-26T08:03:15+03:00
 data/raw/cbr/metals_2026-11-26.xml,https://www.cbr.ru/scripts/xml_metall.asp?date_req1=25/11/2026&date_req2=25/11/2026,2026-11-26T08:03:16+03:00
+data/raw/moex_iss/bonds/ofz_2026-12-06_2026-12.json,https://iss.moex.com/iss/history/engines/stock/markets/bonds/boards/TQOB/securities.json?month=2026-12,2026-12-06T06:37:22+03:00
+data/raw/cbr/keyrate_2026-12-06.html,https://www.cbr.ru/hd_base/keyrate/?UniDbQuery.Posted=True&UniDbQuery.From=04.12.2026&UniDbQuery.To=04.12.2026,2026-12-06T06:39:02+03:00
+data/raw/cbr/usdrub_2026-12-06.xml,https://www.cbr.ru/scripts/XML_dynamic.asp?date_req1=04/12/2026&date_req2=04/12/2026&VAL_NM_RQ=R01235,2026-12-06T06:39:02+03:00
+data/raw/stooq/gold_2026-12-06.csv,https://stooq.com/q/d/l/?s=gc.f&i=d,2026-12-06T06:39:33+03:00
+data/raw/stooq/silver_2026-12-06.csv,https://stooq.com/q/d/l/?s=si.f&i=d,2026-12-06T06:39:34+03:00
+data/raw/stooq/platinum_2026-12-06.csv,https://stooq.com/q/d/l/?s=pl.f&i=d,2026-12-06T06:39:35+03:00
+data/raw/stooq/palladium_2026-12-06.csv,https://stooq.com/q/d/l/?s=pa.f&i=d,2026-12-06T06:39:36+03:00
+data/raw/cbr/metals_2026-12-06.xml,https://www.cbr.ru/scripts/xml_metall.asp?date_req1=04/12/2026&date_req2=04/12/2026,2026-12-06T06:39:37+03:00

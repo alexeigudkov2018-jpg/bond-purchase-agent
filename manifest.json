@@ -37,8 +37,8 @@
       "rows": 1057,
       "min_date": "2021-01",
       "max_date": "2026-11",
-      "sha256": "0ba8a1781907df60b2cf660e4e6c77fd7a6364d1d34cf7b4d8f62d04d377b1f4",
-      "updated_at": "2026-11-23T20:01:11+03:00"
+      "sha256": "87a487b813dc0b3d98e48c41303d39515502a4ac7e6e54010d659932179c9079",
+      "updated_at": "2026-12-06T06:39:44+03:00"
     },
     {
       "file": "data/clean/indices_rotation_daily.csv",
@@ -58,11 +58,11 @@
     },
     {
       "file": "data/clean/macro_monthly.csv",
-      "rows": 475,
+      "rows": 476,
       "min_date": "1987-05",
-      "max_date": "2026-11",
-      "sha256": "7dd53066b56bca2f1a87bdc59ca1f59147d74809890edf57f4d3c659cc43f54e",
-      "updated_at": "2026-11-26T08:03:26+03:00"
+      "max_date": "2026-12",
+      "sha256": "c01785a4c95c4daf95eb7809eec5146f9623e62bf29e6e9dc8cdbdbd0244e3b9",
+      "updated_at": "2026-12-06T06:39:44+03:00"
     },
     {
       "file": "data/clean/news_events.csv",
@@ -101,8 +101,8 @@
       "rows": 3419,
       "min_date": "2021-01",
       "max_date": "2026-11",
-      "sha256": "3eec9baf1a1ab46b9933ca8d6c956be38e9dde5fbfcf5e66160e4cf60ce74377",
-      "updated_at": "2026-11-23T19:55:02+03:00"
+      "sha256": "11475e8b4ef6d10a465164780f24e26f72c8943610191a08ef7aa4b28388d07e",
+      "updated_at": "2026-12-06T06:39:44+03:00"
     },
     {
       "file": "data/clean/weather_monthly.csv",
@@ -117,8 +117,8 @@
       "rows": 52,
       "min_date": "",
       "max_date": "",
-      "sha256": "8f6946cbc18d014f4c18e097cf68b96d507d6bf4665bd0c313ad643d2f8f503f",
-      "updated_at": "2026-11-23T19:55:02+03:00"
+      "sha256": "8c8e77c7e6e99694afce80f20497f57f1c5aec5cc55db6dc5ba887aef1e26731",
+      "updated_at": "2026-12-06T06:39:44+03:00"
     },
     {
       "file": "data/derived/corr_matrix_22.csv",
@@ -133,8 +133,8 @@
       "rows": 10,
       "min_date": "",
       "max_date": "",
-      "sha256": "c0bea3f7defb41fdd7523e881160eec4847ee76e2939e8544cf13e9db07ea6e3",
-      "updated_at": "2026-11-23T19:55:02+03:00"
+      "sha256": "7c0751c8d6ded38eeb7a0740e9c9ef70787f8635ce730a407a434cafe0d40e98",
+      "updated_at": "2026-12-06T06:39:44+03:00"
     },
     {
       "file": "data/derived/drawdowns_global.csv",
@@ -157,16 +157,16 @@
       "rows": 24,
       "min_date": "2021-05",
       "max_date": "2026-10",
-      "sha256": "2945502753a94e32a9ff6b497a8875ec0d8245a802eb1e916ca0d58a96012171",
-      "updated_at": "2026-11-23T19:55:02+03:00"
+      "sha256": "e6d3ea9356a47b0e135ce230256038e116334e961dc763864f2f726239c2d264",
+      "updated_at": "2026-12-06T06:39:44+03:00"
     },
     {
       "file": "data/derived/imoex_year_month.csv",
       "rows": 6,
       "min_date": "2021",
       "max_date": "2026",
-      "sha256": "68831dd25293d8e7d1b9efa98152abb3fb6fe72db7eeca8e2fe81301d2e56125",
-      "updated_at": "2026-11-23T19:55:02+03:00"
+      "sha256": "348d60ce9f74abba83c1201f5d89a2f4c89121b46df056e8ac0807665d74c660",
+      "updated_at": "2026-12-06T06:39:44+03:00"
     },
     {
       "file": "data/derived/month_parts_stats.csv",
@@ -189,8 +189,8 @@
       "rows": 0,
       "min_date": "",
       "max_date": "",
-      "sha256": "3f44089271bdc5cfa76eb036065a83c972d6311e7bd4f017e5454536ba6cce00",
-      "updated_at": "2026-11-26T08:03:26+03:00"
+      "sha256": "c8e8f0e5d64edb0d4f9ec5e674fc58e0a4afd95df025d13cc5318f73876b2361",
+      "updated_at": "2026-12-06T06:39:44+03:00"
     },
     {
       "file": "data/derived/plan_flows.csv",
@@ -221,32 +221,32 @@
       "rows": 6,
       "min_date": "",
       "max_date": "",
-      "sha256": "5e71a7919e7c41a471ea7616c55aa5cadbd2abb8a653da6d77675931b313f1bf",
-      "updated_at": "2026-11-23T19:55:02+03:00"
+      "sha256": "67296eb361613d060f905e9322380f1ce136a7dc8fdc394bc209a31a3b0ddf1b",
+      "updated_at": "2026-12-06T06:39:44+03:00"
     },
     {
       "file": "data/derived/returns_monthly.csv",
-      "rows": 3384,
+      "rows": 3437,
       "min_date": "2021-02",
-      "max_date": "2026-10",
-      "sha256": "47ada4fe4ab993218a58ca9a17f8e86c79f536a22b4903b7f788ba3e56979d6c",
-      "updated_at": "2026-11-23T19:55:02+03:00"
+      "max_date": "2026-11",
+      "sha256": "50e8c75d90fdfbc0549bde98689fd9e573018ef52136ad1323b59690a1eda294",
+      "updated_at": "2026-12-06T06:39:44+03:00"
     },
     {
       "file": "data/derived/seasonality.csv",
       "rows": 53,
       "min_date": "",
       "max_date": "",
-      "sha256": "d1e4c4c95647fddeda2b0d165f79d395428ab990598b6e48258cfc1d0c663a28",
-      "updated_at": "2026-11-23T19:55:02+03:00"
+      "sha256": "6713b7e2de59c71c7f78c7802a6fe3ea0d426426a7874cd8babf0004695c86f4",
+      "updated_at": "2026-12-06T06:39:44+03:00"
     },
     {
       "file": "data/derived/sector_returns.csv",
-      "rows": 621,
+      "rows": 630,
       "min_date": "2021-02",
-      "max_date": "2026-10",
-      "sha256": "29b432c9acf84d180741e3c1b934c3885264cb0e8a98797eb23c5a7b0abe543d",
-      "updated_at": "2026-11-23T19:55:02+03:00"
+      "max_date": "2026-11",
+      "sha256": "2cef14405911864372b722711d119f57f49aeecca9342428e125e49fc756dadd",
+      "updated_at": "2026-12-06T06:39:44+03:00"
     },
     {
       "file": "data/derived/solar_lags.csv",
@@ -301,8 +301,8 @@
       "rows": 18,
       "min_date": "2021",
       "max_date": "2026",
-      "sha256": "f9d2db40f1e93f8a6f34f97306ef02355c37daad367feb866c6037a8580dafbc",
-      "updated_at": "2026-11-26T08:03:26+03:00"
+      "sha256": "ea6bdb46a09b76ae110f00a0d52d76dbdc26450549897089e81ae777e79286ef",
+      "updated_at": "2026-12-06T06:39:44+03:00"
     },
     {
       "file": "data/derived/zigzag_episodes.csv",
