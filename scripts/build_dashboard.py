@@ -7537,7 +7537,12 @@ function showTicker(ticker) {
     try { renderDrawings(); } catch (e) {}
   };
   focus();
-  requestAnimationFrame(focus);
+  requestAnimationFrame(() => {
+    focus();
+    if (window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn() && MacroRadar.syncCandleOverlay) {
+      MacroRadar.syncCandleOverlay(true);
+    }
+  });
   listEl.innerHTML = `<h2 style="font-size:14px;margin:12px 0 6px">${esc(ticker)}</h2>`
     + eventsLagNote(ticker, bars, rows)
     + (rows.map((row) => (
