@@ -3049,6 +3049,7 @@ a[href*="tradingview.com"] { display: none !important; }
 .chart-workspace.is-fullscreen #pctRChart,
 .chart-workspace.is-fullscreen #rsiStochChart,
 .chart-workspace.is-fullscreen #rsxChart,
+.chart-workspace.is-fullscreen #leiChart,
 .chart-workspace.is-fullscreen #optChart { height: 170px; }
 .chart-workspace.mode-magnifier .chart,
 .chart-workspace.mode-magnifier #optChart,
@@ -3110,14 +3111,15 @@ a[href*="tradingview.com"] { display: none !important; }
 .chart.small { height: 260px; }
 #lower { position: relative; height: 150px; margin-top: 8px; border: 1px solid var(--rule); background: var(--chart-bg); }
 #optChart, #pctRChart, #rsiStochChart, #rsxChart, #haChart { position: relative; }
-#optBox, #pctRBox, #rsiStochBox, #haBox, #rsxBox { display: none; margin-top: 8px; border: 1px solid var(--rule); background: var(--card); padding: 8px; }
-#optBox .pct-head, #pctRBox .pct-head, #rsiStochBox .pct-head, #haBox .pct-head, #rsxBox .pct-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-#optBox .pct-head h3, #pctRBox .pct-head h3, #rsiStochBox .pct-head h3, #haBox .pct-head h3, #rsxBox .pct-head h3 { margin: 0; font-size: 13px; }
+#optBox, #pctRBox, #rsiStochBox, #haBox, #rsxBox, #leiBox { display: none; margin-top: 8px; border: 1px solid var(--rule); background: var(--card); padding: 8px; }
+#optBox .pct-head, #pctRBox .pct-head, #rsiStochBox .pct-head, #haBox .pct-head, #rsxBox .pct-head, #leiBox .pct-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+#optBox .pct-head h3, #pctRBox .pct-head h3, #rsiStochBox .pct-head h3, #haBox .pct-head h3, #rsxBox .pct-head h3, #leiBox .pct-head h3 { margin: 0; font-size: 13px; }
 #pctRSpeed, #rsiStochMode { display: flex; gap: 4px; }
 #fairMode { display: none; gap: 4px; flex-wrap: wrap; align-items: center; margin: 6px 0 0; }
 #pctRSpeed button, #rsiStochMode button, #fairMode button { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; padding: 4px 8px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); cursor: pointer; }
 #pctRSpeed button.active, #rsiStochMode button.active, #fairMode button.active { background: var(--ink); color: var(--paper); }
-#pctRChart, #rsiStochChart, #rsxChart, #optChart { height: 160px; border: 1px solid var(--rule); background: var(--chart-bg); }
+#pctRChart, #rsiStochChart, #rsxChart, #optChart, #leiChart { height: 160px; border: 1px solid var(--rule); background: var(--chart-bg); }
+#leiChart { position: relative; }
 #haChart { height: 220px; border: 1px solid var(--rule); background: var(--chart-bg); }
 #haBox.ha-bull { box-shadow: inset 0 0 0 9999px rgba(27, 107, 58, 0.06); }
 #haBox.ha-bear { box-shadow: inset 0 0 0 9999px rgba(166, 38, 38, 0.06); }
@@ -3414,6 +3416,7 @@ __RRG_AGENT_CSS__
             <button type="button" data-mode="rsistoch" id="btnRsiStoch">Подвал: RSI + Stoch</button>
             <button type="button" data-mode="rsx" id="btnRsx">Подвал: Jurik RSX</button>
             <button type="button" data-mode="ha" id="btnHa">Подвал: Heikin-Ashi</button>
+            <button type="button" data-mode="lei" id="btnLeiBasement">Подвал: Макро LEI</button>
             <button type="button" data-mode="clear" id="btnClearModes">Очистить всё</button>
           </div>
         </div>
@@ -3432,6 +3435,13 @@ __RRG_AGENT_CSS__
       </div>
       <div id="gann9Card" class="gann9-card"></div>
       <div id="lower" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
+      <div id="leiBox">
+        <div class="pct-head">
+          <h3 id="leiTitle">Подвал · Российский LEI (Макро-Радар)</h3>
+          <span class="meta" id="leiHint">зелёный = ускорение · красный = замедление</span>
+        </div>
+        <div id="leiChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
+      </div>
       <div id="optBox">
         <div class="pct-head">
           <h3 id="optTitle">Подвал · Опционы Put/Call (прокси потока)</h3>
@@ -4583,6 +4593,7 @@ const MODE_BADGES = [
   ["opt", () => optOn, "Put/Call"],
   ["pctr", () => pctROn, "%R"],
   ["rsistoch", () => rsiStochOn, "RSI/Stoch"],
+  ["lei", () => !!(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn()), "Макро LEI"],
   ["rsx", () => rsxOn, "RSX"],
   ["ha", () => haOn, "Heikin-Ashi"],
 ];
@@ -4594,6 +4605,7 @@ function refreshActiveBadges() {
 }
 function anyIndicatorOn() {
   return kennedyOn || donchOn || pctROn || rsiStochOn || rsxOn || haOn || hillOn || fairOn || plummerOn
+    || !!(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn())
     || gann9On || gann18On || borodenOn || elliottOn || optOn;
 }
 function toggleFullscreen(force) {
@@ -5590,7 +5602,7 @@ function clearAllIndicators() {
   borodenOn = false;
   elliottOn = false;
   optOn = false;
-  ["btnKennedy","btnDonch","btnPctR","btnRsiStoch","btnRsx","btnHa","btnHill","btnFair","btnPlummer","btnGann9","btnGann18","btnBoroden","btnElliott","btnOpt"].forEach((id) => {
+  ["btnKennedy","btnDonch","btnPctR","btnRsiStoch","btnRsx","btnHa","btnHill","btnFair","btnPlummer","btnGann9","btnGann18","btnBoroden","btnElliott","btnOpt","btnLeiBasement","btnMacroLei"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.remove("active");
   });
@@ -5598,7 +5610,12 @@ function clearAllIndicators() {
   clearTrackedPriceLines();
   clearIndicatorOverlays();
   try { if (typeof priceSeries.setMarkers === "function") priceSeries.setMarkers([]); } catch (e) {}
-  [optBox, pctRBox, rsiStochBox, rsxBox, haBox].forEach((box) => { if (box) box.style.display = "none"; });
+  [optBox, pctRBox, rsiStochBox, rsxBox, haBox, document.getElementById("leiBox")].forEach((box) => { if (box) box.style.display = "none"; });
+  ["btnMacroLei", "btnLeiBasement"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove("active");
+  });
+  if (window.MacroRadar && MacroRadar.syncCandleOverlay) MacroRadar.syncCandleOverlay(false);
   if (lowerEl) lowerEl.style.display = "";
   refreshActiveBadges();
   if (explainBoard) explainBoard.style.display = "none";
@@ -6003,6 +6020,10 @@ function clearIndicatorOverlays() {
   rsxBox.style.display = "none";
   haBox.style.display = "none";
   if (optBox) optBox.style.display = "none";
+  const leiBoxEl = document.getElementById("leiBox");
+  if (leiBoxEl && !(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn())) {
+    leiBoxEl.style.display = "none";
+  }
   haBox.classList.remove("ha-bull", "ha-bear");
   fairModeEl.style.display = fairOn ? "flex" : "none";
 }
@@ -7425,6 +7446,10 @@ function resizeAllCharts() {
   if (rsiStochChart && rsiStochChartEl) rsiStochChart.applyOptions(Object.assign(chartBase(paneH), { width: rsiStochChartEl.clientWidth, height: rsiStochChartEl.clientHeight || paneH }));
   if (rsxChart && rsxChartEl) rsxChart.applyOptions(Object.assign(chartBase(paneH), { width: rsxChartEl.clientWidth, height: rsxChartEl.clientHeight || paneH }));
   if (haChart && haChartEl) haChart.applyOptions(Object.assign(chartBase(haH), { width: haChartEl.clientWidth, height: haChartEl.clientHeight || haH }));
+  const leiChartEl = document.getElementById("leiChart");
+  if (window.MacroRadar && MacroRadar.resizeLeiPane && leiChartEl && leiChartEl.offsetParent) {
+    MacroRadar.resizeLeiPane(paneH);
+  }
   try {
     syncDrawOverlaySize(drawSurface("main"));
     syncDrawOverlaySize(drawSurface("ps"));
@@ -7472,6 +7497,9 @@ function showTicker(ticker) {
   applyRsiStochPanel(bars);
   markers = applyRsxPanel(bars, markers);
   applyHaPanel(bars);
+  if (window.MacroRadar && MacroRadar.syncCandleOverlay && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn()) {
+    MacroRadar.syncCandleOverlay(true);
+  }
   renderKennedySummary(bars);
   refreshExplainVisibility();
   if (typeof priceSeries.setMarkers === "function") priceSeries.setMarkers(markers);

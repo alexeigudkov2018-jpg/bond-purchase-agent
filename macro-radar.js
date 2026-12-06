@@ -27,6 +27,10 @@
     dockChart: null,
     dockOpen: false,
     candleSeries: null,
+    leiPaneChart: null,
+    leiPaneSeries: null,
+    leiPaneOn: false,
+    leiRangeUnsub: null,
   };
 
   function pageData() {
@@ -694,38 +698,133 @@
     setDockOpen(false);
   }
 
+  function isLeiPaneOn() {
+    return !!MR.leiPaneOn;
+  }
+
+  function setLeiButtons(on) {
+    ["btnMacroLei", "btnLeiBasement"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("active", !!on);
+    });
+  }
+
+  function resizeLeiPane(height) {
+    const el = document.getElementById("leiChart");
+    if (!MR.leiPaneChart || !el) return;
+    const h = height || 160;
+    try {
+      MR.leiPaneChart.applyOptions({
+        width: el.clientWidth,
+        height: el.clientHeight || h,
+      });
+    } catch (_) {}
+  }
+
+  function syncLeiPaneRange() {
+    const price = global.priceChart;
+    if (!price || !MR.leiPaneChart) return;
+    try {
+      const range = price.timeScale().getVisibleLogicalRange();
+      if (range) MR.leiPaneChart.timeScale().setVisibleLogicalRange(range);
+    } catch (_) {}
+  }
+
+  function ensureLeiPaneChart() {
+    const LC = global.LightweightCharts;
+    const el = document.getElementById("leiChart");
+    if (!LC || !el) return null;
+    if (MR.leiPaneChart) return MR.leiPaneChart;
+    const ch = LC.createChart(el, Object.assign(chartBase(160), { height: 160 }));
+    MR.leiPaneChart = ch;
+    MR.leiPaneSeries = ch.addLineSeries({
+      color: leiColor("flat"),
+      lineWidth: 2,
+      title: "LEI",
+      priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+    });
+    // zero-ish baseline around 100 for visual center
+    try {
+      MR.leiBaseSeries = ch.addLineSeries({
+        color: "rgba(92,79,56,0.35)",
+        lineWidth: 1,
+        lineStyle: 2,
+        lastValueVisible: false,
+        priceLineVisible: false,
+        crosshairMarkerVisible: false,
+      });
+    } catch (_) {}
+    const price = global.priceChart;
+    if (price && price.timeScale && !MR.leiRangeUnsub) {
+      try {
+        MR.leiRangeUnsub = price.timeScale().subscribeVisibleLogicalRangeChange(() => {
+          if (!MR.leiPaneOn) return;
+          syncLeiPaneRange();
+        });
+      } catch (_) {}
+    }
+    return ch;
+  }
+
   /**
-   * Optional LEI overlay on the candles lower chart (when available).
+   * Подвал LEI под свечами (как RSI/%R), не на ленте новостей #lower.
    */
   function syncCandleOverlay(enabled) {
-    const lower = global.lowerChart;
-    const LC = global.LightweightCharts;
-    if (!lower || !LC) return;
+    MR.leiPaneOn = !!enabled;
+    setLeiButtons(MR.leiPaneOn);
+    const box = document.getElementById("leiBox");
+    const hint = document.getElementById("leiHint");
     if (!enabled) {
-      if (MR.candleSeries) {
-        try {
-          lower.removeSeries(MR.candleSeries);
-        } catch (_) {}
-        MR.candleSeries = null;
-      }
+      if (box) box.style.display = "none";
       return;
     }
-    const lei = MR.lei || calculateRussianLEI(MR.data);
-    if (!lei.series || !lei.series.length) return;
-    if (!MR.candleSeries) {
-      MR.candleSeries = lower.addLineSeries({
-        color: leiColor(lei.tone),
-        lineWidth: 2,
-        title: "LEI",
-        priceScaleId: "lei",
-      });
-      try {
-        lower.priceScale("lei").applyOptions({ scaleMargins: { top: 0.1, bottom: 0.1 } });
-      } catch (_) {}
-    } else {
-      MR.candleSeries.applyOptions({ color: leiColor(lei.tone) });
+    const pack = MR.data || pageData().macroRadar || {};
+    const lei = MR.lei || calculateRussianLEI(pack);
+    if (!lei.series || !lei.series.length) {
+      if (box) box.style.display = "block";
+      if (hint) hint.textContent = "Недостаточно истории для LEI";
+      return;
     }
-    MR.candleSeries.setData(lei.series);
+    if (box) box.style.display = "block";
+    ensureLeiPaneChart();
+    if (!MR.leiPaneSeries) return;
+    const color = leiColor(lei.tone);
+    MR.leiPaneSeries.applyOptions({ color });
+    MR.leiPaneSeries.setData(lei.series);
+    if (MR.leiBaseSeries) {
+      MR.leiBaseSeries.setData(lei.series.map((p) => ({ time: p.time, value: 100 })));
+    }
+    if (hint) {
+      const toneLabel =
+        lei.tone === "alert"
+          ? "ярко-красный · риск ≥4%/6м"
+          : lei.tone === "up"
+            ? "зелёный · ускорение"
+            : lei.tone === "down"
+              ? "красный · замедление"
+              : "нейтрально";
+      hint.textContent =
+        "LEI " +
+        (lei.last ? fmt(lei.last.value, 2) : "—") +
+        (lei.change1m != null ? " · 1м " + (lei.change1m > 0 ? "+" : "") + fmt(lei.change1m, 2) + "%" : "") +
+        " · " +
+        toneLabel;
+    }
+    requestAnimationFrame(() => {
+      resizeLeiPane(160);
+      syncLeiPaneRange();
+      try {
+        MR.leiPaneChart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
+      } catch (_) {}
+    });
+    try {
+      if (typeof global.refreshActiveBadges === "function") global.refreshActiveBadges();
+      if (typeof global.refreshExplainVisibility === "function") global.refreshExplainVisibility();
+    } catch (_) {}
+  }
+
+  function toggleLeiPane() {
+    syncCandleOverlay(!MR.leiPaneOn);
   }
 
   async function renderAll(options) {
@@ -747,18 +846,14 @@
     const closeBtn = document.getElementById("mrDockClose");
     const openTabBtn = document.getElementById("mrDockOpenTab");
     const leiBtn = document.getElementById("btnMacroLei");
+    const leiBasement = document.getElementById("btnLeiBasement");
     if (fab) {
       fab.addEventListener("click", () => setDockOpen(!MR.dockOpen));
     }
     if (closeBtn) closeBtn.addEventListener("click", () => setDockOpen(false));
     if (openTabBtn) openTabBtn.addEventListener("click", openMacroTab);
-    if (leiBtn) {
-      leiBtn.addEventListener("click", () => {
-        const on = !leiBtn.classList.contains("active");
-        leiBtn.classList.toggle("active", on);
-        syncCandleOverlay(on);
-      });
-    }
+    if (leiBtn) leiBtn.addEventListener("click", () => toggleLeiPane());
+    if (leiBasement) leiBasement.addEventListener("click", () => toggleLeiPane());
     document.addEventListener("click", (event) => {
       const btn = event.target && event.target.closest && event.target.closest("button[data-tab]");
       if (!btn) return;
@@ -919,6 +1014,9 @@
     openMacroTab,
     setDockOpen,
     syncCandleOverlay,
+    toggleLeiPane,
+    isLeiPaneOn,
+    resizeLeiPane,
     runTests,
     getState: () => ({
       ready: MR.ready,
@@ -926,6 +1024,7 @@
       lei: MR.lei,
       warning: MR.warning,
       dockOpen: MR.dockOpen,
+      leiPaneOn: MR.leiPaneOn,
     }),
   };
 })(typeof window !== "undefined" ? window : globalThis);
