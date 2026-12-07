@@ -1,0 +1,52 @@
+/* Online Recursion (XeL) basement + controls */
+#orBox {
+  display: none;
+  margin-top: 8px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+  padding: 8px;
+}
+#orBox .pct-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+#orBox .pct-head h3 {
+  margin: 0;
+  font-size: 13px;
+}
+#orControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+#orControls label {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10px;
+  color: var(--muted);
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+#orControls select,
+#orControls input {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  padding: 3px 6px;
+}
+#orChart {
+  height: 160px;
+  border: 1px solid var(--rule);
+  background: var(--chart-bg);
+  position: relative;
+}
+.chart-workspace.is-fullscreen #orChart {
+  height: 170px;
+}
