@@ -1,0 +1,85 @@
+/* Zone Clusters — pivot price shelves */
+#zcBox {
+  display: none;
+  margin-top: 8px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+  padding: 8px;
+}
+#zcBox .pct-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+#zcBox .pct-head h3 {
+  margin: 0;
+  font-size: 13px;
+}
+#zcControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+#zcControls label {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10px;
+  color: var(--muted);
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+#zcControls select,
+#zcControls input[type="number"] {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  padding: 3px 6px;
+}
+.zc-verdict {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  padding: 10px 12px;
+  margin-bottom: 6px;
+}
+.zc-verdict-main {
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--ink);
+  line-height: 1.25;
+}
+.zc-verdict-sub {
+  margin-top: 4px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  color: var(--muted);
+}
+.zc-verdict.zc-up {
+  border-left: 4px solid var(--up, #1F7A6C);
+}
+.zc-verdict.zc-down {
+  border-left: 4px solid var(--down, #A62626);
+}
+.zc-verdict.zc-flat {
+  border-left: 4px solid var(--blue, #1D3E6E);
+}
+.zc-howto {
+  font-size: 11px;
+  color: var(--muted);
+  margin: 0 0 6px;
+  line-height: 1.35;
+}
+#zcList {
+  max-height: 180px;
+  overflow: auto;
+}
+#zcList table.grid {
+  width: 100%;
+  font-size: 11px;
+}
