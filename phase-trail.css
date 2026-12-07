@@ -1,0 +1,58 @@
+/* Phase Trail — Trail3D-inspired (u,v) cage */
+#ptBox {
+  display: none;
+  margin-top: 8px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+  padding: 8px;
+}
+#ptBox .pct-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+#ptBox .pct-head h3 {
+  margin: 0;
+  font-size: 13px;
+}
+#ptControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+#ptControls label {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10px;
+  color: var(--muted);
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+#ptControls select,
+#ptControls input[type="number"] {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  padding: 3px 6px;
+}
+#ptChart {
+  height: 220px;
+  border: 1px solid var(--rule);
+  background: var(--chart-bg);
+  position: relative;
+  overflow: hidden;
+}
+#ptChart .pt-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.chart-workspace.is-fullscreen #ptChart {
+  height: 240px;
+}

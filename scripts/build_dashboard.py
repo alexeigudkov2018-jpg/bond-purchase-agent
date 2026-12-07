@@ -31,6 +31,8 @@ MACRO_RADAR_JS = ROOT / "macro-radar.js"
 MACRO_RADAR_CSS = ROOT / "macro-radar.css"
 ONLINE_RECURSION_JS = ROOT / "online-recursion.js"
 ONLINE_RECURSION_CSS = ROOT / "online-recursion.css"
+PHASE_TRAIL_JS = ROOT / "phase-trail.js"
+PHASE_TRAIL_CSS = ROOT / "phase-trail.css"
 PUBLISH_SCRIPT = ROOT / "scripts" / "publish_github_pages.sh"
 BOND_AGENT_JS = ROOT / "bond-agent.js"
 BOND_AGENT_CSS = ROOT / "bond-agent.css"
@@ -2461,6 +2463,24 @@ def _inline_online_recursion_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def _inline_phase_trail_assets() -> tuple[str, str]:
+    """CSS + JS Phase Trail (Trail3D-inspired u,v cage)."""
+    if not PHASE_TRAIL_CSS.exists() or not PHASE_TRAIL_JS.exists():
+        raise FileNotFoundError(
+            "нет phase-trail.css / phase-trail.js в корне репозитория"
+        )
+    css = PHASE_TRAIL_CSS.read_text(encoding="utf-8")
+    js = PHASE_TRAIL_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* PHASE_TRAIL_CSS_BEGIN */\n{css}\n/* PHASE_TRAIL_CSS_END */"
+    js_block = (
+        "<!-- PHASE_TRAIL_SCRIPT_BEGIN -->\n"
+        f"<script>\n{js}\n</script>\n"
+        "<!-- PHASE_TRAIL_SCRIPT_END -->"
+    )
+    return css_block, js_block
+
+
 def _env_file_has_token(path: Path) -> bool:
     if not path.is_file():
         return False
@@ -2712,6 +2732,7 @@ def build() -> None:
     lw_css, lw_js = _inline_larry_williams_assets()
     mr_css, mr_js = _inline_macro_radar_assets()
     or_css, or_js = _inline_online_recursion_assets()
+    pt_css, pt_js = _inline_phase_trail_assets()
     rrg_css, rrg_js = _inline_rrg_agent_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
@@ -2724,6 +2745,8 @@ def build() -> None:
         .replace("__MACRO_RADAR_SCRIPT__", mr_js)
         .replace("__ONLINE_RECURSION_CSS__", or_css)
         .replace("__ONLINE_RECURSION_SCRIPT__", or_js)
+        .replace("__PHASE_TRAIL_CSS__", pt_css)
+        .replace("__PHASE_TRAIL_SCRIPT__", pt_js)
         .replace("__RRG_AGENT_CSS__", rrg_css)
         .replace("__RRG_AGENT_SCRIPT__", rrg_js)
     )
@@ -2746,6 +2769,7 @@ def build() -> None:
         f"larry_js={LARRY_JS.stat().st_size} "
         f"macro_js={MACRO_RADAR_JS.stat().st_size} "
         f"or_js={ONLINE_RECURSION_JS.stat().st_size} "
+        f"pt_js={PHASE_TRAIL_JS.stat().st_size} "
         f"rrg_js={RRG_AGENT_JS.stat().st_size}"
     )
     _publish_github_pages_best_effort()
@@ -2804,6 +2828,7 @@ __LWC_SCRIPT__
 __LARRY_WILLIAMS_CSS__
 __MACRO_RADAR_CSS__
 __ONLINE_RECURSION_CSS__
+__PHASE_TRAIL_CSS__
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body {
@@ -3443,6 +3468,7 @@ __RRG_AGENT_CSS__
             <button type="button" data-mode="ha" id="btnHa">Подвал: Heikin-Ashi</button>
             <button type="button" data-mode="lei" id="btnLeiBasement">Подвал: Макро LEI</button>
             <button type="button" data-mode="or" id="btnOnlineRecursion">Подвал: Online Recursion</button>
+            <button type="button" data-mode="pt" id="btnPhaseTrail">Подвал: Phase Trail</button>
             <button type="button" data-mode="clear" id="btnClearModes">Очистить всё</button>
           </div>
         </div>
@@ -3497,6 +3523,25 @@ __RRG_AGENT_CSS__
           </label>
         </div>
         <div id="orChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
+      </div>
+      <div id="ptBox">
+        <div class="pct-head">
+          <h3 id="ptTitle">Подвал · Phase Trail (u×v)</h3>
+          <span class="meta" id="ptHint">фазовый след двух рядов</span>
+        </div>
+        <div id="ptControls">
+          <label>Pair
+            <select id="ptPair">
+              <option value="innov_disp" selected>OR Innov × Disp</option>
+              <option value="ret_vol">Return × Vol</option>
+              <option value="rsi_pctr">RSI × %R</option>
+            </select>
+          </label>
+          <label>Cap <input type="number" id="ptCapacity" min="20" max="500" value="200" /></label>
+          <label>N <input type="number" id="ptSpan" min="1" max="200" value="20" /></label>
+          <label><input type="checkbox" id="ptRolling" checked /> Rolling bounds</label>
+        </div>
+        <div id="ptChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
       </div>
       <div id="optBox">
         <div class="pct-head">
@@ -4660,6 +4705,7 @@ const MODE_BADGES = [
   ["rsistoch", () => rsiStochOn, "RSI/Stoch"],
   ["lei", () => !!(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn()), "Макро LEI"],
   ["or", () => !!(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn()), "Online Recursion"],
+  ["pt", () => !!(window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn()), "Phase Trail"],
   ["rsx", () => rsxOn, "RSX"],
   ["ha", () => haOn, "Heikin-Ashi"],
 ];
@@ -4673,6 +4719,7 @@ function anyIndicatorOn() {
   return kennedyOn || donchOn || pctROn || rsiStochOn || rsxOn || haOn || hillOn || fairOn || plummerOn
     || !!(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn())
     || !!(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn())
+    || !!(window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn())
     || gann9On || gann18On || borodenOn || elliottOn || optOn;
 }
 function toggleFullscreen(force) {
@@ -5669,7 +5716,7 @@ function clearAllIndicators() {
   borodenOn = false;
   elliottOn = false;
   optOn = false;
-  ["btnKennedy","btnDonch","btnPctR","btnRsiStoch","btnRsx","btnHa","btnHill","btnFair","btnPlummer","btnGann9","btnGann18","btnBoroden","btnElliott","btnOpt","btnLeiBasement","btnMacroLei","btnOnlineRecursion"].forEach((id) => {
+  ["btnKennedy","btnDonch","btnPctR","btnRsiStoch","btnRsx","btnHa","btnHill","btnFair","btnPlummer","btnGann9","btnGann18","btnBoroden","btnElliott","btnOpt","btnLeiBasement","btnMacroLei","btnOnlineRecursion","btnPhaseTrail"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.remove("active");
   });
@@ -5677,13 +5724,14 @@ function clearAllIndicators() {
   clearTrackedPriceLines();
   clearIndicatorOverlays();
   try { if (typeof priceSeries.setMarkers === "function") priceSeries.setMarkers([]); } catch (e) {}
-  [optBox, pctRBox, rsiStochBox, rsxBox, haBox, document.getElementById("leiBox"), document.getElementById("orBox")].forEach((box) => { if (box) box.style.display = "none"; });
+  [optBox, pctRBox, rsiStochBox, rsxBox, haBox, document.getElementById("leiBox"), document.getElementById("orBox"), document.getElementById("ptBox")].forEach((box) => { if (box) box.style.display = "none"; });
   ["btnMacroLei", "btnLeiBasement"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.remove("active");
   });
   if (window.MacroRadar && MacroRadar.syncCandleOverlay) MacroRadar.syncCandleOverlay(false);
   if (window.OnlineRecursion && OnlineRecursion.setOn) OnlineRecursion.setOn(false);
+  if (window.PhaseTrail && PhaseTrail.setOn) PhaseTrail.setOn(false);
   if (lowerEl) lowerEl.style.display = "";
   refreshActiveBadges();
   if (explainBoard) explainBoard.style.display = "none";
@@ -6095,6 +6143,10 @@ function clearIndicatorOverlays() {
   const orBoxEl = document.getElementById("orBox");
   if (orBoxEl && !(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn())) {
     orBoxEl.style.display = "none";
+  }
+  const ptBoxEl = document.getElementById("ptBox");
+  if (ptBoxEl && !(window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn())) {
+    ptBoxEl.style.display = "none";
   }
   haBox.classList.remove("ha-bull", "ha-bear");
   fairModeEl.style.display = fairOn ? "flex" : "none";
@@ -7526,6 +7578,10 @@ function resizeAllCharts() {
   if (window.OnlineRecursion && OnlineRecursion.resizePane && orChartEl && orChartEl.offsetParent) {
     OnlineRecursion.resizePane(paneH);
   }
+  const ptChartEl = document.getElementById("ptChart");
+  if (window.PhaseTrail && PhaseTrail.resizePane && ptChartEl && ptChartEl.offsetParent) {
+    PhaseTrail.resizePane(paneH);
+  }
   try {
     syncDrawOverlaySize(drawSurface("main"));
     syncDrawOverlaySize(drawSurface("ps"));
@@ -7579,6 +7635,9 @@ function showTicker(ticker) {
   if (window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn() && OnlineRecursion.render) {
     OnlineRecursion.render(bars);
   }
+  if (window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn() && PhaseTrail.render) {
+    PhaseTrail.render(bars);
+  }
   renderKennedySummary(bars);
   refreshExplainVisibility();
   if (typeof priceSeries.setMarkers === "function") priceSeries.setMarkers(markers);
@@ -7619,6 +7678,9 @@ function showTicker(ticker) {
     }
     if (window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn() && OnlineRecursion.render) {
       OnlineRecursion.render(bars);
+    }
+    if (window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn() && PhaseTrail.render) {
+      PhaseTrail.render(bars);
     }
   });
   listEl.innerHTML = `<h2 style="font-size:14px;margin:12px 0 6px">${esc(ticker)}</h2>`
@@ -8694,6 +8756,7 @@ if (currentTicker) {
 __LARRY_WILLIAMS_SCRIPT__
 __MACRO_RADAR_SCRIPT__
 __ONLINE_RECURSION_SCRIPT__
+__PHASE_TRAIL_SCRIPT__
 __BOND_AGENT_SCRIPT__
 __RRG_AGENT_SCRIPT__
 </body>
