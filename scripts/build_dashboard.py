@@ -35,6 +35,8 @@ PHASE_TRAIL_JS = ROOT / "phase-trail.js"
 PHASE_TRAIL_CSS = ROOT / "phase-trail.css"
 ZONE_CLUSTERS_JS = ROOT / "zone-clusters.js"
 ZONE_CLUSTERS_CSS = ROOT / "zone-clusters.css"
+RANGE_OSC_JS = ROOT / "range-oscillator.js"
+RANGE_OSC_CSS = ROOT / "range-oscillator.css"
 PUBLISH_SCRIPT = ROOT / "scripts" / "publish_github_pages.sh"
 BOND_AGENT_JS = ROOT / "bond-agent.js"
 BOND_AGENT_CSS = ROOT / "bond-agent.css"
@@ -2501,6 +2503,24 @@ def _inline_zone_clusters_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def _inline_range_osc_assets() -> tuple[str, str]:
+    """CSS + JS Range Oscillator (stripped Zeiierman core)."""
+    if not RANGE_OSC_CSS.exists() or not RANGE_OSC_JS.exists():
+        raise FileNotFoundError(
+            "нет range-oscillator.css / range-oscillator.js в корне репозитория"
+        )
+    css = RANGE_OSC_CSS.read_text(encoding="utf-8")
+    js = RANGE_OSC_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* RANGE_OSC_CSS_BEGIN */\n{css}\n/* RANGE_OSC_CSS_END */"
+    js_block = (
+        "<!-- RANGE_OSC_SCRIPT_BEGIN -->\n"
+        f"<script>\n{js}\n</script>\n"
+        "<!-- RANGE_OSC_SCRIPT_END -->"
+    )
+    return css_block, js_block
+
+
 def _env_file_has_token(path: Path) -> bool:
     if not path.is_file():
         return False
@@ -2754,6 +2774,7 @@ def build() -> None:
     or_css, or_js = _inline_online_recursion_assets()
     pt_css, pt_js = _inline_phase_trail_assets()
     zc_css, zc_js = _inline_zone_clusters_assets()
+    ro_css, ro_js = _inline_range_osc_assets()
     rrg_css, rrg_js = _inline_rrg_agent_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
@@ -2770,6 +2791,8 @@ def build() -> None:
         .replace("__PHASE_TRAIL_SCRIPT__", pt_js)
         .replace("__ZONE_CLUSTERS_CSS__", zc_css)
         .replace("__ZONE_CLUSTERS_SCRIPT__", zc_js)
+        .replace("__RANGE_OSC_CSS__", ro_css)
+        .replace("__RANGE_OSC_SCRIPT__", ro_js)
         .replace("__RRG_AGENT_CSS__", rrg_css)
         .replace("__RRG_AGENT_SCRIPT__", rrg_js)
     )
@@ -2794,6 +2817,7 @@ def build() -> None:
         f"or_js={ONLINE_RECURSION_JS.stat().st_size} "
         f"pt_js={PHASE_TRAIL_JS.stat().st_size} "
         f"zc_js={ZONE_CLUSTERS_JS.stat().st_size} "
+        f"ro_js={RANGE_OSC_JS.stat().st_size} "
         f"rrg_js={RRG_AGENT_JS.stat().st_size}"
     )
     _publish_github_pages_best_effort()
@@ -2854,6 +2878,7 @@ __MACRO_RADAR_CSS__
 __ONLINE_RECURSION_CSS__
 __PHASE_TRAIL_CSS__
 __ZONE_CLUSTERS_CSS__
+__RANGE_OSC_CSS__
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body {
@@ -3495,6 +3520,7 @@ __RRG_AGENT_CSS__
             <button type="button" data-mode="or" id="btnOnlineRecursion">Подвал: Online Recursion</button>
             <button type="button" data-mode="pt" id="btnPhaseTrail">Подвал: Режим (след)</button>
             <button type="button" data-mode="zc" id="btnZoneClusters">Полки: Кластеры цен</button>
+            <button type="button" data-mode="ro" id="btnRangeOsc">Подвал: Range Osc</button>
             <button type="button" data-mode="clear" id="btnClearModes">Очистить всё</button>
           </div>
         </div>
@@ -3590,6 +3616,23 @@ __RRG_AGENT_CSS__
           <label>Мин. касаний <input type="number" id="zcMinCount" min="1" max="10" value="2" /></label>
         </div>
         <div id="zcList"></div>
+      </div>
+      <div id="roBox">
+        <div class="pct-head">
+          <h3 id="roTitle">Подвал · Range Oscillator</h3>
+          <span class="meta" id="roHint">позиция в ATR-коробке</span>
+        </div>
+        <div id="roVerdict" class="ro-verdict ro-flat">
+          <div class="ro-verdict-main">Сейчас: —</div>
+          <div class="ro-verdict-sub">включите на тикере со свечами</div>
+        </div>
+        <p class="ro-howto">0 = центр · ±100 = край коробки · за ±100 = пробой. Без heatmap — только осциллятор.</p>
+        <div id="roControls">
+          <label>Длина <input type="number" id="roLength" min="2" max="300" value="50" /></label>
+          <label>ATR× <input type="number" id="roMult" min="0.1" max="10" step="0.1" value="2" /></label>
+          <label>ATR N <input type="number" id="roAtrLen" min="10" max="500" value="200" /></label>
+        </div>
+        <div id="roChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
       </div>
       <div id="optBox">
         <div class="pct-head">
@@ -4520,6 +4563,7 @@ let syncingCrosshair = false;
 function paneCharts() {
   const leiCh = window.MacroRadar && MacroRadar.getLeiPaneChart ? MacroRadar.getLeiPaneChart() : null;
   const orCh = window.OnlineRecursion && OnlineRecursion.getPaneChart ? OnlineRecursion.getPaneChart() : null;
+  // RangeOscillator pane intentionally omitted: shorter series; synced one-way from price.
   return [priceChart, lowerChart, optChart, pctRChart, rsiStochChart, rsxChart, haChart, leiCh, orCh].filter(Boolean);
 }
 function paneSeriesOf(chart) {
@@ -4755,6 +4799,7 @@ const MODE_BADGES = [
   ["or", () => !!(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn()), "Online Recursion"],
   ["pt", () => !!(window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn()), "Режим (след)"],
   ["zc", () => !!(window.ZoneClusters && ZoneClusters.isOn && ZoneClusters.isOn()), "Кластеры цен"],
+  ["ro", () => !!(window.RangeOscillator && RangeOscillator.isOn && RangeOscillator.isOn()), "Range Osc"],
   ["rsx", () => rsxOn, "RSX"],
   ["ha", () => haOn, "Heikin-Ashi"],
 ];
@@ -4770,6 +4815,7 @@ function anyIndicatorOn() {
     || !!(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn())
     || !!(window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn())
     || !!(window.ZoneClusters && ZoneClusters.isOn && ZoneClusters.isOn())
+    || !!(window.RangeOscillator && RangeOscillator.isOn && RangeOscillator.isOn())
     || gann9On || gann18On || borodenOn || elliottOn || optOn;
 }
 function toggleFullscreen(force) {
@@ -5766,7 +5812,7 @@ function clearAllIndicators() {
   borodenOn = false;
   elliottOn = false;
   optOn = false;
-  ["btnKennedy","btnDonch","btnPctR","btnRsiStoch","btnRsx","btnHa","btnHill","btnFair","btnPlummer","btnGann9","btnGann18","btnBoroden","btnElliott","btnOpt","btnLeiBasement","btnMacroLei","btnOnlineRecursion","btnPhaseTrail","btnZoneClusters"].forEach((id) => {
+  ["btnKennedy","btnDonch","btnPctR","btnRsiStoch","btnRsx","btnHa","btnHill","btnFair","btnPlummer","btnGann9","btnGann18","btnBoroden","btnElliott","btnOpt","btnLeiBasement","btnMacroLei","btnOnlineRecursion","btnPhaseTrail","btnZoneClusters","btnRangeOsc"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.remove("active");
   });
@@ -5774,7 +5820,7 @@ function clearAllIndicators() {
   clearTrackedPriceLines();
   clearIndicatorOverlays();
   try { if (typeof priceSeries.setMarkers === "function") priceSeries.setMarkers([]); } catch (e) {}
-  [optBox, pctRBox, rsiStochBox, rsxBox, haBox, document.getElementById("leiBox"), document.getElementById("orBox"), document.getElementById("ptBox"), document.getElementById("zcBox")].forEach((box) => { if (box) box.style.display = "none"; });
+  [optBox, pctRBox, rsiStochBox, rsxBox, haBox, document.getElementById("leiBox"), document.getElementById("orBox"), document.getElementById("ptBox"), document.getElementById("zcBox"), document.getElementById("roBox")].forEach((box) => { if (box) box.style.display = "none"; });
   ["btnMacroLei", "btnLeiBasement"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.remove("active");
@@ -5783,6 +5829,7 @@ function clearAllIndicators() {
   if (window.OnlineRecursion && OnlineRecursion.setOn) OnlineRecursion.setOn(false);
   if (window.PhaseTrail && PhaseTrail.setOn) PhaseTrail.setOn(false);
   if (window.ZoneClusters && ZoneClusters.setOn) ZoneClusters.setOn(false);
+  if (window.RangeOscillator && RangeOscillator.setOn) RangeOscillator.setOn(false);
   if (lowerEl) lowerEl.style.display = "";
   refreshActiveBadges();
   if (explainBoard) explainBoard.style.display = "none";
@@ -6202,6 +6249,10 @@ function clearIndicatorOverlays() {
   const zcBoxEl = document.getElementById("zcBox");
   if (zcBoxEl && !(window.ZoneClusters && ZoneClusters.isOn && ZoneClusters.isOn())) {
     zcBoxEl.style.display = "none";
+  }
+  const roBoxEl = document.getElementById("roBox");
+  if (roBoxEl && !(window.RangeOscillator && RangeOscillator.isOn && RangeOscillator.isOn())) {
+    roBoxEl.style.display = "none";
   }
   haBox.classList.remove("ha-bull", "ha-bear");
   fairModeEl.style.display = fairOn ? "flex" : "none";
@@ -7637,6 +7688,10 @@ function resizeAllCharts() {
   if (window.PhaseTrail && PhaseTrail.resizePane && ptChartEl && ptChartEl.offsetParent) {
     PhaseTrail.resizePane(paneH);
   }
+  const roChartEl = document.getElementById("roChart");
+  if (window.RangeOscillator && RangeOscillator.resizePane && roChartEl && roChartEl.offsetParent) {
+    RangeOscillator.resizePane(paneH);
+  }
   try {
     syncDrawOverlaySize(drawSurface("main"));
     syncDrawOverlaySize(drawSurface("ps"));
@@ -7696,6 +7751,9 @@ function showTicker(ticker) {
   if (window.ZoneClusters && ZoneClusters.isOn && ZoneClusters.isOn() && ZoneClusters.render) {
     ZoneClusters.render(bars);
   }
+  if (window.RangeOscillator && RangeOscillator.isOn && RangeOscillator.isOn() && RangeOscillator.render) {
+    RangeOscillator.render(bars);
+  }
   renderKennedySummary(bars);
   refreshExplainVisibility();
   if (typeof priceSeries.setMarkers === "function") priceSeries.setMarkers(markers);
@@ -7742,6 +7800,9 @@ function showTicker(ticker) {
     }
     if (window.ZoneClusters && ZoneClusters.isOn && ZoneClusters.isOn() && ZoneClusters.render) {
       ZoneClusters.render(bars);
+    }
+    if (window.RangeOscillator && RangeOscillator.isOn && RangeOscillator.isOn() && RangeOscillator.render) {
+      RangeOscillator.render(bars);
     }
   });
   listEl.innerHTML = `<h2 style="font-size:14px;margin:12px 0 6px">${esc(ticker)}</h2>`
@@ -8819,6 +8880,7 @@ __MACRO_RADAR_SCRIPT__
 __ONLINE_RECURSION_SCRIPT__
 __PHASE_TRAIL_SCRIPT__
 __ZONE_CLUSTERS_SCRIPT__
+__RANGE_OSC_SCRIPT__
 __BOND_AGENT_SCRIPT__
 __RRG_AGENT_SCRIPT__
 </body>

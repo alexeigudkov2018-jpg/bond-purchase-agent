@@ -1,0 +1,86 @@
+/* Range Oscillator — stripped Zeiierman core */
+#roBox {
+  display: none;
+  margin-top: 8px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+  padding: 8px;
+}
+#roBox .pct-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+#roBox .pct-head h3 {
+  margin: 0;
+  font-size: 13px;
+}
+#roControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+#roControls label {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10px;
+  color: var(--muted);
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+#roControls input[type="number"] {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  padding: 3px 6px;
+  width: 64px;
+}
+.ro-verdict {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  padding: 10px 12px;
+  margin-bottom: 6px;
+}
+.ro-verdict-main {
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--ink);
+  line-height: 1.25;
+}
+.ro-verdict-sub {
+  margin-top: 4px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  color: var(--muted);
+}
+.ro-verdict.ro-up {
+  border-left: 4px solid var(--up, #1F7A6C);
+}
+.ro-verdict.ro-down {
+  border-left: 4px solid var(--down, #A62626);
+}
+.ro-verdict.ro-flat {
+  border-left: 4px solid var(--blue, #1D3E6E);
+}
+.ro-howto {
+  font-size: 11px;
+  color: var(--muted);
+  margin: 0 0 6px;
+  line-height: 1.35;
+}
+#roChart {
+  height: 160px;
+  border: 1px solid var(--rule);
+  background: var(--chart-bg);
+  position: relative;
+}
+.chart-workspace.is-fullscreen #roChart {
+  height: 170px;
+}
