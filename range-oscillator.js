@@ -13,7 +13,7 @@
     on: false,
     length: 50,
     mult: 2.0,
-    atrLen: 200,
+    atrLen: 100,
     paneChart: null,
     paneSeries: null,
     zeroLine: null,
@@ -125,43 +125,55 @@
     const opts = options || {};
     const length = Math.max(2, Number(opts.length) || 50);
     const mult = Math.max(0.1, Number(opts.mult) || 2);
-    const atrLen = Math.max(2, Number(opts.atrLen) || 200);
+    const atrLen = Math.max(2, Number(opts.atrLen) || 100);
     const atr = atrSeries(bars, atrLen);
     const maPts = [];
     const oscPts = [];
     const upperPts = [];
     const lowerPts = [];
+    // Aligned 1:1 with candle times so the pane shares the price time axis.
+    const aligned = [];
 
     for (let i = 0; i < bars.length; i += 1) {
-      if (i < length) continue;
-      let sumW = 0;
-      let sumWC = 0;
-      let ok = true;
-      for (let k = 0; k < length; k += 1) {
-        const idx = i - k;
-        const c0 = num(bars[idx].close);
-        const c1 = num(bars[idx - 1].close);
-        if (c0 == null || c1 == null || c1 === 0) {
-          ok = false;
-          break;
-        }
-        const w = Math.abs(c0 - c1) / c1;
-        sumW += w;
-        sumWC += c0 * w;
-      }
-      if (!ok || sumW === 0) continue;
-      const ma = sumWC / sumW;
-      const a = atr[i];
-      if (a == null || a <= 0) continue;
-      const rangeATR = a * mult;
-      const c = num(bars[i].close);
-      if (c == null) continue;
-      const osc = (100 * (c - ma)) / rangeATR;
       const t = bars[i].time;
-      maPts.push({ time: t, value: ma });
-      oscPts.push({ time: t, value: osc });
-      upperPts.push({ time: t, value: ma + rangeATR });
-      lowerPts.push({ time: t, value: ma - rangeATR });
+      let oscVal = null;
+      if (i >= length) {
+        let sumW = 0;
+        let sumWC = 0;
+        let ok = true;
+        for (let k = 0; k < length; k += 1) {
+          const idx = i - k;
+          const c0 = num(bars[idx].close);
+          const c1 = num(bars[idx - 1].close);
+          if (c0 == null || c1 == null || c1 === 0) {
+            ok = false;
+            break;
+          }
+          const w = Math.abs(c0 - c1) / c1;
+          sumW += w;
+          sumWC += c0 * w;
+        }
+        if (ok && sumW !== 0) {
+          const ma = sumWC / sumW;
+          const a = atr[i];
+          const c = num(bars[i].close);
+          if (a != null && a > 0 && c != null) {
+            const rangeATR = a * mult;
+            oscVal = (100 * (c - ma)) / rangeATR;
+            maPts.push({ time: t, value: ma });
+            oscPts.push({ time: t, value: oscVal });
+            upperPts.push({ time: t, value: ma + rangeATR });
+            lowerPts.push({ time: t, value: ma - rangeATR });
+          }
+        }
+      }
+      // Always push a slot for this candle time (transparent placeholder while warming up).
+      aligned.push({
+        time: t,
+        value: oscVal == null ? 0 : oscVal,
+        color: oscVal == null ? "rgba(0,0,0,0)" : null,
+        ready: oscVal != null,
+      });
     }
 
     const last = oscPts.length ? oscPts[oscPts.length - 1] : null;
@@ -169,6 +181,7 @@
     const lastClose = bars.length ? num(bars[bars.length - 1].close) : null;
     return {
       osc: oscPts,
+      aligned,
       ma: maPts,
       upper: upperPts,
       lower: lowerPts,
@@ -180,6 +193,7 @@
         lastMa,
         lastClose,
         n: oscPts.length,
+        bars: bars.length,
       },
     };
   }
@@ -247,7 +261,25 @@
     const el = document.getElementById("roChart");
     if (!LC || !el) return null;
     if (RO.paneChart) return RO.paneChart;
-    RO.paneChart = LC.createChart(el, Object.assign(chartBase(160), { height: 160 }));
+    RO.paneChart = LC.createChart(
+      el,
+      Object.assign(chartBase(160), {
+        height: 160,
+        // Locked to price chart — no independent pan/zoom (that made the pane "run away").
+        handleScroll: {
+          mouseWheel: false,
+          pressedMouseMove: false,
+          horzTouchDrag: false,
+          vertTouchDrag: false,
+        },
+        handleScale: {
+          axisPressedMouseMove: false,
+          axisDoubleClickReset: false,
+          mouseWheel: false,
+          pinch: false,
+        },
+      })
+    );
     RO.paneSeries = RO.paneChart.addHistogramSeries({
       priceFormat: { type: "price", precision: 1, minMove: 0.1 },
       base: 0,
@@ -278,8 +310,6 @@
         title: "-100",
       });
     } catch (_) {}
-    // One-way sync only (price → RO). Do NOT bindRangeSync: osc series is shorter
-    // than candles, and a shared logical range would yank the main chart.
     try {
       if (typeof global.bindCrosshairSync === "function") global.bindCrosshairSync(RO.paneChart);
     } catch (_) {}
@@ -299,14 +329,6 @@
     const price = global.priceChart;
     if (!price || !RO.paneChart) return;
     try {
-      // Prefer time range: osc has fewer points than candles, logical indices diverge.
-      const tr = price.timeScale().getVisibleRange && price.timeScale().getVisibleRange();
-      if (tr) {
-        RO.paneChart.timeScale().setVisibleRange(tr);
-      } else {
-        const r = price.timeScale().getVisibleLogicalRange();
-        if (r) RO.paneChart.timeScale().setVisibleLogicalRange(r);
-      }
       const opts = price.timeScale().options ? price.timeScale().options() : null;
       if (opts) {
         RO.paneChart.timeScale().applyOptions({
@@ -314,6 +336,9 @@
           rightOffset: opts.rightOffset,
         });
       }
+      // Aligned series → logical range matches candle indices 1:1.
+      const r = price.timeScale().getVisibleLogicalRange();
+      if (r) RO.paneChart.timeScale().setVisibleLogicalRange(r);
     } catch (_) {}
   }
 
@@ -343,18 +368,25 @@
 
     ensurePane();
     if (RO.paneSeries) {
+      const rows = pack.aligned && pack.aligned.length ? pack.aligned : pack.osc;
       RO.paneSeries.setData(
-        pack.osc.map((p) => ({
+        rows.map((p) => ({
           time: p.time,
           value: p.value,
-          color: colorForOsc(p.value),
+          color: p.color != null ? p.color : colorForOsc(p.value),
         }))
       );
     }
     paintVerdict(explain);
     if (hint) {
       hint.textContent =
-        "len " + RO.length + " · ATR×" + RO.mult + " · ATR(" + RO.atrLen + ")";
+        "len " +
+        RO.length +
+        " · ATR×" +
+        RO.mult +
+        " · ATR(" +
+        RO.atrLen +
+        ") · ось = свечи";
     }
     requestAnimationFrame(() => {
       const el = document.getElementById("roChart");
@@ -364,7 +396,8 @@
         } catch (_) {}
       }
       syncPaneRange();
-      setTimeout(syncPaneRange, 50);
+      setTimeout(syncPaneRange, 40);
+      setTimeout(syncPaneRange, 120);
     });
     try {
       if (typeof global.refreshActiveBadges === "function") global.refreshActiveBadges();

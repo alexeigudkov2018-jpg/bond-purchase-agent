@@ -3630,7 +3630,7 @@ __RRG_AGENT_CSS__
         <div id="roControls">
           <label>Длина <input type="number" id="roLength" min="2" max="300" value="50" /></label>
           <label>ATR× <input type="number" id="roMult" min="0.1" max="10" step="0.1" value="2" /></label>
-          <label>ATR N <input type="number" id="roAtrLen" min="10" max="500" value="200" /></label>
+          <label>ATR N <input type="number" id="roAtrLen" min="10" max="500" value="100" /></label>
         </div>
         <div id="roChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
       </div>
@@ -4563,8 +4563,8 @@ let syncingCrosshair = false;
 function paneCharts() {
   const leiCh = window.MacroRadar && MacroRadar.getLeiPaneChart ? MacroRadar.getLeiPaneChart() : null;
   const orCh = window.OnlineRecursion && OnlineRecursion.getPaneChart ? OnlineRecursion.getPaneChart() : null;
-  // RangeOscillator pane intentionally omitted: shorter series; synced one-way from price.
-  return [priceChart, lowerChart, optChart, pctRChart, rsiStochChart, rsxChart, haChart, leiCh, orCh].filter(Boolean);
+  const roCh = window.RangeOscillator && RangeOscillator.getPaneChart ? RangeOscillator.getPaneChart() : null;
+  return [priceChart, lowerChart, optChart, pctRChart, rsiStochChart, rsxChart, haChart, leiCh, orCh, roCh].filter(Boolean);
 }
 function paneSeriesOf(chart) {
   if (chart === priceChart) return priceSeries;
@@ -4579,6 +4579,9 @@ function paneSeriesOf(chart) {
   }
   if (window.OnlineRecursion && OnlineRecursion.getPaneChart && chart === OnlineRecursion.getPaneChart()) {
     return OnlineRecursion.getPaneSeries ? OnlineRecursion.getPaneSeries() : null;
+  }
+  if (window.RangeOscillator && RangeOscillator.getPaneChart && chart === RangeOscillator.getPaneChart()) {
+    return RangeOscillator.getPaneSeries ? RangeOscillator.getPaneSeries() : null;
   }
   return null;
 }
