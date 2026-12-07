@@ -20,10 +20,12 @@ class PhaseTrailTests(unittest.TestCase):
         self.assertTrue(bd.PHASE_TRAIL_CSS.is_file())
         js = bd.PHASE_TRAIL_JS.read_text(encoding="utf-8")
         self.assertIn("buildSamples", js)
+        self.assertIn("explainState", js)
         self.assertTrue("window.PhaseTrail" in js or "global.PhaseTrail" in js)
         css = bd.PHASE_TRAIL_CSS.read_text(encoding="utf-8")
         self.assertIn("#ptBox", css)
         self.assertIn("#ptChart", css)
+        self.assertIn(".pt-verdict", css)
 
     def test_inline_assets(self):
         css, js = bd._inline_phase_trail_assets()
@@ -41,6 +43,7 @@ class PhaseTrailTests(unittest.TestCase):
         self.assertIn('id="btnPhaseTrail"', html)
         self.assertIn('id="ptBox"', html)
         self.assertIn('id="ptChart"', html)
+        self.assertIn('id="ptVerdict"', html)
         self.assertIn("PhaseTrail.isOn", html)
         self.assertIn("PhaseTrail.render", html)
 
@@ -78,7 +81,7 @@ console.log(JSON.stringify({{ pass: summary.pass, fail: summary.fail, total: sum
         self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
         summary = json.loads(proc.stdout.strip().splitlines()[-1])
         self.assertEqual(summary["fail"], 0)
-        self.assertGreaterEqual(summary["pass"], 5)
+        self.assertGreaterEqual(summary["pass"], 7)
 
 
 if __name__ == "__main__":

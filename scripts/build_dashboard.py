@@ -3468,7 +3468,7 @@ __RRG_AGENT_CSS__
             <button type="button" data-mode="ha" id="btnHa">Подвал: Heikin-Ashi</button>
             <button type="button" data-mode="lei" id="btnLeiBasement">Подвал: Макро LEI</button>
             <button type="button" data-mode="or" id="btnOnlineRecursion">Подвал: Online Recursion</button>
-            <button type="button" data-mode="pt" id="btnPhaseTrail">Подвал: Phase Trail</button>
+            <button type="button" data-mode="pt" id="btnPhaseTrail">Подвал: Режим (след)</button>
             <button type="button" data-mode="clear" id="btnClearModes">Очистить всё</button>
           </div>
         </div>
@@ -3526,20 +3526,25 @@ __RRG_AGENT_CSS__
       </div>
       <div id="ptBox">
         <div class="pct-head">
-          <h3 id="ptTitle">Подвал · Phase Trail (u×v)</h3>
-          <span class="meta" id="ptHint">фазовый след двух рядов</span>
+          <h3 id="ptTitle">Подвал · Режим рынка</h3>
+          <span class="meta" id="ptHint">читайте строку «Сейчас», не кашу линий</span>
         </div>
+        <div id="ptVerdict" class="pt-verdict pt-flat">
+          <div class="pt-verdict-main">Сейчас: —</div>
+          <div class="pt-verdict-sub">включите режим на тикере со свечами</div>
+        </div>
+        <p class="pt-howto">Кружок = сегодня. Влево = ниже среднего / минус · вправо = выше / плюс · вверх = шумно · вниз = тихо. Клубок = обычные дни.</p>
         <div id="ptControls">
-          <label>Pair
+          <label>Пара
             <select id="ptPair">
-              <option value="innov_disp" selected>OR Innov × Disp</option>
-              <option value="ret_vol">Return × Vol</option>
+              <option value="innov_disp" selected>Сюрприз × Шум</option>
+              <option value="ret_vol">Доходность × Вола</option>
               <option value="rsi_pctr">RSI × %R</option>
             </select>
           </label>
-          <label>Cap <input type="number" id="ptCapacity" min="20" max="500" value="200" /></label>
-          <label>N <input type="number" id="ptSpan" min="1" max="200" value="20" /></label>
-          <label><input type="checkbox" id="ptRolling" checked /> Rolling bounds</label>
+          <label>Дней <input type="number" id="ptCapacity" min="20" max="500" value="200" /></label>
+          <label>Сглаж. N <input type="number" id="ptSpan" min="1" max="200" value="20" /></label>
+          <label><input type="checkbox" id="ptRolling" checked /> авто-шкала</label>
         </div>
         <div id="ptChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
       </div>
@@ -4705,7 +4710,7 @@ const MODE_BADGES = [
   ["rsistoch", () => rsiStochOn, "RSI/Stoch"],
   ["lei", () => !!(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn()), "Макро LEI"],
   ["or", () => !!(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn()), "Online Recursion"],
-  ["pt", () => !!(window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn()), "Phase Trail"],
+  ["pt", () => !!(window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn()), "Режим (след)"],
   ["rsx", () => rsxOn, "RSX"],
   ["ha", () => haOn, "Heikin-Ashi"],
 ];

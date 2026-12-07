@@ -1,4 +1,4 @@
-/* Phase Trail — Trail3D-inspired (u,v) cage */
+/* Phase Trail — readable regime strip + soft (u,v) cage */
 #ptBox {
   display: none;
   margin-top: 8px;
@@ -23,6 +23,7 @@
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
+  margin-bottom: 6px;
 }
 #ptControls label {
   font-family: "JetBrains Mono", Consolas, monospace;
@@ -41,8 +42,42 @@
   color: var(--ink);
   padding: 3px 6px;
 }
+.pt-verdict {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  padding: 10px 12px;
+  margin-bottom: 6px;
+}
+.pt-verdict-main {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  line-height: 1.25;
+}
+.pt-verdict-sub {
+  margin-top: 4px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  color: var(--muted);
+}
+.pt-verdict.pt-up {
+  border-left: 4px solid var(--up, #1F7A6C);
+}
+.pt-verdict.pt-down {
+  border-left: 4px solid var(--down, #A62626);
+}
+.pt-verdict.pt-flat {
+  border-left: 4px solid var(--blue, #1D3E6E);
+}
+.pt-howto {
+  font-size: 11px;
+  color: var(--muted);
+  margin: 0 0 6px;
+  line-height: 1.35;
+}
 #ptChart {
-  height: 220px;
+  height: 200px;
   border: 1px solid var(--rule);
   background: var(--chart-bg);
   position: relative;
@@ -54,5 +89,5 @@
   height: 100%;
 }
 .chart-workspace.is-fullscreen #ptChart {
-  height: 240px;
+  height: 220px;
 }

@@ -10,7 +10,7 @@
   "use strict";
 
   const PT = {
-    version: "1.0.0",
+    version: "1.1.0",
     on: false,
     pair: "innov_disp", // innov_disp | ret_vol | rsi_pctr
     capacity: 200,
@@ -18,15 +18,166 @@
     rollingBounds: true,
     samples: [],
     lastMeta: null,
+    lastExplain: null,
     canvas: null,
     ctx: null,
   };
 
   const PAIR_LABELS = {
-    innov_disp: { u: "Innovation", v: "Dispersion", title: "OR Innov × Disp" },
-    ret_vol: { u: "Log return", v: "|return| EW", title: "Return × Vol" },
-    rsi_pctr: { u: "RSI(14)", v: "%R(14)", title: "RSI × %R" },
+    innov_disp: {
+      u: "ниже ← · → выше среднего",
+      v: "шум",
+      title: "Сюрприз × Шум",
+      uShort: "сюрприз",
+      vShort: "шум",
+    },
+    ret_vol: {
+      u: "падение ← · → рост",
+      v: "вола",
+      title: "Доходность × Вола",
+      uShort: "день",
+      vShort: "вола",
+    },
+    rsi_pctr: {
+      u: "RSI слабо ← · → сильно",
+      v: "%R",
+      title: "RSI × %R",
+      uShort: "RSI",
+      vShort: "%R",
+    },
   };
+
+  function median(arr) {
+    if (!arr.length) return 0;
+    const a = arr.slice().sort((x, y) => x - y);
+    const m = (a.length - 1) / 2;
+    return (a[Math.floor(m)] + a[Math.ceil(m)]) / 2;
+  }
+
+  function percentile(arr, p) {
+    if (!arr.length) return 0;
+    const a = arr.slice().sort((x, y) => x - y);
+    const i = clamp(p, 0, 1) * (a.length - 1);
+    const lo = Math.floor(i);
+    const hi = Math.ceil(i);
+    if (lo === hi) return a[lo];
+    return a[lo] + (a[hi] - a[lo]) * (i - lo);
+  }
+
+  /**
+   * Plain-Russian readout of the latest (u,v) vs the trail cloud.
+   * This is the primary UX — the canvas is supporting context.
+   */
+  function explainState(samples, pair) {
+    const empty = {
+      tone: "flat",
+      headline: "Нет данных",
+      detail: "Выберите тикер со свечами",
+      direction: "—",
+      noise: "—",
+      place: "—",
+    };
+    if (!samples || samples.length < 5) return empty;
+
+    const last = samples[samples.length - 1];
+    const us = samples.map((s) => s.u);
+    const vs = samples.map((s) => s.v);
+    const uMed = median(us);
+    const vMed = median(vs);
+    const uP30 = percentile(us, 0.3);
+    const uP70 = percentile(us, 0.7);
+    const vP30 = percentile(vs, 0.3);
+    const vP70 = percentile(vs, 0.7);
+
+    let direction;
+    let tone;
+    if (pair === "rsi_pctr") {
+      if (last.u >= 70) {
+        direction = "RSI сильный (зона силы)";
+        tone = "up";
+      } else if (last.u <= 30) {
+        direction = "RSI слабый (зона слабости)";
+        tone = "down";
+      } else {
+        direction = "RSI в середине";
+        tone = "flat";
+      }
+    } else {
+      // innov / return: sign first, then strength vs cloud
+      const neg = last.u < -1e-6;
+      const pos = last.u > 1e-6;
+      const strongDown = last.u <= uP30;
+      const strongUp = last.u >= uP70;
+      if (pair === "ret_vol") {
+        if (strongDown || (neg && last.u < uMed)) {
+          direction = strongDown ? "день сильно в минусе" : "день в минусе";
+          tone = "down";
+        } else if (strongUp || (pos && last.u > uMed)) {
+          direction = strongUp ? "день сильно в плюсе" : "день в плюсе";
+          tone = "up";
+        } else {
+          direction = "день около нуля";
+          tone = "flat";
+        }
+      } else if (strongDown || (neg && last.u < uMed)) {
+        direction = strongDown ? "ниже своего среднего" : "чуть ниже среднего";
+        tone = "down";
+      } else if (strongUp || (pos && last.u > uMed)) {
+        direction = strongUp ? "выше своего среднего" : "чуть выше среднего";
+        tone = "up";
+      } else {
+        direction = "около своего среднего";
+        tone = "flat";
+      }
+    }
+
+    let noise;
+    if (last.v <= vP30) noise = "тихо";
+    else if (last.v >= vP70) noise = "шумно";
+    else noise = "шум обычный";
+
+    // Where is head vs cloud centroid
+    let su = 0;
+    let sv = 0;
+    samples.forEach((s) => {
+      su += s.u;
+      sv += s.v;
+    });
+    const cu = su / samples.length;
+    const cv = sv / samples.length;
+    const dists = samples.map((s) => {
+      const du = s.u - cu;
+      const dv = s.v - cv;
+      return Math.sqrt(du * du + dv * dv);
+    });
+    const dLast = Math.sqrt((last.u - cu) * (last.u - cu) + (last.v - cv) * (last.v - cv));
+    const dP80 = percentile(dists, 0.8);
+    const dP50 = percentile(dists, 0.5);
+    let place;
+    if (dLast >= dP80) place = "у края облака (нетипичный день)";
+    else if (dLast <= dP50) place = "внутри облака (обычный день)";
+    else place = "в облаке";
+
+    const headline = "Сейчас: " + direction + " · " + noise;
+    let detail;
+    if (place.indexOf("края") >= 0) {
+      detail = place + " · режим может меняться";
+    } else {
+      detail = place + " · режим как у последних " + samples.length + " дней";
+    }
+
+    return {
+      tone,
+      headline,
+      detail,
+      direction,
+      noise,
+      place,
+      u: last.u,
+      v: last.v,
+      n: samples.length,
+    };
+  }
 
   function pageData() {
     try {
@@ -276,6 +427,19 @@
     };
   }
 
+  function paintVerdict(explain) {
+    const el = document.getElementById("ptVerdict");
+    if (!el) return;
+    const ex = explain || { tone: "flat", headline: "—", detail: "" };
+    el.className = "pt-verdict pt-" + (ex.tone || "flat");
+    el.innerHTML =
+      '<div class="pt-verdict-main">' +
+      String(ex.headline || "—") +
+      '</div><div class="pt-verdict-sub">' +
+      String(ex.detail || "") +
+      "</div>";
+  }
+
   function drawScene(pack) {
     resizeCanvas();
     const ctx = PT.ctx;
@@ -288,17 +452,15 @@
     const muted = themeColor("--muted", "#5C4F38");
     const rule = themeColor("--rule", "#B89856");
     const trailCol = themeColor("--warn", "#C47A1A");
-    const uProj = "rgba(29,62,110,0.45)";
-    const vProj = "rgba(166,38,38,0.4)";
 
     ctx.clearRect(0, 0, cssW, cssH);
     ctx.fillStyle = paper;
     ctx.fillRect(0, 0, cssW, cssH);
 
-    const padL = 44;
-    const padR = 12;
-    const padT = 14;
-    const padB = 28;
+    const padL = 52;
+    const padR = 14;
+    const padT = 18;
+    const padB = 30;
     const box = { x: padL, y: padT, w: cssW - padL - padR, h: cssH - padT - padB };
     if (box.w < 40 || box.h < 40) return;
 
@@ -306,54 +468,46 @@
     const b = boundsOf(samples, PT.rollingBounds);
     drawCage(ctx, box, ink, rule);
 
-    // axis labels
+    // Quadrant corner hints (readable map of the cage)
+    ctx.fillStyle = muted;
+    ctx.globalAlpha = 0.55;
+    ctx.font = '10px "JetBrains Mono", Consolas, monospace';
+    ctx.textAlign = "left";
+    ctx.fillText("↑ шумно", box.x + 6, box.y + 12);
+    ctx.textAlign = "right";
+    ctx.fillText("↑ шумно", box.x + box.w - 6, box.y + 12);
+    ctx.textAlign = "left";
+    ctx.fillText("← ниже", box.x + 6, box.y + box.h - 8);
+    ctx.textAlign = "right";
+    ctx.fillText("выше →", box.x + box.w - 6, box.y + box.h - 8);
+    ctx.globalAlpha = 1;
+
     const labels = pack.labels || PAIR_LABELS.innov_disp;
     ctx.fillStyle = muted;
     ctx.font = '10px "JetBrains Mono", Consolas, monospace';
     ctx.textAlign = "center";
-    ctx.fillText(labels.u + " →", box.x + box.w / 2, cssH - 8);
+    ctx.fillText(labels.u, box.x + box.w / 2, cssH - 8);
     ctx.save();
-    ctx.translate(12, box.y + box.h / 2);
+    ctx.translate(14, box.y + box.h / 2);
     ctx.rotate(-Math.PI / 2);
-    ctx.fillText("↑ " + labels.v, 0, 0);
+    ctx.fillText("↑ " + labels.v + " · ↓ тихо", 0, 0);
     ctx.restore();
 
     if (samples.length < 2) {
       ctx.fillStyle = muted;
       ctx.textAlign = "center";
-      ctx.fillText("Недостаточно точек для следа", box.x + box.w / 2, box.y + box.h / 2);
+      ctx.fillText("Мало точек — нужен тикер со свечами", box.x + box.w / 2, box.y + box.h / 2);
       return;
     }
 
     const pts = samples.map((s) => mapPoint(s, b, box));
 
-    // floor / wall projections (Trail3D-style shadows)
-    ctx.save();
-    ctx.strokeStyle = uProj;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    pts.forEach((p, i) => {
-      const y = box.y + box.h;
-      if (i === 0) ctx.moveTo(p.x, y);
-      else ctx.lineTo(p.x, y);
-    });
-    ctx.stroke();
-    ctx.strokeStyle = vProj;
-    ctx.beginPath();
-    pts.forEach((p, i) => {
-      const x = box.x;
-      if (i === 0) ctx.moveTo(x, p.y);
-      else ctx.lineTo(x, p.y);
-    });
-    ctx.stroke();
-    ctx.restore();
-
-    // main trail with age fade
+    // Soft trail (context only)
     for (let i = 1; i < pts.length; i += 1) {
       const age = i / (pts.length - 1);
       ctx.strokeStyle = trailCol;
-      ctx.globalAlpha = 0.2 + 0.8 * age;
-      ctx.lineWidth = 1 + age;
+      ctx.globalAlpha = 0.12 + 0.45 * age;
+      ctx.lineWidth = 1 + 0.6 * age;
       ctx.beginPath();
       ctx.moveTo(pts[i - 1].x, pts[i - 1].y);
       ctx.lineTo(pts[i].x, pts[i].y);
@@ -361,24 +515,33 @@
     }
     ctx.globalAlpha = 1;
 
-    // head
+    // Head — large and obvious
     const head = pts[pts.length - 1];
-    ctx.fillStyle = themeColor("--up", "#1F7A6C");
+    const explain = pack.explain || explainState(samples, pack.pair || PT.pair);
+    const headCol =
+      explain.tone === "up"
+        ? themeColor("--up", "#1F7A6C")
+        : explain.tone === "down"
+          ? themeColor("--down", "#A62626")
+          : themeColor("--blue", "#1D3E6E");
+    ctx.fillStyle = "rgba(28,25,21,0.12)";
     ctx.beginPath();
-    ctx.arc(head.x, head.y, 4, 0, Math.PI * 2);
+    ctx.arc(head.x, head.y, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = headCol;
+    ctx.beginPath();
+    ctx.arc(head.x, head.y, 6, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = ink;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // last sample readout
-    const last = samples[samples.length - 1];
-    ctx.fillStyle = muted;
+    ctx.fillStyle = ink;
+    ctx.font = '11px "JetBrains Mono", Consolas, monospace';
     ctx.textAlign = "left";
-    ctx.font = '10px "JetBrains Mono", Consolas, monospace';
-    const uTxt = last.u.toFixed(4);
-    const vTxt = last.v.toFixed(4);
-    ctx.fillText("n=" + samples.length + "  u=" + uTxt + "  v=" + vTxt, box.x + 4, box.y + 12);
+    const tagX = Math.min(head.x + 10, box.x + box.w - 48);
+    const tagY = Math.max(head.y - 10, box.y + 14);
+    ctx.fillText("СЕЙЧАС", tagX, tagY);
   }
 
   function render(bars) {
@@ -391,7 +554,12 @@
     const src = bars && bars.length ? bars : activeBars();
     if (box) box.style.display = "block";
     if (!src.length) {
-      if (hint) hint.textContent = "Нет свечей для Phase Trail";
+      if (hint) hint.textContent = "Нет свечей";
+      paintVerdict({
+        tone: "flat",
+        headline: "Нет данных",
+        detail: "Выберите тикер со свечами",
+      });
       return null;
     }
     const pack = buildSamples(src, {
@@ -399,18 +567,16 @@
       capacity: PT.capacity,
       span: PT.span,
     });
+    const explain = explainState(pack.samples, PT.pair);
+    pack.explain = explain;
     PT.samples = pack.samples;
     PT.lastMeta = pack;
+    PT.lastExplain = explain;
     drawScene(pack);
+    paintVerdict(explain);
     if (hint) {
       const lab = pack.labels || PAIR_LABELS[PT.pair];
-      hint.textContent =
-        (lab.title || PT.pair) +
-        " · cap " +
-        PT.capacity +
-        " · n " +
-        pack.samples.length +
-        (PT.rollingBounds ? " · rolling bounds" : "");
+      hint.textContent = (lab.title || PT.pair) + " · смотри зелёный/красный кружок «СЕЙЧАС»";
     }
     try {
       if (typeof global.refreshActiveBadges === "function") global.refreshActiveBadges();
@@ -531,6 +697,10 @@
     const b = boundsOf(packRet.samples, true);
     check("bounds finite", Number.isFinite(b.uMin) && b.uMax > b.uMin);
 
+    const ex = explainState(packRet.samples, "ret_vol");
+    check("explain headline", !!(ex && ex.headline && ex.headline.indexOf("Сейчас:") === 0), ex.headline);
+    check("explain tone", ["up", "down", "flat"].indexOf(ex.tone) >= 0, ex.tone);
+
     const summary = {
       pass: results.filter((r) => r.ok).length,
       fail: results.filter((r) => !r.ok).length,
@@ -552,6 +722,7 @@
   global.PhaseTrail = {
     version: PT.version,
     buildSamples,
+    explainState,
     render,
     setOn,
     toggle,
@@ -566,6 +737,7 @@
       rollingBounds: PT.rollingBounds,
       n: PT.samples.length,
       lastMeta: PT.lastMeta,
+      lastExplain: PT.lastExplain,
     }),
   };
 })(typeof window !== "undefined" ? window : globalThis);
