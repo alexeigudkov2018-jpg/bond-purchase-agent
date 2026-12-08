@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -13,7 +14,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[1]
 CACHE_DIR = Path(os.environ.get("MOEX_CACHE", "/tmp/moex_morning_cache"))
 USE_CACHE_ONLY = "--cache-only" in sys.argv
-REPORT_DATE = date(2026, 12, 4)
+REPORT_DATE = datetime.now(ZoneInfo("Europe/Moscow")).date()
 SESSION = None  # определим по IMOEX
 
 INDEX_URL = "https://iss.moex.com/iss/history/engines/stock/markets/index/securities/{secid}.json"
@@ -79,24 +80,46 @@ FRACTIONS = [
     ("MOEXBTC", "IMOEX", "MOEXBTC / IMOEX"),
 ]
 
-def fetch_json(url: str, timeout: int = 35) -> dict:
+def fetch_json(url: str, timeout: int = 12) -> dict:
+    """Один короткий HTTPS, затем HTTP. Утренний слот упирался в таймаут TLS."""
     last_exc: Exception | None = None
-    for attempt in range(5):
-        try:
-            proc = subprocess.run(
-                ["curl", "-4", "-k", "-sS", "--max-time", str(timeout), url],
-                capture_output=True,
-                check=False,
-            )
-            if proc.returncode != 0:
-                raise RuntimeError(proc.stderr.decode("utf-8", errors="replace")[:200])
-            raw = proc.stdout
-            if raw.startswith(b"\xef\xbb\xbf"):
-                raw = raw[3:]
-            return json.loads(raw.decode("utf-8"))
-        except Exception as exc:  # noqa: BLE001
-            last_exc = exc
+    urls = [url]
+    if url.startswith("https://"):
+        urls.append("http://" + url[len("https://") :])
+    for candidate in urls:
+        # HTTP пробуем дважды: под пачкой запросов первая попытка иногда молчит 12 с.
+        tries = 1 if candidate.startswith("https://") else 2
+        for _attempt in range(tries):
+            try:
+                proc = subprocess.run(
+                    [
+                        "curl",
+                        "-4",
+                        "-k",
+                        "-sS",
+                        "--connect-timeout",
+                        "4",
+                        "--max-time",
+                        str(timeout),
+                        candidate,
+                    ],
+                    capture_output=True,
+                    check=False,
+                )
+                if proc.returncode != 0:
+                    raise RuntimeError(proc.stderr.decode("utf-8", errors="replace")[:200])
+                raw = proc.stdout
+                if raw.startswith(b"\xef\xbb\xbf"):
+                    raw = raw[3:]
+                return json.loads(raw.decode("utf-8"))
+            except Exception as exc:  # noqa: BLE001
+                last_exc = exc
     raise RuntimeError(f"fetch failed: {url}: {last_exc}")
+
+
+def _write_cache(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
 
 
 def _load_history_block(secid: str, block: str = "history") -> dict:
@@ -118,7 +141,10 @@ def load_history_index(secid: str, start: str = "2026-09-01") -> list[tuple[str,
             f"{INDEX_URL.format(secid=secid)}?from={start}&iss.meta=off&iss.only=history"
             "&history.columns=TRADEDATE,CLOSE,TRADINGSESSION"
         )
+        if USE_CACHE_ONLY:
+            raise FileNotFoundError(f"нет кэша {cache_path}")
         data = fetch_json(url)
+        _write_cache(cache_path, data)
     cols = data["history"]["columns"]
     di = cols.index("TRADEDATE")
     ci = cols.index("CLOSE")
@@ -147,7 +173,10 @@ def load_fx(secid: str, start: str = "2026-09-01") -> list[tuple[str, float]]:
             f"{FX_URL.format(secid=secid)}?from={start}&iss.meta=off&iss.only=history"
             "&history.columns=TRADEDATE,CLOSE,NUMTRADES,VALUE"
         )
+        if USE_CACHE_ONLY:
+            raise FileNotFoundError(f"нет кэша {cache_path}")
         data = fetch_json(url)
+        _write_cache(cache_path, data)
     cols = data["history"]["columns"]
     di, ci = cols.index("TRADEDATE"), cols.index("CLOSE")
     out: dict[str, float] = {}
@@ -227,6 +256,7 @@ def fetch_marketdata_index() -> dict[str, dict]:
     else:
         url = f"{MD_INDEX}?iss.meta=off&iss.only=marketdata&marketdata.columns=SECID,TRADEDATE,CURRENTVALUE,TIME,MONTHCHANGEPRC,YEARCHANGEPRC,TRADINGSESSION"
         data = fetch_json(url)
+        _write_cache(cache_path, data)
     cols = data["marketdata"]["columns"]
     out = {}
     for row in data["marketdata"]["data"]:
@@ -245,6 +275,7 @@ def fetch_zcyc(session: str) -> tuple[dict[float, float], str | None]:
     else:
         url = f"{ZCYC_URL}?date={session}&iss.meta=off&iss.only=yearyields"
         data = fetch_json(url)
+        _write_cache(cache_path, data)
     cols = data["yearyields"]["columns"]
     pi, vi, ti = cols.index("period"), cols.index("value"), cols.index("tradetime")
     pts: dict[float, float] = {}
@@ -268,23 +299,31 @@ def fetch_tqcb_day(session: str) -> list[dict]:
         return [dict(zip(cols, row)) for row in data["history"]["data"]]
     if USE_CACHE_ONLY:
         return []
-    rows: list[dict] = []
-    start = 0
-    for _ in range(8):
+    def page(start: int) -> dict:
         url = (
             f"{TQCB_URL}?date={session}&boardid=TQCB&start={start}&iss.meta=off&iss.only=history"
             "&history.columns=SECID,SHORTNAME,TRADEDATE,LEGALCLOSEPRICE,CLOSE,YIELDCLOSE,DURATION,VALUE,NUMTRADES"
         )
-        data = fetch_json(url)
+        return fetch_json(url)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        pages = list(pool.map(page, range(0, 800, 100)))
+    rows: list[dict] = []
+    cols: list = []
+    raw_rows: list = []
+    for data in pages:
         block = data.get("history", {})
-        if not block.get("data"):
+        chunk = block.get("data") or []
+        if not chunk:
             break
-        cols = block["columns"]
-        for row in block["data"]:
+        cols = block.get("columns") or cols
+        raw_rows.extend(chunk)
+        for row in chunk:
             rows.append(dict(zip(cols, row)))
-        if len(block["data"]) < 100:
+        if len(chunk) < 100:
             break
-        start += 100
+    if cols and raw_rows:
+        _write_cache(cache_path, {"history": {"columns": cols, "data": raw_rows}})
     return rows
 
 
@@ -308,12 +347,18 @@ def interp_zcyc(pts: dict[float, float], duration_days: float) -> float | None:
 def main() -> int:
     global SESSION
     histories: dict[str, list[tuple[str, float]]] = {}
-    for sec in ALL_INDEX:
+
+    def _one(sec: str) -> tuple[str, list[tuple[str, float]], str | None]:
         try:
-            histories[sec] = load_history_index(sec)
+            return sec, load_history_index(sec), None
         except Exception as exc:  # noqa: BLE001
-            print(f"WARN {sec}: {exc}", file=sys.stderr)
-            histories[sec] = []
+            return sec, [], str(exc)
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for sec, rows, err in pool.map(_one, ALL_INDEX):
+            if err:
+                print(f"WARN {sec}: {err}", file=sys.stderr)
+            histories[sec] = rows
 
     if not histories["IMOEX"]:
         print("Нет IMOEX", file=sys.stderr)

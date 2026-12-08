@@ -10,7 +10,8 @@ on:
 
 concurrency:
   group: update-market-terminal
-  cancel-in-progress: false
+  # Зависшая утренняя сборка не должна занимать слот до вечера.
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -18,6 +19,8 @@ permissions:
 jobs:
   build-and-publish:
     runs-on: ubuntu-latest
+    # Раньше шаг висел до лимита 6 часов и отменялся до commit.
+    timeout-minutes: 35
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -45,7 +48,8 @@ jobs:
 
           clean_dir = Path("data/clean")
           today = datetime.date.today()
-          start_date = (today - datetime.timedelta(days=400)).isoformat()
+          # Расписание дописывает последние сессии. Полный год уже лежит в CSV.
+          start_date = (today - datetime.timedelta(days=21)).isoformat()
           end_date = today.isoformat()
 
           equities = [
@@ -62,22 +66,29 @@ jobs:
           def fetch_moex(engine, market, board, secid):
               host = "iss.moex.com"
               prefix = "/iss/history/engines"
-              url = f"https://{host}{prefix}/{engine}/markets/{market}/boards/{board}/securities/{secid}.json"
+              path = f"{prefix}/{engine}/markets/{market}/boards/{board}/securities/{secid}.json"
               rows = []
               start = 0
               while True:
                   params = {"from": start_date, "till": end_date, "start": start}
-                  try:
-                      r = requests.get(url, params=params, timeout=40)
-                  except requests.exceptions.SSLError:
-                      # На раннере цепочка ISS иногда с самоподписанным сертификатом.
+                  r = None
+                  last_exc = None
+                  for scheme in ("https", "http"):
+                      url = f"{scheme}://{host}{path}"
                       try:
-                          r = requests.get(url, params=params, timeout=40, verify=False)
-                      except requests.RequestException as exc:
-                          print(f"iss skip {secid}: {exc}")
+                          r = requests.get(url, params=params, timeout=(5, 12), verify=scheme == "https")
                           break
-                  except requests.RequestException as exc:
-                      print(f"iss skip {secid}: {exc}")
+                      except requests.exceptions.SSLError:
+                          try:
+                              r = requests.get(url, params=params, timeout=(5, 12), verify=False)
+                              break
+                          except requests.RequestException as exc:
+                              last_exc = exc
+                      except requests.RequestException as exc:
+                          last_exc = exc
+                          r = None
+                  if r is None:
+                      print(f"iss skip {secid}: {last_exc}")
                       break
                   if r.status_code != 200:
                       break
@@ -155,7 +166,8 @@ jobs:
           print(f"Fetched MOEX rows: eq={len(all_eq)}, idx={len(all_idx)}, fut={len(all_fut)}")
           EOF
           python -m scripts.build_almanac || echo "Warning: build_almanac"
-          SKIP_PAGES_PUBLISH=1 python -m scripts.build_dashboard
+          # Свечи уже дописаны выше. Повторный год ISS внутри сборки съедал 6 часов и отменял job до push.
+          SKIP_ISS_CANDLES=1 SKIP_PAGES_PUBLISH=1 python -m scripts.build_dashboard
           cp -f dashboard.html index.html
 
       - name: Commit and push updated terminal
