@@ -21,6 +21,8 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 CLEAN = ROOT / "data" / "clean"
 
 OUT = ROOT / "dashboard.html"
@@ -1944,6 +1946,114 @@ def chart_universe() -> list[str]:
     return names
 
 
+def build_ofz_agent() -> dict:
+    """Снимок TQOB для вкладки «Агент по облигациям»: YTM/дюрация ISS + вердикт пакета."""
+    cache_dir = ROOT / "data" / "cache"
+    caches = sorted(cache_dir.glob("universe-*.json"))
+    if not caches:
+        return {"updated_at": None, "asof": None, "rows": [], "note": "нет data/cache/universe-*.json — запустите python3 -m engine --refresh"}
+    cache_path = caches[-1]
+    try:
+        asof = datetime.strptime(cache_path.stem.replace("universe-", ""), "%Y-%m-%d").date()
+    except ValueError:
+        asof = now_msk().date()
+    try:
+        cached = json.loads(cache_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {"updated_at": None, "asof": None, "rows": [], "note": f"кэш не читается: {exc}"}
+
+    from engine.dohod import load_index
+    from engine.moex import effective_yield, is_rub, moex_g_spread, years_to
+    from engine.select import _assess_ofz, _ofz_hard
+
+    idx, _ = load_index(cache_dir / "dohod.json", refresh=False)
+    inputs_path = ROOT / "data" / "inputs.json"
+    inputs = json.loads(inputs_path.read_text(encoding="utf-8")) if inputs_path.exists() else {}
+    last_week = {(x or "").upper() for x in inputs.get("last_week_isins") or []}
+    package_isins: set[str] = set()
+    pkg_path = ROOT / "data" / "latest_package.json"
+    if pkg_path.exists():
+        pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
+        for item in pkg.get("package") or []:
+            if item.get("isin"):
+                package_isins.add(str(item["isin"]).upper())
+
+    sessions = cached.get("sessions") or []
+    ofz = list((cached.get("universe") or {}).get("TQOB") or [])
+    for bond in ofz:
+        bond["dohod"] = idx.get((bond.get("ISIN") or "").upper())
+
+    rows: list[dict] = []
+    for bond in ofz:
+        if not is_rub(bond):
+            continue
+        market = bond.get("market") or {}
+        if market.get("LAST") in (None, "") and market.get("LCURRENTPRICE") in (None, ""):
+            continue
+        ytm = effective_yield(bond)
+        if ytm is None:
+            continue
+        years_mat = years_to(bond, asof)
+        dur_days = (bond.get("yields") or {}).get("DURATION") or market.get("DURATION")
+        dur_y = None
+        if dur_days not in (None, ""):
+            dur_y = round(float(dur_days) / 365.0, 3)
+        turnover = bond.get("turnover") or {}
+        avg_turn = turnover.get("mean")
+        valtoday = market.get("VALTODAY")
+        bt = (bond.get("BONDTYPE") or "").lower()
+        bond_kind = "Флоатер" if "флоатер" in bt or (bond.get("SECID") or "").startswith("SU29") else "Простая"
+
+        pack_status = "—"
+        pack_reason = ""
+        if _ofz_hard(bond):
+            verdict = _assess_ofz(bond, asof, sessions, last_week)
+            pack_status = verdict.get("status") or "—"
+            pack_reason = (verdict.get("reason") or "")[:120]
+        else:
+            pack_status = "reject"
+            pack_reason = "не фиксированный рублёвый ОФЗ в списке TQOB"
+
+        isin = (bond.get("ISIN") or "").upper()
+        if isin in package_isins:
+            pack_status = "брать"
+            if not pack_reason:
+                pack_reason = "в сегодняшнем пакете latest_package.json"
+
+        rows.append(
+            {
+                "secid": bond.get("SECID") or "",
+                "isin": isin,
+                "shortname": bond.get("SHORTNAME") or "",
+                "bond_kind": bond_kind,
+                "ytm": round(float(ytm), 4),
+                "duration_years": dur_y,
+                "years_to_maturity": None if years_mat is None else round(float(years_mat), 3),
+                "coupon_percent": bond.get("COUPONPERCENT"),
+                "maturity": bond.get("MATDATE") or "",
+                "zspread_bp": moex_g_spread(bond),
+                "valtoday_mln": None if valtoday in (None, "") else round(float(valtoday) / 1_000_000, 2),
+                "avg_turnover_mln": None if avg_turn in (None, "") else round(float(avg_turn) / 1_000_000, 2),
+                "listlevel": bond.get("LISTLEVEL"),
+                "pack_status": pack_status,
+                "pack_reason": pack_reason,
+            }
+        )
+
+    rows.sort(key=lambda item: (-(item["ytm"] or 0), item.get("duration_years") or 0))
+    fetched = cached.get("fetched_at") or cache_path.name
+    return {
+        "updated_at": fetched,
+        "asof": asof.isoformat(),
+        "cache": cache_path.name,
+        "sessions": len(sessions),
+        "last_week_isins": sorted(last_week),
+        "package_isins": sorted(package_isins),
+        "rows": rows,
+        "note": "Дюрация — MOEX ISS (дни/365). «До погашения» — календарные годы; для пакета действует окно 5–10 лет и купон ≥11%.",
+    }
+
+
 def build_payload() -> dict:
     series = load_index_series()
     curve = load_curve()
@@ -2035,6 +2145,7 @@ def build_payload() -> dict:
         "sr_moex": sr_moex,
         "almanac_diff": parse_almanac_diff(),
         "almanac_compare": build_almanac_compare(series, bars, kpi, stovall, sr_moex),
+        "ofz_agent": build_ofz_agent(),
         "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией.",
     }
 
@@ -2155,6 +2266,7 @@ def build() -> None:
         f"tickers={len(payload['candles']['tickers'])} "
         f"events={len(payload['candles']['events'])} "
         f"bonds={len(payload['bonds'])} "
+        f"ofz_agent={len(payload.get('ofz_agent', {}).get('rows') or [])} "
         f"ps_rows={len(payload['ps_screener'])} "
         f"imoex={kpi['imoex']['value']} ps={kpi['ps']['value']} "
         f"built={payload['built_at_label']} "
@@ -2281,6 +2393,22 @@ header.app .note { margin: 6px 0 0; font-size: 12px; color: var(--muted); max-wi
   cursor: pointer;
 }
 .tabs button.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.bond-agent-filters { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; margin-bottom: 10px; font-size: 12px; }
+.bond-agent-filters label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
+.bond-agent-filters input[type="number"] {
+  width: 72px; font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px;
+  padding: 5px 6px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink);
+}
+.bond-agent-presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.bond-agent-presets button {
+  font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; padding: 6px 10px;
+  border: 1px solid var(--rule); background: var(--chip); cursor: pointer;
+}
+.bond-agent-presets button.active { background: var(--ink); color: var(--paper); }
+#ofzAgentStatus { font-size: 12px; color: var(--muted); margin: 0 0 8px; }
+tr.pack-eligible td { background: rgba(30, 110, 60, 0.08); }
+tr.pack-buy td { background: rgba(29, 62, 110, 0.12); font-weight: 600; }
+tr.pack-reject td { opacity: 0.88; }
 .panel { display: none; padding: 0 18px 28px; }
 .panel.active { display: block; }
 .board {
@@ -2708,6 +2836,7 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
   <button type="button" data-tab="ps">3. P/S Скринер</button>
   <button type="button" data-tab="fractions">4. Дроби и Сектора</button>
   <button type="button" data-tab="almanac">5. Сводка Альманаха</button>
+  <button type="button" data-tab="bondagent">6. Агент по облигациям</button>
 </nav>
 
 <section class="panel active" id="tab-candles">
@@ -2961,6 +3090,28 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
   </div>
 </section>
 
+<section class="panel" id="tab-bondagent">
+  <div class="board">
+    <h2>Агент по облигациям</h2>
+    <p class="hint" id="ofzAgentHint">Фильтр MOEX ISS · дюрация для риска ставки · «До погашения» и «Пакет» — правила Альфа/SBER 2030 (купон ≥11%, 5–10 лет).</p>
+    <div class="bond-agent-filters">
+      <label>Макс. дюрация, лет<input type="number" id="ofzAgentMaxDur" min="0" step="0.5" value="7"></label>
+      <label>YTM min %<input type="number" id="ofzAgentYtmMin" min="0" step="0.1" value="13"></label>
+      <label>YTM max %<input type="number" id="ofzAgentYtmMax" min="0" step="0.1" value="20"></label>
+      <label><span>Только ОФЗ</span><input type="checkbox" id="ofzAgentOfzOnly" checked disabled></label>
+      <div class="bond-agent-presets" id="ofzAgentPresets">
+        <span class="meta">Тенор:</span>
+        <button type="button" data-preset="short">Короткие ≤5г</button>
+        <button type="button" data-preset="mid" class="active">Средние ≤7г</button>
+        <button type="button" data-preset="strict">Строгий (пакет)</button>
+        <button type="button" data-preset="long">Длинные ≤10л погаш.</button>
+      </div>
+    </div>
+    <p id="ofzAgentStatus">—</p>
+    <div class="scroll"><table class="grid" id="ofzAgentTable"></table></div>
+  </div>
+</section>
+
 <section class="panel" id="tab-almanac">
   <div class="board">
     <h2>5. Сводка Альманаха · Было / Стало</h2>
@@ -2978,6 +3129,7 @@ const DATA = Object.assign({
   loops: [],
   curve: { date: null, points: [] },
   bonds: [],
+  ofz_agent: { rows: [], note: "" },
   ps_screener: [],
   ps_history: [],
   ps_floor: { papers: [] },
@@ -5698,6 +5850,87 @@ function renderBonds() {
   document.getElementById("bondsTable").innerHTML = head + (body || `<tr><td colspan="9">Нет строк в bonds_tuesday_latest.csv</td></tr>`);
 }
 
+let ofzAgentPreset = "mid";
+
+function ofzAgentFilterRow(row, maxDur, ytmMin, ytmMax, preset) {
+  const dur = row.duration_years;
+  const ytm = row.ytm;
+  const yMat = row.years_to_maturity;
+  const coup = row.coupon_percent;
+  const liq = row.valtoday_mln != null ? row.valtoday_mln * 1e6 : (row.avg_turnover_mln != null ? row.avg_turnover_mln * 1e6 : 0);
+  if (ytm == null || ytm < ytmMin || ytm > ytmMax) return false;
+  if (maxDur > 0 && dur != null && dur > maxDur) return false;
+  if (preset === "short" && (dur == null || dur > 5)) return false;
+  if (preset === "mid" && (dur == null || dur > 7)) return false;
+  if (preset === "long" && (yMat == null || yMat > 10)) return false;
+  if (preset === "strict") {
+    if (yMat == null || yMat < 5 || yMat > 10) return false;
+    if (coup == null || coup < 11) return false;
+    if (liq < 350_000_000) return false;
+  }
+  return true;
+}
+
+function ofzPackClass(status) {
+  const s = (status || "").toLowerCase();
+  if (s === "брать") return "pack-buy";
+  if (s === "eligible") return "pack-eligible";
+  if (s === "reject" || s === "wait" || s === "—") return "pack-reject";
+  return "";
+}
+
+function renderOfzAgent() {
+  const pack = DATA.ofz_agent || {};
+  const rows = pack.rows || [];
+  const hint = document.getElementById("ofzAgentHint");
+  if (hint && pack.note) {
+    hint.textContent = `${pack.note} Срез ${pack.asof || "—"}, кэш ${pack.cache || "—"}, сессий оборота ${pack.sessions ?? "—"}.`;
+  }
+  const maxDur = parseFloat(document.getElementById("ofzAgentMaxDur")?.value || "0") || 0;
+  const ytmMin = parseFloat(document.getElementById("ofzAgentYtmMin")?.value || "0") || 0;
+  const ytmMax = parseFloat(document.getElementById("ofzAgentYtmMax")?.value || "99") || 99;
+  const filtered = rows.filter((row) => ofzAgentFilterRow(row, maxDur, ytmMin, ytmMax, ofzAgentPreset));
+  const statusEl = document.getElementById("ofzAgentStatus");
+  if (statusEl) {
+    const liqNote = ofzAgentPreset === "strict" ? " · оборот ≥0,35 млрд" : "";
+    statusEl.textContent = `Найдено ${filtered.length} из ${rows.length} (дюрация ≤${maxDur || "∞"} · YTM ${ytmMin}–${ytmMax}%${liqNote})`;
+  }
+  const head = `<tr><th>SECID</th><th>Краткое</th><th>Тип</th><th class="num">YTM</th><th class="num">Дюрация</th><th class="num">До погаш.</th><th class="num">Купон %</th><th>Пакет</th><th class="num">ZSPREAD</th><th class="num">Оборот дня</th><th class="num">Ср.10д</th><th>Lvl</th><th>Причина пакета</th></tr>`;
+  const body = filtered.map((row) => {
+    const cls = ofzPackClass(row.pack_status);
+    return `<tr class="${cls}"><td class="mono">${esc(row.secid)}</td><td>${esc(row.shortname)}</td><td>${esc(row.bond_kind)}</td><td class="num">${fmt(row.ytm, 2)}</td><td class="num">${fmt(row.duration_years, 2)}</td><td class="num">${fmt(row.years_to_maturity, 2)}</td><td class="num">${fmt(row.coupon_percent, 2)}</td><td>${esc(row.pack_status)}</td><td class="num">${fmt(row.zspread_bp, 2)}</td><td class="num">${fmt(row.valtoday_mln, 2)}</td><td class="num">${fmt(row.avg_turnover_mln, 2)}</td><td class="num">${esc(row.listlevel)}</td><td>${esc(row.pack_reason)}</td></tr>`;
+  }).join("");
+  const table = document.getElementById("ofzAgentTable");
+  if (table) table.innerHTML = head + (body || `<tr><td colspan="13">Нет строк — обновите кэш: python3 -m engine --refresh</td></tr>`);
+}
+
+function bindOfzAgent() {
+  ["ofzAgentMaxDur", "ofzAgentYtmMin", "ofzAgentYtmMax"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("input", () => renderOfzAgent());
+  });
+  document.getElementById("ofzAgentPresets")?.addEventListener("click", (event) => {
+    const btn = event.target.closest("button[data-preset]");
+    if (!btn) return;
+    ofzAgentPreset = btn.getAttribute("data-preset") || "mid";
+    document.querySelectorAll("#ofzAgentPresets button").forEach((b) => b.classList.toggle("active", b === btn));
+    if (ofzAgentPreset === "short") {
+      const d = document.getElementById("ofzAgentMaxDur");
+      if (d) d.value = "5";
+    } else if (ofzAgentPreset === "mid") {
+      const d = document.getElementById("ofzAgentMaxDur");
+      if (d) d.value = "7";
+    } else if (ofzAgentPreset === "long") {
+      const d = document.getElementById("ofzAgentMaxDur");
+      if (d) d.value = "10";
+    } else if (ofzAgentPreset === "strict") {
+      const d = document.getElementById("ofzAgentMaxDur");
+      if (d) d.value = "10";
+    }
+    renderOfzAgent();
+  });
+}
+
 let psFloorBasket = "imoex";
 let psVerdictFilter = "";
 let psSelected = "";
@@ -6232,6 +6465,8 @@ function renderDiff() {
 
 safeRun("renderKpi", renderKpi);
 safeRun("renderBonds", renderBonds);
+safeRun("bindOfzAgent", bindOfzAgent);
+safeRun("renderOfzAgent", renderOfzAgent);
 safeRun("bindPsFloor", bindPsFloor);
 safeRun("renderPsFloor", renderPsFloor);
 if (location.hash.indexOf("#ps") === 0) {
