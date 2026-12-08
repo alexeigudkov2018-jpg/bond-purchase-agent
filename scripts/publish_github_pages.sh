@@ -174,6 +174,8 @@ CODE_PATHS=(
   larry-williams.css
   macro-radar.js
   macro-radar.css
+  macro-home.js
+  macro-home.css
   online-recursion.js
   online-recursion.css
   phase-trail.js

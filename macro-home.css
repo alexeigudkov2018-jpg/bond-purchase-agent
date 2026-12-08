@@ -1,0 +1,266 @@
+/* Macro Home Dashboard — Murphy matrix + lights + risk + narrative */
+#tab-macro .mh-home {
+  margin: 0 0 16px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+  box-shadow: 0 1px 0 var(--shadow);
+}
+#tab-macro .mh-home-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+#tab-macro .mh-home-head h2 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+#tab-macro .mh-home-head .hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  max-width: 720px;
+}
+#tab-macro .mh-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+#tab-macro .mh-actions button {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  padding: 6px 12px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+#tab-macro .mh-actions button:hover {
+  border-color: var(--blue);
+}
+#tab-macro #mhStatus {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Risk gauge */
+#tab-macro #mhRiskGauge {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+#tab-macro #mhRiskGauge[data-zone="green"] { border-color: #1b6b3a; }
+#tab-macro #mhRiskGauge[data-zone="red"] { border-color: #a62626; }
+#tab-macro #mhRiskGauge[data-zone="yellow"] { border-color: #b8860b; }
+#tab-macro .mh-risk-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+#tab-macro .mh-risk-score {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+#tab-macro .mh-risk-label {
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+#tab-macro .mh-risk-bar {
+  height: 14px;
+  border: 1px solid var(--rule);
+  background: rgba(0, 0, 0, 0.2);
+  overflow: hidden;
+}
+#tab-macro #mhRiskFill {
+  height: 100%;
+  width: 0%;
+  transition: width 0.35s ease;
+  background: linear-gradient(90deg, #1b6b3a, #b8860b, #a62626);
+}
+#tab-macro #mhRiskFill[data-zone="green"] { background: #1b6b3a; }
+#tab-macro #mhRiskFill[data-zone="yellow"] { background: #b8860b; }
+#tab-macro #mhRiskFill[data-zone="red"] { background: #a62626; }
+
+/* Intermarket matrix */
+#tab-macro .mh-section-title {
+  margin: 14px 0 8px;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+#tab-macro #mhMatrixGrid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 1100px) {
+  #tab-macro #mhMatrixGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  #tab-macro #mhMatrixGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+#tab-macro .mh-cell {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  padding: 8px 10px;
+  min-height: 92px;
+}
+#tab-macro .mh-cell.mh-up { border-color: rgba(27, 107, 58, 0.55); }
+#tab-macro .mh-cell.mh-down { border-color: rgba(166, 38, 38, 0.55); }
+#tab-macro .mh-cell-top {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 13px;
+}
+#tab-macro .mh-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+#tab-macro .mh-state {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+#tab-macro .mh-meta {
+  margin-top: 4px;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  color: var(--muted);
+}
+#tab-macro #mhMatrixRegime {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  background: var(--paper);
+}
+#tab-macro #mhMatrixRegime[data-regime="risk_off"] {
+  border-color: #a62626;
+  color: #8a1515;
+  background: rgba(166, 38, 38, 0.14);
+  font-weight: 600;
+}
+#tab-macro #mhMatrixRegime[data-regime="risk_on"] {
+  border-color: #1b6b3a;
+  color: #14532d;
+  background: rgba(27, 107, 58, 0.14);
+  font-weight: 600;
+}
+html[data-theme="night"] #tab-macro #mhMatrixRegime[data-regime="risk_off"],
+body.theme-dark #tab-macro #mhMatrixRegime[data-regime="risk_off"] {
+  color: #ffc9c9;
+}
+html[data-theme="night"] #tab-macro #mhMatrixRegime[data-regime="risk_on"],
+body.theme-dark #tab-macro #mhMatrixRegime[data-regime="risk_on"] {
+  color: #b8f0cc;
+}
+
+/* Tables */
+#tab-macro .mh-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 8px;
+}
+@media (max-width: 900px) {
+  #tab-macro .mh-grid-2 { grid-template-columns: 1fr; }
+}
+#tab-macro .mh-table-wrap {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  overflow: auto;
+}
+#tab-macro .mh-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+#tab-macro .mh-table-wrap th,
+#tab-macro .mh-table-wrap td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  white-space: nowrap;
+}
+#tab-macro .mh-table-wrap th {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: rgba(0, 0, 0, 0.12);
+}
+#tab-macro .mh-table-wrap tr.mh-buy td:nth-child(2) { color: #7dcea0; }
+#tab-macro .mh-table-wrap tr.mh-sell td:nth-child(2) { color: #f1948a; }
+#tab-macro .mh-empty {
+  color: var(--muted);
+  font-style: italic;
+  padding: 10px;
+}
+
+/* Narrative */
+#tab-macro #narrative-output {
+  margin-top: 14px;
+  padding: 16px 18px;
+  border: 1px solid #2a3340;
+  background: #0e141c;
+  color: #e8eef6;
+  font-size: 15px;
+  line-height: 1.55;
+  min-height: 120px;
+}
+#tab-macro #narrative-output p {
+  margin: 0 0 10px;
+}
+#tab-macro #narrative-output p:last-child {
+  margin-bottom: 0;
+}
+#tab-macro #narrative-output[data-tone="aggressive"] {
+  background: #102418;
+  border-color: #1b6b3a;
+  color: #d7ffe6;
+}
+#tab-macro #narrative-output[data-tone="defensive"] {
+  background: #2a1212;
+  border-color: #a62626;
+  color: #ffd6d6;
+}
+#tab-macro #narrative-output[data-tone="tactical"] {
+  background: #2a2410;
+  border-color: #b8860b;
+  color: #ffe9b0;
+}
+#tab-macro #narrative-output[data-tone="mixed"],
+#tab-macro #narrative-output[data-tone="none"] {
+  background: #0e141c;
+}
+#tab-macro .mh-lei-sep {
+  margin: 18px 0 8px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--rule);
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}

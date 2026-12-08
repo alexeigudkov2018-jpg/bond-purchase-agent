@@ -29,6 +29,8 @@ LARRY_JS = ROOT / "larry-williams.js"
 LARRY_CSS = ROOT / "larry-williams.css"
 MACRO_RADAR_JS = ROOT / "macro-radar.js"
 MACRO_RADAR_CSS = ROOT / "macro-radar.css"
+MACRO_HOME_JS = ROOT / "macro-home.js"
+MACRO_HOME_CSS = ROOT / "macro-home.css"
 ONLINE_RECURSION_JS = ROOT / "online-recursion.js"
 ONLINE_RECURSION_CSS = ROOT / "online-recursion.css"
 PHASE_TRAIL_JS = ROOT / "phase-trail.js"
@@ -2449,6 +2451,24 @@ def _inline_macro_radar_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def _inline_macro_home_assets() -> tuple[str, str]:
+    """CSS + JS главной панели Макро-Радара (матрица / светофоры / narrative)."""
+    if not MACRO_HOME_CSS.exists() or not MACRO_HOME_JS.exists():
+        raise FileNotFoundError(
+            "нет macro-home.css / macro-home.js в корне репозитория"
+        )
+    css = MACRO_HOME_CSS.read_text(encoding="utf-8")
+    js = MACRO_HOME_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* MACRO_HOME_CSS_BEGIN */\n{css}\n/* MACRO_HOME_CSS_END */"
+    js_block = (
+        "<!-- MACRO_HOME_SCRIPT_BEGIN -->\n"
+        f"<script>\n{js}\n</script>\n"
+        "<!-- MACRO_HOME_SCRIPT_END -->"
+    )
+    return css_block, js_block
+
+
 def _inline_online_recursion_assets() -> tuple[str, str]:
     """CSS + JS Online Recursion (XeL IIR + dispersion)."""
     if not ONLINE_RECURSION_CSS.exists() or not ONLINE_RECURSION_JS.exists():
@@ -2773,6 +2793,7 @@ def build() -> None:
     ba_css, ba_js = _inline_bond_agent_assets()
     lw_css, lw_js = _inline_larry_williams_assets()
     mr_css, mr_js = _inline_macro_radar_assets()
+    mh_css, mh_js = _inline_macro_home_assets()
     or_css, or_js = _inline_online_recursion_assets()
     pt_css, pt_js = _inline_phase_trail_assets()
     zc_css, zc_js = _inline_zone_clusters_assets()
@@ -2787,6 +2808,8 @@ def build() -> None:
         .replace("__LARRY_WILLIAMS_SCRIPT__", lw_js)
         .replace("__MACRO_RADAR_CSS__", mr_css)
         .replace("__MACRO_RADAR_SCRIPT__", mr_js)
+        .replace("__MACRO_HOME_CSS__", mh_css)
+        .replace("__MACRO_HOME_SCRIPT__", mh_js)
         .replace("__ONLINE_RECURSION_CSS__", or_css)
         .replace("__ONLINE_RECURSION_SCRIPT__", or_js)
         .replace("__PHASE_TRAIL_CSS__", pt_css)
@@ -2816,6 +2839,7 @@ def build() -> None:
         f"bond_agent_js={BOND_AGENT_JS.stat().st_size} "
         f"larry_js={LARRY_JS.stat().st_size} "
         f"macro_js={MACRO_RADAR_JS.stat().st_size} "
+        f"mh_js={MACRO_HOME_JS.stat().st_size} "
         f"or_js={ONLINE_RECURSION_JS.stat().st_size} "
         f"pt_js={PHASE_TRAIL_JS.stat().st_size} "
         f"zc_js={ZONE_CLUSTERS_JS.stat().st_size} "
@@ -2877,6 +2901,7 @@ __LWC_SCRIPT__
 }
 __LARRY_WILLIAMS_CSS__
 __MACRO_RADAR_CSS__
+__MACRO_HOME_CSS__
 __ONLINE_RECURSION_CSS__
 __PHASE_TRAIL_CSS__
 __ZONE_CLUSTERS_CSS__
@@ -3448,18 +3473,18 @@ __RRG_AGENT_CSS__
 
 <section class="kpi" id="kpi"></section>
 <nav class="tabs" id="tabs">
-  <button type="button" data-tab="candles" class="active">1. Свечи и Нарративы</button>
-  <button type="button" data-tab="ofz">2. ОФЗ и КБД</button>
-  <button type="button" data-tab="ps">3. P/S Скринер</button>
-  <button type="button" data-tab="fractions">4. SR MOEX · Сектора</button>
-  <button type="button" data-tab="almanac">5. Сводка Альманаха</button>
-  <button type="button" data-tab="larry">6. Индикаторы Ларри Уильямса</button>
-  <button type="button" data-tab="bonds">7. Агент по облигациям</button>
-  <button type="button" data-tab="rrg">8. RRG Multi-TF</button>
-  <button type="button" data-tab="macro">9. Макро-Радар</button>
+  <button type="button" data-tab="macro" class="active">1. Макро-Радар</button>
+  <button type="button" data-tab="candles">2. Свечи и Нарративы</button>
+  <button type="button" data-tab="ofz">3. ОФЗ и КБД</button>
+  <button type="button" data-tab="ps">4. P/S Скринер</button>
+  <button type="button" data-tab="fractions">5. SR MOEX · Сектора</button>
+  <button type="button" data-tab="almanac">6. Сводка Альманаха</button>
+  <button type="button" data-tab="larry">7. Индикаторы Ларри Уильямса</button>
+  <button type="button" data-tab="bonds">8. Агент по облигациям</button>
+  <button type="button" data-tab="rrg">9. RRG Multi-TF</button>
 </nav>
 
-<section class="panel active" id="tab-candles">
+<section class="panel" id="tab-candles">
   <div class="board">
     <div id="chartWorkspace" class="chart-workspace">
       <div id="chartToolbar" class="chart-toolbar">
@@ -3966,8 +3991,62 @@ __RRG_AGENT_CSS__
 <!-- LARRY_WILLIAMS_TAB_END -->
 
 <!-- MACRO_RADAR_TAB_BEGIN -->
-<section class="panel" id="tab-macro">
+<section class="panel active" id="tab-macro">
+  <div class="mh-home" id="macroHome">
+    <div class="mh-home-head">
+      <div>
+        <h2>Макро-Радар · Главный дашборд</h2>
+        <p class="hint">Межрыночная матрица Мерфи, светофоры акций (Larry Williams) и облигаций, Risk Gauge и текстовый вывод. Данные из уже загруженного терминала (без новых запросов, пока не нажмёте «Обновить»). Не совет.</p>
+      </div>
+      <div class="mh-actions">
+        <button type="button" id="mhRefreshBtn">Обновить</button>
+        <span id="mhStatus">—</span>
+      </div>
+    </div>
+
+    <div id="mhRiskGauge" data-zone="none" aria-label="Risk Gauge">
+      <div class="mh-risk-top">
+        <span class="mh-risk-score" id="mhRiskScore">—</span>
+        <span class="mh-risk-label" id="mhRiskLabel">Композитный риск</span>
+      </div>
+      <div class="mh-risk-bar"><div id="mhRiskFill" data-zone="none"></div></div>
+    </div>
+
+    <div class="mh-section-title">Межрыночная матрица</div>
+    <div id="mhMatrixGrid"></div>
+    <div id="mhMatrixRegime">—</div>
+
+    <div class="mh-grid-2">
+      <div>
+        <div class="mh-section-title">Светофор по акциям · Larry Williams</div>
+        <div class="mh-table-wrap">
+          <table>
+            <thead>
+              <tr><th>Тикер</th><th>Сигнал</th><th>MFI</th><th>Тренд</th></tr>
+            </thead>
+            <tbody id="mhEquityBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <div class="mh-section-title">Светофор по облигациям · жёсткий фильтр</div>
+        <div class="mh-table-wrap">
+          <table>
+            <thead>
+              <tr><th>SECID</th><th>YTM</th><th>Дюрация</th><th>G-спред</th></tr>
+            </thead>
+            <tbody id="mhBondBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="mh-section-title">Аналитический вывод</div>
+    <div id="narrative-output" data-tone="none">Нет данных</div>
+  </div>
+
   <div class="mr-board">
+    <div class="mh-lei-sep">Ниже — детальный Российский LEI (прежняя панель)</div>
     <div class="mr-head">
       <div>
         <h2>Макро-Радар · Российский LEI</h2>
@@ -4483,9 +4562,10 @@ document.getElementById("tabs").addEventListener("click", (event) => {
       RrgAgent.ensureRendered();
     });
   }
-  if (id === "macro" && window.MacroRadar) {
+  if (id === "macro") {
     requestAnimationFrame(() => {
-      MacroRadar.renderAll({ refresh: false });
+      if (window.MacroHome) MacroHome.refresh({ force: false });
+      if (window.MacroRadar) MacroRadar.renderAll({ refresh: false });
     });
   }
 });
@@ -8882,6 +8962,7 @@ if (currentTicker) {
 </script>
 __LARRY_WILLIAMS_SCRIPT__
 __MACRO_RADAR_SCRIPT__
+__MACRO_HOME_SCRIPT__
 __ONLINE_RECURSION_SCRIPT__
 __PHASE_TRAIL_SCRIPT__
 __ZONE_CLUSTERS_SCRIPT__

@@ -1,0 +1,612 @@
+/**
+ * Macro Home Dashboard — Murphy intermarket matrix + Larry/Bond lights + Risk Gauge + Narrative.
+ * Uses only already-loaded DATA / LarryWilliams / BondAgent / MacroRadar (no new ISS required).
+ * Exposes window.MacroHome.
+ */
+(function (global) {
+  "use strict";
+
+  const MH = {
+    version: "1.0.0",
+    ready: false,
+    last: null,
+    refreshing: false,
+  };
+
+  function pageData() {
+    try {
+      if (typeof DATA !== "undefined" && DATA) return DATA;
+    } catch (_) {}
+    return global.DATA || {};
+  }
+
+  function num(v) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function fmt(v, d) {
+    const n = num(v);
+    if (n == null) return "—";
+    return n.toFixed(d == null ? 2 : d);
+  }
+
+  function pct(v) {
+    const n = num(v);
+    if (n == null) return "—";
+    const sign = n > 0 ? "+" : "";
+    return `${sign}${n.toFixed(2)}%`;
+  }
+
+  function sortedDateKeys(map) {
+    if (!map || typeof map !== "object") return [];
+    return Object.keys(map)
+      .filter((k) => /^\d{4}-\d{2}-\d{2}/.test(k) && num(map[k]) != null)
+      .sort();
+  }
+
+  function seriesChangeFromMap(map, lookback) {
+    const keys = sortedDateKeys(map);
+    if (keys.length < 2) return { ok: false, last: null, prev: null, chgPct: null, asOf: null };
+    const i1 = keys.length - 1;
+    const i0 = Math.max(0, keys.length - 1 - (lookback || 5));
+    const last = num(map[keys[i1]]);
+    const prev = num(map[keys[i0]]);
+    if (last == null || prev == null || prev === 0) {
+      return { ok: false, last, prev, chgPct: null, asOf: keys[i1] };
+    }
+    return {
+      ok: true,
+      last,
+      prev,
+      chgPct: ((last - prev) / Math.abs(prev)) * 100,
+      asOf: keys[i1],
+      from: keys[i0],
+    };
+  }
+
+  function seriesChangeFromBars(bars, lookback) {
+    const rows = Array.isArray(bars) ? bars.filter((b) => b && num(b.close) != null) : [];
+    if (rows.length < 2) return { ok: false, last: null, prev: null, chgPct: null, asOf: null };
+    const i1 = rows.length - 1;
+    const i0 = Math.max(0, rows.length - 1 - (lookback || 5));
+    const last = num(rows[i1].close);
+    const prev = num(rows[i0].close);
+    if (last == null || prev == null || prev === 0) {
+      return { ok: false, last, prev, chgPct: null, asOf: rows[i1].time || null };
+    }
+    return {
+      ok: true,
+      last,
+      prev,
+      chgPct: ((last - prev) / Math.abs(prev)) * 100,
+      asOf: rows[i1].time || null,
+      from: rows[i0].time || null,
+    };
+  }
+
+  function tenor10yChange(macro) {
+    const latest = (((macro || {}).curve || {}).latest || []).find((p) => p && p.tenor === "10Y");
+    const ytm = num(latest && latest.ytm);
+    // Slope history is 10Y-2Y, not absolute 10Y — use KPI snapshot delta if present.
+    const data = pageData();
+    const kpi = (data.kpi && (data.kpi.ofz10 || data.kpi.ofz_10 || data.kpi.kb10)) || null;
+    const kpiVal = num(kpi && (kpi.value != null ? kpi.value : kpi.ytm));
+    const last = ytm != null ? ytm : kpiVal;
+    if (last == null) return { ok: false, last: null, chgPct: null, asOf: null, levelOnly: true };
+    // Without a full 10Y history in payload, treat flat/unknown change as stable (0).
+    // TODO: fetch from existing ofz_curve history if exposed in DATA later.
+    return { ok: true, last, prev: last, chgPct: 0, asOf: (macro && macro.asOf) || null, levelOnly: true };
+  }
+
+  function directionFromChg(chgPct, invert) {
+    if (chgPct == null || !Number.isFinite(chgPct)) return { dir: "flat", up: false, down: false };
+    const eps = 0.15; // %
+    let up = chgPct > eps;
+    let down = chgPct < -eps;
+    if (invert) {
+      const t = up;
+      up = down;
+      down = t;
+    }
+    return { dir: up ? "up" : down ? "down" : "flat", up, down };
+  }
+
+  function buildMatrix() {
+    const data = pageData();
+    const macro = (data && data.macroRadar) || {};
+    const bars = (((data || {}).candles || {}).bars) || {};
+    const lookback = 5;
+
+    const imoex = seriesChangeFromMap(macro.imoex, lookback).ok
+      ? seriesChangeFromMap(macro.imoex, lookback)
+      : seriesChangeFromBars(bars.IMOEX, lookback);
+    const rgbi = seriesChangeFromMap(macro.rgbi, lookback).ok
+      ? seriesChangeFromMap(macro.rgbi, lookback)
+      : seriesChangeFromBars(bars.RGBI, lookback);
+    const usd = seriesChangeFromMap(macro.usdrub, lookback).ok
+      ? seriesChangeFromMap(macro.usdrub, lookback)
+      : seriesChangeFromBars(bars.USDRUBF, lookback);
+    const cny = seriesChangeFromMap(macro.cnyrub, lookback).ok
+      ? seriesChangeFromMap(macro.cnyrub, lookback)
+      : seriesChangeFromBars(bars.CNYRUBF, lookback);
+    const ofz10 = tenor10yChange(macro);
+    const rvi = seriesChangeFromBars(bars.RVI, lookback);
+
+    const cells = [
+      { id: "imoex", name: "IMOEX", sub: "Индекс акций", series: imoex },
+      { id: "rgbi", name: "RGBI", sub: "Гособлигации", series: rgbi },
+      { id: "usd", name: "USD/RUB", sub: "Доллар", series: usd },
+      { id: "cny", name: "CNY/RUB", sub: "Юань", series: cny },
+      { id: "ofz10", name: "КБД 10Y", sub: "Доходность ОФЗ", series: ofz10 },
+      { id: "rvi", name: "RVI", sub: "Индекс страха", series: rvi },
+    ].map((c) => {
+      const chg = c.series.chgPct;
+      const d = directionFromChg(chg, false);
+      // For yields (КБД 10Y): rising yield = risk-off-ish → show as "up" in red for risk reading.
+      const emoji = !c.series.ok && c.series.last == null ? "⚪" : d.up ? "🟢" : d.down ? "🔴" : "🟡";
+      const stateLabel =
+        !c.series.ok && c.series.last == null
+          ? "Нет данных"
+          : d.up
+            ? "Рост"
+            : d.down
+              ? "Падение"
+              : c.series.levelOnly
+                ? "Уровень"
+                : "Боковик";
+      return {
+        ...c,
+        emoji,
+        stateLabel,
+        dir: d.dir,
+        up: d.up,
+        down: d.down,
+        chgPct: chg,
+        last: c.series.last,
+        asOf: c.series.asOf,
+      };
+    });
+
+    const by = Object.fromEntries(cells.map((c) => [c.id, c]));
+    const riskOff =
+      by.imoex && by.imoex.down && by.rgbi && by.rgbi.up && by.usd && by.usd.up;
+    const riskOn =
+      by.imoex && by.imoex.up && by.rgbi && by.rgbi.up && by.usd && by.usd.down;
+    let regime = "mixed";
+    let regimeText = "Режим: Смешанный. Рынок в поиске направления.";
+    if (riskOff) {
+      regime = "risk_off";
+      regimeText = "Режим: Risk-Off. Давление на акции";
+    } else if (riskOn) {
+      regime = "risk_on";
+      regimeText = "Режим: Risk-On. Аппетит к риску растёт";
+    } else if (by.imoex && by.imoex.down && (by.usd && by.usd.up || by.rgbi && by.rgbi.up)) {
+      regime = "risk_off";
+      regimeText = "Режим: Risk-Off. Давление на акции";
+    }
+
+    return { cells, by, regime, regimeText, riskOff, riskOn };
+  }
+
+  function calculateRiskGauge(matrix) {
+    const m = matrix || buildMatrix();
+    const by = m.by || {};
+    let score = 50;
+    // IMOEX down → risk up
+    if (by.imoex) {
+      if (by.imoex.down) score += 18;
+      else if (by.imoex.up) score -= 14;
+    }
+    // RGBI down (bond selloff) → risk up; RGBI up → risk down
+    if (by.rgbi) {
+      if (by.rgbi.down) score += 14;
+      else if (by.rgbi.up) score -= 10;
+    }
+    // USD up → risk up
+    if (by.usd) {
+      if (by.usd.up) score += 16;
+      else if (by.usd.down) score -= 12;
+    }
+    // RVI up → risk up
+    if (by.rvi) {
+      if (by.rvi.up) score += 12;
+      else if (by.rvi.down) score -= 8;
+    }
+    // CNY up mild risk
+    if (by.cny) {
+      if (by.cny.up) score += 6;
+      else if (by.cny.down) score -= 4;
+    }
+    // Classic high-risk combo
+    if (by.imoex && by.imoex.down && by.rgbi && by.rgbi.down && by.usd && by.usd.up) {
+      score = Math.max(score, 82);
+    }
+    // Classic low-risk combo
+    if (by.imoex && by.imoex.up && by.rgbi && by.rgbi.up && by.usd && !(by.usd.up)) {
+      score = Math.min(score, 28);
+    }
+    score = Math.max(0, Math.min(100, Math.round(score)));
+    let zone = "yellow";
+    let zoneLabel = "Средний риск";
+    if (score >= 65) {
+      zone = "red";
+      zoneLabel = "Высокий риск";
+    } else if (score <= 35) {
+      zone = "green";
+      zoneLabel = "Низкий риск";
+    }
+    return { score, zone, zoneLabel };
+  }
+
+  function collectEquitySignals() {
+    const LW = global.LarryWilliams;
+    const out = [];
+    if (!LW) return out;
+    const results = LW.scanResults || {};
+    Object.keys(results).forEach((t) => {
+      const s = results[t];
+      if (!s || (s.tone !== "buy" && s.tone !== "sell")) return;
+      out.push({
+        ticker: t,
+        tone: s.tone,
+        label: s.label,
+        emoji: s.emoji,
+        mfi: s.mfi,
+        trendUp: s.trendUp,
+        detail: s.detail,
+        score: Math.abs(num(s.score) || 0) + (s.tone === "buy" || s.tone === "sell" ? 1 : 0),
+      });
+    });
+    out.sort((a, b) => {
+      if (a.tone !== b.tone) return a.tone === "buy" ? -1 : 1;
+      const ma = a.mfi == null ? 50 : a.mfi;
+      const mb = b.mfi == null ? 50 : b.mfi;
+      if (a.tone === "buy") return ma - mb;
+      return mb - ma;
+    });
+    return out.slice(0, 10);
+  }
+
+  function collectBondRows() {
+    const BA = global.BondAgent;
+    if (BA && BA.lastScan && Array.isArray(BA.lastScan.filteredBonds) && BA.lastScan.filteredBonds.length) {
+      return BA.lastScan.filteredBonds.slice(0, 5).map((row) => ({
+        secid: row.SECID || row.secid || "—",
+        ytm: num(row.EFFECTIVEYIELD != null ? row.EFFECTIVEYIELD : row.YIELD),
+        duration: num(row.DURATION) != null ? num(row.DURATION) / 365 : num(row.duration_years),
+        gSpread: num(row.ZSPREADBP != null ? row.ZSPREADBP : row.g_spread_bp),
+        source: "BondAgent.lastScan",
+      }));
+    }
+    // Static Tuesday pack — apply hard filters available offline.
+    // TODO: fetch AVG_VOLUME_20D from BondAgent.scanBonds() for live liquidity > 1 млрд.
+    const bonds = Array.isArray((pageData() || {}).bonds) ? pageData().bonds : [];
+    const filtered = bonds
+      .map((row) => ({
+        secid: row.secid || "—",
+        ytm: num(row.ytm),
+        duration: num(row.duration_years),
+        gSpread: num(row.g_spread_bp),
+        source: "DATA.bonds",
+      }))
+      .filter((row) => {
+        if (row.ytm == null || row.ytm < 14 || row.ytm > 20) return false;
+        if (row.gSpread == null || row.gSpread <= 0) return false;
+        return true;
+      })
+      .sort((a, b) => (b.ytm || 0) - (a.ytm || 0));
+    return filtered.slice(0, 5);
+  }
+
+  function generateNarrative(ctx) {
+    const matrix = (ctx && ctx.matrix) || buildMatrix();
+    const equities = (ctx && ctx.equities) || collectEquitySignals();
+    const bonds = (ctx && ctx.bonds) || collectBondRows();
+    const by = matrix.by || {};
+
+    const imoexUp = !!(by.imoex && by.imoex.up);
+    const imoexDown = !!(by.imoex && by.imoex.down);
+    const rgbiUp = !!(by.rgbi && by.rgbi.up);
+    const rgbiDown = !!(by.rgbi && by.rgbi.down);
+    const usdUp = !!(by.usd && by.usd.up);
+    const usdDown = !!(by.usd && by.usd.down);
+
+    let macroLine;
+    if (imoexUp && rgbiUp && usdDown) {
+      macroLine = "Фон: Risk-On. Деньги идут в рисковые активы, доллар слабеет.";
+    } else if (imoexDown && rgbiDown && usdUp) {
+      macroLine = "Фон: Risk-Off. Инвесторы уходят в защиту, рынок под давлением.";
+    } else {
+      macroLine = "Фон: Смешанный. Рынок в поиске направления.";
+    }
+
+    const buyN = equities.filter((e) => e.tone === "buy").length;
+    const sellN = equities.filter((e) => e.tone === "sell").length;
+    // Counts from full scan, not just table slice
+    let buyAll = buyN;
+    let sellAll = sellN;
+    const LW = global.LarryWilliams;
+    if (LW && LW.scanResults) {
+      buyAll = Object.keys(LW.scanResults).filter((t) => LW.scanResults[t].tone === "buy").length;
+      sellAll = Object.keys(LW.scanResults).filter((t) => LW.scanResults[t].tone === "sell").length;
+    }
+
+    let equityLine;
+    if (buyAll > 5) {
+      equityLine = `На рынке акций локальная перепроданность (${buyAll} бумаг дают сигнал на покупку). Это возможность для входа.`;
+    } else if (sellAll > 5) {
+      equityLine = `На рынке акций признаки перегрева (${sellAll} бумаг дают сигнал на продажу). Рекомендуется фиксировать прибыль.`;
+    } else {
+      equityLine = "На рынке акций нет явных сигналов. Рекомендуется подождать.";
+    }
+
+    const richBonds = bonds.filter((b) => (b.ytm || 0) > 16 && (b.gSpread || 0) > 0);
+    let bondLine;
+    if (richBonds.length) {
+      bondLine =
+        "На рынке облигаций есть интересные бумаги (YTM > 16%, G-спред > 0). Это хорошая безрисковая альтернатива акциям.";
+    } else if (!bonds.length) {
+      bondLine = "На рынке облигаций нет бумаг, проходящих жесткие фильтры. Рекомендуется ждать.";
+    } else {
+      bondLine = `На рынке облигаций ${bonds.length} бумаг(и) в жёстком фильтре (YTM 14–20%, G-спред > 0).`;
+    }
+
+    const riskOn = matrix.regime === "risk_on" || (imoexUp && rgbiUp && usdDown);
+    const riskOff =
+      matrix.regime === "risk_off" || (imoexDown && (rgbiDown || usdUp));
+    const hasBuys = buyAll > 0;
+    const hasRichBonds = richBonds.length > 0;
+
+    let verdict = "wait";
+    let verdictLine;
+    let verdictTone = "mixed";
+    if (riskOn && hasBuys && hasRichBonds) {
+      verdict = "aggressive";
+      verdictTone = "aggressive";
+      verdictLine =
+        "Итог: Агрессивная стратегия. Покупайте перепроданные акции, но держите облигации как подушку безопасности.";
+    } else if (riskOff && !hasBuys) {
+      verdict = "defensive";
+      verdictTone = "defensive";
+      verdictLine = "Итог: Защитная стратегия. Сидите в облигациях или кэше, не покупайте акции.";
+    } else if (riskOff && hasBuys) {
+      verdict = "tactical";
+      verdictTone = "tactical";
+      verdictLine = `Итог: Точечный вход. Рынок слаб, но есть отдельные идеи (${buyAll} бумаг). Покупайте только их, с коротким стопом.`;
+    } else {
+      verdict = "mixed";
+      verdictTone = "mixed";
+      verdictLine = "Итог: Смешанный режим. Держите базу в облигациях, акции — только точечно.";
+    }
+
+    return {
+      macroLine,
+      equityLine,
+      bondLine,
+      verdictLine,
+      verdict,
+      verdictTone,
+      buyAll,
+      sellAll,
+      text: [macroLine, equityLine, bondLine, verdictLine].join("\n\n"),
+    };
+  }
+
+  function el(id) {
+    return document.getElementById(id);
+  }
+
+  function renderGauge(gauge) {
+    const fill = el("mhRiskFill");
+    const label = el("mhRiskLabel");
+    const scoreEl = el("mhRiskScore");
+    if (scoreEl) scoreEl.textContent = gauge ? String(gauge.score) : "—";
+    if (label) label.textContent = gauge ? gauge.zoneLabel : "Нет данных";
+    if (fill) {
+      fill.style.width = `${gauge ? gauge.score : 0}%`;
+      fill.dataset.zone = gauge ? gauge.zone : "none";
+    }
+    const wrap = el("mhRiskGauge");
+    if (wrap) wrap.dataset.zone = gauge ? gauge.zone : "none";
+  }
+
+  function renderMatrix(matrix) {
+    const grid = el("mhMatrixGrid");
+    const regime = el("mhMatrixRegime");
+    if (!grid) return;
+    if (!matrix || !matrix.cells || !matrix.cells.length) {
+      grid.innerHTML = `<div class="mh-empty">Нет данных</div>`;
+      if (regime) regime.textContent = "Нет данных";
+      return;
+    }
+    grid.innerHTML = matrix.cells
+      .map((c) => {
+        const chg = c.chgPct == null ? "—" : pct(c.chgPct);
+        const lvl = c.last == null ? "—" : fmt(c.last, c.id === "ofz10" ? 2 : 2);
+        return `<div class="mh-cell mh-${c.dir}" data-id="${c.id}">
+          <div class="mh-cell-top"><span class="mh-emoji">${c.emoji}</span><span class="mh-name">${c.name}</span></div>
+          <div class="mh-sub">${c.sub}</div>
+          <div class="mh-state">${c.stateLabel}</div>
+          <div class="mh-meta"><span>${lvl}</span><span>${chg}</span></div>
+        </div>`;
+      })
+      .join("");
+    if (regime) {
+      regime.textContent = matrix.regimeText || "—";
+      regime.dataset.regime = matrix.regime || "mixed";
+    }
+  }
+
+  function renderEquityTable(rows) {
+    const body = el("mhEquityBody");
+    if (!body) return;
+    if (!rows.length) {
+      body.innerHTML = `<tr><td colspan="4" class="mh-empty">Нет данных / нет сигналов Купить·Продавать</td></tr>`;
+      return;
+    }
+    body.innerHTML = rows
+      .map((r) => {
+        const trend =
+          r.trendUp == null ? "—" : r.trendUp ? "Выше WillTrend" : "Ниже WillTrend";
+        const sig =
+          r.tone === "buy" ? "🟢 Купить" : r.tone === "sell" ? "🔴 Продавать" : r.label || "—";
+        return `<tr class="mh-${r.tone}">
+          <td class="mono">${r.ticker}</td>
+          <td>${sig}</td>
+          <td>${r.mfi == null ? "—" : fmt(r.mfi, 1)}</td>
+          <td>${trend}</td>
+        </tr>`;
+      })
+      .join("");
+  }
+
+  function renderBondTable(rows) {
+    const body = el("mhBondBody");
+    if (!body) return;
+    if (!rows.length) {
+      body.innerHTML = `<tr><td colspan="4" class="mh-empty">Нет данных</td></tr>`;
+      return;
+    }
+    body.innerHTML = rows
+      .map(
+        (r) => `<tr>
+          <td class="mono">${r.secid}</td>
+          <td>${r.ytm == null ? "—" : fmt(r.ytm, 2) + "%"}</td>
+          <td>${r.duration == null ? "—" : fmt(r.duration, 2)}</td>
+          <td>${r.gSpread == null ? "—" : fmt(r.gSpread, 0)}</td>
+        </tr>`
+      )
+      .join("");
+  }
+
+  function renderNarrative(narrative) {
+    const box = el("narrative-output");
+    if (!box) return;
+    if (!narrative) {
+      box.textContent = "Нет данных";
+      box.dataset.tone = "none";
+      return;
+    }
+    box.dataset.tone = narrative.verdictTone || "mixed";
+    box.innerHTML = [
+      narrative.macroLine,
+      narrative.equityLine,
+      narrative.bondLine,
+      `<strong>${narrative.verdictLine}</strong>`,
+    ]
+      .map((line) => `<p>${line}</p>`)
+      .join("");
+  }
+
+  async function ensureLarryScan() {
+    const LW = global.LarryWilliams;
+    if (!LW || typeof LW.scanAllTickers !== "function") return;
+    const keys = Object.keys(LW.scanResults || {});
+    const actionable = keys.filter((t) => {
+      const tone = LW.scanResults[t] && LW.scanResults[t].tone;
+      return tone === "buy" || tone === "sell" || tone === "wait";
+    });
+    if (actionable.length >= 8) return;
+    try {
+      await LW.scanAllTickers();
+    } catch (err) {
+      console.warn("[MacroHome] Larry scan failed", err);
+    }
+  }
+
+  async function ensureBondScan(force) {
+    const BA = global.BondAgent;
+    if (!BA) return;
+    if (!force && BA.lastScan && Array.isArray(BA.lastScan.filteredBonds) && BA.lastScan.filteredBonds.length) {
+      return;
+    }
+    // Live ISS bond scan is optional; keep offline DATA.bonds fallback.
+    // TODO: call BondAgent.scanBonds() when network/ISS available for liquidity filter.
+    if (force && typeof BA.scanBonds === "function") {
+      try {
+        await Promise.resolve(BA.scanBonds());
+      } catch (err) {
+        console.warn("[MacroHome] Bond scan failed — using DATA.bonds", err);
+      }
+    }
+  }
+
+  async function refresh(opts) {
+    if (MH.refreshing) return MH.last;
+    MH.refreshing = true;
+    const status = el("mhStatus");
+    if (status) status.textContent = "Обновление…";
+    try {
+      const force = !!(opts && opts.force);
+      if (force && global.MacroRadar && typeof global.MacroRadar.renderAll === "function") {
+        try {
+          await global.MacroRadar.renderAll({ refresh: true });
+        } catch (_) {}
+      }
+      await ensureLarryScan();
+      await ensureBondScan(force);
+
+      const matrix = buildMatrix();
+      const gauge = calculateRiskGauge(matrix);
+      const equities = collectEquitySignals();
+      const bonds = collectBondRows();
+      const narrative = generateNarrative({ matrix, equities, bonds });
+
+      renderGauge(gauge);
+      renderMatrix(matrix);
+      renderEquityTable(equities);
+      renderBondTable(bonds);
+      renderNarrative(narrative);
+
+      MH.last = { matrix, gauge, equities, bonds, narrative, at: Date.now() };
+      MH.ready = true;
+      if (status) {
+        const asOf = (pageData().built_at_label) || "—";
+        status.textContent = `Готово · данные ${asOf}`;
+      }
+      return MH.last;
+    } catch (err) {
+      console.error("[MacroHome] refresh failed", err);
+      if (status) status.textContent = "Ошибка обновления";
+      const box = el("narrative-output");
+      if (box) {
+        box.textContent = "Нет данных";
+        box.dataset.tone = "none";
+      }
+      return null;
+    } finally {
+      MH.refreshing = false;
+    }
+  }
+
+  function bindUi() {
+    const btn = el("mhRefreshBtn");
+    if (btn && !btn.dataset.bound) {
+      btn.dataset.bound = "1";
+      btn.addEventListener("click", () => {
+        refresh({ force: true });
+      });
+    }
+  }
+
+  function init() {
+    bindUi();
+    refresh({ force: false });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+
+  MH.buildMatrix = buildMatrix;
+  MH.calculateRiskGauge = calculateRiskGauge;
+  MH.generateNarrative = generateNarrative;
+  MH.collectEquitySignals = collectEquitySignals;
+  MH.collectBondRows = collectBondRows;
+  MH.refresh = refresh;
+  MH.renderAll = refresh;
+  global.MacroHome = MH;
+})(typeof window !== "undefined" ? window : globalThis);
