@@ -243,3 +243,79 @@ html[data-theme="dark"] #tab-bonds .ba-note--warn {
   font-size: 11.5px;
   opacity: 0.75;
 }
+
+#tab-bonds .ba-table tbody tr {
+  cursor: pointer;
+}
+
+#tab-bonds .ba-table tbody tr:hover td {
+  background: rgba(184, 152, 86, 0.12);
+}
+
+#tab-bonds .ba-table tbody tr.ba-row--active td {
+  background: rgba(184, 152, 86, 0.22);
+}
+
+#tab-bonds .ba-chart[hidden] {
+  display: none !important;
+}
+
+#tab-bonds .ba-chart {
+  border: 1px solid var(--rule, #b89856);
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#tab-bonds .ba-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#tab-bonds .ba-chart-head h3 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0.03em;
+}
+
+#tab-bonds .ba-chart-note,
+#tab-bonds .ba-chart-scale,
+#tab-bonds .ba-chart-status {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  opacity: 0.85;
+}
+
+#tab-bonds .ba-chart-ranges {
+  display: flex;
+  gap: 6px;
+}
+
+#tab-bonds .ba-chart-ranges button {
+  appearance: none;
+  border: 1px solid var(--rule, #b89856);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+#tab-bonds .ba-chart-ranges button.active {
+  background: rgba(184, 152, 86, 0.22);
+  font-weight: 600;
+}
+
+#tab-bonds #baPrice {
+  height: 320px;
+}
+
+#tab-bonds #baYield {
+  height: 150px;
+}

@@ -1769,6 +1769,82 @@ html[data-theme="dark"] #tab-bonds .ba-note--warn {
   opacity: 0.75;
 }
 
+#tab-bonds .ba-table tbody tr {
+  cursor: pointer;
+}
+
+#tab-bonds .ba-table tbody tr:hover td {
+  background: rgba(184, 152, 86, 0.12);
+}
+
+#tab-bonds .ba-table tbody tr.ba-row--active td {
+  background: rgba(184, 152, 86, 0.22);
+}
+
+#tab-bonds .ba-chart[hidden] {
+  display: none !important;
+}
+
+#tab-bonds .ba-chart {
+  border: 1px solid var(--rule, #b89856);
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#tab-bonds .ba-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#tab-bonds .ba-chart-head h3 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0.03em;
+}
+
+#tab-bonds .ba-chart-note,
+#tab-bonds .ba-chart-scale,
+#tab-bonds .ba-chart-status {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  opacity: 0.85;
+}
+
+#tab-bonds .ba-chart-ranges {
+  display: flex;
+  gap: 6px;
+}
+
+#tab-bonds .ba-chart-ranges button {
+  appearance: none;
+  border: 1px solid var(--rule, #b89856);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+#tab-bonds .ba-chart-ranges button.active {
+  background: rgba(184, 152, 86, 0.22);
+  font-weight: 600;
+}
+
+#tab-bonds #baPrice {
+  height: 320px;
+}
+
+#tab-bonds #baYield {
+  height: 150px;
+}
+
 /* BOND_AGENT_CSS_END */
 /* RRG_AGENT_CSS_BEGIN */
 /* RRG Multi-TF — вкладка «RRG» */
@@ -3436,7 +3512,7 @@ html[data-theme="dark"] #tab-bonds .ba-note--warn {
     <div class="ba-head">
       <div>
         <h2>Агент по облигациям</h2>
-        <p class="hint">Фильтры MOEX ISS + пресеты тенора; корп. — LISTLEVEL 1|2 и объём ≥ 3 млрд (без рейтинга из API). Не совет.</p>
+        <p class="hint">Фильтры MOEX ISS + пресеты тенора; корп. — LISTLEVEL 1|2 и объём ≥ 3 млрд (без рейтинга из API). Клик по строке — график цены и доходности. Не совет.</p>
       </div>
       <div class="ba-controls">
         <button type="button" id="baScanBtn">Сканировать облигации</button>
@@ -3494,6 +3570,23 @@ html[data-theme="dark"] #tab-bonds .ba-note--warn {
         </thead>
         <tbody id="baBondBody"></tbody>
       </table>
+    </div>
+    <div class="ba-chart" id="baChart" hidden>
+      <div class="ba-chart-head">
+        <div>
+          <h3 id="baChartTitle">График</h3>
+          <p class="ba-chart-note" id="baChartNote"></p>
+        </div>
+        <div class="ba-chart-ranges" id="baChartRanges">
+          <button type="button" data-ba-range="6m">6м</button>
+          <button type="button" data-ba-range="1y" class="active">1г</button>
+          <button type="button" data-ba-range="3y">3г</button>
+        </div>
+      </div>
+      <div id="baPrice"></div>
+      <p class="ba-chart-scale">Верх: цена, % номинала. Низ: доходность к погашению на закрытии, %. G-спред и Y-спред остаются числом среза, не линией.</p>
+      <div id="baYield"></div>
+      <p class="ba-chart-status" id="baChartStatus"></p>
     </div>
     <p class="ba-meta">Ликвидность: средний VALUE за торговые дни с оборотом &gt; 0 (ISS history, кеш 24ч). Корп.: LISTLEVEL 1|2 + объём ≥ 3 млрд ₽; оферта &lt;1г — в «Примечание». Рейтинг — белый список (не ACRA API). G-спред — % (ZSPREADBP / 100).</p>
   </div>
@@ -13812,7 +13905,7 @@ if (currentTicker) {
   "use strict";
 
   const BA = {
-    version: "1.7.0",
+    version: "1.8.0",
     lastScan: null,
     scanning: false,
     debugMode: false,
@@ -15010,6 +15103,335 @@ if (currentTicker) {
         );
       })
       .join("");
+    markActiveBondRow();
+  }
+
+  const BOND_CHART_BOARDS = ["TQOB", "TQCB", "TQOD", "TQOE", "TQIR"];
+  let bondChartRange = "1y";
+  let bondChartBond = null;
+  let bondChartToken = 0;
+  let bondPriceChart = null;
+  let bondYieldChart = null;
+  let bondPriceSeries = null;
+  let bondPriceKind = "";
+  let bondYieldSeries = null;
+  let bondChartSyncing = false;
+
+  function chartRangeWindow(id, now) {
+    const till = now ? new Date(now.getTime()) : new Date();
+    const from = new Date(till.getTime());
+    if (id === "6m") from.setUTCMonth(from.getUTCMonth() - 6);
+    else if (id === "3y") from.setUTCFullYear(from.getUTCFullYear() - 3);
+    else from.setUTCFullYear(from.getUTCFullYear() - 1);
+    return { from: isoDateUTC(from), till: isoDateUTC(till) };
+  }
+
+  function pickBondDay(rows) {
+    let best = null;
+    let bestRank = 99;
+    let bestValue = -1;
+    (rows || []).forEach((row) => {
+      const idx = BOND_CHART_BOARDS.indexOf(row && row.BOARDID);
+      const rank = idx < 0 ? 50 : idx;
+      const value = num(row && row.VALUE) || 0;
+      if (!best || rank < bestRank || (rank === bestRank && value > bestValue)) {
+        best = row;
+        bestRank = rank;
+        bestValue = value;
+      }
+    });
+    return best;
+  }
+
+  function bondBar(row) {
+    if (!row || !row.TRADEDATE) return null;
+    const close = num(row.CLOSE);
+    const legal = num(row.LEGALCLOSEPRICE);
+    const wap = num(row.WAPRICE);
+    const px = close != null ? close : legal != null ? legal : wap;
+    if (px == null) return null;
+    const open = num(row.OPEN);
+    const high = num(row.HIGH);
+    const low = num(row.LOW);
+    const ranged = close != null && open != null && high != null && low != null;
+    return {
+      time: String(row.TRADEDATE).slice(0, 10),
+      open: ranged ? open : px,
+      high: ranged ? high : px,
+      low: ranged ? low : px,
+      close: ranged ? close : px,
+      ranged,
+      yield: num(row.YIELDCLOSE),
+    };
+  }
+
+  function bondSeries(rows) {
+    const byDate = new Map();
+    (rows || []).forEach((row) => {
+      const day = String((row && row.TRADEDATE) || "").slice(0, 10);
+      if (!day) return;
+      const list = byDate.get(day) || [];
+      list.push(row);
+      byDate.set(day, list);
+    });
+    const bars = [];
+    Array.from(byDate.keys())
+      .sort()
+      .forEach((day) => {
+        const bar = bondBar(pickBondDay(byDate.get(day)));
+        if (bar) bars.push(bar);
+      });
+    return bars;
+  }
+
+  function markActiveBondRow() {
+    if (typeof document === "undefined") return;
+    const secid = bondChartBond && bondChartBond.SECID;
+    document.querySelectorAll("#baBondBody tr").forEach((tr) => {
+      tr.classList.toggle("ba-row--active", !!secid && tr.getAttribute("data-secid") === secid);
+    });
+  }
+
+  function setBondChartStatus(text) {
+    const el = typeof document !== "undefined" ? document.getElementById("baChartStatus") : null;
+    if (el) el.textContent = text || "";
+  }
+
+  function bondSpreadNote(bond) {
+    const z = !bond || bond.ZSPREADBP == null ? "—" : fmtGSpreadPct(bond.ZSPREADBP);
+    const y = !bond || bond.YSPREAD == null ? "—" : fmtGSpreadPct(bond.YSPREAD);
+    const star = bond && bond.zSpreadApprox ? "*" : "";
+    return `Срез таблицы, не линия: G-спред ${z}${star}, Y-спред ${y}.`;
+  }
+
+  function cssColor(name, fallback) {
+    if (typeof document === "undefined" || !document.documentElement) return fallback;
+    const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return value || fallback;
+  }
+
+  function bondChartOptions(height) {
+    if (typeof chartBase === "function") {
+      const base = chartBase(height);
+      base.handleScroll = { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false };
+      base.handleScale = { mouseWheel: true, pinch: true, axisPressedMouseMove: true, axisDoubleClickReset: true };
+      return base;
+    }
+    return {
+      height,
+      layout: { background: { color: "#FCF8E3" }, textColor: "#1C1915", fontSize: 11 },
+      grid: {
+        vertLines: { color: "rgba(160,125,58,0.35)" },
+        horzLines: { color: "rgba(160,125,58,0.35)" },
+      },
+      rightPriceScale: { borderColor: "#B89856" },
+      timeScale: { borderColor: "#B89856" },
+      handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+      handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: true },
+    };
+  }
+
+  function bondCandleColors() {
+    const up = cssColor("--up", "#1b6b3a");
+    const down = cssColor("--down", "#8c2f2f");
+    return {
+      upColor: up,
+      downColor: down,
+      borderUpColor: up,
+      borderDownColor: down,
+      wickUpColor: up,
+      wickDownColor: down,
+      priceFormat: { type: "price", precision: 3, minMove: 0.001 },
+    };
+  }
+
+  function bondYieldColor() {
+    const theme = typeof document !== "undefined" ? document.documentElement.getAttribute("data-theme") : "";
+    return theme === "dark" || theme === "night" ? "#8eb4e8" : "#1f4b99";
+  }
+
+  function resizeBondCharts() {
+    const priceEl = document.getElementById("baPrice");
+    const yieldEl = document.getElementById("baYield");
+    if (bondPriceChart && priceEl) bondPriceChart.applyOptions({ width: priceEl.clientWidth || priceEl.offsetWidth });
+    if (bondYieldChart && yieldEl) bondYieldChart.applyOptions({ width: yieldEl.clientWidth || yieldEl.offsetWidth });
+  }
+
+  function ensureBondCharts() {
+    if (bondPriceChart && bondYieldChart) return true;
+    if (typeof LightweightCharts === "undefined" || typeof document === "undefined") return false;
+    const priceEl = document.getElementById("baPrice");
+    const yieldEl = document.getElementById("baYield");
+    if (!priceEl || !yieldEl) return false;
+    bondPriceChart = LightweightCharts.createChart(priceEl, bondChartOptions(320));
+    bondYieldChart = LightweightCharts.createChart(yieldEl, bondChartOptions(150));
+    bondPriceSeries = bondPriceChart.addCandlestickSeries(bondCandleColors());
+    bondPriceKind = "candle";
+    bondYieldSeries = bondYieldChart.addLineSeries({
+      color: bondYieldColor(),
+      lineWidth: 2,
+      priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+    });
+    bondPriceChart.timeScale().subscribeVisibleTimeRangeChange((range) => {
+      if (bondChartSyncing || !range || !bondYieldChart) return;
+      bondChartSyncing = true;
+      try {
+        bondYieldChart.timeScale().setVisibleRange(range);
+      } catch (err) {
+        bondYieldChart.timeScale().fitContent();
+      }
+      bondChartSyncing = false;
+    });
+    if (!ensureBondCharts._resizeWired) {
+      ensureBondCharts._resizeWired = true;
+      window.addEventListener("resize", resizeBondCharts);
+      const themeBtn = document.getElementById("themeToggle");
+      if (themeBtn) {
+        themeBtn.addEventListener("click", () => {
+          if (!bondPriceChart) return;
+          bondPriceChart.applyOptions(bondChartOptions(320));
+          bondYieldChart.applyOptions(bondChartOptions(150));
+          if (bondYieldSeries) bondYieldSeries.applyOptions({ color: bondYieldColor() });
+          if (bondPriceKind === "candle" && bondPriceSeries) bondPriceSeries.applyOptions(bondCandleColors());
+        });
+      }
+    }
+    return true;
+  }
+
+  function paintBondSeries(bars, bond) {
+    const panel = typeof document !== "undefined" ? document.getElementById("baChart") : null;
+    if (panel) panel.hidden = false;
+    if (bond) {
+      bondChartBond = bond;
+      markActiveBondRow();
+      const title = document.getElementById("baChartTitle");
+      const note = document.getElementById("baChartNote");
+      if (title) title.textContent = `${bond.SECID || ""}${bond.SHORTNAME ? " · " + bond.SHORTNAME : ""}`;
+      if (note) note.textContent = bondSpreadNote(bond);
+    }
+    if (!ensureBondCharts()) {
+      setBondChartStatus("Библиотека графика не загрузилась.");
+      return;
+    }
+    resizeBondCharts();
+    const list = bars || [];
+    const ranged = list.length > 0 && list.every((bar) => bar.ranged);
+    const kind = ranged ? "candle" : "line";
+    if (kind !== bondPriceKind) {
+      bondPriceChart.removeSeries(bondPriceSeries);
+      bondPriceSeries = kind === "candle"
+        ? bondPriceChart.addCandlestickSeries(bondCandleColors())
+        : bondPriceChart.addLineSeries({
+            color: cssColor("--ink", "#1C1915"),
+            lineWidth: 2,
+            priceFormat: { type: "price", precision: 3, minMove: 0.001 },
+          });
+      bondPriceKind = kind;
+    }
+    if (kind === "candle") {
+      bondPriceSeries.setData(list.map((bar) => ({
+        time: bar.time,
+        open: bar.open,
+        high: bar.high,
+        low: bar.low,
+        close: bar.close,
+      })));
+    } else {
+      bondPriceSeries.setData(list.map((bar) => ({ time: bar.time, value: bar.close })));
+    }
+    bondYieldSeries.setData(list.filter((bar) => bar.yield != null).map((bar) => ({
+      time: bar.time,
+      value: bar.yield,
+    })));
+    if (list.length) {
+      bondPriceChart.timeScale().fitContent();
+      const last = list[list.length - 1];
+      const yld = last.yield == null ? "—" : `${last.yield.toFixed(2)}%`;
+      setBondChartStatus(`Последняя сессия ${last.time}: цена ${last.close.toFixed(3)}% номинала, доходность ${yld}.`);
+    } else {
+      setBondChartStatus("В истории ISS нет закрытий за это окно.");
+    }
+    requestAnimationFrame(resizeBondCharts);
+  }
+
+  async function fetchBondHistory(secid, from, till) {
+    const rows = [];
+    let start = 0;
+    for (;;) {
+      const q =
+        `/history/engines/stock/markets/bonds/securities/${encodeURIComponent(secid)}.json` +
+        `?from=${from}&till=${till}&iss.meta=off&iss.only=history,history.cursor` +
+        `&history.columns=TRADEDATE,BOARDID,OPEN,HIGH,LOW,CLOSE,LEGALCLOSEPRICE,WAPRICE,YIELDCLOSE,VALUE` +
+        `&start=${start}`;
+      const raw = await issFetch(q);
+      const page = rowsToObjects(raw.history);
+      if (!page.length) break;
+      rows.push.apply(rows, page);
+      const cursor = rowsToObjects(raw["history.cursor"])[0];
+      const total = cursor ? num(cursor.TOTAL) : null;
+      start += page.length;
+      if (page.length < 100) break;
+      if (total != null && start >= total) break;
+      if (start > 20000) break;
+      await sleep(200);
+    }
+    return rows;
+  }
+
+  async function showBondChart(bond) {
+    if (!bond || !bond.SECID) return;
+    const token = ++bondChartToken;
+    bondChartBond = bond;
+    markActiveBondRow();
+    const panel = document.getElementById("baChart");
+    if (panel) panel.hidden = false;
+    const title = document.getElementById("baChartTitle");
+    const note = document.getElementById("baChartNote");
+    if (title) title.textContent = `${bond.SECID}${bond.SHORTNAME ? " · " + bond.SHORTNAME : ""}`;
+    if (note) note.textContent = bondSpreadNote(bond);
+    document.querySelectorAll("#baChartRanges button").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-ba-range") === bondChartRange);
+    });
+    const windowRange = chartRangeWindow(bondChartRange);
+    setBondChartStatus(`История ISS ${windowRange.from} — ${windowRange.till}…`);
+    try {
+      const rows = await fetchBondHistory(bond.SECID, windowRange.from, windowRange.till);
+      if (token !== bondChartToken) return;
+      paintBondSeries(bondSeries(rows), bond);
+    } catch (err) {
+      if (token !== bondChartToken) return;
+      setBondChartStatus(err && err.message ? err.message : "Не удалось прочитать историю ISS.");
+    }
+  }
+
+  function wireBondChart() {
+    if (typeof document === "undefined") return;
+    const body = document.getElementById("baBondBody");
+    if (body && !body._baChartWired) {
+      body._baChartWired = true;
+      body.addEventListener("click", (event) => {
+        const tr = event.target && event.target.closest ? event.target.closest("tr") : null;
+        if (!tr) return;
+        const secid = tr.getAttribute("data-secid");
+        if (!secid) return;
+        const scan = BA.lastScan;
+        const pool = scan ? (scan.debug ? scan.bonds : scan.bonds) : [];
+        const bond = (pool || []).find((row) => row.SECID === secid) || { SECID: secid };
+        showBondChart(bond);
+      });
+    }
+    const ranges = document.getElementById("baChartRanges");
+    if (ranges && !ranges._baChartWired) {
+      ranges._baChartWired = true;
+      ranges.addEventListener("click", (event) => {
+        const btn = event.target && event.target.closest ? event.target.closest("button") : null;
+        const id = btn && btn.getAttribute("data-ba-range");
+        if (!id || !bondChartBond) return;
+        bondChartRange = id;
+        showBondChart(bondChartBond);
+      });
+    }
   }
 
   function markTenorButtons(activeId) {
@@ -15113,6 +15535,7 @@ if (currentTicker) {
     renderWarning(
       "Рейтинг (AAA/AA/A) определяется эвристически через белый список, так как MOEX ISS API не отдаёт рейтинги бесплатно. Для точного рейтинга нужна подписка ЦКИ (/iss/cci/rating/)."
     );
+    wireBondChart();
   }
 
   function init() {
@@ -15317,6 +15740,19 @@ if (currentTicker) {
     );
     BA.lastScan = null;
 
+    const series = bondSeries([
+      { TRADEDATE: "2026-11-02", BOARDID: "TQCB", CLOSE: 1, OPEN: 1, HIGH: 1, LOW: 1, YIELDCLOSE: 9, VALUE: 10 },
+      { TRADEDATE: "2026-11-02", BOARDID: "TQOB", CLOSE: 80.097, OPEN: 80.298, HIGH: 80.49, LOW: 79.951, YIELDCLOSE: 16.6, VALUE: 5 },
+      { TRADEDATE: "2026-11-03", BOARDID: "TQOB", LEGALCLOSEPRICE: 79.966, WAPRICE: 79.952, YIELDCLOSE: 16.64, VALUE: 1 },
+    ]);
+    assert("bond_prefers_tqob", series[0] && series[0].close === 80.097 && series[0].ranged === true, String(series[0] && series[0].close));
+    assert("bond_fallback_close", series[1] && series[1].close === 79.966 && series[1].ranged === false);
+    assert("bond_yield", series[0] && series[0].yield === 16.6 && series[1] && series[1].yield === 16.64);
+    const win = chartRangeWindow("1y", new Date(Date.UTC(2026, 11, 8)));
+    assert("range_1y", win.from === "2025-12-08" && win.till === "2026-12-08", JSON.stringify(win));
+    const half = chartRangeWindow("6m", new Date(Date.UTC(2026, 11, 8)));
+    assert("range_6m", half.from === "2026-06-08" && half.till === "2026-12-08", JSON.stringify(half));
+
     const passed = results.filter((r) => r.ok).length;
     return { passed, failed: results.length - passed, total: results.length, results };
   }
@@ -15336,6 +15772,11 @@ if (currentTicker) {
   BA.parseIssDate = parseIssDate;
   BA.normalizeValtoday = normalizeValtoday;
   BA.getAverageVolume = getAverageVolume;
+  BA.bondSeries = bondSeries;
+  BA.pickBondDay = pickBondDay;
+  BA.chartRangeWindow = chartRangeWindow;
+  BA.paintBondSeries = paintBondSeries;
+  BA.showBondChart = showBondChart;
   BA.MIN_CORP_OUTSTANDING_RUB = MIN_CORP_OUTSTANDING_RUB;
   BA.durationYears = durationYears;
   BA.getMaxDurationYears = getMaxDurationYears;

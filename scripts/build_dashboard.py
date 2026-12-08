@@ -4226,7 +4226,7 @@ __RRG_AGENT_CSS__
     <div class="ba-head">
       <div>
         <h2>Агент по облигациям</h2>
-        <p class="hint">Фильтры MOEX ISS + пресеты тенора; корп. — LISTLEVEL 1|2 и объём ≥ 3 млрд (без рейтинга из API). Не совет.</p>
+        <p class="hint">Фильтры MOEX ISS + пресеты тенора; корп. — LISTLEVEL 1|2 и объём ≥ 3 млрд (без рейтинга из API). Клик по строке — график цены и доходности. Не совет.</p>
       </div>
       <div class="ba-controls">
         <button type="button" id="baScanBtn">Сканировать облигации</button>
@@ -4284,6 +4284,23 @@ __RRG_AGENT_CSS__
         </thead>
         <tbody id="baBondBody"></tbody>
       </table>
+    </div>
+    <div class="ba-chart" id="baChart" hidden>
+      <div class="ba-chart-head">
+        <div>
+          <h3 id="baChartTitle">График</h3>
+          <p class="ba-chart-note" id="baChartNote"></p>
+        </div>
+        <div class="ba-chart-ranges" id="baChartRanges">
+          <button type="button" data-ba-range="6m">6м</button>
+          <button type="button" data-ba-range="1y" class="active">1г</button>
+          <button type="button" data-ba-range="3y">3г</button>
+        </div>
+      </div>
+      <div id="baPrice"></div>
+      <p class="ba-chart-scale">Верх: цена, % номинала. Низ: доходность к погашению на закрытии, %. G-спред и Y-спред остаются числом среза, не линией.</p>
+      <div id="baYield"></div>
+      <p class="ba-chart-status" id="baChartStatus"></p>
     </div>
     <p class="ba-meta">Ликвидность: средний VALUE за торговые дни с оборотом &gt; 0 (ISS history, кеш 24ч). Корп.: LISTLEVEL 1|2 + объём ≥ 3 млрд ₽; оферта &lt;1г — в «Примечание». Рейтинг — белый список (не ACRA API). G-спред — % (ZSPREADBP / 100).</p>
   </div>
