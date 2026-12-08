@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 # Publish the self-contained dashboard to the GitHub Pages remote.
 #
+# Deploy model (important):
+#   Always commit ON TOP OF current pages/main in a worktree.
+#   Never `git push` a feature-branch HEAD onto pages/main (that required
+#   force-pushes and wiped scheduled candle auto-updates).
+#
+# Before build/publish:
+#   Fetch pages/main and merge fresher market CSVs into the working tree so
+#   SKIP_ISS_CANDLES agent builds cannot ship stale instruments.
+#
 # Token resolution (first match wins):
 #   1. $PAGES_GITHUB_TOKEN / $GH_TOKEN
 #   2. repo-local .env (PAGES_GITHUB_TOKEN=… / GH_TOKEN=…)
@@ -8,8 +17,10 @@
 #
 # Optional:
 #   PAGES_GITHUB_URL  — defaults to https://github.com/alexeigudkov2018-jpg/bond-purchase-agent.git
-#   --no-build        — skip rebuild (used when called from build_dashboard.py)
+#   --no-build        — legacy flag from build_dashboard.py; market sync still runs and
+#                       a publish rebuild is forced unless PAGES_PUBLISH_NO_REBUILD=1
 #   SKIP_PAGES_PUBLISH=1 inside a nested build prevents re-entry
+#   PAGES_PUBLISH_NO_REBUILD=1 — emergency: push already-built HTML only (still syncs CSVs into commit)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -64,9 +75,62 @@ if [[ -z "${TOKEN}" ]]; then
   exit 2
 fi
 
-if [[ "${NO_BUILD}" -eq 0 ]]; then
-  # Prevent build_dashboard.py from calling us back while we rebuild.
-  SKIP_PAGES_PUBLISH=1 python3 scripts/build_dashboard.py
+path_part="${PAGES_URL#https://github.com/}"
+AUTH_URL="https://x-access-token:${TOKEN}@github.com/${path_part}"
+
+if git remote get-url pages >/dev/null 2>&1; then
+  git remote set-url pages "${PAGES_URL}"
+else
+  git remote add pages "${PAGES_URL}"
+fi
+
+echo "Fetching pages/main…"
+git fetch --prune "${AUTH_URL}" "+refs/heads/main:refs/remotes/pages/main"
+
+echo "Merging fresher market CSVs from pages/main (if any)…"
+python3 scripts/sync_pages_market_data.py --ref pages/main
+
+# After sync, Pages/Action is the candle source of truth. Rebuild with SKIP_ISS so a
+# feature publish cannot hang on iss.moex.com from the agent VM and cannot ship the
+# pre-sync stale workspace CSVs either. If CSVs are still older than 3 days, try ISS.
+CANDLE_MAX="$(
+  python3 - <<'PY'
+from pathlib import Path
+from scripts.sync_pages_market_data import max_trade_date
+paths = [
+    Path("data/clean/candles_extra_daily.csv"),
+    Path("data/clean/prices_daily.csv"),
+]
+latest = ""
+for p in paths:
+    if p.exists():
+        latest = max(latest, max_trade_date(p.read_text(encoding="utf-8")))
+print(latest)
+PY
+)"
+NEED_ISS="$(
+  python3 - <<PY
+import datetime
+raw = "${CANDLE_MAX}".strip()
+today = datetime.date.today()
+try:
+    d = datetime.date.fromisoformat(raw) if raw else datetime.date(1970, 1, 1)
+except ValueError:
+    d = datetime.date(1970, 1, 1)
+print("1" if (today - d).days > 3 else "0")
+PY
+)"
+
+if [[ "${PAGES_PUBLISH_NO_REBUILD:-0}" != "1" ]]; then
+  if [[ "${NEED_ISS}" == "1" ]]; then
+    echo "Rebuilding dashboard for publish (CSVs stale max=${CANDLE_MAX:-—}; ISS enabled)…"
+    env -u SKIP_ISS_CANDLES SKIP_PAGES_PUBLISH=1 python3 scripts/build_dashboard.py
+  else
+    echo "Rebuilding dashboard for publish (using synced CSVs max=${CANDLE_MAX}; SKIP_ISS)…"
+    SKIP_ISS_CANDLES=1 SKIP_PAGES_PUBLISH=1 python3 scripts/build_dashboard.py
+  fi
+elif [[ "${NO_BUILD}" -eq 0 ]]; then
+  SKIP_ISS_CANDLES=1 SKIP_PAGES_PUBLISH=1 python3 scripts/build_dashboard.py
 fi
 
 if [[ ! -f dashboard.html || ! -f index.html ]]; then
@@ -78,25 +142,108 @@ if ! cmp -s dashboard.html index.html; then
   exit 1
 fi
 
-# Commit rebuilt twins when dirty so Pages gets the fresh HTML, not stale HEAD.
-if [[ -n "$(git status --porcelain -- dashboard.html index.html 2>/dev/null || true)" ]]; then
-  git add dashboard.html index.html
+# Also keep the working-tree branch honest (Origin PR), but do not push it to Pages.
+if [[ -n "$(git status --porcelain -- dashboard.html index.html data/clean/prices_daily.csv data/clean/candles_extra_daily.csv data/clean/indices_daily.csv 2>/dev/null || true)" ]]; then
+  git add dashboard.html index.html \
+    data/clean/prices_daily.csv data/clean/candles_extra_daily.csv data/clean/indices_daily.csv \
+    2>/dev/null || true
   git commit -m "dashboard: rebuild HTML twins for GitHub Pages" || true
 fi
 
-# Push URL embeds the token for this invocation only.
-path_part="${PAGES_URL#https://github.com/}"
-AUTH_URL="https://x-access-token:${TOKEN}@github.com/${path_part}"
+SOURCE_COMMIT="$(git rev-parse HEAD)"
+STAMP="$(TZ=Europe/Moscow date '+%Y-%m-%d %H:%M МСК')"
+WT="$(mktemp -d "${TMPDIR:-/tmp}/pages-publish.XXXXXX")"
+cleanup() {
+  git worktree remove --force "${WT}" >/dev/null 2>&1 || true
+  rm -rf "${WT}"
+}
+trap cleanup EXIT
 
-if git remote get-url pages >/dev/null 2>&1; then
-  git remote set-url pages "${PAGES_URL}"
-else
-  git remote add pages "${PAGES_URL}"
+echo "Deploying onto pages/main via worktree (no force-push)…"
+git worktree add --detach "${WT}" pages/main
+
+# Bring feature/code paths from the source commit; keep Pages-only history (almanac, etc.).
+CODE_PATHS=(
+  scripts/publish_github_pages.sh
+  scripts/sync_pages_market_data.py
+  scripts/build_dashboard.py
+  .github/workflows/update-dashboard.yml
+  bond-agent.js
+  bond-agent.css
+  larry-williams.js
+  larry-williams.css
+  macro-radar.js
+  macro-radar.css
+  online-recursion.js
+  online-recursion.css
+  phase-trail.js
+  phase-trail.css
+  range-oscillator.js
+  range-oscillator.css
+  zone-clusters.js
+  zone-clusters.css
+  rrg-agent.js
+  rrg-agent.css
+)
+EXISTING_PATHS=()
+for p in "${CODE_PATHS[@]}"; do
+  if git cat-file -e "${SOURCE_COMMIT}:${p}" 2>/dev/null; then
+    EXISTING_PATHS+=("${p}")
+  fi
+done
+if ((${#EXISTING_PATHS[@]})); then
+  git -C "${WT}" checkout "${SOURCE_COMMIT}" -- "${EXISTING_PATHS[@]}"
 fi
 
-echo "Pushing HEAD → pages/main (${PAGES_URL})"
-git push "${AUTH_URL}" "HEAD:refs/heads/main"
-# Keep Origin main aligned when we are already on main (best-effort).
+# Overlay freshly built HTML + synced market CSVs from the working tree.
+mkdir -p "${WT}/data/clean"
+cp -f "${ROOT}/dashboard.html" "${ROOT}/index.html" "${WT}/"
+cp -f "${ROOT}/data/clean/prices_daily.csv" "${WT}/data/clean/prices_daily.csv"
+cp -f "${ROOT}/data/clean/candles_extra_daily.csv" "${WT}/data/clean/candles_extra_daily.csv"
+cp -f "${ROOT}/data/clean/indices_daily.csv" "${WT}/data/clean/indices_daily.csv"
+
+# Copy updated publish helpers from working tree too (covers uncommitted local fixes).
+cp -f "${ROOT}/scripts/publish_github_pages.sh" "${WT}/scripts/publish_github_pages.sh"
+cp -f "${ROOT}/scripts/sync_pages_market_data.py" "${WT}/scripts/sync_pages_market_data.py"
+
+git -C "${WT}" add -A
+if git -C "${WT}" diff --cached --quiet; then
+  echo "pages: nothing new to publish (worktree clean)"
+else
+  git -C "${WT}" -c user.name="cursor-agent" -c user.email="cursor-agent@users.noreply.github.com" \
+    commit -m "dashboard: publish ${STAMP} (preserve market data)"
+fi
+
+push_once() {
+  git -C "${WT}" push "${AUTH_URL}" "HEAD:refs/heads/main"
+}
+
+if ! push_once; then
+  echo "pages: push rejected (likely concurrent Action) — retry once on fresh pages/main…"
+  git fetch --prune "${AUTH_URL}" "+refs/heads/main:refs/remotes/pages/main"
+  python3 scripts/sync_pages_market_data.py --ref pages/main
+  SKIP_ISS_CANDLES=1 SKIP_PAGES_PUBLISH=1 python3 scripts/build_dashboard.py
+  cp -f dashboard.html index.html
+  git -C "${WT}" reset --hard pages/main
+  if ((${#EXISTING_PATHS[@]})); then
+    git -C "${WT}" checkout "${SOURCE_COMMIT}" -- "${EXISTING_PATHS[@]}"
+  fi
+  mkdir -p "${WT}/data/clean"
+  cp -f "${ROOT}/dashboard.html" "${ROOT}/index.html" "${WT}/"
+  cp -f "${ROOT}/data/clean/prices_daily.csv" "${WT}/data/clean/prices_daily.csv"
+  cp -f "${ROOT}/data/clean/candles_extra_daily.csv" "${WT}/data/clean/candles_extra_daily.csv"
+  cp -f "${ROOT}/data/clean/indices_daily.csv" "${WT}/data/clean/indices_daily.csv"
+  cp -f "${ROOT}/scripts/publish_github_pages.sh" "${WT}/scripts/publish_github_pages.sh"
+  cp -f "${ROOT}/scripts/sync_pages_market_data.py" "${WT}/scripts/sync_pages_market_data.py"
+  git -C "${WT}" add -A
+  if ! git -C "${WT}" diff --cached --quiet; then
+    git -C "${WT}" -c user.name="cursor-agent" -c user.email="cursor-agent@users.noreply.github.com" \
+      commit -m "dashboard: publish ${STAMP} (preserve market data, retry)"
+  fi
+  push_once
+fi
+
+# Keep Origin main aligned when we are already on main (best-effort, never force).
 if [[ "$(git rev-parse --abbrev-ref HEAD)" == "main" ]]; then
   git push origin HEAD:main || echo "pages: origin push skipped/failed (non-fatal for Pages)"
 fi

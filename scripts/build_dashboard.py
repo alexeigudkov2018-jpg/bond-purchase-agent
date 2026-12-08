@@ -2587,7 +2587,9 @@ def _publish_github_pages_best_effort() -> None:
             env={**os.environ, "SKIP_PAGES_PUBLISH": "1"},
             capture_output=True,
             text=True,
-            timeout=180,
+            # Publish syncs pages/main CSVs, rebuilds HTML, and worktree-pushes —
+            # allow enough time for a full dashboard rebuild.
+            timeout=900,
             check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
