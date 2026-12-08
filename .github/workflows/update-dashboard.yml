@@ -143,10 +143,18 @@ jobs:
           for s in futures:
               res = fetch_moex("futures", "forts", "RFUD", s)
               if not res and s == "BR":
-                  for m in ["BRZ6", "BRF7", "BRG7"]:
+                  # Вечный BR часто пустой; месячные контракты (код меняется).
+                  for m in ["BRG7", "BRH7", "BRF7", "BRN7", "BRZ6", "BRZ7"]:
                       res = fetch_moex("futures", "forts", "RFUD", m)
                       if res:
                           for r in res: r["ticker"] = "BR"
+                          break
+              if not res and s in ("PLTRUBF", "PLDRUBF"):
+                  alts = ["PLT", "PLTm"] if s == "PLTRUBF" else ["PLD", "PLDm"]
+                  for m in alts:
+                      res = fetch_moex("futures", "forts", "RFUD", m)
+                      if res:
+                          for r in res: r["ticker"] = s
                           break
               all_fut.extend(res)
 

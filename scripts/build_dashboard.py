@@ -174,6 +174,11 @@ EQUITY_UNIVERSE = (
 TICKER_FETCH_ALIASES = {
     "FIVE": ("FIVE", "X5"),
     "SURG": ("SURG", "SNGS"),
+    # Нефть BR на FORTS — вечный тикер часто пустой; берём ближайшие месячные.
+    "BR": ("BR", "BRG7", "BRH7", "BRF7", "BRN7", "BRZ6", "BRZ7"),
+    # Платина/палладий: вечные иногда отваливаются на ISS — запасные коды.
+    "PLTRUBF": ("PLTRUBF", "PLT", "PLTm"),
+    "PLDRUBF": ("PLDRUBF", "PLD", "PLDm"),
 }
 INDEX_UNIVERSE = ("IMOEX", "RGBI", "RGBITR", "RVI")
 METAL_UNIVERSE = ("GLDRUBF", "SLVRUBF", "PLTRUBF", "PLDRUBF")
