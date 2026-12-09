@@ -448,13 +448,21 @@ def run(clearing: date, write: bool = True) -> dict:
     issuer_rows.sort(key=lambda r: r["weight_pct"], reverse=True)
     agg_ps = (total_cap / 1e9) / total_sales if total_sales else 0.0
 
-    prev_ps = rules.get("prev_clearing", {}).get("ps")
-    prev_date = rules.get("prev_clearing", {}).get("date", "26.11.2026")
-    if prev_ps_rows:
-        last = prev_ps_rows[-1]
-        if _num(last.get("ps")) is not None and prev_ps is None:
+    prev_ps: float | None = None
+    prev_date = "—"
+    clearing_ru = clearing.strftime("%d.%m.%Y")
+    hist_for_prev = [r for r in prev_ps_rows if r.get("date_ru") != clearing_ru]
+    if hist_for_prev:
+        last = hist_for_prev[-1]
+        if _num(last.get("ps")) is not None:
             prev_ps = last["ps"]
             prev_date = last["date_ru"]
+    if prev_ps is None:
+        fb = rules.get("prev_clearing") or {}
+        prev_ps = _num(fb.get("ps"))
+        prev_date = fb.get("date", "—")
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(prev_date)):
+            prev_date = datetime.strptime(prev_date, "%Y-%m-%d").strftime("%d.%m.%Y")
 
     hist_ps = [_num(r["ps"]) for r in prev_ps_rows if _num(r.get("ps")) is not None]
     min_ps = min(hist_ps + [agg_ps])
