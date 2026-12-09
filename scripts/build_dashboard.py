@@ -3737,7 +3737,10 @@ __RRG_AGENT_CSS__
             <label class="vt-check">Bull/Bear
               <input type="checkbox" id="volSplit" checked />
             </label>
-            <span class="meta" id="volRocHint">оверлей на цене · 3D-tilt · POC/VA · ROC</span>
+            <label class="vt-check">VWAP
+              <input type="checkbox" id="volVwap" checked />
+            </label>
+            <span class="meta" id="volRocHint">оверлей · tilt · POC/VA · ROC · VWAP</span>
           </div>
         </div>
         <div id="volTerrainHost"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
@@ -4905,6 +4908,7 @@ let volTilt = 0.55;
 let volWidth = 0.72;
 let volVaPct = 0.7;
 let volSplit = true;
+let volVwapOn = true;
 let volRocChart = null;
 let volHistSeries = null;
 let volSmaSeries = null;
@@ -5899,6 +5903,7 @@ function readVolRocInputs() {
   const widthEl = document.getElementById("volWidth");
   const vaEl = document.getElementById("volVaPct");
   const splitEl = document.getElementById("volSplit");
+  const vwapEl = document.getElementById("volVwap");
   const rocN = rocEl ? Number(rocEl.value) : volRocPeriod;
   const smaN = smaEl ? Number(smaEl.value) : volSmaPeriod;
   const buckN = buckEl ? Number(buckEl.value) : volBuckets;
@@ -5912,6 +5917,7 @@ function readVolRocInputs() {
   if (Number.isFinite(widthN)) volWidth = Math.max(0.25, Math.min(1, widthN));
   if (Number.isFinite(vaN)) volVaPct = Math.max(0.5, Math.min(0.95, vaN / 100));
   volSplit = !!(splitEl && splitEl.checked);
+  volVwapOn = !!(vwapEl && vwapEl.checked);
   if (rocEl) rocEl.value = String(volRocPeriod);
   if (smaEl) smaEl.value = String(volSmaPeriod);
   if (buckEl) buckEl.value = String(volBuckets);
@@ -5919,7 +5925,7 @@ function readVolRocInputs() {
   if (widthEl) widthEl.value = String(volWidth);
   if (vaEl) vaEl.value = String(Math.round(volVaPct * 100));
 }
-["volRocPeriod", "volSmaPeriod", "volBuckets", "volTilt", "volWidth", "volVaPct", "volSplit"].forEach((id) => {
+["volRocPeriod", "volSmaPeriod", "volBuckets", "volTilt", "volWidth", "volVaPct", "volSplit", "volVwap"].forEach((id) => {
   const el = document.getElementById(id);
   if (!el) return;
   el.addEventListener("change", () => {
@@ -7309,17 +7315,19 @@ function applyVolRocPanel(bars) {
       widthScale: volWidth,
       vaPct: volVaPct,
       splitBullBear: volSplit,
+      showVwap: volVwapOn,
       useVisible: true,
     });
   }
   const lastRoc = meta && meta.lastRoc != null ? meta.lastRoc : null;
   const lastVol = meta && meta.lastVol != null ? meta.lastVol : null;
   const lastAvg = meta && meta.lastAvg != null ? meta.lastAvg : null;
+  const lastVwap = meta && meta.lastVwap != null ? meta.lastVwap : null;
   const pocPrice = meta && meta.pocPrice != null ? meta.pocPrice : null;
   const vahPrice = meta && meta.vahPrice != null ? meta.vahPrice : null;
   const valPrice = meta && meta.valPrice != null ? meta.valPrice : null;
   let note = "Нет данных";
-  if (lastRoc != null || lastAvg != null || pocPrice != null) {
+  if (lastRoc != null || lastAvg != null || pocPrice != null || lastVwap != null) {
     const bits = [];
     if (lastRoc != null) {
       bits.push(lastRoc >= 0
@@ -7333,19 +7341,21 @@ function applyVolRocPanel(bars) {
     }
     if (pocPrice != null) bits.push(`POC ${fmt(pocPrice, 2)}`);
     if (valPrice != null && vahPrice != null) bits.push(`VA ${fmt(valPrice, 2)}–${fmt(vahPrice, 2)}`);
+    if (volVwapOn && lastVwap != null) bits.push(`VWAP ${fmt(lastVwap, 2)}`);
     note = bits.join(" · ") || note;
   }
   const title = document.getElementById("volRocTitle");
   if (title) {
-    title.textContent = `VP 3D · tilt ${fmt(volTilt, 2)} · buckets ${volBuckets} · ROC(${volRocPeriod})`;
+    title.textContent = `VP 3D · tilt ${fmt(volTilt, 2)} · ROC(${volRocPeriod})${volVwapOn ? " · VWAP" : ""}`;
   }
   if (volRocStatusEl) {
     volRocStatusEl.innerHTML = `
-      <h3 style="font-size:13px;margin:12px 0 6px">Volume Profile 3D + ROC</h3>
-      <p class="hint">Полный VP на свечах: 3D-tilt планки bull/bear, POC, value area. Подвал — isometric context + ROC%. Синхрон с видимым диапазоном. Не совет.</p>
+      <h3 style="font-size:13px;margin:12px 0 6px">Volume Profile 3D + ROC + VWAP</h3>
+      <p class="hint">VP на свечах: 3D-tilt bull/bear, POC, value area, VWAP окна профиля. Подвал — terrain + ROC%. Синхрон с видимым диапазоном. Не совет.</p>
       <div class="scroll"><table class="grid">
         <tr><th>Параметр</th><th>Значение</th></tr>
         <tr><td>ROC(${volRocPeriod})</td><td class="mono">${fmt(lastRoc, 2)}${lastRoc == null ? "" : "%"}</td></tr>
+        <tr><td>VWAP</td><td class="mono">${volVwapOn ? fmt(lastVwap, 2) : "выкл"}</td></tr>
         <tr><td>Объём / SMA(${volSmaPeriod})</td><td class="mono">${fmt(lastVol, 0)} / ${fmt(lastAvg, 0)}</td></tr>
         <tr><td>POC</td><td class="mono">${fmt(pocPrice, 2)}</td></tr>
         <tr><td>Value Area</td><td class="mono">${fmt(valPrice, 2)} – ${fmt(vahPrice, 2)}</td></tr>
