@@ -3740,12 +3740,12 @@ __RRG_AGENT_CSS__
             <label class="vt-check">VWAP
               <input type="checkbox" id="volVwap" checked />
             </label>
-            <span class="meta" id="volRocHint">оверлей VP/VWAP · подвал ROC+Vol SMA · terrain</span>
+            <span class="meta" id="volRocHint">цена: VWAP · подвал: свечи + 3D объём · ROC/Vol SMA</span>
           </div>
         </div>
         <div class="volroc-subhead" id="volRocPaneLabel">Подвал · ROC + Vol SMA</div>
         <div id="volRocChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
-        <div class="volroc-subhead">Terrain 3D · context</div>
+        <div class="volroc-subhead">Подвал · свечи + 3D объём</div>
         <div id="volTerrainHost"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
         <div id="volRocStatus"></div>
       </div>
@@ -7377,6 +7377,7 @@ function applyVolRocPanel(bars) {
       vaPct: volVaPct,
       splitBullBear: volSplit,
       showVwap: volVwapOn,
+      showProfileOnPrice: false,
       useVisible: true,
     });
   }
@@ -7434,7 +7435,7 @@ function applyVolRocPanel(bars) {
   if (volRocStatusEl) {
     volRocStatusEl.innerHTML = `
       <h3 style="font-size:13px;margin:12px 0 6px">VP 3D + ROC/Vol SMA + VWAP</h3>
-      <p class="hint">На цене — VP 3D (tilt, POC, VA) и VWAP. В подвале — классический ROC% + гистограмма объёма + Vol SMA, ниже terrain-контекст. Не совет.</p>
+      <p class="hint">На цене только VWAP (без объёмных планок). В подвале — свечи + 3D объём, плюс классический ROC% + Vol SMA. Не совет.</p>
       <div class="scroll"><table class="grid">
         <tr><th>Параметр</th><th>Значение</th></tr>
         <tr><td>ROC(${volRocPeriod})</td><td class="mono">${fmt(lastRoc, 2)}${lastRoc == null ? "" : "%"}</td></tr>
