@@ -4764,23 +4764,47 @@ function bindRangeSync(chart) {
 }
 function syncCrosshair(source, param) {
   if (syncingCrosshair) return;
+  const time = param && param.time != null ? param.time : null;
+  let price = 0;
+  if (param && param.seriesData && priceSeries) {
+    try {
+      const row = param.seriesData.get(priceSeries);
+      if (row && row.close != null) price = Number(row.close) || 0;
+      else if (row && row.value != null) price = Number(row.value) || 0;
+    } catch (e) {}
+  }
+  broadcastCrosshair(time, price, source);
+}
+/** Push one crosshair time to every LWC pane + VolTerrain 3D basement canvas. */
+function broadcastCrosshair(time, price, source) {
+  if (syncingCrosshair) return;
   syncingCrosshair = true;
   paneCharts().forEach((chart) => {
-    if (chart === source) return;
+    if (source && chart === source) return;
     try {
-      if (!param || param.time == null) {
+      if (time == null) {
         chart.clearCrosshairPosition();
         return;
       }
       const series = paneSeriesOf(chart);
       if (!series) return;
-      chart.setCrosshairPosition(0, param.time, series);
+      chart.setCrosshairPosition(price || 0, time, series);
     } catch (e) {
-      try { if (!param || param.time == null) chart.clearCrosshairPosition(); } catch (e2) {}
+      try { if (time == null) chart.clearCrosshairPosition(); } catch (e2) {}
     }
   });
+  try {
+    if (window.VolTerrain) {
+      if (time == null) {
+        if (VolTerrain.clearCrosshair) VolTerrain.clearCrosshair();
+      } else if (VolTerrain.setCrosshairTime) {
+        VolTerrain.setCrosshairTime(time);
+      }
+    }
+  } catch (e) {}
   syncingCrosshair = false;
 }
+window.broadcastCrosshair = broadcastCrosshair;
 function bindCrosshairSync(chart) {
   if (!chart || chart.__xhBound) return;
   chart.__xhBound = true;
@@ -6071,6 +6095,7 @@ function clearAllIndicators() {
   if (window.ZoneClusters && ZoneClusters.setOn) ZoneClusters.setOn(false);
   if (window.RangeOscillator && RangeOscillator.setOn) RangeOscillator.setOn(false);
   if (window.VolTerrain && VolTerrain.clear) VolTerrain.clear();
+  restorePriceLeftScale();
   if (lowerEl) lowerEl.style.display = "";
   refreshActiveBadges();
   if (explainBoard) explainBoard.style.display = "none";
@@ -7309,9 +7334,18 @@ function ensureVolRocChart() {
     priceLineVisible: false,
     crosshairMarkerVisible: false,
   });
+  window.volRocChart = volRocChart;
   bindRangeSync(volRocChart);
   bindCrosshairSync(volRocChart);
   try { volRocChart.applyOptions(interactionOptions(interactMode === "magnifier")); } catch (e) {}
+}
+
+function restorePriceLeftScale() {
+  try {
+    priceChart.applyOptions({
+      leftPriceScale: { visible: false, minimumWidth: 0 },
+    });
+  } catch (e) {}
 }
 
 function applyVolRocPanel(bars) {
@@ -7319,6 +7353,7 @@ function applyVolRocPanel(bars) {
   if (!volRocOn || !bars.length) {
     if (volRocBox) volRocBox.style.display = "none";
     if (window.VolTerrain && VolTerrain.clear) VolTerrain.clear();
+    restorePriceLeftScale();
     return;
   }
   if (volRocBox) volRocBox.style.display = "block";
@@ -7386,6 +7421,21 @@ function applyVolRocPanel(bars) {
       }
     } catch (e) {}
     try { volRocChart.applyOptions(interactionOptions(interactMode === "magnifier")); } catch (e) {}
+    // Match left gutter with ROC pane so main-chart columns share the same plot origin.
+    try {
+      let leftW = 56;
+      try {
+        const w = volRocChart.priceScale("left").width();
+        if (Number.isFinite(w) && w > leftW) leftW = w;
+      } catch (e) {}
+      priceChart.applyOptions({
+        leftPriceScale: {
+          visible: true,
+          borderVisible: false,
+          minimumWidth: leftW,
+        },
+      });
+    } catch (e) {}
   }
 
   let meta = null;
