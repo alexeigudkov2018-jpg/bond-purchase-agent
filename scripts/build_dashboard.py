@@ -3581,7 +3581,7 @@ __RRG_AGENT_CSS__
             <button type="button" data-mode="pt" id="btnPhaseTrail">Подвал: Режим (след)</button>
             <button type="button" data-mode="zc" id="btnZoneClusters">Полки: Кластеры цен</button>
             <button type="button" data-mode="ro" id="btnRangeOsc">Подвал: Range Osc</button>
-            <button type="button" data-mode="volroc" id="btnVolRoc">Подвал: Vol 3D + ROC</button>
+            <button type="button" data-mode="volroc" id="btnVolRoc">VP 3D + ROC</button>
             <button type="button" data-mode="clear" id="btnClearModes">Очистить всё</button>
           </div>
         </div>
@@ -3714,7 +3714,7 @@ __RRG_AGENT_CSS__
       </div>
       <div id="volRocBox">
         <div class="pct-head">
-          <h3 id="volRocTitle">Подвал · Vol Terrain 3D + ROC</h3>
+          <h3 id="volRocTitle">VP 3D · tilt + ROC</h3>
           <div class="volroc-controls">
             <label>ROC
               <input type="number" id="volRocPeriod" min="1" max="250" value="12" />
@@ -3722,10 +3722,22 @@ __RRG_AGENT_CSS__
             <label>Vol SMA
               <input type="number" id="volSmaPeriod" min="1" max="250" value="20" />
             </label>
-            <label class="vt-buckets">Buckets
-              <input type="number" id="volBuckets" min="8" max="64" value="28" />
+            <label class="vt-narrow">Buckets
+              <input type="number" id="volBuckets" min="8" max="80" value="24" />
             </label>
-            <span class="meta" id="volRocHint">isometric volume · SMA · ROC%</span>
+            <label class="vt-narrow">Tilt
+              <input type="number" id="volTilt" min="-1.5" max="1.5" step="0.05" value="0.55" />
+            </label>
+            <label class="vt-narrow">Width
+              <input type="number" id="volWidth" min="0.25" max="1" step="0.05" value="0.72" />
+            </label>
+            <label class="vt-narrow">VA%
+              <input type="number" id="volVaPct" min="50" max="95" step="5" value="70" />
+            </label>
+            <label class="vt-check">Bull/Bear
+              <input type="checkbox" id="volSplit" checked />
+            </label>
+            <span class="meta" id="volRocHint">оверлей на цене · 3D-tilt · POC/VA · ROC</span>
           </div>
         </div>
         <div id="volTerrainHost"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
@@ -4658,6 +4670,7 @@ const activeBadgesEl = document.getElementById("activeBadges");
 const btnFullscreen = document.getElementById("btnFullscreen");
 let priceChart = LightweightCharts.createChart(priceEl, chartBase(420));
 window.priceChart = priceChart;
+window.priceSeries = null;
 let lowerChart = LightweightCharts.createChart(lowerEl, Object.assign(chartBase(150), { height: 150 }));
 const candleOptions = () => ({
   upColor: getComputedStyle(root).getPropertyValue("--up").trim(),
@@ -4668,6 +4681,7 @@ const candleOptions = () => ({
   wickDownColor: getComputedStyle(root).getPropertyValue("--down").trim(),
 });
 let priceSeries = priceChart.addCandlestickSeries(candleOptions());
+window.priceSeries = priceSeries;
 let priceKind = "candle";
 const heat = lowerChart.addHistogramSeries({
   priceScaleId: "heat",
@@ -4886,7 +4900,11 @@ let pctRPeriod = 5;
 let volRocOn = false;
 let volRocPeriod = 12;
 let volSmaPeriod = 20;
-let volBuckets = 28;
+let volBuckets = 24;
+let volTilt = 0.55;
+let volWidth = 0.72;
+let volVaPct = 0.7;
+let volSplit = true;
 let volRocChart = null;
 let volHistSeries = null;
 let volSmaSeries = null;
@@ -4947,7 +4965,7 @@ const MODE_BADGES = [
   ["fair", () => fairOn, "Fair Range"],
   ["opt", () => optOn, "Put/Call"],
   ["pctr", () => pctROn, "%R"],
-  ["volroc", () => volRocOn, "Vol3D+ROC"],
+  ["volroc", () => volRocOn, "VP3D"],
   ["rsistoch", () => rsiStochOn, "RSI/Stoch"],
   ["lei", () => !!(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn()), "Макро LEI"],
   ["or", () => !!(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn()), "Online Recursion"],
@@ -5877,17 +5895,31 @@ function readVolRocInputs() {
   const rocEl = document.getElementById("volRocPeriod");
   const smaEl = document.getElementById("volSmaPeriod");
   const buckEl = document.getElementById("volBuckets");
+  const tiltEl = document.getElementById("volTilt");
+  const widthEl = document.getElementById("volWidth");
+  const vaEl = document.getElementById("volVaPct");
+  const splitEl = document.getElementById("volSplit");
   const rocN = rocEl ? Number(rocEl.value) : volRocPeriod;
   const smaN = smaEl ? Number(smaEl.value) : volSmaPeriod;
   const buckN = buckEl ? Number(buckEl.value) : volBuckets;
+  const tiltN = tiltEl ? Number(tiltEl.value) : volTilt;
+  const widthN = widthEl ? Number(widthEl.value) : volWidth;
+  const vaN = vaEl ? Number(vaEl.value) : volVaPct * 100;
   if (Number.isFinite(rocN) && rocN >= 1) volRocPeriod = Math.min(250, Math.floor(rocN));
   if (Number.isFinite(smaN) && smaN >= 1) volSmaPeriod = Math.min(250, Math.floor(smaN));
-  if (Number.isFinite(buckN) && buckN >= 8) volBuckets = Math.min(64, Math.floor(buckN));
+  if (Number.isFinite(buckN) && buckN >= 8) volBuckets = Math.min(80, Math.floor(buckN));
+  if (Number.isFinite(tiltN)) volTilt = Math.max(-1.5, Math.min(1.5, tiltN));
+  if (Number.isFinite(widthN)) volWidth = Math.max(0.25, Math.min(1, widthN));
+  if (Number.isFinite(vaN)) volVaPct = Math.max(0.5, Math.min(0.95, vaN / 100));
+  volSplit = !!(splitEl && splitEl.checked);
   if (rocEl) rocEl.value = String(volRocPeriod);
   if (smaEl) smaEl.value = String(volSmaPeriod);
   if (buckEl) buckEl.value = String(volBuckets);
+  if (tiltEl) tiltEl.value = String(volTilt);
+  if (widthEl) widthEl.value = String(volWidth);
+  if (vaEl) vaEl.value = String(Math.round(volVaPct * 100));
 }
-["volRocPeriod", "volSmaPeriod", "volBuckets"].forEach((id) => {
+["volRocPeriod", "volSmaPeriod", "volBuckets", "volTilt", "volWidth", "volVaPct", "volSplit"].forEach((id) => {
   const el = document.getElementById(id);
   if (!el) return;
   el.addEventListener("change", () => {
@@ -6012,6 +6044,7 @@ function clearAllIndicators() {
   if (window.PhaseTrail && PhaseTrail.setOn) PhaseTrail.setOn(false);
   if (window.ZoneClusters && ZoneClusters.setOn) ZoneClusters.setOn(false);
   if (window.RangeOscillator && RangeOscillator.setOn) RangeOscillator.setOn(false);
+  if (window.VolTerrain && VolTerrain.clear) VolTerrain.clear();
   if (lowerEl) lowerEl.style.display = "";
   refreshActiveBadges();
   if (explainBoard) explainBoard.style.display = "none";
@@ -7259,23 +7292,32 @@ function applyVolRocPanel(bars) {
   if (volRocStatusEl) volRocStatusEl.innerHTML = "";
   if (!volRocOn || !bars.length) {
     if (volRocBox) volRocBox.style.display = "none";
+    if (window.VolTerrain && VolTerrain.clear) VolTerrain.clear();
     return;
   }
   if (volRocBox) volRocBox.style.display = "block";
   readVolRocInputs();
+  window.priceSeries = priceSeries;
   let meta = null;
   if (window.VolTerrain && VolTerrain.render) {
     meta = VolTerrain.render(bars, {
       rocPeriod: volRocPeriod,
       volSmaPeriod: volSmaPeriod,
       buckets: volBuckets,
-      lookback: 90,
+      lookback: 160,
+      tilt: volTilt,
+      widthScale: volWidth,
+      vaPct: volVaPct,
+      splitBullBear: volSplit,
+      useVisible: true,
     });
   }
   const lastRoc = meta && meta.lastRoc != null ? meta.lastRoc : null;
   const lastVol = meta && meta.lastVol != null ? meta.lastVol : null;
   const lastAvg = meta && meta.lastAvg != null ? meta.lastAvg : null;
   const pocPrice = meta && meta.pocPrice != null ? meta.pocPrice : null;
+  const vahPrice = meta && meta.vahPrice != null ? meta.vahPrice : null;
+  const valPrice = meta && meta.valPrice != null ? meta.valPrice : null;
   let note = "Нет данных";
   if (lastRoc != null || lastAvg != null || pocPrice != null) {
     const bits = [];
@@ -7289,22 +7331,25 @@ function applyVolRocPanel(bars) {
         ? `объём выше SMA(${volSmaPeriod})`
         : `объём ниже SMA(${volSmaPeriod})`);
     }
-    if (pocPrice != null) bits.push(`POC ≈ ${fmt(pocPrice, 2)}`);
+    if (pocPrice != null) bits.push(`POC ${fmt(pocPrice, 2)}`);
+    if (valPrice != null && vahPrice != null) bits.push(`VA ${fmt(valPrice, 2)}–${fmt(vahPrice, 2)}`);
     note = bits.join(" · ") || note;
   }
   const title = document.getElementById("volRocTitle");
   if (title) {
-    title.textContent = `Подвал · Vol 3D (${volBuckets}) + ROC(${volRocPeriod}) + SMA(${volSmaPeriod})`;
+    title.textContent = `VP 3D · tilt ${fmt(volTilt, 2)} · buckets ${volBuckets} · ROC(${volRocPeriod})`;
   }
   if (volRocStatusEl) {
     volRocStatusEl.innerHTML = `
-      <h3 style="font-size:13px;margin:12px 0 6px">Vol Terrain 3D + ROC</h3>
-      <p class="hint">Изометрический ландшафт: время × цена → высота объёма. Синяя лента — ROC%. Тёмная гряда — SMA объёма. POC — уровень с макс. накопленным объёмом. Не совет.</p>
+      <h3 style="font-size:13px;margin:12px 0 6px">Volume Profile 3D + ROC</h3>
+      <p class="hint">Полный VP на свечах: 3D-tilt планки bull/bear, POC, value area. Подвал — isometric context + ROC%. Синхрон с видимым диапазоном. Не совет.</p>
       <div class="scroll"><table class="grid">
         <tr><th>Параметр</th><th>Значение</th></tr>
         <tr><td>ROC(${volRocPeriod})</td><td class="mono">${fmt(lastRoc, 2)}${lastRoc == null ? "" : "%"}</td></tr>
         <tr><td>Объём / SMA(${volSmaPeriod})</td><td class="mono">${fmt(lastVol, 0)} / ${fmt(lastAvg, 0)}</td></tr>
         <tr><td>POC</td><td class="mono">${fmt(pocPrice, 2)}</td></tr>
+        <tr><td>Value Area</td><td class="mono">${fmt(valPrice, 2)} – ${fmt(vahPrice, 2)}</td></tr>
+        <tr><td>Tilt / Width</td><td class="mono">${fmt(volTilt, 2)} / ${fmt(volWidth, 2)}</td></tr>
         <tr><td>Считывание</td><td>${esc(note)}</td></tr>
       </table></div>`;
   }
@@ -8026,6 +8071,7 @@ function showTicker(ticker) {
   if (priceKind !== "candle") {
     priceChart.removeSeries(priceSeries);
     priceSeries = priceChart.addCandlestickSeries(candleOptions());
+    window.priceSeries = priceSeries;
     priceKind = "candle";
   } else {
     priceSeries.applyOptions(candleOptions());
