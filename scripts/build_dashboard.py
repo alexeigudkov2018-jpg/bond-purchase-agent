@@ -3214,6 +3214,8 @@ a[href*="tradingview.com"] { display: none !important; }
 .chart-workspace.mode-magnifier #rsiStochChart,
 .chart-workspace.mode-magnifier #rsxChart,
 .chart-workspace.mode-magnifier #haChart,
+.chart-workspace.mode-magnifier #volRocChart,
+.chart-workspace.mode-magnifier #volTerrainHost,
 .chart-workspace.mode-magnifier #lower { cursor: zoom-in; }
 .chart-workspace.mode-draw #price,
 .ps-draw-workspace.mode-draw #psCandleChart { cursor: crosshair; }
@@ -3716,6 +3718,10 @@ __RRG_AGENT_CSS__
         <div class="pct-head">
           <h3 id="volRocTitle">VP 3D · tilt + ROC</h3>
           <div class="volroc-controls">
+            <div class="volroc-lupa" id="volRocLupa" title="Лупа у подвалов — без прокрутки наверх">
+              <button type="button" data-interact="cursor" id="btnVolRocCursor">🖱 Курсор</button>
+              <button type="button" data-interact="magnifier" id="btnVolRocMagnifier">🔍 Лупа</button>
+            </div>
             <label>ROC
               <input type="number" id="volRocPeriod" min="1" max="250" value="12" />
             </label>
@@ -3740,7 +3746,7 @@ __RRG_AGENT_CSS__
             <label class="vt-check">VWAP
               <input type="checkbox" id="volVwap" checked />
             </label>
-            <span class="meta" id="volRocHint">цена: VWAP · подвал: свечи + 3D объём · ROC/Vol SMA</span>
+            <span class="meta" id="volRocHint">синхрон с ценой · лупа у подвала</span>
           </div>
         </div>
         <div class="volroc-subhead" id="volRocPaneLabel">Подвал · ROC + Vol SMA</div>
@@ -5136,7 +5142,9 @@ function applyInteractionMode(mode) {
     psWs.classList.toggle("mode-draw", drawOn || moveOn);
     psWs.classList.toggle("mode-move", moveOn);
   }
-  document.querySelectorAll("#interactToggle button[data-interact], #psInteractToggle button[data-interact]").forEach((btn) => {
+  document.querySelectorAll(
+    "#interactToggle button[data-interact], #psInteractToggle button[data-interact], #volRocLupa button[data-interact]"
+  ).forEach((btn) => {
     btn.classList.toggle("active", btn.getAttribute("data-interact") === interactMode);
   });
   if (!DRAW_MODES.has(interactMode)) {
@@ -5169,6 +5177,16 @@ document.querySelectorAll("#interactToggle, #psInteractToggle").forEach((toggle)
     applyInteractionMode(btn.getAttribute("data-interact"));
   });
 });
+(function bindVolRocLupa() {
+  const box = document.getElementById("volRocBox");
+  if (!box) return;
+  box.addEventListener("click", (event) => {
+    const btn = event.target.closest("button[data-interact]");
+    if (!btn || !box.contains(btn)) return;
+    setDrawActive("main");
+    applyInteractionMode(btn.getAttribute("data-interact"));
+  });
+})();
 function drawHintHtml(prefix) {
   const legend = `<span class="draw-legend"><span><span class="swatch res"></span>сопротивление</span><span><span class="swatch sup"></span>поддержка</span></span>`;
   if (interactMode === "trend") return `${prefix}Тренд: два клика по свечному графику.${legend}`;
@@ -7361,8 +7379,13 @@ function applyVolRocPanel(bars) {
     volRocChart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
     try {
       const range = priceChart.timeScale().getVisibleLogicalRange();
-      if (range) volRocChart.timeScale().setVisibleLogicalRange(range);
+      if (range) {
+        volRocChart.timeScale().setVisibleLogicalRange(range);
+        // Re-broadcast so every synced pane (and canvas basement) stays locked.
+        syncLogicalRange(priceChart, range);
+      }
     } catch (e) {}
+    try { volRocChart.applyOptions(interactionOptions(interactMode === "magnifier")); } catch (e) {}
   }
 
   let meta = null;
@@ -7371,7 +7394,7 @@ function applyVolRocPanel(bars) {
       rocPeriod: volRocPeriod,
       volSmaPeriod: volSmaPeriod,
       buckets: volBuckets,
-      lookback: 160,
+      lookback: 400,
       tilt: volTilt,
       widthScale: volWidth,
       vaPct: volVaPct,
