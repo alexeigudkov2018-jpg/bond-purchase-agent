@@ -3740,11 +3740,13 @@ __RRG_AGENT_CSS__
             <label class="vt-check">VWAP
               <input type="checkbox" id="volVwap" checked />
             </label>
-            <span class="meta" id="volRocHint">оверлей · tilt · POC/VA · ROC · VWAP</span>
+            <span class="meta" id="volRocHint">оверлей VP/VWAP · подвал ROC+Vol SMA · terrain</span>
           </div>
         </div>
+        <div class="volroc-subhead" id="volRocPaneLabel">Подвал · ROC + Vol SMA</div>
+        <div id="volRocChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
+        <div class="volroc-subhead">Terrain 3D · context</div>
         <div id="volTerrainHost"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
-        <div id="volRocChart" class="chart-pane volroc-lwc-hidden"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
         <div id="volRocStatus"></div>
       </div>
       <div id="rsiStochBox">
@@ -7304,6 +7306,65 @@ function applyVolRocPanel(bars) {
   if (volRocBox) volRocBox.style.display = "block";
   readVolRocInputs();
   window.priceSeries = priceSeries;
+
+  // Classic basement: ROC% (left) + volume hist + Vol SMA (right) — keep this pane.
+  ensureVolRocChart();
+  const up = getComputedStyle(root).getPropertyValue("--up").trim() || "#1B6B3A";
+  const down = getComputedStyle(root).getPropertyValue("--down").trim() || "#A62626";
+  const ink = getComputedStyle(root).getPropertyValue("--ink").trim() || "#1C1915";
+  const muted = getComputedStyle(root).getPropertyValue("--muted").trim() || "#5C4F38";
+  const blue = getComputedStyle(root).getPropertyValue("--blue").trim() || "#2563eb";
+  if (volRocChart) {
+    volRocChart.applyOptions(Object.assign(chartBase(180), {
+      height: 180,
+      rightPriceScale: {
+        borderColor: getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856",
+        scaleMargins: { top: 0.55, bottom: 0.02 },
+      },
+      leftPriceScale: {
+        visible: true,
+        borderColor: getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856",
+        scaleMargins: { top: 0.05, bottom: 0.45 },
+      },
+    }));
+    if (volSmaSeries) volSmaSeries.applyOptions({ color: ink });
+    if (rocLineSeries) rocLineSeries.applyOptions({ color: blue });
+    if (rocZeroSeries) rocZeroSeries.applyOptions({ color: muted, lineStyle: 2 });
+
+    const volumes = bars.map((b) => {
+      const v = b && b.volume != null ? Number(b.volume) : null;
+      return Number.isFinite(v) && v >= 0 ? v : null;
+    });
+    const closes = bars.map((b) => (b && b.close != null ? Number(b.close) : null));
+    const volAvg = sma(volumes, volSmaPeriod);
+    const roc = rocSeries(closes, volRocPeriod);
+    const hist = [];
+    const smaPts = [];
+    const rocPts = [];
+    const zeroPts = [];
+    for (let i = 0; i < bars.length; i++) {
+      const t = bars[i].time;
+      if (volumes[i] != null) {
+        const bull = bars[i].close >= bars[i].open;
+        hist.push({ time: t, value: volumes[i], color: bull ? up : down });
+      }
+      if (volAvg[i] != null) smaPts.push({ time: t, value: volAvg[i] });
+      if (roc[i] != null) {
+        rocPts.push({ time: t, value: roc[i] });
+        zeroPts.push({ time: t, value: 0 });
+      }
+    }
+    if (volHistSeries) volHistSeries.setData(hist);
+    if (volSmaSeries) volSmaSeries.setData(smaPts);
+    if (rocLineSeries) rocLineSeries.setData(rocPts);
+    if (rocZeroSeries) rocZeroSeries.setData(zeroPts);
+    volRocChart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
+    try {
+      const range = priceChart.timeScale().getVisibleLogicalRange();
+      if (range) volRocChart.timeScale().setVisibleLogicalRange(range);
+    } catch (e) {}
+  }
+
   let meta = null;
   if (window.VolTerrain && VolTerrain.render) {
     meta = VolTerrain.render(bars, {
@@ -7319,9 +7380,27 @@ function applyVolRocPanel(bars) {
       useVisible: true,
     });
   }
-  const lastRoc = meta && meta.lastRoc != null ? meta.lastRoc : null;
-  const lastVol = meta && meta.lastVol != null ? meta.lastVol : null;
-  const lastAvg = meta && meta.lastAvg != null ? meta.lastAvg : null;
+
+  // Prefer classic pane last values when terrain meta is thin on volume.
+  let lastRoc = meta && meta.lastRoc != null ? meta.lastRoc : null;
+  let lastVol = meta && meta.lastVol != null ? meta.lastVol : null;
+  let lastAvg = meta && meta.lastAvg != null ? meta.lastAvg : null;
+  if (bars.length) {
+    const volumes = bars.map((b) => {
+      const v = b && b.volume != null ? Number(b.volume) : null;
+      return Number.isFinite(v) && v >= 0 ? v : null;
+    });
+    const closes = bars.map((b) => (b && b.close != null ? Number(b.close) : null));
+    const volAvg = sma(volumes, volSmaPeriod);
+    const roc = rocSeries(closes, volRocPeriod);
+    let i = bars.length - 1;
+    while (i >= 0 && roc[i] == null && volAvg[i] == null) i -= 1;
+    if (i >= 0) {
+      if (lastRoc == null) lastRoc = roc[i];
+      if (lastVol == null) lastVol = volumes[i];
+      if (lastAvg == null) lastAvg = volAvg[i];
+    }
+  }
   const lastVwap = meta && meta.lastVwap != null ? meta.lastVwap : null;
   const pocPrice = meta && meta.pocPrice != null ? meta.pocPrice : null;
   const vahPrice = meta && meta.vahPrice != null ? meta.vahPrice : null;
@@ -7346,12 +7425,16 @@ function applyVolRocPanel(bars) {
   }
   const title = document.getElementById("volRocTitle");
   if (title) {
-    title.textContent = `VP 3D · tilt ${fmt(volTilt, 2)} · ROC(${volRocPeriod})${volVwapOn ? " · VWAP" : ""}`;
+    title.textContent = `VP 3D · ROC(${volRocPeriod}) + Vol SMA(${volSmaPeriod})${volVwapOn ? " · VWAP" : ""}`;
+  }
+  const paneLabel = document.getElementById("volRocPaneLabel");
+  if (paneLabel) {
+    paneLabel.textContent = `Подвал · ROC(${volRocPeriod}) + Vol SMA(${volSmaPeriod})`;
   }
   if (volRocStatusEl) {
     volRocStatusEl.innerHTML = `
-      <h3 style="font-size:13px;margin:12px 0 6px">Volume Profile 3D + ROC + VWAP</h3>
-      <p class="hint">VP на свечах: 3D-tilt bull/bear, POC, value area, VWAP окна профиля. Подвал — terrain + ROC%. Синхрон с видимым диапазоном. Не совет.</p>
+      <h3 style="font-size:13px;margin:12px 0 6px">VP 3D + ROC/Vol SMA + VWAP</h3>
+      <p class="hint">На цене — VP 3D (tilt, POC, VA) и VWAP. В подвале — классический ROC% + гистограмма объёма + Vol SMA, ниже terrain-контекст. Не совет.</p>
       <div class="scroll"><table class="grid">
         <tr><th>Параметр</th><th>Значение</th></tr>
         <tr><td>ROC(${volRocPeriod})</td><td class="mono">${fmt(lastRoc, 2)}${lastRoc == null ? "" : "%"}</td></tr>
