@@ -3243,9 +3243,12 @@ a[href*="tradingview.com"] { display: none !important; }
 .chart.small { height: 260px; }
 #lower { position: relative; height: 150px; margin-top: 8px; border: 1px solid var(--rule); background: var(--chart-bg); }
 #optChart, #pctRChart, #rsiStochChart, #rsxChart, #haChart { position: relative; }
-#optBox, #pctRBox, #rsiStochBox, #haBox, #rsxBox, #leiBox { display: none; margin-top: 8px; border: 1px solid var(--rule); background: var(--card); padding: 8px; }
-#optBox .pct-head, #pctRBox .pct-head, #rsiStochBox .pct-head, #haBox .pct-head, #rsxBox .pct-head, #leiBox .pct-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-#optBox .pct-head h3, #pctRBox .pct-head h3, #rsiStochBox .pct-head h3, #haBox .pct-head h3, #rsxBox .pct-head h3, #leiBox .pct-head h3 { margin: 0; font-size: 13px; }
+#optBox, #pctRBox, #rsiStochBox, #haBox, #rsxBox, #leiBox, #volRocBox { display: none; margin-top: 8px; border: 1px solid var(--rule); background: var(--card); padding: 8px; }
+#optBox .pct-head, #pctRBox .pct-head, #rsiStochBox .pct-head, #haBox .pct-head, #rsxBox .pct-head, #leiBox .pct-head, #volRocBox .pct-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+#optBox .pct-head h3, #pctRBox .pct-head h3, #rsiStochBox .pct-head h3, #haBox .pct-head h3, #rsxBox .pct-head h3, #leiBox .pct-head h3, #volRocBox .pct-head h3 { margin: 0; font-size: 13px; }
+#volRocBox .volroc-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
+#volRocBox .volroc-controls label { display: inline-flex; gap: 4px; align-items: center; }
+#volRocBox .volroc-controls input { width: 56px; font-family: "JetBrains Mono", Consolas, monospace; }
 #pctRSpeed, #rsiStochMode { display: flex; gap: 4px; }
 #fairMode { display: none; gap: 4px; flex-wrap: wrap; align-items: center; margin: 6px 0 0; }
 #pctRSpeed button, #rsiStochMode button, #fairMode button { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; padding: 4px 8px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); cursor: pointer; }
@@ -3553,6 +3556,7 @@ __RRG_AGENT_CSS__
             <button type="button" data-mode="pt" id="btnPhaseTrail">Подвал: Режим (след)</button>
             <button type="button" data-mode="zc" id="btnZoneClusters">Полки: Кластеры цен</button>
             <button type="button" data-mode="ro" id="btnRangeOsc">Подвал: Range Osc</button>
+            <button type="button" data-mode="volroc" id="btnVolRoc">Подвал: ROC + Vol SMA</button>
             <button type="button" data-mode="clear" id="btnClearModes">Очистить всё</button>
           </div>
         </div>
@@ -3682,6 +3686,22 @@ __RRG_AGENT_CSS__
           </div>
         </div>
         <div id="pctRChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
+      </div>
+      <div id="volRocBox">
+        <div class="pct-head">
+          <h3 id="volRocTitle">Подвал · ROC + средняя объёма</h3>
+          <div class="volroc-controls">
+            <label>ROC
+              <input type="number" id="volRocPeriod" min="1" max="250" value="12" />
+            </label>
+            <label>Vol SMA
+              <input type="number" id="volSmaPeriod" min="1" max="250" value="20" />
+            </label>
+            <span class="meta" id="volRocHint">гистограмма объёма · SMA · ROC%</span>
+          </div>
+        </div>
+        <div id="volRocChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
+        <div id="volRocStatus"></div>
       </div>
       <div id="rsiStochBox">
         <div class="pct-head">
@@ -4651,13 +4671,14 @@ function paneCharts() {
   const leiCh = window.MacroRadar && MacroRadar.getLeiPaneChart ? MacroRadar.getLeiPaneChart() : null;
   const orCh = window.OnlineRecursion && OnlineRecursion.getPaneChart ? OnlineRecursion.getPaneChart() : null;
   const roCh = window.RangeOscillator && RangeOscillator.getPaneChart ? RangeOscillator.getPaneChart() : null;
-  return [priceChart, lowerChart, optChart, pctRChart, rsiStochChart, rsxChart, haChart, leiCh, orCh, roCh].filter(Boolean);
+  return [priceChart, lowerChart, optChart, pctRChart, volRocChart, rsiStochChart, rsxChart, haChart, leiCh, orCh, roCh].filter(Boolean);
 }
 function paneSeriesOf(chart) {
   if (chart === priceChart) return priceSeries;
   if (chart === lowerChart) return heat;
   if (chart === optChart) return optPcrLine || optCallHist;
   if (chart === pctRChart) return pctRHist || pctRSmaLine;
+  if (chart === volRocChart) return rocLineSeries || volSmaSeries || volHistSeries;
   if (chart === rsiStochChart) return rsiStochMain;
   if (chart === rsxChart) return rsxLine;
   if (chart === haChart) return haCandleSeries;
@@ -4833,6 +4854,17 @@ let kennedyOn = false;
 let donchOn = false;
 let pctROn = false;
 let pctRPeriod = 5;
+let volRocOn = false;
+let volRocPeriod = 12;
+let volSmaPeriod = 20;
+let volRocChart = null;
+let volHistSeries = null;
+let volSmaSeries = null;
+let rocLineSeries = null;
+let rocZeroSeries = null;
+const volRocBox = document.getElementById("volRocBox");
+const volRocChartEl = document.getElementById("volRocChart");
+const volRocStatusEl = document.getElementById("volRocStatus");
 let rsiStochOn = false;
 let rsiStochMode = "rsi";
 let rsxOn = false;
@@ -4884,6 +4916,7 @@ const MODE_BADGES = [
   ["fair", () => fairOn, "Fair Range"],
   ["opt", () => optOn, "Put/Call"],
   ["pctr", () => pctROn, "%R"],
+  ["volroc", () => volRocOn, "ROC+Vol"],
   ["rsistoch", () => rsiStochOn, "RSI/Stoch"],
   ["lei", () => !!(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn()), "Макро LEI"],
   ["or", () => !!(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn()), "Online Recursion"],
@@ -4900,7 +4933,7 @@ function refreshActiveBadges() {
   ).join("");
 }
 function anyIndicatorOn() {
-  return kennedyOn || donchOn || pctROn || rsiStochOn || rsxOn || haOn || hillOn || fairOn || plummerOn
+  return kennedyOn || donchOn || pctROn || volRocOn || rsiStochOn || rsxOn || haOn || hillOn || fairOn || plummerOn
     || !!(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn())
     || !!(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn())
     || !!(window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn())
@@ -5804,6 +5837,29 @@ document.getElementById("btnPctR").addEventListener("click", () => {
   document.getElementById("btnPctR").classList.toggle("active", pctROn);
   if (currentTicker) showTicker(currentTicker);
 });
+document.getElementById("btnVolRoc").addEventListener("click", () => {
+  volRocOn = !volRocOn;
+  document.getElementById("btnVolRoc").classList.toggle("active", volRocOn);
+  if (currentTicker) showTicker(currentTicker);
+});
+function readVolRocInputs() {
+  const rocEl = document.getElementById("volRocPeriod");
+  const smaEl = document.getElementById("volSmaPeriod");
+  const rocN = rocEl ? Number(rocEl.value) : volRocPeriod;
+  const smaN = smaEl ? Number(smaEl.value) : volSmaPeriod;
+  if (Number.isFinite(rocN) && rocN >= 1) volRocPeriod = Math.min(250, Math.floor(rocN));
+  if (Number.isFinite(smaN) && smaN >= 1) volSmaPeriod = Math.min(250, Math.floor(smaN));
+  if (rocEl) rocEl.value = String(volRocPeriod);
+  if (smaEl) smaEl.value = String(volSmaPeriod);
+}
+["volRocPeriod", "volSmaPeriod"].forEach((id) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener("change", () => {
+    readVolRocInputs();
+    if (volRocOn && currentTicker) applyVolRocPanel(candleData.bars[currentTicker] || []);
+  });
+});
 document.getElementById("btnRsiStoch").addEventListener("click", () => {
   rsiStochOn = !rsiStochOn;
   document.getElementById("btnRsiStoch").classList.toggle("active", rsiStochOn);
@@ -5891,6 +5947,7 @@ function clearAllIndicators() {
   kennedyOn = false;
   donchOn = false;
   pctROn = false;
+  volRocOn = false;
   rsiStochOn = false;
   rsxOn = false;
   haOn = false;
@@ -5902,7 +5959,7 @@ function clearAllIndicators() {
   borodenOn = false;
   elliottOn = false;
   optOn = false;
-  ["btnKennedy","btnDonch","btnPctR","btnRsiStoch","btnRsx","btnHa","btnHill","btnFair","btnPlummer","btnGann9","btnGann18","btnBoroden","btnElliott","btnOpt","btnLeiBasement","btnMacroLei","btnOnlineRecursion","btnPhaseTrail","btnZoneClusters","btnRangeOsc"].forEach((id) => {
+  ["btnKennedy","btnDonch","btnPctR","btnVolRoc","btnRsiStoch","btnRsx","btnHa","btnHill","btnFair","btnPlummer","btnGann9","btnGann18","btnBoroden","btnElliott","btnOpt","btnLeiBasement","btnMacroLei","btnOnlineRecursion","btnPhaseTrail","btnZoneClusters","btnRangeOsc"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.remove("active");
   });
@@ -5910,7 +5967,7 @@ function clearAllIndicators() {
   clearTrackedPriceLines();
   clearIndicatorOverlays();
   try { if (typeof priceSeries.setMarkers === "function") priceSeries.setMarkers([]); } catch (e) {}
-  [optBox, pctRBox, rsiStochBox, rsxBox, haBox, document.getElementById("leiBox"), document.getElementById("orBox"), document.getElementById("ptBox"), document.getElementById("zcBox"), document.getElementById("roBox")].forEach((box) => { if (box) box.style.display = "none"; });
+  [optBox, pctRBox, volRocBox, rsiStochBox, rsxBox, haBox, document.getElementById("leiBox"), document.getElementById("orBox"), document.getElementById("ptBox"), document.getElementById("zcBox"), document.getElementById("roBox")].forEach((box) => { if (box) box.style.display = "none"; });
   ["btnMacroLei", "btnLeiBasement"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.remove("active");
@@ -5950,6 +6007,19 @@ function sma(values, period) {
       for (let j = i - period + 1; j <= i; j++) if (values[j] == null) { ok = false; break; }
       out[i] = ok ? sum / period : null;
     }
+  }
+  return out;
+}
+
+/** Rate of Change, %: 100 * (close / close[n] - 1). */
+function rocSeries(values, period) {
+  const out = new Array(values.length).fill(null);
+  const n = Math.max(1, Math.floor(period || 1));
+  for (let i = n; i < values.length; i++) {
+    const cur = values[i];
+    const prev = values[i - n];
+    if (cur == null || prev == null || !Number.isFinite(cur) || !Number.isFinite(prev) || prev === 0) continue;
+    out[i] = 100 * (cur / prev - 1);
   }
   return out;
 }
@@ -7103,6 +7173,153 @@ function applyPctRPanel(bars) {
     </table></div>`;
 }
 
+function ensureVolRocChart() {
+  if (volRocChart || !volRocChartEl) return;
+  volRocChart = LightweightCharts.createChart(volRocChartEl, Object.assign(chartBase(180), {
+    height: 180,
+    rightPriceScale: {
+      borderColor: getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856",
+      scaleMargins: { top: 0.55, bottom: 0.02 },
+    },
+    leftPriceScale: {
+      visible: true,
+      borderColor: getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856",
+      scaleMargins: { top: 0.05, bottom: 0.45 },
+    },
+  }));
+  volHistSeries = volRocChart.addHistogramSeries({
+    priceScaleId: "right",
+    priceFormat: { type: "volume" },
+    base: 0,
+  });
+  volSmaSeries = volRocChart.addLineSeries({
+    priceScaleId: "right",
+    color: "#1C1915",
+    lineWidth: 2,
+    priceLineVisible: false,
+    lastValueVisible: true,
+  });
+  rocLineSeries = volRocChart.addLineSeries({
+    priceScaleId: "left",
+    color: "#2563eb",
+    lineWidth: 2,
+    priceLineVisible: false,
+    priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+  });
+  rocZeroSeries = volRocChart.addLineSeries({
+    priceScaleId: "left",
+    color: getComputedStyle(root).getPropertyValue("--muted").trim() || "#5C4F38",
+    lineWidth: 1,
+    lineStyle: 2,
+    lastValueVisible: false,
+    priceLineVisible: false,
+    crosshairMarkerVisible: false,
+  });
+  bindRangeSync(volRocChart);
+  bindCrosshairSync(volRocChart);
+  try { volRocChart.applyOptions(interactionOptions(interactMode === "magnifier")); } catch (e) {}
+}
+
+function applyVolRocPanel(bars) {
+  if (volRocStatusEl) volRocStatusEl.innerHTML = "";
+  if (!volRocOn || !bars.length) {
+    if (volRocBox) volRocBox.style.display = "none";
+    return;
+  }
+  if (volRocBox) volRocBox.style.display = "block";
+  readVolRocInputs();
+  ensureVolRocChart();
+  if (!volRocChart) return;
+  const up = getComputedStyle(root).getPropertyValue("--up").trim() || "#1B6B3A";
+  const down = getComputedStyle(root).getPropertyValue("--down").trim() || "#A62626";
+  const ink = getComputedStyle(root).getPropertyValue("--ink").trim() || "#1C1915";
+  const muted = getComputedStyle(root).getPropertyValue("--muted").trim() || "#5C4F38";
+  const blue = getComputedStyle(root).getPropertyValue("--blue").trim() || "#2563eb";
+  volRocChart.applyOptions(Object.assign(chartBase(180), {
+    height: 180,
+    rightPriceScale: {
+      borderColor: getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856",
+      scaleMargins: { top: 0.55, bottom: 0.02 },
+    },
+    leftPriceScale: {
+      visible: true,
+      borderColor: getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856",
+      scaleMargins: { top: 0.05, bottom: 0.45 },
+    },
+  }));
+  volSmaSeries.applyOptions({ color: ink });
+  rocLineSeries.applyOptions({ color: blue });
+  rocZeroSeries.applyOptions({ color: muted, lineStyle: 2 });
+
+  const volumes = bars.map((b) => {
+    const v = b && b.volume != null ? Number(b.volume) : null;
+    return Number.isFinite(v) && v >= 0 ? v : null;
+  });
+  const closes = bars.map((b) => (b && b.close != null ? Number(b.close) : null));
+  const volAvg = sma(volumes, volSmaPeriod);
+  const roc = rocSeries(closes, volRocPeriod);
+
+  const hist = [];
+  const smaPts = [];
+  const rocPts = [];
+  const zeroPts = [];
+  for (let i = 0; i < bars.length; i++) {
+    const t = bars[i].time;
+    if (volumes[i] != null) {
+      const bull = bars[i].close >= bars[i].open;
+      hist.push({ time: t, value: volumes[i], color: bull ? up : down });
+    }
+    if (volAvg[i] != null) smaPts.push({ time: t, value: volAvg[i] });
+    if (roc[i] != null) {
+      rocPts.push({ time: t, value: roc[i] });
+      zeroPts.push({ time: t, value: 0 });
+    }
+  }
+  volHistSeries.setData(hist);
+  volSmaSeries.setData(smaPts);
+  rocLineSeries.setData(rocPts);
+  rocZeroSeries.setData(zeroPts);
+  volRocChart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
+  try {
+    const range = priceChart.timeScale().getVisibleLogicalRange();
+    if (range) volRocChart.timeScale().setVisibleLogicalRange(range);
+  } catch (e) {}
+
+  let i = bars.length - 1;
+  while (i >= 0 && roc[i] == null && volAvg[i] == null) i -= 1;
+  const lastRoc = i >= 0 ? roc[i] : null;
+  const lastVol = i >= 0 ? volumes[i] : null;
+  const lastAvg = i >= 0 ? volAvg[i] : null;
+  let note = "Нет данных";
+  if (lastRoc != null || lastAvg != null) {
+    const bits = [];
+    if (lastRoc != null) {
+      bits.push(lastRoc >= 0
+        ? `ROC(${volRocPeriod}) ${fmt(lastRoc, 2)}% · импульс вверх`
+        : `ROC(${volRocPeriod}) ${fmt(lastRoc, 2)}% · импульс вниз`);
+    }
+    if (lastVol != null && lastAvg != null) {
+      bits.push(lastVol >= lastAvg
+        ? `объём выше SMA(${volSmaPeriod})`
+        : `объём ниже SMA(${volSmaPeriod})`);
+    }
+    note = bits.join(" · ") || note;
+  }
+  const title = document.getElementById("volRocTitle");
+  if (title) title.textContent = `Подвал · ROC(${volRocPeriod}) + Vol SMA(${volSmaPeriod})`;
+  if (volRocStatusEl) {
+    volRocStatusEl.innerHTML = `
+      <h3 style="font-size:13px;margin:12px 0 6px">ROC + средняя объёма</h3>
+      <p class="hint">ROC% = <span class="mono">100*(Close/Close[N]-1)</span>. Гистограмма — дневной объём, линия — SMA объёма. Не совет.</p>
+      <div class="scroll"><table class="grid">
+        <tr><th>Параметр</th><th>Значение</th></tr>
+        <tr><td>ROC(${volRocPeriod})</td><td class="mono">${fmt(lastRoc, 2)}${lastRoc == null ? "" : "%"}</td></tr>
+        <tr><td>Объём / SMA(${volSmaPeriod})</td><td class="mono">${fmt(lastVol, 0)} / ${fmt(lastAvg, 0)}</td></tr>
+        <tr><td>Считывание</td><td>${esc(note)}</td></tr>
+      </table></div>`;
+  }
+}
+
 function computeKennedy(bars) {
   if (!bars.length) return null;
   const closes = bars.map((b) => b.close);
@@ -7763,6 +7980,12 @@ function resizeAllCharts() {
   if (lowerEl) lowerChart.applyOptions(Object.assign(chartBase(150), { width: lowerEl.clientWidth, height: lowerEl.clientHeight || 150 }));
   if (optChart && optChartEl) optChart.applyOptions(Object.assign(chartBase(paneH), { width: optChartEl.clientWidth, height: optChartEl.clientHeight || paneH }));
   if (pctRChart && pctRChartEl) pctRChart.applyOptions(Object.assign(chartBase(paneH), { width: pctRChartEl.clientWidth, height: pctRChartEl.clientHeight || paneH }));
+  if (volRocChart && volRocChartEl) volRocChart.applyOptions(Object.assign(chartBase(fullscreenOn ? 190 : 180), {
+    width: volRocChartEl.clientWidth,
+    height: volRocChartEl.clientHeight || (fullscreenOn ? 190 : 180),
+    rightPriceScale: { scaleMargins: { top: 0.55, bottom: 0.02 } },
+    leftPriceScale: { visible: true, scaleMargins: { top: 0.05, bottom: 0.45 } },
+  }));
   if (rsiStochChart && rsiStochChartEl) rsiStochChart.applyOptions(Object.assign(chartBase(paneH), { width: rsiStochChartEl.clientWidth, height: rsiStochChartEl.clientHeight || paneH }));
   if (rsxChart && rsxChartEl) rsxChart.applyOptions(Object.assign(chartBase(paneH), { width: rsxChartEl.clientWidth, height: rsxChartEl.clientHeight || paneH }));
   if (haChart && haChartEl) haChart.applyOptions(Object.assign(chartBase(haH), { width: haChartEl.clientWidth, height: haChartEl.clientHeight || haH }));
@@ -7826,6 +8049,7 @@ function showTicker(ticker) {
   markers = applyPlummer(bars, markers);
   applyOptPanel(bars);
   applyPctRPanel(bars);
+  applyVolRocPanel(bars);
   applyRsiStochPanel(bars);
   markers = applyRsxPanel(bars, markers);
   applyHaPanel(bars);
