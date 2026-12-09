@@ -39,6 +39,8 @@ ZONE_CLUSTERS_JS = ROOT / "zone-clusters.js"
 ZONE_CLUSTERS_CSS = ROOT / "zone-clusters.css"
 RANGE_OSC_JS = ROOT / "range-oscillator.js"
 RANGE_OSC_CSS = ROOT / "range-oscillator.css"
+VOL_TERRAIN_JS = ROOT / "vol-terrain.js"
+VOL_TERRAIN_CSS = ROOT / "vol-terrain.css"
 PUBLISH_SCRIPT = ROOT / "scripts" / "publish_github_pages.sh"
 BOND_AGENT_JS = ROOT / "bond-agent.js"
 BOND_AGENT_CSS = ROOT / "bond-agent.css"
@@ -2546,6 +2548,24 @@ def _inline_range_osc_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def _inline_vol_terrain_assets() -> tuple[str, str]:
+    """CSS + JS Vol Terrain 3D (isometric volume landscape)."""
+    if not VOL_TERRAIN_CSS.exists() or not VOL_TERRAIN_JS.exists():
+        raise FileNotFoundError(
+            "нет vol-terrain.css / vol-terrain.js в корне репозитория"
+        )
+    css = VOL_TERRAIN_CSS.read_text(encoding="utf-8")
+    js = VOL_TERRAIN_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* VOL_TERRAIN_CSS_BEGIN */\n{css}\n/* VOL_TERRAIN_CSS_END */"
+    js_block = (
+        "<!-- VOL_TERRAIN_SCRIPT_BEGIN -->\n"
+        f"<script>\n{js}\n</script>\n"
+        "<!-- VOL_TERRAIN_SCRIPT_END -->"
+    )
+    return css_block, js_block
+
+
 def _env_file_has_token(path: Path) -> bool:
     if not path.is_file():
         return False
@@ -2803,6 +2823,7 @@ def build() -> None:
     pt_css, pt_js = _inline_phase_trail_assets()
     zc_css, zc_js = _inline_zone_clusters_assets()
     ro_css, ro_js = _inline_range_osc_assets()
+    vt_css, vt_js = _inline_vol_terrain_assets()
     rrg_css, rrg_js = _inline_rrg_agent_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
@@ -2823,6 +2844,8 @@ def build() -> None:
         .replace("__ZONE_CLUSTERS_SCRIPT__", zc_js)
         .replace("__RANGE_OSC_CSS__", ro_css)
         .replace("__RANGE_OSC_SCRIPT__", ro_js)
+        .replace("__VOL_TERRAIN_CSS__", vt_css)
+        .replace("__VOL_TERRAIN_SCRIPT__", vt_js)
         .replace("__RRG_AGENT_CSS__", rrg_css)
         .replace("__RRG_AGENT_SCRIPT__", rrg_js)
     )
@@ -2849,6 +2872,7 @@ def build() -> None:
         f"pt_js={PHASE_TRAIL_JS.stat().st_size} "
         f"zc_js={ZONE_CLUSTERS_JS.stat().st_size} "
         f"ro_js={RANGE_OSC_JS.stat().st_size} "
+        f"vt_js={VOL_TERRAIN_JS.stat().st_size} "
         f"rrg_js={RRG_AGENT_JS.stat().st_size}"
     )
     _publish_github_pages_best_effort()
@@ -2911,6 +2935,7 @@ __ONLINE_RECURSION_CSS__
 __PHASE_TRAIL_CSS__
 __ZONE_CLUSTERS_CSS__
 __RANGE_OSC_CSS__
+__VOL_TERRAIN_CSS__
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body {
@@ -3556,7 +3581,7 @@ __RRG_AGENT_CSS__
             <button type="button" data-mode="pt" id="btnPhaseTrail">Подвал: Режим (след)</button>
             <button type="button" data-mode="zc" id="btnZoneClusters">Полки: Кластеры цен</button>
             <button type="button" data-mode="ro" id="btnRangeOsc">Подвал: Range Osc</button>
-            <button type="button" data-mode="volroc" id="btnVolRoc">Подвал: ROC + Vol SMA</button>
+            <button type="button" data-mode="volroc" id="btnVolRoc">Подвал: Vol 3D + ROC</button>
             <button type="button" data-mode="clear" id="btnClearModes">Очистить всё</button>
           </div>
         </div>
@@ -3689,7 +3714,7 @@ __RRG_AGENT_CSS__
       </div>
       <div id="volRocBox">
         <div class="pct-head">
-          <h3 id="volRocTitle">Подвал · ROC + средняя объёма</h3>
+          <h3 id="volRocTitle">Подвал · Vol Terrain 3D + ROC</h3>
           <div class="volroc-controls">
             <label>ROC
               <input type="number" id="volRocPeriod" min="1" max="250" value="12" />
@@ -3697,10 +3722,14 @@ __RRG_AGENT_CSS__
             <label>Vol SMA
               <input type="number" id="volSmaPeriod" min="1" max="250" value="20" />
             </label>
-            <span class="meta" id="volRocHint">гистограмма объёма · SMA · ROC%</span>
+            <label class="vt-buckets">Buckets
+              <input type="number" id="volBuckets" min="8" max="64" value="28" />
+            </label>
+            <span class="meta" id="volRocHint">isometric volume · SMA · ROC%</span>
           </div>
         </div>
-        <div id="volRocChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
+        <div id="volTerrainHost"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
+        <div id="volRocChart" class="chart-pane volroc-lwc-hidden"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
         <div id="volRocStatus"></div>
       </div>
       <div id="rsiStochBox">
@@ -4857,6 +4886,7 @@ let pctRPeriod = 5;
 let volRocOn = false;
 let volRocPeriod = 12;
 let volSmaPeriod = 20;
+let volBuckets = 28;
 let volRocChart = null;
 let volHistSeries = null;
 let volSmaSeries = null;
@@ -4865,6 +4895,7 @@ let rocZeroSeries = null;
 const volRocBox = document.getElementById("volRocBox");
 const volRocChartEl = document.getElementById("volRocChart");
 const volRocStatusEl = document.getElementById("volRocStatus");
+const volTerrainHost = document.getElementById("volTerrainHost");
 let rsiStochOn = false;
 let rsiStochMode = "rsi";
 let rsxOn = false;
@@ -4916,7 +4947,7 @@ const MODE_BADGES = [
   ["fair", () => fairOn, "Fair Range"],
   ["opt", () => optOn, "Put/Call"],
   ["pctr", () => pctROn, "%R"],
-  ["volroc", () => volRocOn, "ROC+Vol"],
+  ["volroc", () => volRocOn, "Vol3D+ROC"],
   ["rsistoch", () => rsiStochOn, "RSI/Stoch"],
   ["lei", () => !!(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn()), "Макро LEI"],
   ["or", () => !!(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn()), "Online Recursion"],
@@ -5845,14 +5876,18 @@ document.getElementById("btnVolRoc").addEventListener("click", () => {
 function readVolRocInputs() {
   const rocEl = document.getElementById("volRocPeriod");
   const smaEl = document.getElementById("volSmaPeriod");
+  const buckEl = document.getElementById("volBuckets");
   const rocN = rocEl ? Number(rocEl.value) : volRocPeriod;
   const smaN = smaEl ? Number(smaEl.value) : volSmaPeriod;
+  const buckN = buckEl ? Number(buckEl.value) : volBuckets;
   if (Number.isFinite(rocN) && rocN >= 1) volRocPeriod = Math.min(250, Math.floor(rocN));
   if (Number.isFinite(smaN) && smaN >= 1) volSmaPeriod = Math.min(250, Math.floor(smaN));
+  if (Number.isFinite(buckN) && buckN >= 8) volBuckets = Math.min(64, Math.floor(buckN));
   if (rocEl) rocEl.value = String(volRocPeriod);
   if (smaEl) smaEl.value = String(volSmaPeriod);
+  if (buckEl) buckEl.value = String(volBuckets);
 }
-["volRocPeriod", "volSmaPeriod"].forEach((id) => {
+["volRocPeriod", "volSmaPeriod", "volBuckets"].forEach((id) => {
   const el = document.getElementById(id);
   if (!el) return;
   el.addEventListener("change", () => {
@@ -7228,70 +7263,21 @@ function applyVolRocPanel(bars) {
   }
   if (volRocBox) volRocBox.style.display = "block";
   readVolRocInputs();
-  ensureVolRocChart();
-  if (!volRocChart) return;
-  const up = getComputedStyle(root).getPropertyValue("--up").trim() || "#1B6B3A";
-  const down = getComputedStyle(root).getPropertyValue("--down").trim() || "#A62626";
-  const ink = getComputedStyle(root).getPropertyValue("--ink").trim() || "#1C1915";
-  const muted = getComputedStyle(root).getPropertyValue("--muted").trim() || "#5C4F38";
-  const blue = getComputedStyle(root).getPropertyValue("--blue").trim() || "#2563eb";
-  volRocChart.applyOptions(Object.assign(chartBase(180), {
-    height: 180,
-    rightPriceScale: {
-      borderColor: getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856",
-      scaleMargins: { top: 0.55, bottom: 0.02 },
-    },
-    leftPriceScale: {
-      visible: true,
-      borderColor: getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856",
-      scaleMargins: { top: 0.05, bottom: 0.45 },
-    },
-  }));
-  volSmaSeries.applyOptions({ color: ink });
-  rocLineSeries.applyOptions({ color: blue });
-  rocZeroSeries.applyOptions({ color: muted, lineStyle: 2 });
-
-  const volumes = bars.map((b) => {
-    const v = b && b.volume != null ? Number(b.volume) : null;
-    return Number.isFinite(v) && v >= 0 ? v : null;
-  });
-  const closes = bars.map((b) => (b && b.close != null ? Number(b.close) : null));
-  const volAvg = sma(volumes, volSmaPeriod);
-  const roc = rocSeries(closes, volRocPeriod);
-
-  const hist = [];
-  const smaPts = [];
-  const rocPts = [];
-  const zeroPts = [];
-  for (let i = 0; i < bars.length; i++) {
-    const t = bars[i].time;
-    if (volumes[i] != null) {
-      const bull = bars[i].close >= bars[i].open;
-      hist.push({ time: t, value: volumes[i], color: bull ? up : down });
-    }
-    if (volAvg[i] != null) smaPts.push({ time: t, value: volAvg[i] });
-    if (roc[i] != null) {
-      rocPts.push({ time: t, value: roc[i] });
-      zeroPts.push({ time: t, value: 0 });
-    }
+  let meta = null;
+  if (window.VolTerrain && VolTerrain.render) {
+    meta = VolTerrain.render(bars, {
+      rocPeriod: volRocPeriod,
+      volSmaPeriod: volSmaPeriod,
+      buckets: volBuckets,
+      lookback: 90,
+    });
   }
-  volHistSeries.setData(hist);
-  volSmaSeries.setData(smaPts);
-  rocLineSeries.setData(rocPts);
-  rocZeroSeries.setData(zeroPts);
-  volRocChart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
-  try {
-    const range = priceChart.timeScale().getVisibleLogicalRange();
-    if (range) volRocChart.timeScale().setVisibleLogicalRange(range);
-  } catch (e) {}
-
-  let i = bars.length - 1;
-  while (i >= 0 && roc[i] == null && volAvg[i] == null) i -= 1;
-  const lastRoc = i >= 0 ? roc[i] : null;
-  const lastVol = i >= 0 ? volumes[i] : null;
-  const lastAvg = i >= 0 ? volAvg[i] : null;
+  const lastRoc = meta && meta.lastRoc != null ? meta.lastRoc : null;
+  const lastVol = meta && meta.lastVol != null ? meta.lastVol : null;
+  const lastAvg = meta && meta.lastAvg != null ? meta.lastAvg : null;
+  const pocPrice = meta && meta.pocPrice != null ? meta.pocPrice : null;
   let note = "Нет данных";
-  if (lastRoc != null || lastAvg != null) {
+  if (lastRoc != null || lastAvg != null || pocPrice != null) {
     const bits = [];
     if (lastRoc != null) {
       bits.push(lastRoc >= 0
@@ -7303,18 +7289,22 @@ function applyVolRocPanel(bars) {
         ? `объём выше SMA(${volSmaPeriod})`
         : `объём ниже SMA(${volSmaPeriod})`);
     }
+    if (pocPrice != null) bits.push(`POC ≈ ${fmt(pocPrice, 2)}`);
     note = bits.join(" · ") || note;
   }
   const title = document.getElementById("volRocTitle");
-  if (title) title.textContent = `Подвал · ROC(${volRocPeriod}) + Vol SMA(${volSmaPeriod})`;
+  if (title) {
+    title.textContent = `Подвал · Vol 3D (${volBuckets}) + ROC(${volRocPeriod}) + SMA(${volSmaPeriod})`;
+  }
   if (volRocStatusEl) {
     volRocStatusEl.innerHTML = `
-      <h3 style="font-size:13px;margin:12px 0 6px">ROC + средняя объёма</h3>
-      <p class="hint">ROC% = <span class="mono">100*(Close/Close[N]-1)</span>. Гистограмма — дневной объём, линия — SMA объёма. Не совет.</p>
+      <h3 style="font-size:13px;margin:12px 0 6px">Vol Terrain 3D + ROC</h3>
+      <p class="hint">Изометрический ландшафт: время × цена → высота объёма. Синяя лента — ROC%. Тёмная гряда — SMA объёма. POC — уровень с макс. накопленным объёмом. Не совет.</p>
       <div class="scroll"><table class="grid">
         <tr><th>Параметр</th><th>Значение</th></tr>
         <tr><td>ROC(${volRocPeriod})</td><td class="mono">${fmt(lastRoc, 2)}${lastRoc == null ? "" : "%"}</td></tr>
         <tr><td>Объём / SMA(${volSmaPeriod})</td><td class="mono">${fmt(lastVol, 0)} / ${fmt(lastAvg, 0)}</td></tr>
+        <tr><td>POC</td><td class="mono">${fmt(pocPrice, 2)}</td></tr>
         <tr><td>Считывание</td><td>${esc(note)}</td></tr>
       </table></div>`;
   }
@@ -8004,6 +7994,9 @@ function resizeAllCharts() {
   const roChartEl = document.getElementById("roChart");
   if (window.RangeOscillator && RangeOscillator.resizePane && roChartEl && roChartEl.offsetParent) {
     RangeOscillator.resizePane(paneH);
+  }
+  if (window.VolTerrain && VolTerrain.resizePane && volTerrainHost && volTerrainHost.offsetParent) {
+    VolTerrain.resizePane();
   }
   try {
     syncDrawOverlaySize(drawSurface("main"));
@@ -9196,6 +9189,7 @@ __ONLINE_RECURSION_SCRIPT__
 __PHASE_TRAIL_SCRIPT__
 __ZONE_CLUSTERS_SCRIPT__
 __RANGE_OSC_SCRIPT__
+__VOL_TERRAIN_SCRIPT__
 __BOND_AGENT_SCRIPT__
 __RRG_AGENT_SCRIPT__
 </body>
