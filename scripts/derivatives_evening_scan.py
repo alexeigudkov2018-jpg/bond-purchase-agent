@@ -122,7 +122,7 @@ def hist_close(secid: str, tradedate: str) -> float | None:
         if secid in cache:
             return float(cache[secid])
     url = (
-        "https://iss.moex.com/iss/history/engines/futures/markets/forts/"
+        "http://iss.moex.com/iss/history/engines/futures/markets/forts/"
         f"securities/{secid}.json?iss.meta=off&history.columns=CLOSE,TRADEDATE&from={tradedate}&till={tradedate}"
     )
     try:
@@ -151,7 +151,7 @@ def fetch_forts() -> tuple[dict, dict]:
     if snap.exists() and snap.stat().st_mtime > __import__("time").time() - 3600:
         data = json.loads(snap.read_text(encoding="utf-8"))
         return data["spec"], data["md"]
-    base = "https://iss.moex.com/iss/engines/futures/markets/forts/securities.json"
+    base = "http://iss.moex.com/iss/engines/futures/markets/forts/securities.json"
     spec_url = (
         f"{base}?iss.meta=off&iss.only=securities&limit=50"
         "&securities.columns=SECID,ASSETCODE,SHORTNAME,LASTTRADEDATE,LOTVOLUME,SECTYPE"
@@ -196,7 +196,7 @@ def fetch_spots() -> dict[str, dict]:
     # CETS TOM
     for secid in ("USD000UTSTOM", "CNYRUB_TOM", "EUR_RUB__TOM", "GLDRUB_TOM", "SLVRUB_TOM", "CNYRUBTODTOM"):
         url = (
-            "https://iss.moex.com/iss/engines/currency/markets/selt/boards/CETS/"
+            "http://iss.moex.com/iss/engines/currency/markets/selt/boards/CETS/"
             f"securities/{secid}.json?iss.meta=off&marketdata.columns=LAST,SETTLEPRICE,SYSTIME,TRADEDATE,NUMTRADES"
         )
         try:
@@ -211,7 +211,7 @@ def fetch_spots() -> dict[str, dict]:
             pass
     for secid in ("RGBI", "IMOEX", "RTSI"):
         url = (
-            "https://iss.moex.com/iss/engines/stock/markets/index/securities/{0}.json"
+            "http://iss.moex.com/iss/engines/stock/markets/index/securities/{0}.json"
             "?iss.meta=off&marketdata.columns=LAST,CURRENTVALUE,SYSTIME,TRADEDATE".format(secid)
         )
         try:
@@ -227,7 +227,7 @@ def fetch_spots() -> dict[str, dict]:
     # shares — точечно для ликвидных спот-ног (полный TQBR не гоняем)
     for secid in ("LKOH", "X5", "SBER", "GAZP"):
         url = (
-            "https://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR/"
+            "http://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR/"
             f"securities/{secid}.json?iss.meta=off&marketdata.columns=LAST,SETTLEPRICE,SYSTIME,TRADEDATE"
         )
         try:
@@ -534,7 +534,7 @@ def fetch_options(assets: set[str]) -> list[dict]:
     limit = 1000
     for _ in range(25):
         url = (
-            "https://iss.moex.com/iss/engines/futures/markets/options/securities.json"
+            "http://iss.moex.com/iss/engines/futures/markets/options/securities.json"
             f"?iss.meta=off&start={start}&limit={limit}"
             "&securities.columns=SECID,ASSETCODE,STRIKE,OPTIONTYPE,SHORTNAME"
             "&marketdata.columns=OPENPOSITION,VOLTODAY"
