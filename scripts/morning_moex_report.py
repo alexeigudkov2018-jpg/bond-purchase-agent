@@ -13,16 +13,16 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[1]
 CACHE_DIR = Path(os.environ.get("MOEX_CACHE", "/tmp/moex_morning_cache"))
 USE_CACHE_ONLY = "--cache-only" in sys.argv
-REPORT_DATE = date(2026, 12, 9)
+REPORT_DATE = date(2026, 12, 10)
 SESSION = None  # определим по IMOEX
 
-INDEX_URL = "https://iss.moex.com/iss/history/engines/stock/markets/index/securities/{secid}.json"
+INDEX_URL = "http://iss.moex.com/iss/history/engines/stock/markets/index/securities/{secid}.json"
 FX_URL = (
-    "https://iss.moex.com/iss/history/engines/currency/markets/selt/boards/CETS/securities/{secid}.json"
+    "http://iss.moex.com/iss/history/engines/currency/markets/selt/boards/CETS/securities/{secid}.json"
 )
-MD_INDEX = "https://iss.moex.com/iss/engines/stock/markets/index/securities.json"
-ZCYC_URL = "https://iss.moex.com/iss/engines/stock/zcyc.json"
-TQCB_URL = "https://iss.moex.com/iss/history/engines/stock/markets/bonds/securities.json"
+MD_INDEX = "http://iss.moex.com/iss/engines/stock/markets/index/securities.json"
+ZCYC_URL = "http://iss.moex.com/iss/engines/stock/zcyc.json"
+TQCB_URL = "http://iss.moex.com/iss/history/engines/stock/markets/bonds/securities.json"
 
 STOCKS = ["IMOEX", "RTSI", "IMOEXCNY", "MOEXBC", "MCXSM"]
 SECTORS = ["MOEXOG", "MOEXMM", "MOEXFN", "MOEXCN", "MOEXCH", "MOEXIT", "MOEXRE", "MOEXEU", "MOEXTN"]
@@ -84,7 +84,7 @@ def fetch_json(url: str, timeout: int = 35) -> dict:
     for attempt in range(5):
         try:
             proc = subprocess.run(
-                ["curl", "-4", "-k", "-sS", "--max-time", str(timeout), url],
+                ["curl", "-4", "-sS", "--max-time", str(timeout), url],
                 capture_output=True,
                 check=False,
             )

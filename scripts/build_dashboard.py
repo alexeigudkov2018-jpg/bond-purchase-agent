@@ -1259,18 +1259,18 @@ def _iss_history_urls(secid: str) -> list[str]:
     window = f"from={start.isoformat()}&till={end.isoformat()}&iss.meta=off"
     if secid in INDEX_UNIVERSE:
         return [
-            f"https://iss.moex.com/iss/history/engines/stock/markets/index/securities/{secid}.json?{window}",
-            f"https://iss.moex.com/iss/history/engines/stock/markets/index/boards/SNDX/securities/{secid}.json?{window}",
-            f"https://iss.moex.com/iss/history/engines/stock/markets/index/boards/RTSI/securities/{secid}.json?{window}",
+            f"http://iss.moex.com/iss/history/engines/stock/markets/index/securities/{secid}.json?{window}",
+            f"http://iss.moex.com/iss/history/engines/stock/markets/index/boards/SNDX/securities/{secid}.json?{window}",
+            f"http://iss.moex.com/iss/history/engines/stock/markets/index/boards/RTSI/securities/{secid}.json?{window}",
         ]
     if secid in METAL_UNIVERSE or secid in FX_UNIVERSE or secid in OIL_UNIVERSE:
         return [
-            f"https://iss.moex.com/iss/history/engines/futures/markets/forts/boards/RFUD/securities/{secid}.json?{window}",
-            f"https://iss.moex.com/iss/history/engines/futures/markets/forts/securities/{secid}.json?{window}",
+            f"http://iss.moex.com/iss/history/engines/futures/markets/forts/boards/RFUD/securities/{secid}.json?{window}",
+            f"http://iss.moex.com/iss/history/engines/futures/markets/forts/securities/{secid}.json?{window}",
         ]
     return [
-        f"https://iss.moex.com/iss/history/engines/stock/markets/shares/boards/TQBR/securities/{secid}.json?{window}",
-        f"https://iss.moex.com/iss/history/engines/stock/markets/shares/securities/{secid}.json?{window}",
+        f"http://iss.moex.com/iss/history/engines/stock/markets/shares/boards/TQBR/securities/{secid}.json?{window}",
+        f"http://iss.moex.com/iss/history/engines/stock/markets/shares/securities/{secid}.json?{window}",
     ]
 
 
@@ -1281,7 +1281,7 @@ def _curl_json(url: str, timeout: int = 40, attempts: int = 3) -> dict | None:
     for attempt in range(attempts):
         try:
             proc = subprocess.run(
-                ["curl", "-k", "-sS", "-m", str(timeout), "-A", "AlmanacCollector/0.1", url],
+                ["curl", "-4", "-sS", "-m", str(timeout), "-A", "AlmanacCollector/0.1", url],
                 capture_output=True,
                 text=True,
                 check=False,
@@ -1334,11 +1334,11 @@ def _iss_candle_url(secid: str) -> str:
     start = end.fromordinal(end.toordinal() - 400)
     window = f"interval=24&from={start.isoformat()}&till={end.isoformat()}&iss.meta=off"
     if secid in INDEX_UNIVERSE:
-        return f"https://iss.moex.com/iss/engines/stock/markets/index/securities/{secid}/candles.json?{window}"
+        return f"http://iss.moex.com/iss/engines/stock/markets/index/securities/{secid}/candles.json?{window}"
     if secid in METAL_UNIVERSE or secid in FX_UNIVERSE or secid in OIL_UNIVERSE:
-        return f"https://iss.moex.com/iss/engines/futures/markets/forts/securities/{secid}/candles.json?{window}"
+        return f"http://iss.moex.com/iss/engines/futures/markets/forts/securities/{secid}/candles.json?{window}"
     return (
-        f"https://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR/securities/{secid}/candles.json?{window}"
+        f"http://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR/securities/{secid}/candles.json?{window}"
     )
 
 
