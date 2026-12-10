@@ -166,6 +166,7 @@ git worktree add --detach "${WT}" pages/main
 CODE_PATHS=(
   scripts/publish_github_pages.sh
   scripts/sync_pages_market_data.py
+  scripts/refresh_moex_daily.py
   scripts/build_dashboard.py
   .github/workflows/update-dashboard.yml
   bond-agent.js
@@ -184,6 +185,8 @@ CODE_PATHS=(
   range-oscillator.css
   zone-clusters.js
   zone-clusters.css
+  vol-terrain.js
+  vol-terrain.css
   rrg-agent.js
   rrg-agent.css
 )
