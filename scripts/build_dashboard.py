@@ -2549,10 +2549,16 @@ def _inline_range_osc_assets() -> tuple[str, str]:
 
 
 def _inline_vol_terrain_assets() -> tuple[str, str]:
-    """CSS + JS Vol Terrain 3D (isometric volume landscape)."""
+    """CSS + JS Vol Terrain 3D (isometric volume landscape).
+
+    Missing assets must not block the daily quote rebuild on Pages: emit empty
+    stubs and keep shipping candle HTML.
+    """
     if not VOL_TERRAIN_CSS.exists() or not VOL_TERRAIN_JS.exists():
-        raise FileNotFoundError(
-            "нет vol-terrain.css / vol-terrain.js в корне репозитория"
+        print("vol-terrain: missing css/js — building without VP 3D panel assets")
+        return (
+            "/* VOL_TERRAIN_CSS_BEGIN */\n/* missing */\n/* VOL_TERRAIN_CSS_END */",
+            "<!-- VOL_TERRAIN_SCRIPT_BEGIN -->\n<script>window.VolTerrain=window.VolTerrain||{render:function(){return null},clear:function(){}};</script>\n<!-- VOL_TERRAIN_SCRIPT_END -->",
         )
     css = VOL_TERRAIN_CSS.read_text(encoding="utf-8")
     js = VOL_TERRAIN_JS.read_text(encoding="utf-8")
