@@ -12,7 +12,7 @@ SUN_START = date(2015, 1, 1)
 WEATHER_START = date(1991, 1, 1)
 NEWS_START = date(2021, 12, 1)
 FUNDAMENTALS_FROM = 2019
-ISS = "https://iss.moex.com"
+ISS = "http://iss.moex.com"
 STATIONS = (
     ("27612", "Москва"),
     ("26063", "Санкт-Петербург"),

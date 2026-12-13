@@ -509,6 +509,18 @@ def _write_indices(today: date):
                 session = 0
             if current is None or session >= current["session"]:
                 chosen[key] = {"date": stamp, "index": code, "close": close, "source": "S1", "fetched_at": fetched, "session": session}
+    for row in read_csv(CLEAN / "indices_daily.csv"):
+        key = (row.get("index") or "", row.get("date") or "")
+        if not key[0] or not key[1] or key in chosen:
+            continue
+        chosen[key] = {
+            "date": row["date"],
+            "index": row["index"],
+            "close": row.get("close"),
+            "source": row.get("source") or "S1",
+            "fetched_at": row.get("fetched_at") or "",
+            "session": -1,
+        }
     rows = [{key: value[key] for key in ("date", "index", "close", "source", "fetched_at")} for value in sorted(chosen.values(), key=lambda item: (item["index"], item["date"]))]
     write_csv(CLEAN / "indices_daily.csv", ["date", "index", "close", "source", "fetched_at"], rows)
     current = today.strftime("%Y-%m")

@@ -114,10 +114,10 @@ def append_unique(path: Path, columns: list[str], rows: list[dict], key_fields: 
 def _public_market_api(url: str) -> bool:
     """Публичный JSON ISS и дневной CSV Stooq: см. пункт 0.6."""
     parsed = urlparse(url)
+    if parsed.netloc == "iss.moex.com" and parsed.path.startswith("/iss/") and parsed.scheme in ("http", "https"):
+        return True
     if parsed.scheme != "https":
         return False
-    if parsed.netloc == "iss.moex.com" and parsed.path.startswith("/iss/"):
-        return True
     if parsed.netloc == "stooq.com" and parsed.path.startswith("/q/d/"):
         return True
     return False
