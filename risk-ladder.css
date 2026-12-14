@@ -172,6 +172,47 @@
   line-height: 1.5;
 }
 
+#tab-risk .rl-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(184, 152, 86, 0.06);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+#tab-risk .rl-guide-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 150px) 1fr;
+  gap: 8px 12px;
+}
+
+#tab-risk .rl-guide-k {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.8;
+}
+
+#tab-risk .rl-guide-bias {
+  border-left: 3px solid #2e7d32;
+  padding-left: 8px;
+}
+
+#tab-risk .rl-guide-avoid {
+  border-left: 3px solid #c62828;
+  padding-left: 8px;
+}
+
+@media (max-width: 720px) {
+  #tab-risk .rl-guide-row {
+    grid-template-columns: 1fr;
+  }
+}
+
 #tab-risk .rl-plain strong {
   font-weight: 600;
 }

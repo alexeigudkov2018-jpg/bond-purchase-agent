@@ -659,6 +659,61 @@ def build_risk_ladder_payload(
         },
     )
 
+    ordered_perf = sorted(snap_perf.items(), key=lambda kv: kv[1], reverse=True)
+    top_t = ordered_perf[0][0] if ordered_perf else "—"
+    bot_t = ordered_perf[-1][0] if ordered_perf else "—"
+
+    def guide_ratio(
+        name: str,
+        last: float | None,
+        sma_v: float | None,
+        *,
+        up_bias: str,
+        down_bias: str,
+        up_avoid: str,
+        down_avoid: str,
+    ) -> dict[str, str]:
+        above = last is not None and sma_v is not None and last >= sma_v
+        if above:
+            return {
+                "look": f"Чёрная линия {name} над синей SMA40 → младшая ступень сильнее.",
+                "bias": up_bias,
+                "avoid": up_avoid,
+            }
+        return {
+            "look": f"Чёрная линия {name} под синей SMA40 → младшая ступень слабее / сжата.",
+            "bias": down_bias,
+            "avoid": down_avoid,
+        }
+
+    g_ys = guide_ratio(
+        "YDEX/SBER",
+        ys_last,
+        ys_sma,
+        up_bias="Смотреть платформы/цифру (YDEX и аналоги), не только банк-якорь.",
+        down_bias="Ближе к якорю SBER / финсектору; YDEX не догонять «на слабости» без катализатора.",
+        up_avoid="Не покупать YDEX только потому что ratio высоко — нужен разворот+новость.",
+        down_avoid="Не шортить платформу вслепую: низкое ratio ≠ автоматическая покупка.",
+    )
+    g_oy = guide_ratio(
+        "OZON/YDEX",
+        oy_last,
+        oy_sma,
+        up_bias="Смотреть крупный risk-growth (OZON и аналоги ступени III).",
+        down_bias="Держать акцент на платформе (YDEX), OZON не утяжелять.",
+        up_avoid="Не заваливать портфель одним OZON — это уже выше по риску, чем якорь.",
+        down_avoid="Не ловить падение OZON без разворота ratio над SMA40.",
+    )
+    g_vs = guide_ratio(
+        "VKCO/SBER",
+        vs_last,
+        vs_sma,
+        up_bias="Только небольшая доля на высокую бету (VKCO) — спекулятивный слой.",
+        down_bias="Спекуляцию сжать; база — SBER/якорь, не «собирать VKCO на дне».",
+        up_avoid="Не делать VKCO ядром портфеля — ступень IV быстро остывает.",
+        down_avoid="Не усреднять VKCO на «похмелье» без катализатора и разворота.",
+    )
+
     charts = [
         {
             "id": "perf",
@@ -669,6 +724,9 @@ def build_risk_ladder_payload(
                 {"ticker": t, "color": PERF_COLORS[t], "last_pct": snap_perf.get(t)}
                 for t in tickers
             ],
+            "look": "Кто выше нуля и лидирует с 2024-08-01 — туда сейчас течёт относительная сила.",
+            "bias": f"Сегмент-лидер сейчас: {top_t}. Аутсайдер: {bot_t}. Смотреть лидера лестницы, не всех сразу.",
+            "avoid": f"Не усреднять аутсайдера ({bot_t}) только из‑за отставания — это не сигнал покупки.",
         },
         {
             "id": "ydex_sber",
@@ -682,6 +740,7 @@ def build_risk_ladder_payload(
                 "цифровая платформа сильнее банковского якоря — капитал поднимается на ступень II",
                 "якорь (SBER) сильнее YDEX — сжатие средней ступени риска",
             ),
+            **g_ys,
         },
         {
             "id": "ozon_ydex",
@@ -695,6 +754,7 @@ def build_risk_ladder_payload(
                 "крупный risk-growth (OZON) обгоняет платформу — ступень III в risk-on",
                 "платформа сильнее OZON — претендент отстаёт или идёт delever risk",
             ),
+            **g_oy,
         },
         {
             "id": "vkco_sber",
@@ -708,6 +768,7 @@ def build_risk_ladder_payload(
                 "розничная спекуляция/высокая бета сильнее якоря — ступень IV активна",
                 "якорь доминирует — спекулятивный слой сжат (часто «похмелье» после всплесков)",
             ),
+            **g_vs,
         },
     ]
 
@@ -786,7 +847,15 @@ def write_risk_ladder_json(payload: dict[str, Any] | None = None) -> Path:
         "annotations": data.get("annotations"),
         "series": data.get("series"),
         "charts_meta": [
-            {"id": c.get("id"), "title": c.get("title"), "plain": c.get("plain"), "legend": c.get("legend")}
+            {
+                "id": c.get("id"),
+                "title": c.get("title"),
+                "plain": c.get("plain"),
+                "legend": c.get("legend"),
+                "look": c.get("look"),
+                "bias": c.get("bias"),
+                "avoid": c.get("avoid"),
+            }
             for c in (data.get("charts") or [])
         ],
         "disclaimer": data.get("disclaimer"),

@@ -551,36 +551,130 @@ def build_credit_equity_payload() -> dict[str, Any]:
         height=300,
     )
 
+    # --- очень простые подсказки под графиками ---
+    if imoex_above:
+        eq_look = "Чёрная линия над фиолетовой SMA200? Да → тренд акций вверх."
+        eq_bias = (
+            "Смотреть в сторону широкого рынка / ликвидного 1-го эшелона (IMOEX, голубые фишки), "
+            "а не прятаться только в кэш."
+        )
+        eq_avoid = "Не разгонять плечо, пока не глянули спреды ниже — акции могут расти «в одиночку»."
+    else:
+        eq_look = "Чёрная линия под фиолетовой SMA200? Да → акции в слабом режиме."
+        eq_bias = (
+            "Ближе к защите: ОФЗ / короткий качественный долг, меньше агрессивных акций. "
+            "Новые покупки акций — точечно и после подтверждения со спредов."
+        )
+        eq_avoid = "Не усреднять слабые speculative-имена только потому что «уже упало»."
+
+    hy_wide = hy_slope is not None and hy_slope > 1
+    hy_narrow = hy_slope is not None and hy_slope < -1
+    if hy_narrow:
+        hy_look = "Линия HY-прокси идёт вниз (или под своей SMA) → ВДО чувствует себя лучше ОФЗ."
+        hy_bias = "Можно смотреть качественные ВДО / фонды high-yield с короткой дюрацией — режим «уверенности»."
+        hy_avoid = "Не брать самый мусорный хвост ВДО без отбора эмитента — прокси про рынок в среднем."
+    elif hy_wide:
+        hy_look = "Линия HY-прокси растёт / выше SMA → ВДО слабее ОФЗ (стресс)."
+        hy_bias = "Предпочтительнее ОФЗ и IG-корп, чем «собрать купон» на ВДО."
+        hy_avoid = "Не докупать ВДО на расширении спреда «ради доходности» — так ловят ножи."
+    else:
+        hy_look = "HY-прокси в боковике — нет явного сужения/расширения."
+        hy_bias = "Нейтрально: держать то, что уже отобрано, без увеличения доли ВДО."
+        hy_avoid = "Не делать ставку «весь портфель в high-yield» из боковика."
+
+    ig_wide = ig_slope is not None and ig_slope > 1
+    ig_narrow = ig_slope is not None and ig_slope < -1
+    if ig_narrow:
+        ig_look = "IG-прокси вниз / под SMA → качественный корп держится лучше ОФЗ."
+        ig_bias = "Смотреть корп. облигации 1–2 списка (короткая/средняя дюрация) как базу дохода."
+        ig_avoid = "Не путать IG с ВДО: спокойный IG не означает «можно весь риск в junk»."
+    elif ig_wide:
+        ig_look = "IG-прокси растёт → даже качественный корп отстаёт от ОФЗ."
+        ig_bias = "Смещение к ОФЗ / денежному рынку; корп — только короткий и самый ликвидный."
+        ig_avoid = "Не наращивать длинный корп и не лезть вниз по рейтингу."
+    else:
+        ig_look = "IG-прокси без явного тренда."
+        ig_bias = "Держать сбалансированный корп/ОФЗ без резкой смены весов."
+        ig_avoid = "Не перекладывать весь портфель одной кнопкой."
+
+    # Сводная «что делать сейчас» по вердикту
+    vcode = verdict["code"]
+    if vcode == "risk_on":
+        now_do = (
+            "Сейчас режим уверенности: можно держать/наращивать акции 1-го эшелона и нормальный корп; "
+            "ВДО — только отобранное. Не ИИР."
+        )
+    elif vcode == "fragile":
+        now_do = (
+            "Акции ещё держатся, кредит уже нервничает: не догонять ралли плечом; "
+            "новые деньги — скорее в ОФЗ/короткий IG, чем в speculative-акции. Не ИИР."
+        )
+    elif vcode == "credit_leads":
+        now_do = (
+            "Кредит уже спокойнее, акции ещё слабые: база — ОФЗ/IG; акции — ждать закрепления над SMA200. Не ИИР."
+        )
+    elif vcode == "risk_off":
+        now_do = (
+            "Стресс в акциях и кредите: приоритет ликвидности и ОФЗ; акции/ВДО не усреднять пачками. Не ИИР."
+        )
+    elif vcode == "hy_stress":
+        now_do = (
+            "Стресс точечно в ВДО: акции и junk не утяжелять; смотреть ОФЗ и короткий качественный корп (IG). Не ИИР."
+        )
+    else:
+        now_do = (
+            "Сигналы смешанные: без резкой смены портфеля; ждать, пока IMOEX и оба спреда начнут соглашаться. Не ИИР."
+        )
+
     plain_eq = (
-        f"IMOEX last {_fmt(eq_last)}, SMA200 {_fmt(eq_sma_last)} ({vs_sma(eq_last, eq_sma_last)}). "
-        f"За {LOOKBACK_TREND} дней: {slope_label(eq_slope)}. "
-        f"Панель читается как якорь risk-appetite акций: выше SMA200 — бычий режим по тренду, "
-        f"ниже — давление/медвежий контекст. "
-        f"Сама по себе панель не говорит «покупай/продавай» — сверяем со спредами ниже. "
-        f"Вывод: акции сейчас «{'в тренде вверх' if imoex_above else 'под долгосрочной средней'}»."
+        f"Цифры: last {_fmt(eq_last)}, SMA200 {_fmt(eq_sma_last)} ({vs_sma(eq_last, eq_sma_last)}), "
+        f"за {LOOKBACK_TREND}д {slope_label(eq_slope)}. "
+        f"Это «температура» акций РФ целиком."
     )
     plain_hy = (
-        f"HY-прокси last {_fmt(hy_last)}, SMA{SMA_SPREAD} {_fmt(hy_sma_last)}. "
-        f"Тренд: {slope_label(hy_slope, invert_good=True)}. "
-        f"Рост линии = высокодоходный кредит отстаёт от ОФЗ → аналог widening junk OAS (stress). "
-        f"Падение линии = ВДО сильнее/держит темп ОФЗ → narrowing (confidence). "
-        f"Цветные зоны и стрелки — автоматическая разметка режимов по {LOOKBACK_TREND}d наклону. "
-        f"Вывод сейчас: {snapshot[1]['phase']} на сегменте ВДО."
+        f"Цифры: last {_fmt(hy_last)}, SMA{SMA_SPREAD} {_fmt(hy_sma_last)}, "
+        f"{slope_label(hy_slope, invert_good=True)}. "
+        f"Рост линии = плохо для ВДО; падение = ВДО ок относительно ОФЗ."
     )
     plain_ig = (
-        f"IG-прокси last {_fmt(ig_last)}, SMA{SMA_SPREAD} {_fmt(ig_sma_last)}. "
-        f"Тренд: {slope_label(ig_slope, invert_good=True)}. "
-        f"Это «качество» кредита ближе к инвестиционному грейду (не ВДО). "
-        f"Если IG сужается, а HY расширяется — стресс точечный в high-yield; "
-        f"если оба расширяются — широкий credit stress. "
-        f"Вывод сейчас: {snapshot[2]['phase']} на сегменте корп. IG."
+        f"Цифры: last {_fmt(ig_last)}, SMA{SMA_SPREAD} {_fmt(ig_sma_last)}, "
+        f"{slope_label(ig_slope, invert_good=True)}. "
+        f"То же для «нормального» корпората (не junk)."
     )
 
     charts = [
-        {"id": "imoex", "title": "1) IMOEX", "svg": svg_eq, "plain": plain_eq, "conclusion": snapshot[0]["phase"]},
-        {"id": "hy", "title": "2) HY-прокси", "svg": svg_hy, "plain": plain_hy, "conclusion": snapshot[1]["phase"]},
-        {"id": "ig", "title": "3) IG-прокси", "svg": svg_ig, "plain": plain_ig, "conclusion": snapshot[2]["phase"]},
+        {
+            "id": "imoex",
+            "title": "1) IMOEX",
+            "svg": svg_eq,
+            "plain": plain_eq,
+            "conclusion": snapshot[0]["phase"],
+            "look": eq_look,
+            "bias": eq_bias,
+            "avoid": eq_avoid,
+        },
+        {
+            "id": "hy",
+            "title": "2) HY-прокси (ВДО)",
+            "svg": svg_hy,
+            "plain": plain_hy,
+            "conclusion": snapshot[1]["phase"],
+            "look": hy_look,
+            "bias": hy_bias,
+            "avoid": hy_avoid,
+        },
+        {
+            "id": "ig",
+            "title": "3) IG-прокси (качественный корп)",
+            "svg": svg_ig,
+            "plain": plain_ig,
+            "conclusion": snapshot[2]["phase"],
+            "look": ig_look,
+            "bias": ig_bias,
+            "avoid": ig_avoid,
+        },
     ]
+    verdict["now_do"] = now_do
 
     payload: dict[str, Any] = {
         "as_of": as_of,
@@ -616,7 +710,15 @@ def write_credit_equity_json(payload: dict[str, Any] | None = None) -> Path:
     data = payload if payload is not None else build_credit_equity_payload()
     slim = {k: v for k, v in data.items() if k != "charts"}
     slim["charts_meta"] = [
-        {"id": c["id"], "title": c["title"], "plain": c["plain"], "conclusion": c.get("conclusion")}
+        {
+            "id": c["id"],
+            "title": c["title"],
+            "plain": c["plain"],
+            "conclusion": c.get("conclusion"),
+            "look": c.get("look"),
+            "bias": c.get("bias"),
+            "avoid": c.get("avoid"),
+        }
         for c in (data.get("charts") or [])
     ]
     path.write_text(json.dumps(slim, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -212,6 +212,56 @@
   line-height: 1.5;
 }
 
+#tab-credit .ce-now-do {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px dashed var(--rule, #d0c6b0);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+#tab-credit .ce-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(184, 152, 86, 0.06);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+#tab-credit .ce-guide-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 160px) 1fr;
+  gap: 8px 12px;
+}
+
+#tab-credit .ce-guide-k {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.8;
+}
+
+#tab-credit .ce-guide-bias {
+  border-left: 3px solid #2e7d32;
+  padding-left: 8px;
+}
+
+#tab-credit .ce-guide-avoid {
+  border-left: 3px solid #c62828;
+  padding-left: 8px;
+}
+
+@media (max-width: 720px) {
+  #tab-credit .ce-guide-row {
+    grid-template-columns: 1fr;
+  }
+}
+
 #tab-credit .ce-disclaimer {
   margin: 4px 0 0;
   font-size: 12px;

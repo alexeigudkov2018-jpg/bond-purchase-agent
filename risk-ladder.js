@@ -86,6 +86,23 @@
     );
   }
 
+  function renderGuide(c) {
+    if (!c.look && !c.bias && !c.avoid) return "";
+    return (
+      '<div class="rl-guide">' +
+      '<div class="rl-guide-row"><span class="rl-guide-k">Что смотреть</span><span>' +
+      escapeHtml(c.look || "—") +
+      "</span></div>" +
+      '<div class="rl-guide-row rl-guide-bias"><span class="rl-guide-k">Куда смотреть</span><span>' +
+      escapeHtml(c.bias || "—") +
+      "</span></div>" +
+      '<div class="rl-guide-row rl-guide-avoid"><span class="rl-guide-k">Чего не делать</span><span>' +
+      escapeHtml(c.avoid || "—") +
+      "</span></div>" +
+      "</div>"
+    );
+  }
+
   function renderCharts(charts) {
     return (charts || [])
       .map(function (c) {
@@ -103,6 +120,7 @@
           '<p class="rl-plain"><strong>Простыми словами.</strong> ' +
           escapeHtml(c.plain || "") +
           "</p>" +
+          renderGuide(c) +
           "</article>"
         );
       })
