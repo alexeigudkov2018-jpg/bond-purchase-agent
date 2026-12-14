@@ -1,0 +1,191 @@
+/* Лестница рисков МОЕХ — вкладка StockCharts-style */
+#tab-risk .rl-board {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0 18px 18px;
+  padding: 12px 14px 18px;
+  background: var(--card, #fff);
+  border: 1px solid var(--rule, #d0c6b0);
+  box-shadow: 0 1px 0 var(--shadow, rgba(0, 0, 0, 0.06));
+}
+
+#tab-risk .rl-head h2 {
+  margin: 0 0 4px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  font-size: 16px;
+}
+
+#tab-risk .rl-head .hint {
+  margin: 0;
+  max-width: 72ch;
+  opacity: 0.9;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+#tab-risk .rl-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  opacity: 0.9;
+}
+
+#tab-risk .rl-rules {
+  margin: 0;
+  padding: 10px 12px 10px 28px;
+  background: rgba(184, 152, 86, 0.08);
+  border: 1px solid var(--rule, #d0c6b0);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+#tab-risk .rl-rules li {
+  margin: 0 0 4px;
+}
+
+#tab-risk .rl-snapshot-wrap {
+  overflow-x: auto;
+}
+
+#tab-risk .rl-snapshot {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+#tab-risk .rl-snapshot th,
+#tab-risk .rl-snapshot td {
+  border: 1px solid var(--rule, #d0c6b0);
+  padding: 6px 8px;
+  text-align: left;
+}
+
+#tab-risk .rl-snapshot th {
+  background: rgba(0, 0, 0, 0.04);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 11px;
+}
+
+#tab-risk .rl-snapshot td.num {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  text-align: right;
+}
+
+#tab-risk .rl-snapshot .above {
+  color: #2e7d32;
+}
+
+#tab-risk .rl-snapshot .below {
+  color: #c62828;
+}
+
+#tab-risk .rl-chart-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0 4px;
+  border-top: 1px solid var(--rule, #d0c6b0);
+}
+
+#tab-risk .rl-chart-block h3 {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+}
+
+#tab-risk .rl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+}
+
+#tab-risk .rl-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#tab-risk .rl-swatch {
+  width: 12px;
+  height: 3px;
+  display: inline-block;
+  background: currentColor;
+}
+
+#tab-risk .rl-chart-host {
+  width: 100%;
+  overflow-x: auto;
+  background: #f7f5ef;
+  border: 1px solid #d6d0c4;
+}
+
+#tab-risk .rl-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+#tab-risk .rl-svg .rl-title {
+  font: 600 13px/1.2 "IBM Plex Sans", "Segoe UI", sans-serif;
+  fill: #212121;
+}
+
+#tab-risk .rl-svg .rl-meta,
+#tab-risk .rl-svg .rl-axis,
+#tab-risk .rl-svg .rl-zone,
+#tab-risk .rl-svg .rl-last,
+#tab-risk .rl-svg .rl-sma-label {
+  font: 10px/1 "JetBrains Mono", Consolas, monospace;
+  fill: #616161;
+}
+
+#tab-risk .rl-svg .rl-zone {
+  fill: #424242;
+  opacity: 0.75;
+  font-size: 9px;
+}
+
+#tab-risk .rl-svg .rl-last {
+  fill: #c62828;
+  font-weight: 600;
+}
+
+#tab-risk .rl-svg .rl-sma-label {
+  fill: #1565c0;
+}
+
+#tab-risk .rl-plain {
+  margin: 0;
+  padding: 10px 12px;
+  background: rgba(0, 0, 0, 0.03);
+  border-left: 3px solid #1565c0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+#tab-risk .rl-plain strong {
+  font-weight: 600;
+}
+
+#tab-risk .rl-disclaimer {
+  margin: 4px 0 0;
+  font-size: 12px;
+  opacity: 0.8;
+  line-height: 1.4;
+}
+
+@media (max-width: 720px) {
+  #tab-risk .rl-board {
+    margin: 0 8px 12px;
+    padding: 10px;
+  }
+}

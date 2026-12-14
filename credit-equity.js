@@ -1,0 +1,152 @@
+/* Кредит vs акции — рендер вкладки из DATA.creditEquity */
+(function () {
+  "use strict";
+
+  function escapeHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function fmtNum(v, digits) {
+    if (v == null || Number.isNaN(Number(v))) return "—";
+    return Number(v).toFixed(digits == null ? 2 : digits);
+  }
+
+  function vsClass(label) {
+    if (!label) return "";
+    if (String(label).indexOf("выше") >= 0) return "above";
+    if (String(label).indexOf("ниже") >= 0) return "below";
+    return "";
+  }
+
+  function renderSnapshot(rows) {
+    const body = (rows || [])
+      .map(function (r) {
+        const cls = vsClass(r.vs_sma);
+        return (
+          "<tr>" +
+          "<td>" +
+          escapeHtml(r.label) +
+          "</td>" +
+          '<td class="num">' +
+          fmtNum(r.last, 2) +
+          "</td>" +
+          '<td class="num">' +
+          fmtNum(r.sma, 2) +
+          "</td>" +
+          "<td>" +
+          escapeHtml(r.sma_name || "SMA") +
+          "</td>" +
+          '<td class="' +
+          cls +
+          '">' +
+          escapeHtml(r.vs_sma || "—") +
+          "</td>" +
+          "<td>" +
+          escapeHtml(r.trend || "—") +
+          "</td>" +
+          "<td><strong>" +
+          escapeHtml(r.phase || "—") +
+          "</strong></td>" +
+          "</tr>"
+        );
+      })
+      .join("");
+    return (
+      '<table class="ce-snapshot" aria-label="Снимок кредит vs акции">' +
+      "<thead><tr>" +
+      "<th>Ряд</th><th>Last</th><th>SMA</th><th>Окно</th><th>vs SMA</th><th>Тренд</th><th>Вывод</th>" +
+      "</tr></thead><tbody>" +
+      body +
+      "</tbody></table>"
+    );
+  }
+
+  function renderCharts(charts) {
+    return (charts || [])
+      .map(function (c) {
+        return (
+          '<article class="ce-chart-block" id="ce-chart-' +
+          escapeHtml(c.id) +
+          '">' +
+          "<h3>" +
+          escapeHtml(c.title || "") +
+          "</h3>" +
+          '<p class="ce-conclusion">Вывод панели: ' +
+          escapeHtml(c.conclusion || "—") +
+          "</p>" +
+          '<div class="ce-chart-host">' +
+          (c.svg || "") +
+          "</div>" +
+          '<p class="ce-plain"><strong>Простыми словами.</strong> ' +
+          escapeHtml(c.plain || "") +
+          "</p>" +
+          "</article>"
+        );
+      })
+      .join("");
+  }
+
+  function mount() {
+    const root = document.getElementById("ceRoot");
+    if (!root) return;
+    const pageData =
+      (typeof DATA !== "undefined" && DATA) ||
+      (typeof window !== "undefined" && window.DATA) ||
+      null;
+    const data = (pageData && pageData.creditEquity) || null;
+    if (!data) {
+      root.innerHTML =
+        '<p class="hint">Нет данных «Кредит vs акции». Пересоберите дашборд.</p>';
+      return;
+    }
+
+    const v = data.verdict || {};
+    const rules = (data.reading_rules || [])
+      .map(function (r) {
+        return "<li>" + escapeHtml(r) + "</li>";
+      })
+      .join("");
+
+    root.innerHTML =
+      '<div class="ce-verdict" data-code="' +
+      escapeHtml(v.code || "mixed") +
+      '">' +
+      '<div class="ce-verdict-code">Вердикт сейчас</div>' +
+      "<h3>" +
+      escapeHtml(v.title || "—") +
+      "</h3>" +
+      "<p>" +
+      escapeHtml(v.text || "") +
+      "</p>" +
+      "</div>" +
+      '<div class="ce-meta-bar">' +
+      "<span>Срез: <b>" +
+      escapeHtml(data.as_of || "—") +
+      "</b></span>" +
+      "<span>" +
+      escapeHtml(data.source || "MOEX ISS") +
+      "</span>" +
+      "<span>Прокси: RGBITR/RUCBHYTR · RGBITR/RUCBTRNS</span>" +
+      "</div>" +
+      '<ol class="ce-rules">' +
+      rules +
+      "</ol>" +
+      '<div class="ce-snapshot-wrap">' +
+      renderSnapshot(data.snapshot) +
+      "</div>" +
+      renderCharts(data.charts) +
+      '<p class="ce-disclaimer">' +
+      escapeHtml(data.disclaimer || "Не является ИИР.") +
+      "</p>";
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mount);
+  } else {
+    mount();
+  }
+})();

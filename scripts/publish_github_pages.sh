@@ -189,6 +189,16 @@ CODE_PATHS=(
   vol-terrain.css
   rrg-agent.js
   rrg-agent.css
+  risk-ladder.js
+  risk-ladder.css
+  scripts/risk_ladder.py
+  data/clean/yndx_legacy_daily.csv
+  data/derived/risk_ladder.json
+  credit-equity.js
+  credit-equity.css
+  scripts/credit_equity_stack.py
+  data/clean/credit_indices_daily.csv
+  data/derived/credit_equity_stack.json
 )
 EXISTING_PATHS=()
 for p in "${CODE_PATHS[@]}"; do

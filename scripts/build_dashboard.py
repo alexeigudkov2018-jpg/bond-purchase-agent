@@ -46,6 +46,10 @@ BOND_AGENT_JS = ROOT / "bond-agent.js"
 BOND_AGENT_CSS = ROOT / "bond-agent.css"
 RRG_AGENT_JS = ROOT / "rrg-agent.js"
 RRG_AGENT_CSS = ROOT / "rrg-agent.css"
+RISK_LADDER_JS = ROOT / "risk-ladder.js"
+RISK_LADDER_CSS = ROOT / "risk-ladder.css"
+CREDIT_EQUITY_JS = ROOT / "credit-equity.js"
+CREDIT_EQUITY_CSS = ROOT / "credit-equity.css"
 
 # RRG Multi-TF Confluence — 9 отраслей МОЕХ vs IMOEX (аналог IRUS на TV).
 RRG_SECTORS = (
@@ -2477,6 +2481,8 @@ def build_payload() -> dict:
         "stovall": stovall,
         "sr_moex": sr_moex,
         "rrg": build_rrg_payload(series, history),
+        "riskLadder": build_risk_ladder_for_dashboard(),
+        "creditEquity": build_credit_equity_for_dashboard(),
         "almanac_diff": parse_almanac_diff(),
         "almanac_compare": build_almanac_compare(series, bars, kpi, stovall, sr_moex),
         "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией.",
@@ -2748,6 +2754,56 @@ def _inline_rrg_agent_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def build_risk_ladder_for_dashboard() -> dict:
+    """Лестница рисков МОЕХ: weekly ratios + SVG + snapshot; пишет JSON рядом."""
+    from scripts.risk_ladder import build_risk_ladder_payload, write_risk_ladder_json
+
+    payload = build_risk_ladder_payload()
+    try:
+        write_risk_ladder_json(payload)
+    except OSError:
+        pass
+    return payload
+
+
+def _inline_risk_ladder_assets() -> tuple[str, str]:
+    """CSS + JS вкладки «Лестница рисков»."""
+    if not RISK_LADDER_CSS.exists() or not RISK_LADDER_JS.exists():
+        raise FileNotFoundError("нет risk-ladder.css / risk-ladder.js в корне репозитория")
+    css = RISK_LADDER_CSS.read_text(encoding="utf-8")
+    js = RISK_LADDER_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* RISK_LADDER_CSS_BEGIN */\n{css}\n/* RISK_LADDER_CSS_END */"
+    js_block = f"<!-- RISK_LADDER_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- RISK_LADDER_SCRIPT_END -->"
+    return css_block, js_block
+
+
+def build_credit_equity_for_dashboard() -> dict:
+    """Стек кредит vs акции: IMOEX + HY/IG прокси-спреды."""
+    from scripts.credit_equity_stack import build_credit_equity_payload, write_credit_equity_json
+
+    payload = build_credit_equity_payload()
+    try:
+        write_credit_equity_json(payload)
+    except OSError:
+        pass
+    return payload
+
+
+def _inline_credit_equity_assets() -> tuple[str, str]:
+    if not CREDIT_EQUITY_CSS.exists() or not CREDIT_EQUITY_JS.exists():
+        raise FileNotFoundError("нет credit-equity.css / credit-equity.js")
+    css = CREDIT_EQUITY_CSS.read_text(encoding="utf-8")
+    js = CREDIT_EQUITY_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* CREDIT_EQUITY_CSS_BEGIN */\n{css}\n/* CREDIT_EQUITY_CSS_END */"
+    js_block = (
+        "<!-- CREDIT_EQUITY_SCRIPT_BEGIN -->\n<script>\n"
+        f"{js}\n</script>\n<!-- CREDIT_EQUITY_SCRIPT_END -->"
+    )
+    return css_block, js_block
+
+
 def _rrg_align_closes(
     own: dict[str, float], dates: list[str]
 ) -> tuple[list[float | None], int]:
@@ -2898,6 +2954,8 @@ def build() -> None:
     ro_css, ro_js = _inline_range_osc_assets()
     vt_css, vt_js = _inline_vol_terrain_assets()
     rrg_css, rrg_js = _inline_rrg_agent_assets()
+    rl_css, rl_js = _inline_risk_ladder_assets()
+    ce_css, ce_js = _inline_credit_equity_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
         .replace("__LWC_SCRIPT__", _inline_lwc_script())
@@ -2921,6 +2979,10 @@ def build() -> None:
         .replace("__VOL_TERRAIN_SCRIPT__", vt_js)
         .replace("__RRG_AGENT_CSS__", rrg_css)
         .replace("__RRG_AGENT_SCRIPT__", rrg_js)
+        .replace("__RISK_LADDER_CSS__", rl_css)
+        .replace("__RISK_LADDER_SCRIPT__", rl_js)
+        .replace("__CREDIT_EQUITY_CSS__", ce_css)
+        .replace("__CREDIT_EQUITY_SCRIPT__", ce_js)
     )
     # Единый автономный HTML для localhost и GitHub Pages.
     OUT.write_text(html, encoding="utf-8")
@@ -2946,7 +3008,11 @@ def build() -> None:
         f"zc_js={ZONE_CLUSTERS_JS.stat().st_size} "
         f"ro_js={RANGE_OSC_JS.stat().st_size} "
         f"vt_js={VOL_TERRAIN_JS.stat().st_size} "
-        f"rrg_js={RRG_AGENT_JS.stat().st_size}"
+        f"rrg_js={RRG_AGENT_JS.stat().st_size} "
+        f"risk_ladder_js={RISK_LADDER_JS.stat().st_size} "
+        f"risk_as_of={(payload.get('riskLadder') or {}).get('as_of')} "
+        f"credit_js={CREDIT_EQUITY_JS.stat().st_size} "
+        f"credit_verdict={((payload.get('creditEquity') or {}).get('verdict') or {}).get('title')}"
     )
     _publish_github_pages_best_effort()
 
@@ -3638,6 +3704,8 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
 }
 __BOND_AGENT_CSS__
 __RRG_AGENT_CSS__
+__RISK_LADDER_CSS__
+__CREDIT_EQUITY_CSS__
 </style>
 </head>
 <body>
@@ -3660,6 +3728,8 @@ __RRG_AGENT_CSS__
   <button type="button" data-tab="larry">7. Индикаторы Ларри Уильямса</button>
   <button type="button" data-tab="bonds">8. Агент по облигациям</button>
   <button type="button" data-tab="rrg">9. RRG Multi-TF</button>
+  <button type="button" data-tab="risk">10. Лестница рисков</button>
+  <button type="button" data-tab="credit">11. Кредит vs акции</button>
 </nav>
 
 <section class="panel" id="tab-candles">
@@ -4541,6 +4611,38 @@ __RRG_AGENT_CSS__
 </section>
 <!-- RRG_TAB_END -->
 
+<!-- RISK_LADDER_TAB_BEGIN -->
+<section class="panel" id="tab-risk">
+  <div class="rl-board">
+    <div class="rl-head">
+      <h2>Лестница рисков · MOEX 1-й эшелон</h2>
+      <p class="hint">
+        Ротация капитала по ступеням риска (не «цена выросла/упала»):
+        SBER (якорь) → YDEX (платформа, история YNDX сшита) → OZON (крупный risk-growth) → VKCO (розничная спекуляция / высокая бета).
+        Недельные Close TQBR, SMA 40 недель. Не совет.
+      </p>
+    </div>
+    <div id="rlRoot"></div>
+  </div>
+</section>
+<!-- RISK_LADDER_TAB_END -->
+
+<!-- CREDIT_EQUITY_TAB_BEGIN -->
+<section class="panel" id="tab-credit">
+  <div class="ce-board">
+    <div class="ce-head">
+      <h2>Кредит vs акции · стек как StockCharts</h2>
+      <p class="hint">
+        Три панели с общим смыслом образца SPY + junk OAS + BBB OAS, но на индексах МОЕХ:
+        IMOEX + SMA200 сверху; прокси спредов ВДО и корп. IG снизу (RGBITR / RUCB*).
+        Вердикт и пояснения — сразу на вкладке. Не совет.
+      </p>
+    </div>
+    <div id="ceRoot"></div>
+  </div>
+</section>
+<!-- CREDIT_EQUITY_TAB_END -->
+
 <section class="panel" id="tab-bonds">
   <div class="board ba-board">
     <div class="ba-head">
@@ -4643,6 +4745,8 @@ const DATA = Object.assign({
   stovall: null,
   sr_moex: null,
   rrg: null,
+  riskLadder: null,
+  creditEquity: null,
   almanac_diff: { file: "", rows: [] },
   almanac_compare: { file: "", rows: [] },
   disclaimer: "",
@@ -9785,6 +9889,8 @@ __RANGE_OSC_SCRIPT__
 __VOL_TERRAIN_SCRIPT__
 __BOND_AGENT_SCRIPT__
 __RRG_AGENT_SCRIPT__
+__RISK_LADDER_SCRIPT__
+__CREDIT_EQUITY_SCRIPT__
 </body>
 </html>
 """

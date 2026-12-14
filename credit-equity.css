@@ -1,0 +1,227 @@
+/* Кредит vs акции — StockCharts-стек */
+#tab-credit .ce-board {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0 18px 18px;
+  padding: 12px 14px 18px;
+  background: var(--card, #fff);
+  border: 1px solid var(--rule, #d0c6b0);
+  box-shadow: 0 1px 0 var(--shadow, rgba(0, 0, 0, 0.06));
+}
+
+#tab-credit .ce-head h2 {
+  margin: 0 0 4px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  font-size: 16px;
+}
+
+#tab-credit .ce-head .hint {
+  margin: 0;
+  max-width: 78ch;
+  font-size: 13px;
+  line-height: 1.45;
+  opacity: 0.9;
+}
+
+#tab-credit .ce-verdict {
+  padding: 12px 14px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(184, 152, 86, 0.1);
+}
+
+#tab-credit .ce-verdict .ce-verdict-code {
+  display: inline-block;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.75;
+  margin-bottom: 4px;
+}
+
+#tab-credit .ce-verdict h3 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+#tab-credit .ce-verdict p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+#tab-credit .ce-verdict[data-code="risk_on"] {
+  border-color: #81c784;
+  background: rgba(129, 199, 132, 0.15);
+}
+
+#tab-credit .ce-verdict[data-code="fragile"] {
+  border-color: #ffb74d;
+  background: rgba(255, 183, 77, 0.15);
+}
+
+#tab-credit .ce-verdict[data-code="credit_leads"] {
+  border-color: #64b5f6;
+  background: rgba(100, 181, 246, 0.15);
+}
+
+#tab-credit .ce-verdict[data-code="risk_off"] {
+  border-color: #e57373;
+  background: rgba(229, 115, 115, 0.15);
+}
+
+#tab-credit .ce-verdict[data-code="hy_stress"] {
+  border-color: #ff8a65;
+  background: rgba(255, 138, 101, 0.15);
+}
+
+#tab-credit .ce-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  opacity: 0.9;
+}
+
+#tab-credit .ce-rules {
+  margin: 0;
+  padding: 10px 12px 10px 28px;
+  background: rgba(0, 0, 0, 0.03);
+  border: 1px solid var(--rule, #d0c6b0);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+#tab-credit .ce-rules li {
+  margin: 0 0 4px;
+}
+
+#tab-credit .ce-snapshot-wrap {
+  overflow-x: auto;
+}
+
+#tab-credit .ce-snapshot {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+#tab-credit .ce-snapshot th,
+#tab-credit .ce-snapshot td {
+  border: 1px solid var(--rule, #d0c6b0);
+  padding: 6px 8px;
+  text-align: left;
+}
+
+#tab-credit .ce-snapshot th {
+  background: rgba(0, 0, 0, 0.04);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+#tab-credit .ce-snapshot td.num {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  text-align: right;
+}
+
+#tab-credit .ce-snapshot .above {
+  color: #2e7d32;
+}
+
+#tab-credit .ce-snapshot .below {
+  color: #c62828;
+}
+
+#tab-credit .ce-chart-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule, #d0c6b0);
+}
+
+#tab-credit .ce-chart-block h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+#tab-credit .ce-conclusion {
+  margin: 0;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  color: #1565c0;
+}
+
+#tab-credit .ce-chart-host {
+  width: 100%;
+  overflow-x: auto;
+  background: #f7f5ef;
+  border: 1px solid #d6d0c4;
+}
+
+#tab-credit .ce-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+#tab-credit .ce-svg .ce-title {
+  font: 600 13px/1.2 "IBM Plex Sans", "Segoe UI", sans-serif;
+  fill: #212121;
+}
+
+#tab-credit .ce-svg .ce-sub,
+#tab-credit .ce-svg .ce-meta,
+#tab-credit .ce-svg .ce-axis,
+#tab-credit .ce-svg .ce-zone {
+  font: 10px/1 "JetBrains Mono", Consolas, monospace;
+  fill: #616161;
+}
+
+#tab-credit .ce-svg .ce-zone {
+  fill: #424242;
+  opacity: 0.8;
+  font-size: 9px;
+}
+
+#tab-credit .ce-svg .ce-arrow-n {
+  font: 9px/1 "JetBrains Mono", Consolas, monospace;
+  fill: #1565c0;
+}
+
+#tab-credit .ce-svg .ce-arrow-w {
+  font: 9px/1 "JetBrains Mono", Consolas, monospace;
+  fill: #c2185b;
+}
+
+#tab-credit .ce-svg .ce-last-box {
+  font: 600 10px/1 "JetBrains Mono", Consolas, monospace;
+  fill: #fff;
+}
+
+#tab-credit .ce-plain {
+  margin: 0;
+  padding: 10px 12px;
+  background: rgba(0, 0, 0, 0.03);
+  border-left: 3px solid #6a1b9a;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+#tab-credit .ce-disclaimer {
+  margin: 4px 0 0;
+  font-size: 12px;
+  opacity: 0.8;
+  line-height: 1.4;
+}
+
+@media (max-width: 720px) {
+  #tab-credit .ce-board {
+    margin: 0 8px 12px;
+    padding: 10px;
+  }
+}
