@@ -50,6 +50,8 @@ RISK_LADDER_JS = ROOT / "risk-ladder.js"
 RISK_LADDER_CSS = ROOT / "risk-ladder.css"
 CREDIT_EQUITY_JS = ROOT / "credit-equity.js"
 CREDIT_EQUITY_CSS = ROOT / "credit-equity.css"
+INDICES_STOCKS_JS = ROOT / "indices-stocks.js"
+INDICES_STOCKS_CSS = ROOT / "indices-stocks.css"
 
 # RRG Multi-TF Confluence — 9 отраслей МОЕХ vs IMOEX (аналог IRUS на TV).
 RRG_SECTORS = (
@@ -2483,6 +2485,7 @@ def build_payload() -> dict:
         "rrg": build_rrg_payload(series, history),
         "riskLadder": build_risk_ladder_for_dashboard(),
         "creditEquity": build_credit_equity_for_dashboard(),
+        "indicesStocks": build_indices_stocks_for_dashboard(),
         "almanac_diff": parse_almanac_diff(),
         "almanac_compare": build_almanac_compare(series, bars, kpi, stovall, sr_moex),
         "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией.",
@@ -2804,6 +2807,31 @@ def _inline_credit_equity_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def build_indices_stocks_for_dashboard() -> dict:
+    from scripts.indices_stocks_scan import build_indices_stocks_payload, write_indices_stocks_json
+
+    payload = build_indices_stocks_payload()
+    try:
+        write_indices_stocks_json(payload)
+    except OSError:
+        pass
+    return payload
+
+
+def _inline_indices_stocks_assets() -> tuple[str, str]:
+    if not INDICES_STOCKS_CSS.exists() or not INDICES_STOCKS_JS.exists():
+        raise FileNotFoundError("нет indices-stocks.css / indices-stocks.js")
+    css = INDICES_STOCKS_CSS.read_text(encoding="utf-8")
+    js = INDICES_STOCKS_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* INDICES_STOCKS_CSS_BEGIN */\n{css}\n/* INDICES_STOCKS_CSS_END */"
+    js_block = (
+        "<!-- INDICES_STOCKS_SCRIPT_BEGIN -->\n<script>\n"
+        f"{js}\n</script>\n<!-- INDICES_STOCKS_SCRIPT_END -->"
+    )
+    return css_block, js_block
+
+
 def _rrg_align_closes(
     own: dict[str, float], dates: list[str]
 ) -> tuple[list[float | None], int]:
@@ -2956,6 +2984,7 @@ def build() -> None:
     rrg_css, rrg_js = _inline_rrg_agent_assets()
     rl_css, rl_js = _inline_risk_ladder_assets()
     ce_css, ce_js = _inline_credit_equity_assets()
+    is_css, is_js = _inline_indices_stocks_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
         .replace("__LWC_SCRIPT__", _inline_lwc_script())
@@ -2983,6 +3012,8 @@ def build() -> None:
         .replace("__RISK_LADDER_SCRIPT__", rl_js)
         .replace("__CREDIT_EQUITY_CSS__", ce_css)
         .replace("__CREDIT_EQUITY_SCRIPT__", ce_js)
+        .replace("__INDICES_STOCKS_CSS__", is_css)
+        .replace("__INDICES_STOCKS_SCRIPT__", is_js)
     )
     # Единый автономный HTML для localhost и GitHub Pages.
     OUT.write_text(html, encoding="utf-8")
@@ -3012,7 +3043,9 @@ def build() -> None:
         f"risk_ladder_js={RISK_LADDER_JS.stat().st_size} "
         f"risk_as_of={(payload.get('riskLadder') or {}).get('as_of')} "
         f"credit_js={CREDIT_EQUITY_JS.stat().st_size} "
-        f"credit_verdict={((payload.get('creditEquity') or {}).get('verdict') or {}).get('title')}"
+        f"credit_verdict={((payload.get('creditEquity') or {}).get('verdict') or {}).get('title')} "
+        f"indices_stocks_js={INDICES_STOCKS_JS.stat().st_size} "
+        f"is_as_of={(payload.get('indicesStocks') or {}).get('as_of')}"
     )
     _publish_github_pages_best_effort()
 
@@ -3706,6 +3739,7 @@ __BOND_AGENT_CSS__
 __RRG_AGENT_CSS__
 __RISK_LADDER_CSS__
 __CREDIT_EQUITY_CSS__
+__INDICES_STOCKS_CSS__
 </style>
 </head>
 <body>
@@ -3730,6 +3764,7 @@ __CREDIT_EQUITY_CSS__
   <button type="button" data-tab="rrg">9. RRG Multi-TF</button>
   <button type="button" data-tab="risk">10. Лестница рисков</button>
   <button type="button" data-tab="credit">11. Кредит vs акции</button>
+  <button type="button" data-tab="indices">12. Индексы и акции</button>
 </nav>
 
 <section class="panel" id="tab-candles">
@@ -4643,6 +4678,21 @@ __CREDIT_EQUITY_CSS__
 </section>
 <!-- CREDIT_EQUITY_TAB_END -->
 
+<!-- INDICES_STOCKS_TAB_BEGIN -->
+<section class="panel" id="tab-indices">
+  <div class="is-board">
+    <div class="is-head">
+      <h2>Индексы и акции · скан StockCharts</h2>
+      <p class="hint">
+        Сетка 3×3 как на образце (Close + MA50/MA200 + ROC37) и focus-панель Dist from SMA(200)
+        с метками breakout/breakdown. Сравнивай индекс и акцию. Не совет.
+      </p>
+    </div>
+    <div id="isRoot"></div>
+  </div>
+</section>
+<!-- INDICES_STOCKS_TAB_END -->
+
 <section class="panel" id="tab-bonds">
   <div class="board ba-board">
     <div class="ba-head">
@@ -4747,6 +4797,7 @@ const DATA = Object.assign({
   rrg: null,
   riskLadder: null,
   creditEquity: null,
+  indicesStocks: null,
   almanac_diff: { file: "", rows: [] },
   almanac_compare: { file: "", rows: [] },
   disclaimer: "",
@@ -9891,6 +9942,7 @@ __BOND_AGENT_SCRIPT__
 __RRG_AGENT_SCRIPT__
 __RISK_LADDER_SCRIPT__
 __CREDIT_EQUITY_SCRIPT__
+__INDICES_STOCKS_SCRIPT__
 </body>
 </html>
 """

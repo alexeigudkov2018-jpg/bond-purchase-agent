@@ -199,6 +199,11 @@ CODE_PATHS=(
   scripts/credit_equity_stack.py
   data/clean/credit_indices_daily.csv
   data/derived/credit_equity_stack.json
+  indices-stocks.js
+  indices-stocks.css
+  scripts/indices_stocks_scan.py
+  data/clean/breadth_indices_daily.csv
+  data/derived/indices_stocks_scan.json
 )
 EXISTING_PATHS=()
 for p in "${CODE_PATHS[@]}"; do

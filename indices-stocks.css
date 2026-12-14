@@ -1,0 +1,265 @@
+/* Вкладка 12 — Индексы и акции (StockCharts scan) */
+#tab-indices .is-board {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0 18px 18px;
+  padding: 12px 14px 18px;
+  background: var(--card, #fff);
+  border: 1px solid var(--rule, #d0c6b0);
+  box-shadow: 0 1px 0 var(--shadow, rgba(0, 0, 0, 0.06));
+}
+
+#tab-indices .is-head h2 {
+  margin: 0 0 4px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  font-size: 16px;
+}
+
+#tab-indices .is-head .hint {
+  margin: 0;
+  max-width: 82ch;
+  font-size: 13px;
+  line-height: 1.45;
+  opacity: 0.9;
+}
+
+#tab-indices .is-verdict {
+  padding: 12px 14px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(184, 152, 86, 0.1);
+}
+
+#tab-indices .is-verdict h3 {
+  margin: 0 0 6px;
+  font-size: 17px;
+}
+
+#tab-indices .is-verdict p {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+#tab-indices .is-now-do {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--rule, #d0c6b0);
+  background: rgba(255, 255, 255, 0.55);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+#tab-indices .is-rules {
+  margin: 0;
+  padding: 10px 12px 10px 28px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(0, 0, 0, 0.03);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+#tab-indices .is-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  opacity: 0.9;
+}
+
+#tab-indices .is-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+  font-size: 13px;
+}
+
+#tab-indices .is-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+}
+
+#tab-indices .is-controls select {
+  font: inherit;
+  padding: 4px 6px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: var(--paper, #fff);
+  color: inherit;
+}
+
+#tab-indices .is-snapshot-wrap {
+  overflow-x: auto;
+}
+
+#tab-indices .is-snapshot {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+#tab-indices .is-snapshot th,
+#tab-indices .is-snapshot td {
+  border: 1px solid var(--rule, #d0c6b0);
+  padding: 5px 7px;
+  text-align: left;
+}
+
+#tab-indices .is-snapshot th {
+  background: rgba(0, 0, 0, 0.04);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 10px;
+}
+
+#tab-indices .is-snapshot td.num {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  text-align: right;
+}
+
+#tab-indices .is-snapshot .above {
+  color: #2e7d32;
+}
+
+#tab-indices .is-snapshot .below {
+  color: #c62828;
+}
+
+#tab-indices .is-section-title {
+  margin: 8px 0 0;
+  font-size: 14px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+#tab-indices .is-focus-host,
+#tab-indices .is-card-host {
+  width: 100%;
+  overflow-x: auto;
+  background: #f7f5ef;
+  border: 1px solid #d6d0c4;
+}
+
+#tab-indices .is-focus-svg,
+#tab-indices .is-card-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+}
+
+#tab-indices .is-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+#tab-indices .is-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(0, 0, 0, 0.015);
+}
+
+#tab-indices .is-card h4 {
+  margin: 0;
+  font-size: 13px;
+}
+
+#tab-indices .is-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(184, 152, 86, 0.06);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+#tab-indices .is-guide-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 120px) 1fr;
+  gap: 6px 10px;
+}
+
+#tab-indices .is-guide-k {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.8;
+}
+
+#tab-indices .is-guide-bias {
+  border-left: 3px solid #2e7d32;
+  padding-left: 6px;
+}
+
+#tab-indices .is-guide-avoid {
+  border-left: 3px solid #c62828;
+  padding-left: 6px;
+}
+
+#tab-indices .is-compare {
+  padding: 10px 12px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(0, 0, 0, 0.02);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+#tab-indices .is-disclaimer {
+  margin: 4px 0 0;
+  font-size: 12px;
+  opacity: 0.8;
+  line-height: 1.4;
+}
+
+#tab-indices .is-card-svg .is-card-title,
+#tab-indices .is-focus-svg .is-focus-title {
+  font: 600 12px/1.2 "IBM Plex Sans", "Segoe UI", sans-serif;
+  fill: #212121;
+}
+
+#tab-indices .is-card-svg .is-card-sub,
+#tab-indices .is-card-svg .is-card-meta,
+#tab-indices .is-card-svg .is-status,
+#tab-indices .is-focus-svg .is-card-sub,
+#tab-indices .is-focus-svg .is-card-meta,
+#tab-indices .is-focus-svg .is-axis,
+#tab-indices .is-focus-svg .is-ev {
+  font: 9px/1 "JetBrains Mono", Consolas, monospace;
+  fill: #616161;
+}
+
+#tab-indices .is-focus-svg .is-lastbox {
+  font: 600 10px/1 "JetBrains Mono", Consolas, monospace;
+  fill: #fff;
+}
+
+@media (max-width: 1100px) {
+  #tab-indices .is-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  #tab-indices .is-board {
+    margin: 0 8px 12px;
+    padding: 10px;
+  }
+  #tab-indices .is-grid {
+    grid-template-columns: 1fr;
+  }
+  #tab-indices .is-guide-row {
+    grid-template-columns: 1fr;
+  }
+}
