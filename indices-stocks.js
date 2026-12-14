@@ -754,6 +754,9 @@
       '<div id="isCompareBox" class="is-compare"></div>' +
       '<h3 class="is-section-title">Сетка 3×3 · Close + MA50/MA200 + ROC(37) + P/S</h3>' +
       renderGrid(data.grid) +
+      '<h3 class="is-section-title">BPI · бычий % по секторам (P&amp;F)</h3>' +
+      '<p class="hint is-bpi-lead">Доля акций на P&amp;F-покупке · 30/50/70 · шесть режимов. Не отдельная вкладка — блок вкладки 12.</p>' +
+      '<div id="isBpiHost" class="is-bpi-host"></div>' +
       '<p class="is-disclaimer">' +
       escapeHtml(data.disclaimer || "Не является ИИР.") +
       "</p>";
@@ -768,6 +771,10 @@
       }
     });
     bindGallery(data);
+    // BPI script mounts into #isBpiHost (loaded after this file).
+    if (window.BullishPercent && typeof window.BullishPercent.mount === "function") {
+      window.BullishPercent.mount();
+    }
   }
 
   if (document.readyState === "loading") {

@@ -3847,8 +3847,6 @@ __BULLISH_PERCENT_CSS__
   <button type="button" data-tab="risk">10. Лестница рисков</button>
   <button type="button" data-tab="credit">11. Кредит vs акции</button>
   <button type="button" data-tab="indices">12. Индексы и акции</button>
-  <button type="button" data-tab="zweig">13. Цвейг · ширина/деньги</button>
-  <button type="button" data-tab="bpi">14. BPI · бычий %</button>
 </nav>
 
 <section class="panel" id="tab-candles">
@@ -4766,46 +4764,16 @@ __BULLISH_PERCENT_CSS__
 <section class="panel" id="tab-indices">
   <div class="is-board">
     <div class="is-head">
-      <h2>Индексы и акции · скан StockCharts</h2>
+      <h2>Индексы и акции · скан + BPI</h2>
       <p class="hint">
         Сетка 3×3: Close + MA50/MA200 + ROC(37) + P/S. Focus — Dist from SMA(200).
-        Кнопка «Графики акций» — все бумаги терминала по 1/2 эшелону + золото/серебро. Не совет.
+        Внизу — BPI (бычий % по секторам, P&amp;F). Галерея акций по эшелонам + Au/Ag. Не совет.
       </p>
     </div>
     <div id="isRoot"></div>
   </div>
 </section>
 <!-- INDICES_STOCKS_TAB_END -->
-
-<!-- ZWEIG_RF_TAB_BEGIN -->
-<section class="panel" id="tab-zweig">
-  <div class="zw-board">
-    <div class="zw-head">
-      <h2>Цвейг · три светофора рынка</h2>
-      <p class="hint">
-        Три вопроса: много ли акций растёт? мягкие ли деньги ЦБ? индекс вверх или вниз?
-        Идеи Мартина Цвейга на данных МОЕХ/ЦБ. Не совет.
-      </p>
-    </div>
-    <div id="zwRoot"></div>
-  </div>
-</section>
-<!-- ZWEIG_RF_TAB_END -->
-
-<!-- BULLISH_PERCENT_TAB_BEGIN -->
-<section class="panel" id="tab-bpi">
-  <div class="bp-board">
-    <div class="bp-head">
-      <h2>BPI · индекс бычьего процента по секторам</h2>
-      <p class="hint">
-        Доля акций на P&F-покупке (StockCharts-логика) для рынка, эшелонов и 9 секторов МОЕХ.
-        Шесть режимов: алерты / подтверждения / коррекции. A/D Цвейга отложено. Не совет.
-      </p>
-    </div>
-    <div id="bpRoot"></div>
-  </div>
-</section>
-<!-- BULLISH_PERCENT_TAB_END -->
 
 <section class="panel" id="tab-bonds">
   <div class="board ba-board">

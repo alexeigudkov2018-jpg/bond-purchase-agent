@@ -25,6 +25,14 @@
   opacity: 0.9;
 }
 
+#tab-indices .is-bpi-host {
+  margin-top: 4px;
+}
+
+#tab-indices .is-bpi-lead {
+  margin: 0 0 8px;
+}
+
 #tab-indices .is-verdict {
   padding: 12px 14px;
   border: 1px solid var(--rule, #d0c6b0);
