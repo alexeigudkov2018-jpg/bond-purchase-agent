@@ -84,19 +84,46 @@
   function renderCharts(charts) {
     return (charts || [])
       .map(function (c) {
+        const levels = c.levels || null;
+        const levelsHtml = levels
+          ? '<div class="ce-levels">' +
+            "<div><strong>Risk OFF</strong> ниже ~" +
+            fmtNum(levels.risk_off_below) +
+            " — продолжение снижения риска-аппетита</div>" +
+            "<div><strong>Risk ON</strong> выше ~" +
+            fmtNum(levels.risk_on_above) +
+            " — возврат готовности к риску</div>" +
+            "</div>"
+          : "";
+        const storyHtml = c.author_story
+          ? '<p class="ce-author-story"><strong>Вывод как в разборе JNK.</strong> ' +
+            escapeHtml(c.author_story) +
+            "</p>"
+          : "";
+        const modeBadge = c.mode
+          ? '<span class="ce-mode-badge" data-mode="' +
+            escapeHtml(c.mode) +
+            '">' +
+            escapeHtml(c.mode_title || c.mode) +
+            "</span>"
+          : "";
         return (
           '<article class="ce-chart-block" id="ce-chart-' +
           escapeHtml(c.id) +
           '">' +
-          "<h3>" +
+          '<div class="ce-chart-head"><h3>' +
           escapeHtml(c.title || "") +
           "</h3>" +
+          modeBadge +
+          "</div>" +
           '<p class="ce-conclusion">Вывод панели: ' +
           escapeHtml(c.conclusion || "—") +
           "</p>" +
           '<div class="ce-chart-host">' +
           (c.svg || "") +
           "</div>" +
+          levelsHtml +
+          storyHtml +
           '<p class="ce-plain"><strong>Простыми словами.</strong> ' +
           escapeHtml(c.plain || "") +
           "</p>" +
@@ -144,6 +171,11 @@
           escapeHtml(v.now_do) +
           "</p>"
         : "") +
+      (v.junk_story
+        ? '<p class="ce-junk-story"><strong>Индикатор ВДО (как JNK):</strong> ' +
+          escapeHtml(v.junk_story) +
+          "</p>"
+        : "") +
       "</div>" +
       '<div class="ce-meta-bar">' +
       "<span>Срез: <b>" +
@@ -152,7 +184,7 @@
       "<span>" +
       escapeHtml(data.source || "MOEX ISS") +
       "</span>" +
-      "<span>Прокси: RGBITR/RUCBHYTR · RGBITR/RUCBTRNS</span>" +
+      "<span>Прокси: RGBITR/RUCBHYTR · RGBITR/RUCBTRNS · junk=RUCBHYTR</span>" +
       "</div>" +
       '<ol class="ce-rules">' +
       rules +

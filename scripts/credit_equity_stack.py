@@ -4,7 +4,8 @@
   HY stress ≈ RGBITR / RUCBHYTR  (рост = ВДО слабее ОФЗ = widening/stress)
   IG stress ≈ RGBITR / RUCBTRNS  (рост = корп. IG слабее ОФЗ = widening/stress)
 
-Сверху вниз: IMOEX+SMA200 → HY-прокси → IG-прокси. Пояснения и вердикт сразу.
+Сверху вниз: IMOEX+SMA200 → HY-прокси → IG-прокси → ВДО/junk risk (RUCBHYTR + ratio к ОФЗ).
+Пояснения и вердикт сразу; панель 4 — аналог JNK / JNK:IEF с выводами risk ON/OFF.
 """
 from __future__ import annotations
 
@@ -28,8 +29,13 @@ READING_RULES = (
     "IMOEX растёт, а спреды расширяются → ралли акций без поддержки кредита (хрупкий risk-on).",
     "Спреды сужаются, а IMOEX под SMA200 → кредит уже «дышит», акции ещё догоняют (часто ранняя фаза).",
     "Оба спреда расширяются + IMOEX под SMA → risk-off / stress: не путать с точечной покупкой.",
+    "ВДО (RUCBHYTR) — индикатор риска как JNK: деньги уходят из «мусора» при risk-off и возвращаются при risk-on.",
+    "Панель 4: RUCBHYTR под SMA200 + ratio RUCBHYTR/RGBITR под SMA200 → continuation risk-off; пробой верха отскока → risk-on.",
     "Прокси ≠ настоящий OAS: это относительная сила TR-индексов МОЕХ; новости эмитента ломают ряд.",
 )
+
+JUNK_SMA = 200
+JUNK_LOOKBACK = 280  # ~1.1 года на dual-панели как у JNK
 
 
 def _num(value: Any) -> float | None:
@@ -89,6 +95,13 @@ def sma(values: list[float | None], window: int) -> list[float | None]:
         if len(buf) == window:
             out[i] = sum(buf) / window
     return out
+
+
+def last_valid(seq: list[float | None] | list[float]) -> float | None:
+    for v in reversed(seq):
+        if v is not None:
+            return float(v)
+    return None
 
 
 def align_ratio(
@@ -338,6 +351,293 @@ def render_panel_svg(
     return "".join(parts)
 
 
+def build_junk_risk_block(
+    hy_map: dict[str, float],
+    ofz_map: dict[str, float],
+    *,
+    as_of: str,
+) -> dict[str, Any] | None:
+    """Аналог JNK + JNK:IEF для РФ: RUCBHYTR и RUCBHYTR/RGBITR."""
+    dates_full = [d for d in sorted(set(hy_map) & set(ofz_map)) if ofz_map.get(d)]
+    if len(dates_full) < JUNK_SMA + 30:
+        return None
+
+    close_full = [hy_map[d] for d in dates_full]
+    ratio_full = [hy_map[d] / ofz_map[d] for d in dates_full]
+
+    sma_px = sma(close_full, JUNK_SMA)  # type: ignore[arg-type]
+    sma_rt = sma(ratio_full, JUNK_SMA)  # type: ignore[arg-type]
+
+    # display window
+    disp_n = min(JUNK_LOOKBACK, len(dates_full))
+    dates = dates_full[-disp_n:]
+    close = close_full[-disp_n:]
+    ratio = ratio_full[-disp_n:]
+    ma_px = sma_px[-disp_n:]
+    ma_rt = sma_rt[-disp_n:]
+
+    last_px = close[-1]
+    last_ma = last_valid(ma_px)
+    last_rt = ratio[-1]
+    last_rt_ma = last_valid(ma_rt)
+    below_sma = last_ma is not None and last_px < last_ma
+    ratio_below = last_rt_ma is not None and last_rt < last_rt_ma
+
+    # YTD / year change for author-style narrative
+    year = (as_of or dates[-1])[:4]
+    ytd_idx = next((i for i, d in enumerate(dates) if d.startswith(year)), 0)
+    ytd_from = close[ytd_idx] if close[ytd_idx] else close[0]
+    ytd_chg = ((last_px / ytd_from) - 1.0) * 100.0 if ytd_from else 0.0
+
+    # Уровни как у автора: recent consolidation high/low после снижения («флаг»)
+    flag = close[-60:] if len(close) >= 60 else close[:]
+    flag_high = max(flag)
+    flag_low = min(flag)
+    recent = close[-15:]
+    support = min(recent)
+    resistance = max(close[-25:]) if len(close) >= 25 else flag_high
+
+    broke_support = last_px <= support * 1.002 and last_px < flag_high
+    near_low = last_px <= flag_low * 1.01
+    risk_off_level = round(support, 2)
+    risk_on_level = round(resistance, 2)
+
+    ytd_phrase = (
+        f"с начала {year} индекс ВДО {_fmt(ytd_chg, 1)}%"
+        if ytd_chg < -0.5
+        else f"с начала {year} индекс ВДО около нуля ({_fmt(ytd_chg, 1)}%)"
+        if abs(ytd_chg) <= 0.5
+        else f"с начала {year} индекс ВДО {_fmt(ytd_chg, 1)}%"
+    )
+
+    if below_sma and (broke_support or near_low) and ratio_below:
+        mode = "risk_off"
+        mode_title = "Risk OFF продолжается"
+        author = (
+            f"Индикатор падения на рынке облигаций продолжает снижаться. "
+            f"ВДО (RUCBHYTR) — аналог JNK: наиболее рискованный слой кредита, ближайший к дефолту. "
+            f"Деньги уходят из ВДО, когда трейдеры избегают риска, и возвращаются при risk-on. "
+            f"Уход из «мусора» виден весь год ({ytd_phrase}), и тенденция сохраняется: "
+            f"last {_fmt(last_px)} под SMA200 ({_fmt(last_ma)}). "
+            f"После снижения сформировался восходящий отскок/флаг; удержание/пробой поддержки "
+            f"~{_fmt(risk_off_level)} сигнализирует продолжение падения и подтверждает risk-off. "
+            f"Снизу ratio RUCBHYTR/RGBITR (как JNK:IEF) = {_fmt(last_rt, 3)} под SMA200 "
+            f"({_fmt(last_rt_ma, 3)}) — ВДО слабее ОФЗ. Возврат risk-on ждали бы выше "
+            f"~{_fmt(risk_on_level)}. Не ИИР."
+        )
+    elif below_sma and ratio_below:
+        mode = "risk_off"
+        mode_title = "Risk OFF (под SMA200)"
+        author = (
+            f"Индикатор «мусорного» кредита РФ (RUCBHYTR, аналог JNK) в режиме risk-off: "
+            f"{ytd_phrase}; last {_fmt(last_px)} под SMA200 ({_fmt(last_ma)}). "
+            f"ВДО — самый рискованный кредит: поток уходит в ОФЗ/качество, когда рынок избегает риска. "
+            f"Ratio RUCBHYTR/RGBITR (как JNK:IEF) = {_fmt(last_rt, 3)} тоже под SMA200 "
+            f"({_fmt(last_rt_ma, 3)}) — подтверждение flight-to-quality. "
+            f"Пока нет закрепления выше ~{_fmt(risk_on_level)}, говорить о возврате risk-on рано; "
+            f"пробой ниже ~{_fmt(risk_off_level)} усилил бы продолжение снижения. Не ИИР."
+        )
+    elif (not below_sma) and (not ratio_below):
+        mode = "risk_on"
+        mode_title = "Risk ON по ВДО"
+        author = (
+            f"RUCBHYTR над SMA200 и ratio RUCBHYTR/RGBITR над SMA200 — деньги снова принимают риск в ВДО "
+            f"({ytd_phrase}). Это ближе к risk-on по кредитному индикатору (как JNK выше тренда "
+            f"и сильнее Treasuries). Слом ниже SMA200 / {_fmt(risk_off_level)} вернул бы режим "
+            f"избегания риска. Не ИИР."
+        )
+    else:
+        mode = "mixed"
+        mode_title = "Смешанный сигнал ВДО"
+        author = (
+            f"Цена ВДО и ratio к ОФЗ дают разные сигналы ({ytd_phrase}; цена "
+            f"{'под' if below_sma else 'над'} SMA200, ratio {'под' if ratio_below else 'над'} SMA200). "
+            f"Ждать согласия двух панелей: risk-off = оба под SMA; risk-on = оба над. "
+            f"Ключевые уровни: поддержка ~{_fmt(risk_off_level)}, возврат risk-on ~{_fmt(risk_on_level)}. Не ИИР."
+        )
+
+    # SVG dual
+    width, height = 960, 440
+    margin_l, margin_r, margin_t, margin_b = 56, 78, 40, 30
+    split = 0.55
+    top0 = margin_t
+    top1 = margin_t + (height - margin_t - margin_b) * split - 10
+    bot0 = top1 + 26
+    bot1 = height - margin_b
+    x0, x1 = float(margin_l), float(width - margin_r)
+    n = len(dates)
+
+    parts = [
+        f'<svg viewBox="0 0 {width} {height}" width="100%" height="{height}" class="ce-svg ce-junk-svg" '
+        f'role="img" aria-label="RUCBHYTR junk risk">'
+        f'<rect width="{width}" height="{height}" fill="#f7f5ef"/>'
+        f'<text x="{margin_l}" y="16" class="ce-title">4) ВДО как индикатор риска · RUCBHYTR (аналог JNK)</text>'
+        f'<text x="{margin_l}" y="30" class="ce-sub">Close + SMA200 · уровни risk OFF / risk ON · снизу ratio к ОФЗ (как JNK:IEF)</text>'
+        f'<text x="{width - margin_r}" y="16" text-anchor="end" class="ce-meta">выгрузка {_escape(as_of)}</text>',
+    ]
+
+    def draw_panel(
+        y_top: float,
+        y_bot: float,
+        lines: list[dict[str, Any]],
+        *,
+        hlines: list[tuple[float, str, str]] | None = None,
+        last_v: float | None = None,
+        show_x: bool = False,
+    ) -> None:
+        vals: list[float] = []
+        for ln in lines:
+            for v in ln["values"]:
+                if v is not None:
+                    vals.append(float(v))
+        if hlines:
+            vals.extend(h for h, _, _ in hlines)
+        if last_v is not None:
+            vals.append(last_v)
+        if not vals:
+            return
+        vmin, vmax = min(vals), max(vals)
+        span = vmax - vmin or abs(vmax) * 0.05 or 1.0
+        vmin -= span * 0.1
+        vmax += span * 0.12
+        parts.append(
+            f'<rect x="{x0}" y="{y_top}" width="{x1-x0}" height="{y_bot-y_top}" fill="none" stroke="#bdbdbd"/>'
+        )
+        for frac in (0.25, 0.5, 0.75):
+            yy = y_top + (y_bot - y_top) * frac
+            gv = vmax - (vmax - vmin) * frac
+            parts.append(f'<line x1="{x0}" y1="{yy:.1f}" x2="{x1}" y2="{yy:.1f}" stroke="#e8e4da"/>')
+            parts.append(
+                f'<text x="{x0-6}" y="{yy+3:.1f}" text-anchor="end" class="ce-axis">{_fmt(gv)}</text>'
+            )
+        for ln in lines:
+            pts: list[str] = []
+            for i, v in enumerate(ln["values"]):
+                if v is None:
+                    if pts:
+                        parts.append(
+                            f'<polyline points="{" ".join(pts)}" fill="none" stroke="{ln["color"]}" '
+                            f'stroke-width="{ln.get("width", 1.5)}"/>'
+                        )
+                        pts = []
+                    continue
+                pts.append(
+                    f"{_x_map(i, n, x0, x1):.1f},{_y_map(float(v), vmin, vmax, y_top, y_bot):.1f}"
+                )
+            if pts:
+                parts.append(
+                    f'<polyline points="{" ".join(pts)}" fill="none" stroke="{ln["color"]}" '
+                    f'stroke-width="{ln.get("width", 1.5)}"/>'
+                )
+        if hlines:
+            for hv, label, col in hlines:
+                yy = _y_map(hv, vmin, vmax, y_top, y_bot)
+                parts.append(
+                    f'<line x1="{x0}" y1="{yy:.1f}" x2="{x1}" y2="{yy:.1f}" stroke="{col}" '
+                    f'stroke-width="1.2" stroke-dasharray="4 3"/>'
+                )
+                parts.append(
+                    f'<text x="{x0 + 4}" y="{yy - 4:.1f}" class="ce-zone" fill="{col}">{_escape(label)}</text>'
+                )
+        if last_v is not None:
+            yy = _y_map(last_v, vmin, vmax, y_top, y_bot)
+            parts.append(
+                f'<line x1="{x0}" y1="{yy:.1f}" x2="{x1}" y2="{yy:.1f}" stroke="#c62828" '
+                f'stroke-dasharray="5 4" stroke-width="1.1"/>'
+            )
+            parts.append(
+                f'<rect x="{x1+2}" y="{yy-9:.1f}" width="68" height="16" fill="#c62828" rx="2"/>'
+                f'<text x="{x1+36}" y="{yy+3:.1f}" text-anchor="middle" class="ce-last-box">last {_fmt(last_v)}</text>'
+            )
+        if show_x:
+            for i in sorted({0, n // 4, n // 2, (3 * n) // 4, n - 1}):
+                xx = _x_map(i, n, x0, x1)
+                parts.append(
+                    f'<text x="{xx:.1f}" y="{y_bot + 14}" text-anchor="middle" class="ce-axis">{dates[i][:7]}</text>'
+                )
+
+    draw_panel(
+        top0,
+        top1,
+        [
+            {"values": close, "color": "#111", "width": 1.7},
+            {"values": ma_px, "color": "#9e9e9e", "width": 1.5},
+        ],
+        hlines=[
+            (risk_off_level, f"ниже {_fmt(risk_off_level)} → continuation risk OFF", "#c2185b"),
+            (risk_on_level, f"выше {_fmt(risk_on_level)} → return risk ON", "#ad1457"),
+        ],
+        last_v=last_px,
+        show_x=False,
+    )
+    parts.append(
+        f'<text x="{margin_l}" y="{bot0 - 8}" class="ce-sub">'
+        f'RUCBHYTR / RGBITR (как JNK:IEF) · last {_fmt(last_rt, 3)} · '
+        f'{"ВДО слабее ОФЗ" if ratio_below else "ВДО сильнее/держит ОФЗ"}</text>'
+    )
+    draw_panel(
+        bot0,
+        bot1,
+        [
+            {"values": ratio, "color": "#0d47a1", "width": 1.6},
+            {"values": ma_rt, "color": "#7b1fa2", "width": 1.4},
+        ],
+        last_v=last_rt,
+        show_x=True,
+    )
+    parts.append("</svg>")
+
+    look = (
+        f"Смотри RUCBHYTR vs SMA200 и два уровня: поддержка ~{_fmt(risk_off_level)} "
+        f"(продолжение risk-off) и сопротивление ~{_fmt(risk_on_level)} (возврат risk-on). "
+        f"Снизу — ratio к ОФЗ: падение = бегство из «мусора»."
+    )
+    if mode == "risk_off":
+        bias = "Сегмент: ОФЗ / короткий качественный корп; ВДО и high-beta акции не утяжелять."
+        avoid = "Не ловить дно ВДО «ради купона», пока цена и ratio под SMA200."
+    elif mode == "risk_on":
+        bias = "Можно точечно смотреть качественное ВДО / risk-on в кредите — только с отбором эмитента."
+        avoid = "Не заваливать портфель самым junk-хвостом без стопа по SMA200."
+    else:
+        bias = "Без резкой смены весов; ждать согласия цены ВДО и ratio к ОФЗ."
+        avoid = (
+            f"Не торговать шум между уровнями {_fmt(risk_off_level)}–{_fmt(risk_on_level)} как сигнал."
+        )
+
+    return {
+        "id": "junk",
+        "title": "4) ВДО / junk risk (RUCBHYTR)",
+        "svg": "".join(parts),
+        "mode": mode,
+        "mode_title": mode_title,
+        "author_story": author,
+        "plain": (
+            f"Аналог статьи про JNK: last {_fmt(last_px)}, SMA200 {_fmt(last_ma)}; "
+            f"ratio HY/ОФЗ {_fmt(last_rt, 3)} vs SMA {_fmt(last_rt_ma, 3)}. "
+            f"Режим: {mode_title}."
+        ),
+        "conclusion": mode_title,
+        "look": look,
+        "bias": bias,
+        "avoid": avoid,
+        "levels": {
+            "risk_off_below": risk_off_level,
+            "risk_on_above": risk_on_level,
+            "last": last_px,
+            "sma200": last_ma,
+            "ratio_last": last_rt,
+            "ratio_sma200": last_rt_ma,
+        },
+        "series": {
+            "dates": dates,
+            "close": close,
+            "sma200": ma_px,
+            "ratio": ratio,
+            "ratio_sma200": ma_rt,
+        },
+    }
+
+
 def _verdict(
     *,
     imoex_above: bool | None,
@@ -508,6 +808,7 @@ def build_credit_equity_payload() -> dict[str, Any]:
             ),
         },
     ]
+    # junk snapshot filled after junk block built — placeholder extended below
 
     svg_eq = render_panel_svg(
         title="1) IMOEX · якорь акций РФ",
@@ -550,6 +851,8 @@ def build_credit_equity_payload() -> dict[str, Any]:
         arrows=ig_reg,
         height=300,
     )
+
+    junk = build_junk_risk_block(hy, rgbitr, as_of=as_of)
 
     # --- очень простые подсказки под графиками ---
     if imoex_above:
@@ -674,6 +977,53 @@ def build_credit_equity_payload() -> dict[str, Any]:
             "avoid": ig_avoid,
         },
     ]
+    if junk:
+        charts.append(
+            {
+                "id": "junk",
+                "title": junk["title"],
+                "svg": junk["svg"],
+                "plain": junk["plain"],
+                "conclusion": junk["conclusion"],
+                "look": junk["look"],
+                "bias": junk["bias"],
+                "avoid": junk["avoid"],
+                "author_story": junk["author_story"],
+                "mode": junk["mode"],
+                "mode_title": junk["mode_title"],
+                "levels": junk["levels"],
+            }
+        )
+        lv = junk["levels"]
+        snapshot.append(
+            {
+                "id": "junk",
+                "label": "RUCBHYTR (JNK-аналог)",
+                "last": lv.get("last"),
+                "sma": lv.get("sma200"),
+                "sma_name": "SMA200",
+                "vs_sma": "ниже SMA" if junk["mode"] == "risk_off" else (
+                    "выше SMA" if junk["mode"] == "risk_on" else "смешанно"
+                ),
+                "trend": junk["mode_title"],
+                "phase": junk["mode_title"],
+            }
+        )
+        # Усилить сводку вердикта текстом в стиле автора статьи про JNK
+        verdict["junk_story"] = junk["author_story"]
+        verdict["junk_mode"] = junk["mode"]
+        if junk["mode"] == "risk_off":
+            now_do = (
+                "По индикатору ВДО (как JNK): risk-off продолжается — приоритет ОФЗ/качества, "
+                "не усреднять «мусор» и high-beta. Ждать пробой ~"
+                f"{_fmt((junk['levels'] or {}).get('risk_on_above'))} для возврата risk-on. Не ИИР."
+            )
+        elif junk["mode"] == "risk_on":
+            now_do = (
+                "По индикатору ВДО: risk-on — можно точечно смотреть качественный high-yield; "
+                "ломка ниже SMA200 вернёт режим избегания риска. Не ИИР."
+            )
+
     verdict["now_do"] = now_do
 
     payload: dict[str, Any] = {
@@ -684,21 +1034,24 @@ def build_credit_equity_payload() -> dict[str, Any]:
             "hy": "stress = rebase(RGBITR/RUCBHYTR), рост = widening",
             "ig": "stress = rebase(RGBITR/RUCBTRNS), рост = widening",
             "equity": f"IMOEX Close + SMA{SMA_EQ}",
+            "junk": "RUCBHYTR + SMA200; ratio RUCBHYTR/RGBITR + SMA200 (аналог JNK и JNK:IEF)",
             "note": "Прокси относительной силы TR, не option-adjusted spread.",
         },
         "reading_rules": list(READING_RULES),
         "verdict": verdict,
         "snapshot": snapshot,
         "charts": charts,
+        "junkRisk": junk,
         "series": {
             "imoex": {"dates": eq_dates, "close": eq_vals, "sma200": eq_sma},
             "hy_proxy": {"dates": hy_dates, "values": hy_vals, "sma": hy_sma},
             "ig_proxy": {"dates": ig_dates, "values": ig_vals, "sma": ig_sma},
+            "junk": (junk or {}).get("series"),
         },
         "annotations": {"hy": hy_reg, "ig": ig_reg},
         "disclaimer": (
             "Материал не является индивидуальной инвестиционной рекомендацией (не ИИР). "
-            "Прокси-спреды — гипотеза чтения относительной силы индексов МОЕХ."
+            "Прокси-спреды и уровни risk ON/OFF — гипотеза чтения индексов МОЕХ, не полный TA-паттерн."
         ),
     }
     return payload
@@ -718,6 +1071,16 @@ def write_credit_equity_json(payload: dict[str, Any] | None = None) -> Path:
             "look": c.get("look"),
             "bias": c.get("bias"),
             "avoid": c.get("avoid"),
+            **(
+                {
+                    "author_story": c.get("author_story"),
+                    "mode": c.get("mode"),
+                    "mode_title": c.get("mode_title"),
+                    "levels": c.get("levels"),
+                }
+                if c.get("id") == "junk"
+                else {}
+            ),
         }
         for c in (data.get("charts") or [])
     ]

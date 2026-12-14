@@ -144,9 +144,45 @@
   border-top: 1px solid var(--rule, #d0c6b0);
 }
 
+#tab-credit .ce-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
 #tab-credit .ce-chart-block h3 {
   margin: 0;
   font-size: 14px;
+}
+
+#tab-credit .ce-mode-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(0, 0, 0, 0.04);
+}
+
+#tab-credit .ce-mode-badge[data-mode="risk_off"] {
+  border-color: #e57373;
+  background: rgba(229, 115, 115, 0.18);
+  color: #b71c1c;
+}
+
+#tab-credit .ce-mode-badge[data-mode="risk_on"] {
+  border-color: #81c784;
+  background: rgba(129, 199, 132, 0.18);
+  color: #1b5e20;
+}
+
+#tab-credit .ce-mode-badge[data-mode="mixed"] {
+  border-color: #ffb74d;
+  background: rgba(255, 183, 77, 0.18);
+  color: #e65100;
 }
 
 #tab-credit .ce-conclusion {
@@ -219,6 +255,35 @@
   border: 1px dashed var(--rule, #d0c6b0);
   font-size: 14px;
   line-height: 1.45;
+}
+
+#tab-credit .ce-junk-story {
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  border-left: 4px solid #c2185b;
+  background: rgba(194, 24, 91, 0.08);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+#tab-credit .ce-author-story {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid #f8bbd0;
+  background: rgba(248, 187, 208, 0.2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+#tab-credit .ce-levels {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(0, 0, 0, 0.03);
+  font-size: 13px;
+  line-height: 1.4;
+  font-family: "JetBrains Mono", Consolas, monospace;
 }
 
 #tab-credit .ce-guide {
