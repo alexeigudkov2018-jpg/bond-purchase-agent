@@ -565,14 +565,36 @@
           <li><strong>FIN_COND</strong> — ${idx.FIN_COND_INDEX || "—"}</li>
           <li><strong>OVERHEAT</strong> — ${idx.OVERHEAT_INDEX || "—"}</li>
           <li><strong>LEADING_INFL</strong> — ${idx.LEADING_INFLATION || "—"}</li>
+          <li><strong>FEAR&amp;GREED</strong> — ${idx.FEAR_GREED || "—"}</li>
+          <li><strong>DIFFUSION</strong> — ${idx.DIFFUSION_INDEX || "—"}</li>
+          <li><strong>MCI</strong> — ${idx.MCI || "—"}</li>
+          <li><strong>FMI</strong> — ${idx.FMI || "—"}</li>
+          <li><strong>РЕЖИМ</strong> — ${idx.REGIME || "—"}</li>
         </ul>
       </div>
+      ${
+        (data.report_preview || []).length
+          ? `<div class="mh-economy-block"><h4>Краткие выводы</h4><ul>${(data.report_preview || [])
+              .slice(0, 12)
+              .map(
+                (r) =>
+                  `<li><strong>${r.title || r.id}</strong>: ${r.verdict || "—"}</li>`
+              )
+              .join("")}</ul></div>`
+          : ""
+      }
       <div class="mh-economy-block">
         <h4>Сигналы</h4>
         <ul>
           <li><strong>RGBI_SIGNAL</strong> — ${sig.RGBI_SIGNAL || "—"}</li>
           <li><strong>REAL_RATE</strong> — ${sig.REAL_RATE_SIGN || "—"}</li>
           <li><strong>CASH_SHARE</strong> — ${sig.CASH_SHARE_TEXT || "—"}</li>
+          <li><strong>DEPOSIT_REAL</strong> — ${
+            sig.DEPOSIT_REAL_TEXT ||
+            (sig.DEPOSIT_REAL_RATE != null
+              ? fmtCell(sig.DEPOSIT_REAL_RATE, "п.п.")
+              : "—")
+          }</li>
         </ul>
       </div>
       ${
