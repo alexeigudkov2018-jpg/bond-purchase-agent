@@ -4746,10 +4746,10 @@ __ZWEIG_RF_CSS__
 <section class="panel" id="tab-zweig">
   <div class="zw-board">
     <div class="zw-head">
-      <h2>Цвейг · ширина и деньги (адаптация под РФ)</h2>
+      <h2>Цвейг · три светофора рынка</h2>
       <p class="hint">
-        Breadth Thrust по акциям терминала + «не спорь с ЦБ» (ставка / ОФЗ / USD) + tape IMOEX.
-        Логика Martin Zweig, данные МОЕХ/ЦБ — не оригинал US Super Model. Не совет.
+        Три вопроса: много ли акций растёт? мягкие ли деньги ЦБ? индекс вверх или вниз?
+        Идеи Мартина Цвейга на данных МОЕХ/ЦБ. Не совет.
       </p>
     </div>
     <div id="zwRoot"></div>
