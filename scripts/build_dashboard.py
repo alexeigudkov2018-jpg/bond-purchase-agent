@@ -4913,6 +4913,7 @@ const DATA = Object.assign({
   creditEquity: null,
   indicesStocks: null,
   zweigRf: null,
+  bullishPercent: null,
   almanac_diff: { file: "", rows: [] },
   almanac_compare: { file: "", rows: [] },
   disclaimer: "",
