@@ -2822,7 +2822,14 @@ def build_indices_stocks_for_dashboard() -> dict:
         write_indices_stocks_json(payload)
     except OSError:
         pass
-    return payload
+    # Drop heavy numeric series from grid cards (SVG already inlined).
+    out = dict(payload)
+    grid = []
+    for card in out.get("grid") or []:
+        slim_card = {k: v for k, v in card.items() if k != "series"}
+        grid.append(slim_card)
+    out["grid"] = grid
+    return out
 
 
 def _inline_indices_stocks_assets() -> tuple[str, str]:
@@ -4691,8 +4698,8 @@ __INDICES_STOCKS_CSS__
     <div class="is-head">
       <h2>Индексы и акции · скан StockCharts</h2>
       <p class="hint">
-        Сетка 3×3 как на образце (Close + MA50/MA200 + ROC37) и focus-панель Dist from SMA(200)
-        с метками breakout/breakdown. Сравнивай индекс и акцию. Не совет.
+        Сетка 3×3: Close + MA50/MA200 + ROC(37) + P/S. Focus — Dist from SMA(200).
+        Кнопка «Графики акций» — все бумаги терминала по 1/2 эшелону + золото/серебро. Не совет.
       </p>
     </div>
     <div id="isRoot"></div>

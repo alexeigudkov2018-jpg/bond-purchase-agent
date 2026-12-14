@@ -93,6 +93,96 @@
   color: inherit;
 }
 
+#tab-indices .is-gallery-btn {
+  margin-left: auto;
+  font: 600 12px/1.2 "IBM Plex Sans", "Segoe UI", sans-serif;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 7px 12px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(184, 152, 86, 0.18);
+  color: inherit;
+  cursor: pointer;
+}
+
+#tab-indices .is-gallery-btn[aria-expanded="true"] {
+  background: rgba(21, 101, 192, 0.12);
+  border-color: #1565c0;
+}
+
+#tab-indices .is-gallery-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(0, 0, 0, 0.02);
+}
+
+#tab-indices .is-gallery-panel[hidden] {
+  display: none !important;
+}
+
+#tab-indices .is-gallery-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#tab-indices .is-gallery-head h3 {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+#tab-indices .is-gallery-close {
+  font: 12px/1 "JetBrains Mono", Consolas, monospace;
+  padding: 5px 10px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: var(--paper, #fff);
+  cursor: pointer;
+}
+
+#tab-indices .is-gallery-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#tab-indices .is-gallery-tiers button {
+  font: 12px/1.2 "JetBrains Mono", Consolas, monospace;
+  padding: 6px 10px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+}
+
+#tab-indices .is-gallery-tiers button.active {
+  border-color: #1565c0;
+  background: rgba(21, 101, 192, 0.12);
+  color: #0d47a1;
+}
+
+#tab-indices .is-gallery-meta {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  opacity: 0.9;
+}
+
+#tab-indices .is-gallery-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+#tab-indices .is-gallery-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  opacity: 0.9;
+}
+
 #tab-indices .is-snapshot-wrap {
   overflow-x: auto;
 }
@@ -246,7 +336,8 @@
 }
 
 @media (max-width: 1100px) {
-  #tab-indices .is-grid {
+  #tab-indices .is-grid,
+  #tab-indices .is-gallery-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -256,10 +347,15 @@
     margin: 0 8px 12px;
     padding: 10px;
   }
-  #tab-indices .is-grid {
+  #tab-indices .is-grid,
+  #tab-indices .is-gallery-grid {
     grid-template-columns: 1fr;
   }
   #tab-indices .is-guide-row {
     grid-template-columns: 1fr;
+  }
+  #tab-indices .is-gallery-btn {
+    margin-left: 0;
+    width: 100%;
   }
 }

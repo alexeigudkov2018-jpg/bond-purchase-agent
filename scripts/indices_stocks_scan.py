@@ -1,6 +1,7 @@
-"""Вкладка «Индексы и акции»: скан как StockCharts (MA50/MA200 + ROC37)
+"""Вкладка «Индексы и акции»: скан как StockCharts (MA50/MA200 + ROC37 + P/S)
 
 + focus-панель Dist from SMA(200) с авто-метками breakout/breakdown.
++ галерея всех акций терминала (1/2 эшелон) + золото/серебро.
 """
 from __future__ import annotations
 
@@ -13,6 +14,9 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 CLEAN = ROOT / "data" / "clean"
 DERIVED = ROOT / "data" / "derived"
+PS_FLOOR_PATH = ROOT / "data" / "ps_floor.json"
+PS_SCREENER_PATH = ROOT / "data" / "ps_screener_latest.csv"
+PS_RULES_PATH = ROOT / "data" / "imoex_ps_rules.json"
 
 SMA_FAST = 50
 SMA_SLOW = 200
@@ -35,11 +39,30 @@ DEFAULT_GRID: tuple[dict[str, str], ...] = (
 COMPARE_DEFAULT = ("IMOEX", "SBER")
 FOCUS_DEFAULT = "IMOEX"
 
+# Все акции терминала + Au/Ag. 1-й эшелон ≈ ликвидные голубые / IMOEX-ядро.
+GALLERY_EQUITY: tuple[str, ...] = (
+    "SBER", "SBERP", "GAZP", "LKOH", "ROSN", "NVTK", "GMKN", "PLZL", "YDEX", "T",
+    "TATN", "TATNP", "SURG", "SNGSP", "CHMF", "NLMK", "MAGN", "ALRS", "MOEX", "VTBR",
+    "OZON", "HEAD", "RUAL", "MTSS", "RTKM", "RTKMP", "IRAO", "HYDR", "FEES", "RASP",
+    "MTLR", "AFLT", "PIKK", "SMLT", "LSRG", "PHOR", "AKRN", "FLOT", "NMTP", "TRNFP",
+    "BANEP", "BANE", "SIBN", "POSI", "ASTR", "DIAS", "SOFL", "VKCO", "MVID", "LENT",
+    "FIVE", "MGNT", "BELU", "ENPG", "UPRO", "OGKB", "TGKA", "MSNG",
+)
+TIER1_EQUITY: tuple[str, ...] = (
+    "SBER", "SBERP", "GAZP", "LKOH", "ROSN", "NVTK", "GMKN", "PLZL", "YDEX", "T",
+    "TATN", "TATNP", "SURG", "SNGSP", "CHMF", "NLMK", "MAGN", "ALRS", "MOEX", "VTBR",
+    "MGNT", "MTSS", "FIVE", "IRAO", "OZON", "PHOR", "RUAL", "HEAD",
+)
+GALLERY_METALS: tuple[str, ...] = ("GLDRUBF", "SLVRUBF")
+PS_TICKER_ALIAS = {"FIVE": "X5", "X5": "FIVE", "SURG": "SNGS", "SNGS": "SURG"}
+
 READING_RULES = (
     "Цена над MA200 и ROC(37) > 0 → бычий режим по тренду/импульсу.",
     "Цена под MA200 и ROC < 0 → медвежий контекст; не усреднять «потому что дёшево».",
     "Сравнивай индекс и акцию: акция сильнее индекса, если выше MA200, а индекс уже сломался (или наоборот).",
     "Dist from SMA200 около 0% — зона решения; глубоко ниже 0 — тренд сломан, ждать разворот.",
+    "P/S под ROC: линия = цена×(P/S_last/Close_last); чёрный пунктир — пол годового ряда (если есть).",
+    "Галерея акций: 1-й эшелон = ликвидное ядро; 2-й = остальной терминал; отдельно Au/Ag (без P/S).",
     "Это скан режимов, не ИИР и не приказ купить тикер.",
 )
 
@@ -195,6 +218,111 @@ def _y_map(v: float, vmin: float, vmax: float, y0: float, y1: float) -> float:
     return y1 - (v - vmin) / (vmax - vmin) * (y1 - y0)
 
 
+def load_ps_scale() -> dict[str, dict[str, Any]]:
+    """Справочник P/S для акций: last P/S, floor, sales (если есть)."""
+    out: dict[str, dict[str, Any]] = {}
+
+    def upsert(ticker: str, **fields: Any) -> None:
+        key = ticker.upper()
+        slot = out.setdefault(key, {"ticker": key})
+        for k, v in fields.items():
+            if v is not None:
+                slot[k] = v
+        alias = PS_TICKER_ALIAS.get(key)
+        if alias:
+            other = out.setdefault(alias, {"ticker": alias})
+            for k, v in fields.items():
+                if v is not None and k not in other:
+                    other[k] = v
+
+    if PS_RULES_PATH.exists():
+        rules = json.loads(PS_RULES_PATH.read_text(encoding="utf-8"))
+        for ticker, sales in (rules.get("issuer_sales_bn") or {}).items():
+            upsert(str(ticker).upper(), sales_bn=_num(sales))
+
+    if PS_SCREENER_PATH.exists():
+        with PS_SCREENER_PATH.open(encoding="utf-8", newline="") as handle:
+            for row in csv.DictReader(handle):
+                ticker = (row.get("ticker") or "").strip().upper()
+                if not ticker:
+                    continue
+                upsert(
+                    ticker,
+                    ps=_num(row.get("ps")),
+                    sales_bn=_num(row.get("sales_bn")),
+                    mcap_bn=_num(row.get("mcap_bn")),
+                    as_of=(row.get("as_of") or "")[:10] or None,
+                )
+
+    if PS_FLOOR_PATH.exists():
+        raw = json.loads(PS_FLOOR_PATH.read_text(encoding="utf-8"))
+        for item in raw.get("papers") or []:
+            ticker = str(item.get("t") or "").upper()
+            if not ticker:
+                continue
+            upsert(
+                ticker,
+                floor=_num(item.get("floor")),
+                ps=out.get(ticker, {}).get("ps") or _num(item.get("ps")),
+                name=item.get("name") or ticker,
+                basket=item.get("basket"),
+            )
+
+    # Prefs: наследовать sales от обыкновенных, если своих нет
+    for pref, common in (("SBERP", "SBER"), ("TATNP", "TATN"), ("RTKMP", "RTKM"), ("SNGSP", "SURG")):
+        if pref in out and common in out:
+            if out[pref].get("sales_bn") is None and out[common].get("sales_bn") is not None:
+                out[pref]["sales_bn"] = out[common]["sales_bn"]
+    return out
+
+
+def ps_series_from_close(
+    close: list[float | None],
+    *,
+    last_ps: float | None,
+    last_close: float | None,
+) -> list[float | None]:
+    """P/S(t) ≈ Close(t) * (P/S_last / Close_last) при фиксированных продажах/акциях."""
+    if last_ps is None or last_close in (None, 0):
+        return [None] * len(close)
+    k = last_ps / last_close  # type: ignore[operator]
+    return [None if v is None else float(v) * k for v in close]
+
+
+def gallery_tiers() -> dict[str, Any]:
+    tier1 = [t for t in TIER1_EQUITY if t in GALLERY_EQUITY]
+    tier1_set = set(tier1)
+    tier2 = [t for t in GALLERY_EQUITY if t not in tier1_set]
+    metals = list(GALLERY_METALS)
+    return {
+        "tier1": {
+            "id": "tier1",
+            "label": "1-й эшелон",
+            "hint": "Ликвидное ядро / голубые фишки",
+            "tickers": tier1,
+        },
+        "tier2": {
+            "id": "tier2",
+            "label": "2-й эшелон",
+            "hint": "Остальные акции терминала",
+            "tickers": tier2,
+        },
+        "metals": {
+            "id": "metals",
+            "label": "Золото / серебро",
+            "hint": "GLDRUBF · SLVRUBF (без P/S)",
+            "tickers": metals,
+        },
+        "all_tickers": list(GALLERY_EQUITY) + metals,
+        "counts": {
+            "equity": len(GALLERY_EQUITY),
+            "tier1": len(tier1),
+            "tier2": len(tier2),
+            "metals": len(metals),
+        },
+    }
+
+
 def render_scan_card(
     *,
     meta: dict[str, str],
@@ -204,24 +332,37 @@ def render_scan_card(
     ma200: list[float | None],
     roc37: list[float | None],
     as_of: str,
+    ps: list[float | None] | None = None,
+    ps_floor: float | None = None,
     width: int = 560,
-    height: int = 280,
+    height: int = 340,
 ) -> str:
-    """Мини-карточка сетки: цена + MA50/MA200 сверху, ROC37 снизу."""
+    """Мини-карточка: цена + MA50/MA200 · ROC37 · P/S (если есть)."""
+    has_ps = bool(ps) and any(v is not None for v in (ps or []))
     margin_l, margin_r, margin_t, margin_b = 42, 48, 34, 22
-    split = 0.62
-    top0 = margin_t
-    top1 = margin_t + (height - margin_t - margin_b) * split - 6
-    bot0 = top1 + 18
-    bot1 = height - margin_b
     x0, x1 = float(margin_l), float(width - margin_r)
     n = len(dates)
     last_c = last_valid(close)
     last_roc = last_valid(roc37)
     last_ma200 = last_valid(ma200)
-    above = (
-        last_c is not None and last_ma200 is not None and last_c >= last_ma200
-    )
+    last_ps = last_valid(ps) if has_ps else None
+    above = last_c is not None and last_ma200 is not None and last_c >= last_ma200
+
+    # layout: price / roc [/ ps]
+    usable = height - margin_t - margin_b
+    if has_ps:
+        top0 = margin_t
+        top1 = margin_t + usable * 0.46
+        roc0 = top1 + 16
+        roc1 = roc0 + usable * 0.22
+        ps0 = roc1 + 16
+        ps1 = height - margin_b
+    else:
+        top0 = margin_t
+        top1 = margin_t + usable * 0.62 - 6
+        roc0 = top1 + 18
+        roc1 = height - margin_b
+        ps0 = ps1 = 0.0
 
     parts = [
         f'<svg viewBox="0 0 {width} {height}" width="100%" height="{height}" class="is-card-svg" '
@@ -233,7 +374,15 @@ def render_scan_card(
         f'<text x="{margin_l}" y="28" class="is-card-sub">{_escape(meta["title"])}</text>'
     ]
 
-    def panel(y_top: float, y_bot: float, lines: list[dict[str, Any]], zero: bool = False) -> None:
+    def panel(
+        y_top: float,
+        y_bot: float,
+        lines: list[dict[str, Any]],
+        *,
+        zero: bool = False,
+        hlines: list[tuple[float, str, str]] | None = None,
+        mark_last_price: bool = False,
+    ) -> None:
         vals: list[float] = []
         for ln in lines:
             for v in ln["values"]:
@@ -241,6 +390,8 @@ def render_scan_card(
                     vals.append(float(v))
         if zero:
             vals.append(0.0)
+        if hlines:
+            vals.extend(h for h, _, _ in hlines)
         if not vals:
             return
         vmin, vmax = min(vals), max(vals)
@@ -257,6 +408,17 @@ def render_scan_card(
                 f'<line x1="{x0}" y1="{zy:.1f}" x2="{x1}" y2="{zy:.1f}" '
                 f'stroke="#e91e63" stroke-width="1" stroke-dasharray="3 2"/>'
             )
+        if hlines:
+            for hv, label, col in hlines:
+                yy = _y_map(hv, vmin, vmax, y_top, y_bot)
+                parts.append(
+                    f'<line x1="{x0}" y1="{yy:.1f}" x2="{x1}" y2="{yy:.1f}" stroke="{col}" '
+                    f'stroke-width="1.1" stroke-dasharray="4 3"/>'
+                )
+                parts.append(
+                    f'<text x="{x0 + 3}" y="{yy - 3:.1f}" class="is-card-sub" fill="{col}">'
+                    f"{_escape(label)}</text>"
+                )
         for ln in lines:
             pts: list[str] = []
             for i, v in enumerate(ln["values"]):
@@ -276,8 +438,7 @@ def render_scan_card(
                     f'<polyline points="{" ".join(pts)}" fill="none" stroke="{ln["color"]}" '
                     f'stroke-width="{ln.get("width", 1.3)}" stroke-linejoin="round"/>'
                 )
-        # highlight last vs MA200
-        if not zero and last_c is not None and last_ma200 is not None and n:
+        if mark_last_price and last_c is not None and last_ma200 is not None and n:
             xx = _x_map(n - 1, n, x0, x1)
             yy = _y_map(last_c, vmin, vmax, y_top, y_bot)
             col = "#2e7d32" if above else "#c62828"
@@ -294,17 +455,29 @@ def render_scan_card(
             {"values": ma50, "color": "#ec407a", "width": 1.2},
             {"values": ma200, "color": "#6a1b9a", "width": 1.4},
         ],
+        mark_last_price=True,
     )
     parts.append(
-        f'<text x="{margin_l}" y="{bot0 - 4}" class="is-card-sub">ROC({ROC_LEN}) · last {_fmt(last_roc)}%</text>'
+        f'<text x="{margin_l}" y="{roc0 - 4}" class="is-card-sub">ROC({ROC_LEN}) · last {_fmt(last_roc)}%</text>'
     )
-    panel(
-        bot0,
-        bot1,
-        [{"values": roc37, "color": "#111", "width": 1.2}],
-        zero=True,
-    )
-    # status pill
+    panel(roc0, roc1, [{"values": roc37, "color": "#111", "width": 1.2}], zero=True)
+
+    if has_ps and ps is not None:
+        floor_lines: list[tuple[float, str, str]] = []
+        if ps_floor is not None:
+            floor_lines.append((ps_floor, f"пол {_fmt(ps_floor, 3)}", "#1C1915"))
+        parts.append(
+            f'<text x="{margin_l}" y="{ps0 - 4}" class="is-card-sub">'
+            f"P/S · last {_fmt(last_ps, 3)}"
+            f"{' · пол ' + _fmt(ps_floor, 3) if ps_floor is not None else ''}</text>"
+        )
+        panel(
+            ps0,
+            ps1,
+            [{"values": ps, "color": "#1565c0", "width": 1.3}],
+            hlines=floor_lines or None,
+        )
+
     status = "над MA200" if above else "под MA200"
     parts.append(
         f'<text x="{x1}" y="{top0 + 10}" text-anchor="end" class="is-status" '
@@ -525,7 +698,11 @@ def guide_for(
 
 
 def build_symbol(
-    closes: dict[str, dict[str, float]], meta: dict[str, str], *, full: bool = False
+    closes: dict[str, dict[str, float]],
+    meta: dict[str, str],
+    *,
+    full: bool = False,
+    ps_scale: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
     daily = closes.get(meta["id"]) or {}
     if len(daily) < SMA_SLOW + 5:
@@ -558,6 +735,16 @@ def build_symbol(
     above = None if last_c is None or last_ma200 is None else last_c >= last_ma200
     events = detect_sma_events(dates, close, ma200)
     as_of = dates[-1] if dates else ""
+
+    scale = (ps_scale or {}).get(meta["id"]) or {}
+    # alias lookup (FIVE↔X5)
+    if not scale and meta["id"] in PS_TICKER_ALIAS:
+        scale = (ps_scale or {}).get(PS_TICKER_ALIAS[meta["id"]]) or {}
+    ps_last = _num(scale.get("ps"))
+    ps_floor = _num(scale.get("floor"))
+    ps_vals = ps_series_from_close(close, last_ps=ps_last, last_close=last_c)  # type: ignore[arg-type]
+    has_ps = any(v is not None for v in ps_vals)
+
     guides = guide_for(
         ticker=meta["id"],
         above_ma200=above,
@@ -565,6 +752,14 @@ def build_symbol(
         dist_last=last_dist,
         kind=meta.get("kind") or "stock",
     )
+    if has_ps and ps_last is not None:
+        guides["look"] += f" P/S last {_fmt(ps_last, 3)}"
+        if ps_floor not in (None, 0):
+            depth = (ps_last / ps_floor - 1.0) * 100.0
+            guides["look"] += f" ({_fmt(depth, 1)}% к полу {_fmt(ps_floor, 3)})."
+        else:
+            guides["look"] += "."
+
     svg = render_scan_card(
         meta=meta,
         dates=dates,
@@ -573,6 +768,8 @@ def build_symbol(
         ma200=ma200,
         roc37=roc37,
         as_of=as_of,
+        ps=ps_vals if has_ps else None,
+        ps_floor=ps_floor,
     )
     return {
         "id": meta["id"],
@@ -585,6 +782,8 @@ def build_symbol(
         "ma200": last_ma200,
         "roc37": last_roc,
         "dist_sma200": last_dist,
+        "ps": ps_last if has_ps else None,
+        "ps_floor": ps_floor if has_ps else None,
         "vs_ma200": "над MA200" if above else "под MA200" if above is False else "н/д",
         "phase": guides["look"].split("—")[0].strip() if "—" in guides["look"] else guides["look"][:48],
         "look": guides["look"],
@@ -599,6 +798,7 @@ def build_symbol(
             "ma200": ma200,
             "roc37": roc37,
             "dist_sma200": dist,
+            "ps": ps_vals if has_ps else None,
         },
     }
 
@@ -610,9 +810,10 @@ def build_indices_stocks_payload(
     compare: tuple[str, str] = COMPARE_DEFAULT,
 ) -> dict[str, Any]:
     closes = load_closes()
+    ps_scale = load_ps_scale()
     cards: list[dict[str, Any]] = []
     for meta in grid:
-        card = build_symbol(closes, meta, full=False)
+        card = build_symbol(closes, meta, full=False, ps_scale=ps_scale)
         if card:
             cards.append(card)
         else:
@@ -635,7 +836,7 @@ def build_indices_stocks_payload(
     # allow focus outside grid
     if focus_id not in {m["id"] for m in grid}:
         focus_meta = {"id": focus_id, "kind": "index", "title": focus_id, "role": "focus"}
-    focus_full = build_symbol(closes, focus_meta, full=True)
+    focus_full = build_symbol(closes, focus_meta, full=True, ps_scale=ps_scale)
     focus_block: dict[str, Any]
     if focus_full:
         s = focus_full["series"]
@@ -659,7 +860,7 @@ def build_indices_stocks_payload(
     compare_rows = []
     for cid in compare:
         meta = next((m for m in grid if m["id"] == cid), {"id": cid, "kind": "stock", "title": cid, "role": "compare"})
-        row = build_symbol(closes, meta, full=False)
+        row = build_symbol(closes, meta, full=False, ps_scale=ps_scale)
         if not row:
             compare_rows.append({"id": cid, "error": "нет данных"})
             continue
@@ -718,7 +919,7 @@ def build_indices_stocks_payload(
     # Полные Dist-панели для каждого тикера сетки — чтобы Focus-селект работал без пересборки.
     focus_by_id: dict[str, dict[str, Any]] = {}
     for meta in grid:
-        full = build_symbol(closes, meta, full=True)
+        full = build_symbol(closes, meta, full=True, ps_scale=ps_scale)
         if not full:
             continue
         s = full["series"]
@@ -755,12 +956,44 @@ def build_indices_stocks_payload(
             "ma200": c.get("ma200"),
             "dist_sma200": c.get("dist_sma200"),
             "roc37": c.get("roc37"),
+            "ps": c.get("ps"),
             "vs_ma200": c.get("vs_ma200"),
             "verdict": (c.get("bias") or "")[:80],
         }
         for c in cards
         if not c.get("error")
     ]
+
+    # Slim ps_scale for client gallery (no heavy series)
+    ps_scale_slim = {
+        t: {
+            "ps": (ps_scale.get(t) or {}).get("ps"),
+            "floor": (ps_scale.get(t) or {}).get("floor"),
+            "sales_bn": (ps_scale.get(t) or {}).get("sales_bn"),
+            "name": (ps_scale.get(t) or {}).get("name"),
+        }
+        for t in list(GALLERY_EQUITY) + list(GALLERY_METALS)
+        if t in ps_scale or PS_TICKER_ALIAS.get(t, "") in ps_scale
+    }
+    for t in list(ps_scale_slim):
+        if ps_scale_slim[t].get("ps") is None and PS_TICKER_ALIAS.get(t) in ps_scale:
+            alt = ps_scale[PS_TICKER_ALIAS[t]]
+            ps_scale_slim[t] = {
+                "ps": alt.get("ps"),
+                "floor": alt.get("floor") or ps_scale_slim[t].get("floor"),
+                "sales_bn": alt.get("sales_bn") or ps_scale_slim[t].get("sales_bn"),
+                "name": alt.get("name") or ps_scale_slim[t].get("name"),
+            }
+
+    gallery = gallery_tiers()
+    gallery["ps_scale"] = ps_scale_slim
+    gallery["titles"] = {
+        **{t: t for t in GALLERY_EQUITY},
+        "GLDRUBF": "Золото · GLDRUBF",
+        "SLVRUBF": "Серебро · SLVRUBF",
+        "FIVE": "FIVE / X5",
+        "SURG": "SURG / SNGS",
+    }
 
     return {
         "as_of": as_of,
@@ -775,9 +1008,11 @@ def build_indices_stocks_payload(
         "compare": {"pair": list(compare), "rows": compare_rows, "verdict": compare_verdict},
         "snapshot": snapshot,
         "universe": list(grid),
+        "gallery": gallery,
         "disclaimer": (
             "Материал не является индивидуальной инвестиционной рекомендацией (не ИИР). "
-            "Breakout/breakdown — простые пересечения Close и SMA200, не полный TA-паттерн."
+            "Breakout/breakdown — простые пересечения Close и SMA200, не полный TA-паттерн. "
+            "P/S на карточке — прокси от цены при фиксированных продажах года."
         ),
     }
 
@@ -786,9 +1021,24 @@ def write_indices_stocks_json(payload: dict[str, Any] | None = None) -> Path:
     DERIVED.mkdir(parents=True, exist_ok=True)
     path = DERIVED / "indices_stocks_scan.json"
     data = payload if payload is not None else build_indices_stocks_payload()
-    slim = {k: v for k, v in data.items() if k not in {"grid", "focus"}}
+    slim = {k: v for k, v in data.items() if k not in {"grid", "focus", "focus_by_id"}}
     slim["grid_meta"] = [
-        {k: c.get(k) for k in ("id", "title", "kind", "vs_ma200", "dist_sma200", "roc37", "look", "bias", "avoid")}
+        {
+            k: c.get(k)
+            for k in (
+                "id",
+                "title",
+                "kind",
+                "vs_ma200",
+                "dist_sma200",
+                "roc37",
+                "ps",
+                "ps_floor",
+                "look",
+                "bias",
+                "avoid",
+            )
+        }
         for c in (data.get("grid") or [])
     ]
     slim["focus_meta"] = {
