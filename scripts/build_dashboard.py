@@ -56,6 +56,8 @@ ZWEIG_RF_JS = ROOT / "zweig-rf.js"
 ZWEIG_RF_CSS = ROOT / "zweig-rf.css"
 BULLISH_PERCENT_JS = ROOT / "bullish-percent.js"
 BULLISH_PERCENT_CSS = ROOT / "bullish-percent.css"
+SVG_LUPA_JS = ROOT / "svg-lupa.js"
+SVG_LUPA_CSS = ROOT / "svg-lupa.css"
 
 # RRG Multi-TF Confluence — 9 отраслей МОЕХ vs IMOEX (аналог IRUS на TV).
 RRG_SECTORS = (
@@ -2902,6 +2904,20 @@ def _inline_bullish_percent_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def _inline_svg_lupa_assets() -> tuple[str, str]:
+    if not SVG_LUPA_CSS.exists() or not SVG_LUPA_JS.exists():
+        raise FileNotFoundError("нет svg-lupa.css / svg-lupa.js")
+    css = SVG_LUPA_CSS.read_text(encoding="utf-8")
+    js = SVG_LUPA_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* SVG_LUPA_CSS_BEGIN */\n{css}\n/* SVG_LUPA_CSS_END */"
+    js_block = (
+        "<!-- SVG_LUPA_SCRIPT_BEGIN -->\n<script>\n"
+        f"{js}\n</script>\n<!-- SVG_LUPA_SCRIPT_END -->"
+    )
+    return css_block, js_block
+
+
 def _rrg_align_closes(
     own: dict[str, float], dates: list[str]
 ) -> tuple[list[float | None], int]:
@@ -3057,6 +3073,7 @@ def build() -> None:
     is_css, is_js = _inline_indices_stocks_assets()
     zw_css, zw_js = _inline_zweig_rf_assets()
     bp_css, bp_js = _inline_bullish_percent_assets()
+    lupa_css, lupa_js = _inline_svg_lupa_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
         .replace("__LWC_SCRIPT__", _inline_lwc_script())
@@ -3090,6 +3107,8 @@ def build() -> None:
         .replace("__ZWEIG_RF_SCRIPT__", zw_js)
         .replace("__BULLISH_PERCENT_CSS__", bp_css)
         .replace("__BULLISH_PERCENT_SCRIPT__", bp_js)
+        .replace("__SVG_LUPA_CSS__", lupa_css)
+        .replace("__SVG_LUPA_SCRIPT__", lupa_js)
     )
     # Единый автономный HTML для localhost и GitHub Pages.
     OUT.write_text(html, encoding="utf-8")
@@ -3822,6 +3841,7 @@ __CREDIT_EQUITY_CSS__
 __INDICES_STOCKS_CSS__
 __ZWEIG_RF_CSS__
 __BULLISH_PERCENT_CSS__
+__SVG_LUPA_CSS__
 </style>
 </head>
 <body>
@@ -10028,6 +10048,7 @@ __RISK_LADDER_SCRIPT__
 __CREDIT_EQUITY_SCRIPT__
 __INDICES_STOCKS_SCRIPT__
 __ZWEIG_RF_SCRIPT__
+__SVG_LUPA_SCRIPT__
 __BULLISH_PERCENT_SCRIPT__
 </body>
 </html>

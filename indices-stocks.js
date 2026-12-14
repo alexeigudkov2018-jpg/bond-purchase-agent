@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var LOOKBACK = 220;
+  var LOOKBACK = 520; // ~2г на карточке; лупа (SvgLupa) зумит/панорамирует
   var SMA_FAST = 50;
   var SMA_SLOW = 200;
   var ROC_LEN = 37;
@@ -648,6 +648,9 @@
         btn.classList.toggle("active", btn.getAttribute("data-is-tier") === activeTier);
       });
       host.innerHTML = renderGallery(data, activeTier);
+      if (window.SvgLupa && typeof window.SvgLupa.scan === "function") {
+        window.SvgLupa.scan(host);
+      }
       panel.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
@@ -774,6 +777,9 @@
     // BPI script mounts into #isBpiHost (loaded after this file).
     if (window.BullishPercent && typeof window.BullishPercent.mount === "function") {
       window.BullishPercent.mount();
+    }
+    if (window.SvgLupa && typeof window.SvgLupa.scan === "function") {
+      window.SvgLupa.scan(root);
     }
   }
 
