@@ -181,8 +181,12 @@ TICKER_FETCH_ALIASES = {
     # Платина/палладий: вечные иногда отваливаются на ISS — запасные коды.
     "PLTRUBF": ("PLTRUBF", "PLT", "PLTm"),
     "PLDRUBF": ("PLDRUBF", "PLD", "PLDm"),
+    # Образец терминала подписывает RGBITR10Y; SECID на ISS — RUGBITR10Y.
+    "RGBITR10Y": ("RGBITR10Y", "RUGBITR10Y"),
 }
-INDEX_UNIVERSE = ("IMOEX", "RGBI", "RGBITR", "RVI")
+INDEX_UNIVERSE = ("IMOEX", "RGBI", "RGBITR", "RGBITR10Y", "RVI")
+# Полная история OHLC без обрезки ~1г (дневной индекс гос. облигаций 10Y).
+FULL_HISTORY_TICKERS = frozenset({"RGBITR10Y"})
 METAL_UNIVERSE = ("GLDRUBF", "SLVRUBF", "PLTRUBF", "PLDRUBF")
 FX_UNIVERSE = ("USDRUBF", "CNYRUBF")
 OIL_UNIVERSE = ("BR",)
@@ -341,9 +345,11 @@ def _json_blob(payload) -> str:
 def _is_index_series_name(name: str) -> bool:
     if not name:
         return False
-    if name in INDEX_UNIVERSE:
+    if name in INDEX_UNIVERSE or name in FULL_HISTORY_TICKERS:
         return True
-    if name.startswith("MOEX") or name in {"RGBI", "RGBITR", "RVI", "RTSI", "RUSFAR"}:
+    if name.startswith("MOEX") or name.startswith("RUGBITR") or name in {
+        "RGBI", "RGBITR", "RGBITR10Y", "RVI", "RTSI", "RUSFAR", "RUGBITR10Y",
+    }:
         return True
     return any(name == code for code, _label in SECTOR_INDICES) or any(
         name == code for code, _label in STOVALL_SECTORS
@@ -1345,8 +1351,17 @@ def _ingest_bar_row(
     }
 
 
-def synthesize_candles(raw_rows: list[dict]) -> list[dict]:
-    """Гарантирует валидные свечи: open=prev close при отсутствии OPEN."""
+def synthesize_candles(
+    raw_rows: list[dict],
+    *,
+    keep_full_history: bool = False,
+    require_full_ohlc: bool = False,
+) -> list[dict]:
+    """Гарантирует валидные свечи: open=prev close при отсутствии OPEN.
+
+    keep_full_history — не обрезать до ~1г (длинные индексные ряды).
+    require_full_ohlc — не синтезировать фитили из одного close (честный OHLC).
+    """
     out: list[dict] = []
     prev_close: float | None = None
     for row in raw_rows:
@@ -1356,6 +1371,11 @@ def synthesize_candles(raw_rows: list[dict]) -> list[dict]:
         open_ = row.get("open")
         high = row.get("high")
         low = row.get("low")
+        if require_full_ohlc:
+            if not row.get("_full"):
+                continue
+            if open_ is None or high is None or low is None:
+                continue
         if open_ is None or open_ == 0:
             open_ = prev_close if prev_close is not None else close
         if high is None or high == 0:
@@ -1375,8 +1395,8 @@ def synthesize_candles(raw_rows: list[dict]) -> list[dict]:
             item["volume"] = float(row["volume"])
         out.append(item)
         prev_close = float(close)
-    # Окно ~1 год для терминала (если ряд длиннее).
-    if len(out) > 270:
+    # Окно ~1 год для терминала (если ряд длиннее), кроме FULL_HISTORY_TICKERS.
+    if not keep_full_history and len(out) > 270:
         out = out[-270:]
     return out
 
@@ -1473,18 +1493,44 @@ def _http_get_json(url: str) -> dict | None:
     return {"columns": columns, "data": rows_all}
 
 
-def _iss_candle_url(secid: str) -> str:
-    """Дневные свечи одним ответом. Быстрее постраничного history и не обрывается на 100 барах."""
+def _iss_candle_url(secid: str, *, full_history: bool = False, start: int = 0) -> str:
+    """Дневные свечи. full_history — с 2010 и пагинация start= для длинных индексов."""
     end = now_msk().date()
-    start = end.fromordinal(end.toordinal() - 400)
-    window = f"interval=24&from={start.isoformat()}&till={end.isoformat()}&iss.meta=off"
-    if _is_index_series_name(secid):
+    if full_history:
+        start_date = "2010-01-01"
+    else:
+        start_date = end.fromordinal(end.toordinal() - 400).isoformat()
+    window = (
+        f"interval=24&from={start_date}&till={end.isoformat()}"
+        f"&start={max(0, int(start))}&iss.meta=off"
+    )
+    if _is_index_series_name(secid) or secid.startswith("RUGBITR"):
         return f"https://iss.moex.com/iss/engines/stock/markets/index/securities/{secid}/candles.json?{window}"
     if secid in METAL_UNIVERSE or secid in FX_UNIVERSE or secid in OIL_UNIVERSE:
         return f"https://iss.moex.com/iss/engines/futures/markets/forts/securities/{secid}/candles.json?{window}"
     return (
         f"https://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR/securities/{secid}/candles.json?{window}"
     )
+
+
+def _fetch_iss_candles_paged(secid: str, ticker: str, *, full_history: bool = False) -> list[dict]:
+    """Собирает дневные OHLC с ISS, страницами по 500 баров при полной истории."""
+    rows: list[dict] = []
+    start = 0
+    while True:
+        payload = _curl_json(_iss_candle_url(secid, full_history=full_history, start=start))
+        if not payload:
+            break
+        chunk = _rows_from_iss_candles(ticker, payload)
+        if not chunk:
+            break
+        rows.extend(chunk)
+        if not full_history or len(chunk) < 500:
+            break
+        start += len(chunk)
+        if start > 20000:
+            break
+    return rows
 
 
 def _rows_from_iss_candles(ticker: str, payload: dict) -> list[dict]:
@@ -1579,24 +1625,25 @@ def ensure_iss_candles(needed: list[str], min_bars: int = 120) -> dict[str, int]
         candidates = TICKER_FETCH_ALIASES.get(ticker, (ticker,))
         got: list[dict] = []
         used = ticker
+        full_hist = ticker in FULL_HISTORY_TICKERS
+        min_ok = 200 if full_hist else 15
         for secid in candidates:
-            candle_payload = _curl_json(_iss_candle_url(secid))
-            if candle_payload:
-                rows = _rows_from_iss_candles(ticker, candle_payload)
-                if len(rows) >= 15:
-                    got = rows
-                    used = secid
-                    break
-            for url in _iss_history_urls(secid):
-                payload = _http_get_json(url)
-                if not payload:
-                    continue
-                rows = _rows_from_iss_history(ticker, payload)  # store under button ticker
-                # Короткий листинг тоже кладём: пустой график хуже 15 сессий.
-                if len(rows) >= 15:
-                    got = rows
-                    used = secid
-                    break
+            rows = _fetch_iss_candles_paged(secid, ticker, full_history=full_hist)
+            if len(rows) >= min_ok:
+                got = rows
+                used = secid
+                break
+            if not full_hist:
+                for url in _iss_history_urls(secid):
+                    payload = _http_get_json(url)
+                    if not payload:
+                        continue
+                    rows = _rows_from_iss_history(ticker, payload)  # store under button ticker
+                    # Короткий листинг тоже кладём: пустой график хуже 15 сессий.
+                    if len(rows) >= 15:
+                        got = rows
+                        used = secid
+                        break
             if got:
                 break
         if not got:
@@ -1692,6 +1739,9 @@ def load_bars(tickers: list[str]) -> tuple[dict[str, list[dict]], dict[str, list
         with indices_path.open(encoding="utf-8", newline="") as handle:
             for row in csv.DictReader(handle):
                 ticker = row.get("index") or ""
+                # Не подмешиваем close-only в FULL_HISTORY_TICKERS (не выдумываем фитили).
+                if ticker in FULL_HISTORY_TICKERS:
+                    continue
                 if ticker not in wanted:
                     continue
                 stamp = row.get("date") or ""
@@ -1705,8 +1755,13 @@ def load_bars(tickers: list[str]) -> tuple[dict[str, list[dict]], dict[str, list
     history: dict[str, list[dict]] = {}
     for ticker in sorted(bars):
         raw = [bars[ticker][stamp] for stamp in sorted(bars[ticker])]
-        candles = synthesize_candles(raw)
-        hist = synthesize_history_closes(raw, max_bars=2600)
+        full_hist = ticker in FULL_HISTORY_TICKERS
+        candles = synthesize_candles(
+            raw,
+            keep_full_history=full_hist,
+            require_full_ohlc=full_hist,
+        )
+        hist = synthesize_history_closes(raw, max_bars=2600 if not full_hist else 5000)
         if candles:
             result[ticker] = candles
         if hist:
@@ -2338,13 +2393,23 @@ def build_payload() -> dict:
         f"imoex={len(macro_radar['imoex'])} "
         f"usd={len(macro_radar['usdrub'])}"
     )
+    # Индексы с обязательным OHLC (RGBITR10Y) остаются в пикере даже без ряда —
+    # UI покажет «нет OHLC …», а не чужую серию.
+    always_list = set(FULL_HISTORY_TICKERS)
     groups = {
         key: {
             "label": cfg["label"],
-            "tickers": [t for t in cfg["tickers"] if t in bars],
+            "tickers": [
+                t for t in cfg["tickers"]
+                if t in bars or t in always_list
+            ],
         }
         for key, cfg in TICKER_GROUPS.items()
     }
+    for name in sorted(always_list):
+        if name not in tickers:
+            tickers.append(name)
+    missing_ohlc = [name for name in sorted(always_list) if name not in bars or not bars.get(name)]
     return {
         "kpi": kpi,
         "candles": {
@@ -2354,6 +2419,8 @@ def build_payload() -> dict:
             "events": events,
             "groups": groups,
             "default_group": "equities",
+            "missing_ohlc": missing_ohlc,
+            "full_history": sorted(FULL_HISTORY_TICKERS),
         },
         "loops": parse_soros_loops(),
         "macroRadar": macro_radar,
@@ -3273,6 +3340,76 @@ a[href*="tradingview.com"] { display: none !important; }
 .explain-compact { border-style: dashed; }
 .wrap { position: relative; overflow: hidden; z-index: 1; }
 .chart { height: 420px; border: 1px solid var(--rule); background: var(--chart-bg); }
+.study-layout { display: block; gap: 0; align-items: stretch; position: relative; }
+.chart-workspace.study-rgb10y .study-layout { display: grid; grid-template-columns: 168px 1fr; }
+.chart-workspace.study-rgb10y .wrap.chart-pane { grid-column: 2; position: relative; }
+.chart-workspace.study-rgb10y .chart {
+  height: min(62vh, 560px);
+  background: #ececec;
+  border-color: #b0b0b0;
+}
+.study-ind-dock {
+  display: none;
+  border: 1px solid #b0b0b0;
+  border-right: none;
+  background: #f3f3f3;
+  padding: 8px 8px 10px;
+  font-size: 12px;
+  color: #222;
+  overflow: auto;
+}
+.chart-workspace.study-rgb10y .study-ind-dock { display: block; }
+.study-ind-dock h4 { margin: 0 0 8px; font-size: 12px; font-weight: 700; }
+.study-ind-dock label {
+  display: flex; gap: 6px; align-items: flex-start;
+  margin: 0 0 6px; cursor: pointer; line-height: 1.25;
+}
+.study-ind-dock input { margin-top: 2px; }
+.study-ohlc-bar {
+  display: none;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: baseline;
+  padding: 6px 8px;
+  margin: 0 0 4px;
+  border: 1px solid #b0b0b0;
+  background: #f7f7f7;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+}
+.chart-workspace.study-rgb10y .study-ohlc-bar { display: flex; }
+.study-ohlc-bar .name { font-weight: 700; }
+.study-ohlc-bar .tf { color: #666; }
+.study-ohlc-bar .chg.up { color: #1B6B3A; }
+.study-ohlc-bar .chg.down { color: #A62626; }
+.study-scale-labels {
+  display: none;
+  position: absolute;
+  right: 82px;
+  top: 12px;
+  z-index: 5;
+  text-align: right;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  pointer-events: none;
+  color: #1a1a1a;
+}
+.chart-workspace.study-rgb10y .study-scale-labels { display: block; }
+.study-scale-labels .row { margin: 0 0 4px; background: rgba(255,255,255,0.75); padding: 1px 4px; }
+.study-empty {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  align-items: center;
+  justify-content: center;
+  background: rgba(236,236,236,0.92);
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 16px;
+  color: #7a1f1f;
+  font-weight: 700;
+}
+.chart-workspace.study-rgb10y.is-empty .study-empty { display: flex; }
 .chart.small { height: 260px; }
 #lower { position: relative; height: 150px; margin-top: 8px; border: 1px solid var(--rule); background: var(--chart-bg); }
 #optChart, #pctRChart, #rsiStochChart, #rsxChart, #haChart { position: relative; }
@@ -3599,12 +3736,33 @@ __RRG_AGENT_CSS__
           <button type="button" data-fair="cum" class="active">Накопленное среднее (вся история)</button>
           <button type="button" data-fair="sma20">Скользящий конверт SMA(20)</button>
         </div>
+        <div class="study-ohlc-bar" id="studyOhlcBar" aria-live="polite">
+          <span class="name" id="studyName">RGBITR10Y</span>
+          <span class="tf" id="studyTf">D1 · вся история</span>
+          <span id="studyOhlcText">OHLC —</span>
+          <span class="chg" id="studyChg"></span>
+        </div>
       </div>
-      <div class="wrap chart-pane">
-        <div class="chart" id="price"></div>
-        <canvas id="drawOverlay" class="draw-overlay" aria-hidden="true"></canvas>
-        <div id="tip"></div>
-        <div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div>
+      <div class="study-layout" id="studyLayout">
+        <aside class="study-ind-dock" id="studyIndDock" aria-label="Индикаторы образца">
+          <h4>Индикаторы</h4>
+          <label><input type="checkbox" data-study-ind="donch" /> DC 20 · Donchian</label>
+          <label><input type="checkbox" data-study-ind="hill" /> 5 vs 200 close SMA</label>
+          <label><input type="checkbox" data-study-ind="fair" /> Средний High / Low (накопл.)</label>
+          <p class="meta" style="margin:8px 0 0;font-size:11px;color:#666">Kennedy Ch 3 3 5 в коде — это MA+HA Trend, не каналы с образца; не включаем.</p>
+        </aside>
+        <div class="wrap chart-pane">
+          <div class="chart" id="price"></div>
+          <canvas id="drawOverlay" class="draw-overlay" aria-hidden="true"></canvas>
+          <div class="study-scale-labels" id="studyScaleLabels">
+            <div class="row" id="studyLastLbl">Last —</div>
+            <div class="row" id="studyHighLbl">High —</div>
+            <div class="row" id="studyLowLbl">Low —</div>
+          </div>
+          <div class="study-empty" id="studyEmpty">нет OHLC RGBITR10Y</div>
+          <div id="tip"></div>
+          <div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div>
+        </div>
       </div>
       <div id="gann9Card" class="gann9-card"></div>
       <div id="lower" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
@@ -4689,14 +4847,28 @@ let priceChart = LightweightCharts.createChart(priceEl, chartBase(420));
 window.priceChart = priceChart;
 window.priceSeries = null;
 let lowerChart = LightweightCharts.createChart(lowerEl, Object.assign(chartBase(150), { height: 150 }));
-const candleOptions = () => ({
-  upColor: getComputedStyle(root).getPropertyValue("--up").trim(),
-  downColor: getComputedStyle(root).getPropertyValue("--down").trim(),
-  borderUpColor: getComputedStyle(root).getPropertyValue("--up").trim(),
-  borderDownColor: getComputedStyle(root).getPropertyValue("--down").trim(),
-  wickUpColor: getComputedStyle(root).getPropertyValue("--up").trim(),
-  wickDownColor: getComputedStyle(root).getPropertyValue("--down").trim(),
-});
+const candleOptions = (studyBlack) => {
+  if (studyBlack) {
+    return {
+      upColor: "#111111",
+      downColor: "#111111",
+      borderUpColor: "#111111",
+      borderDownColor: "#111111",
+      wickUpColor: "#111111",
+      wickDownColor: "#111111",
+      borderVisible: true,
+      wickVisible: true,
+    };
+  }
+  return {
+    upColor: getComputedStyle(root).getPropertyValue("--up").trim(),
+    downColor: getComputedStyle(root).getPropertyValue("--down").trim(),
+    borderUpColor: getComputedStyle(root).getPropertyValue("--up").trim(),
+    borderDownColor: getComputedStyle(root).getPropertyValue("--down").trim(),
+    wickUpColor: getComputedStyle(root).getPropertyValue("--up").trim(),
+    wickDownColor: getComputedStyle(root).getPropertyValue("--down").trim(),
+  };
+};
 let priceSeries = priceChart.addCandlestickSeries(candleOptions());
 window.priceSeries = priceSeries;
 let priceKind = "candle";
@@ -4884,10 +5056,12 @@ function renderTickerPicker() {
     button.type = "button";
     button.textContent = ticker;
     const hasBars = !!(candleData.bars && candleData.bars[ticker] && candleData.bars[ticker].length);
+    const allowEmptyStudy = ticker === "RGBITR10Y";
     if (!hasBars) button.classList.add("missing");
+    button.title = (!hasBars && allowEmptyStudy) ? "нет OHLC RGBITR10Y" : "";
     button.classList.toggle("active", ticker === currentTicker);
     button.addEventListener("click", () => {
-      if (!hasBars) return;
+      if (!hasBars && !allowEmptyStudy) return;
       showTicker(ticker);
       renderTickerPicker();
     });
@@ -5856,11 +6030,150 @@ function refreshHeadBadges(ticker, bars) {
   if (builtEl) builtEl.textContent = DATA.built_at_label || DATA.built_at || "—";
   if (!lastEl) return;
   if (!bars || !bars.length) {
-    lastEl.textContent = "—";
+    lastEl.textContent = ticker === "RGBITR10Y" ? "нет OHLC RGBITR10Y" : "—";
     return;
   }
   const last = bars[bars.length - 1];
-  lastEl.textContent = formatCandleDate(last.time) + " (Закрытие: " + fmt(last.close, 2) + " ₽)";
+  lastEl.textContent = formatCandleDate(last.time) + " (Закрытие: " + fmt(last.close, 2) + (ticker === "RGBITR10Y" ? ")" : " ₽)");
+}
+
+function isRgb10yStudy(ticker) {
+  return ticker === "RGBITR10Y";
+}
+
+function syncStudyDockFromFlags() {
+  const dock = document.getElementById("studyIndDock");
+  if (!dock) return;
+  dock.querySelectorAll("input[data-study-ind]").forEach((el) => {
+    const key = el.getAttribute("data-study-ind");
+    if (key === "donch") el.checked = !!donchOn;
+    if (key === "hill") el.checked = !!hillOn;
+    if (key === "fair") el.checked = !!fairOn;
+  });
+}
+
+function bindStudyDockOnce() {
+  const dock = document.getElementById("studyIndDock");
+  if (!dock || dock.dataset.bound) return;
+  dock.dataset.bound = "1";
+  dock.addEventListener("change", (ev) => {
+    const el = ev.target.closest("input[data-study-ind]");
+    if (!el) return;
+    const key = el.getAttribute("data-study-ind");
+    const on = !!el.checked;
+    if (key === "donch") {
+      donchOn = on;
+      const btn = document.getElementById("btnDonch");
+      if (btn) btn.classList.toggle("active", on);
+    } else if (key === "hill") {
+      hillOn = on;
+      const btn = document.getElementById("btnHill");
+      if (btn) btn.classList.toggle("active", on);
+    } else if (key === "fair") {
+      fairOn = on;
+      fairMode = "cum";
+      const btn = document.getElementById("btnFair");
+      if (btn) btn.classList.toggle("active", on);
+      if (fairModeEl) {
+        fairModeEl.style.display = on ? "flex" : "none";
+        fairModeEl.querySelectorAll("button[data-fair]").forEach((b) => {
+          b.classList.toggle("active", b.getAttribute("data-fair") === "cum");
+        });
+      }
+    }
+    refreshActiveBadges();
+    if (currentTicker) showTicker(currentTicker);
+  });
+}
+
+function updateStudyChrome(ticker, bars) {
+  const ws = document.getElementById("chartWorkspace");
+  const emptyEl = document.getElementById("studyEmpty");
+  const ohlcBar = document.getElementById("studyOhlcBar");
+  const scale = document.getElementById("studyScaleLabels");
+  bindStudyDockOnce();
+  const study = isRgb10yStudy(ticker);
+  if (ws) {
+    ws.classList.toggle("study-rgb10y", study);
+    ws.classList.toggle("is-empty", study && (!bars || !bars.length));
+  }
+  try {
+    const paper = study
+      ? "#ececec"
+      : (getComputedStyle(root).getPropertyValue("--chart-bg").trim() || "#FCF8E3");
+    const ink = getComputedStyle(root).getPropertyValue("--chart-text").trim() || "#1C1915";
+    const grid = study
+      ? "rgba(120,120,120,0.28)"
+      : (getComputedStyle(root).getPropertyValue("--chart-grid").trim() || "rgba(160,125,58,0.35)");
+    priceChart.applyOptions({
+      layout: { background: { color: paper }, textColor: ink },
+      grid: { vertLines: { color: grid }, horzLines: { color: grid } },
+      rightPriceScale: { visible: true },
+      leftPriceScale: { visible: false },
+    });
+  } catch (e) {}
+  if (!study) {
+    if (emptyEl) emptyEl.style.display = "";
+    return;
+  }
+  syncStudyDockFromFlags();
+  if (emptyEl) {
+    emptyEl.textContent = "нет OHLC RGBITR10Y";
+  }
+  if (!bars || !bars.length) {
+    if (ohlcBar) {
+      const name = document.getElementById("studyName");
+      const tf = document.getElementById("studyTf");
+      const txt = document.getElementById("studyOhlcText");
+      const chg = document.getElementById("studyChg");
+      if (name) name.textContent = "RGBITR10Y · Индекс МосБиржи гос. облигаций 10Y";
+      if (tf) tf.textContent = "D1 · вся история";
+      if (txt) txt.textContent = "нет OHLC RGBITR10Y";
+      if (chg) { chg.textContent = ""; chg.className = "chg"; }
+    }
+    if (scale) {
+      const lastLbl = document.getElementById("studyLastLbl");
+      const hiLbl = document.getElementById("studyHighLbl");
+      const loLbl = document.getElementById("studyLowLbl");
+      if (lastLbl) lastLbl.textContent = "Last —";
+      if (hiLbl) hiLbl.textContent = "High —";
+      if (loLbl) loLbl.textContent = "Low —";
+    }
+    return;
+  }
+  const last = bars[bars.length - 1];
+  const prev = bars.length > 1 ? bars[bars.length - 2] : null;
+  let hi = -Infinity;
+  let lo = Infinity;
+  bars.forEach((b) => {
+    if (b.high > hi) hi = b.high;
+    if (b.low < lo) lo = b.low;
+  });
+  const delta = prev ? last.close - prev.close : 0;
+  const pct = prev && prev.close ? (100 * delta) / prev.close : 0;
+  const name = document.getElementById("studyName");
+  const tf = document.getElementById("studyTf");
+  const txt = document.getElementById("studyOhlcText");
+  const chg = document.getElementById("studyChg");
+  if (name) name.textContent = "RGBITR10Y · Индекс МосБиржи гос. облигаций 10Y";
+  if (tf) tf.textContent = "D1 · " + bars[0].time.slice(0, 4) + "→" + last.time.slice(0, 4);
+  if (txt) {
+    txt.textContent = last.time + "  O " + fmt(last.open, 2)
+      + "  H " + fmt(last.high, 2)
+      + "  L " + fmt(last.low, 2)
+      + "  C " + fmt(last.close, 2);
+  }
+  if (chg) {
+    const sign = delta > 0 ? "+" : "";
+    chg.textContent = sign + fmt(delta, 2) + " (" + sign + fmt(pct, 2) + "%)";
+    chg.className = "chg " + (delta > 0 ? "up" : (delta < 0 ? "down" : ""));
+  }
+  const lastLbl = document.getElementById("studyLastLbl");
+  const hiLbl = document.getElementById("studyHighLbl");
+  const loLbl = document.getElementById("studyLowLbl");
+  if (lastLbl) lastLbl.textContent = "Last " + fmt(last.close, 2);
+  if (hiLbl) hiLbl.textContent = "High " + fmt(hi, 2);
+  if (loLbl) loLbl.textContent = "Low " + fmt(lo, 2);
 }
 const OPT_BOOK = {
   IMOEX: { board: "ROPD", title: "Индекс МосБиржи", codes: "IMOEX / MX" },
@@ -5928,11 +6241,13 @@ let rsiZoneBearLo = null;
 document.getElementById("btnKennedy").addEventListener("click", () => {
   kennedyOn = !kennedyOn;
   document.getElementById("btnKennedy").classList.toggle("active", kennedyOn);
+  syncStudyDockFromFlags();
   if (currentTicker) showTicker(currentTicker);
 });
 document.getElementById("btnDonch").addEventListener("click", () => {
   donchOn = !donchOn;
   document.getElementById("btnDonch").classList.toggle("active", donchOn);
+  syncStudyDockFromFlags();
   if (currentTicker) showTicker(currentTicker);
 });
 document.getElementById("btnPctR").addEventListener("click", () => {
@@ -6001,12 +6316,14 @@ document.getElementById("btnHa").addEventListener("click", () => {
 document.getElementById("btnHill").addEventListener("click", () => {
   hillOn = !hillOn;
   document.getElementById("btnHill").classList.toggle("active", hillOn);
+  syncStudyDockFromFlags();
   if (currentTicker) showTicker(currentTicker);
 });
 document.getElementById("btnFair").addEventListener("click", () => {
   fairOn = !fairOn;
   document.getElementById("btnFair").classList.toggle("active", fairOn);
   fairModeEl.style.display = fairOn ? "flex" : "none";
+  syncStudyDockFromFlags();
   if (currentTicker) showTicker(currentTicker);
 });
 document.getElementById("btnPlummer").addEventListener("click", () => {
@@ -8181,10 +8498,29 @@ function applyOptPanel(bars) {
 }
 
 function resizeAllCharts() {
-  const mainH = fullscreenOn ? Math.min(window.innerHeight * 0.52, 560) : 420;
+  const study = isRgb10yStudy(currentTicker);
+  const mainH = fullscreenOn
+    ? Math.min(window.innerHeight * 0.52, 560)
+    : (study ? Math.min(window.innerHeight * 0.62, 560) : 420);
   const paneH = fullscreenOn ? 170 : 160;
   const haH = fullscreenOn ? 240 : 220;
-  if (priceEl) priceChart.applyOptions(Object.assign(chartBase(mainH), { width: priceEl.clientWidth, height: priceEl.clientHeight || mainH }));
+  if (priceEl) {
+    const base = Object.assign(chartBase(mainH), {
+      width: priceEl.clientWidth,
+      height: priceEl.clientHeight || mainH,
+    });
+    if (study) {
+      base.layout = Object.assign({}, base.layout, {
+        background: { color: "#ececec" },
+        textColor: "#1a1a1a",
+      });
+      base.grid = {
+        vertLines: { color: "rgba(120,120,120,0.28)" },
+        horzLines: { color: "rgba(120,120,120,0.28)" },
+      };
+    }
+    priceChart.applyOptions(base);
+  }
   if (lowerEl) lowerChart.applyOptions(Object.assign(chartBase(150), { width: lowerEl.clientWidth, height: lowerEl.clientHeight || 150 }));
   if (optChart && optChartEl) optChart.applyOptions(Object.assign(chartBase(paneH), { width: optChartEl.clientWidth, height: optChartEl.clientHeight || paneH }));
   if (pctRChart && pctRChartEl) pctRChart.applyOptions(Object.assign(chartBase(paneH), { width: pctRChartEl.clientWidth, height: pctRChartEl.clientHeight || paneH }));
@@ -8230,7 +8566,9 @@ function showTicker(ticker) {
   clearIndicatorOverlays();
   try { clearDrawSeriesBag(drawSurface("main")); drawDraft = null; } catch (e) {}
   const bars = candleData.bars[ticker] || [];
+  const study = isRgb10yStudy(ticker);
   refreshHeadBadges(ticker, bars);
+  updateStudyChrome(ticker, bars);
   const rows = eventsOf(ticker);
   const barDays = new Set(bars.map((bar) => bar.time));
   let markers = rows.filter((row) => barDays.has(row.date)).map((row) => ({
@@ -8241,15 +8579,37 @@ function showTicker(ticker) {
     text: row.short_label,
   }));
   // Всегда свечи: синтез OHLC уже в DATA.
+  const cOpts = candleOptions(study);
   if (priceKind !== "candle") {
     priceChart.removeSeries(priceSeries);
-    priceSeries = priceChart.addCandlestickSeries(candleOptions());
+    priceSeries = priceChart.addCandlestickSeries(cOpts);
     window.priceSeries = priceSeries;
     priceKind = "candle";
   } else {
-    priceSeries.applyOptions(candleOptions());
+    priceSeries.applyOptions(cOpts);
   }
   priceSeries.setData(bars);
+  if (study && bars.length) {
+    let hi = -Infinity;
+    let lo = Infinity;
+    bars.forEach((b) => {
+      if (b.high > hi) hi = b.high;
+      if (b.low < lo) lo = b.low;
+    });
+    const pad = (hi - lo) * 0.04 || 1;
+    try {
+      priceSeries.applyOptions({
+        autoscaleInfoProvider: () => ({
+          priceRange: { minValue: lo - pad, maxValue: hi + pad },
+        }),
+      });
+      priceChart.priceScale("right").applyOptions({ autoScale: true });
+    } catch (e) {}
+  } else {
+    try {
+      priceSeries.applyOptions({ autoscaleInfoProvider: undefined });
+    } catch (e) {}
+  }
   applyGannSquare9(bars);
   applyGannGrid18(bars);
   markers = applyBoroden(bars, markers);
@@ -8297,14 +8657,28 @@ function showTicker(ticker) {
   const focus = () => {
     syncingRange = true;
     if (bars.length) {
-      const i0 = bars.findIndex((item) => item.time >= "2026-10-01");
-      const logical = { from: i0 < 0 ? 0 : i0, to: bars.length + 5 };
-      paneCharts().forEach((chart) => {
-        try {
-          chart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
-          chart.timeScale().setVisibleLogicalRange(logical);
-        } catch (e) {}
-      });
+      if (study) {
+        // Вся доступная история; годы на нижней шкале.
+        paneCharts().forEach((chart) => {
+          try {
+            const span = Math.max(8, bars.length);
+            const spacing = Math.max(1.2, Math.min(6, (priceEl.clientWidth || 900) / (span + 8)));
+            chart.timeScale().applyOptions({ barSpacing: spacing, rightOffset: 4 });
+            chart.timeScale().setVisibleLogicalRange({ from: 0, to: bars.length + 2 });
+          } catch (e) {
+            try { chart.timeScale().fitContent(); } catch (e2) {}
+          }
+        });
+      } else {
+        const i0 = bars.findIndex((item) => item.time >= "2026-10-01");
+        const logical = { from: i0 < 0 ? 0 : i0, to: bars.length + 5 };
+        paneCharts().forEach((chart) => {
+          try {
+            chart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
+            chart.timeScale().setVisibleLogicalRange(logical);
+          } catch (e) {}
+        });
+      }
     } else {
       lowerChart.timeScale().fitContent();
     }

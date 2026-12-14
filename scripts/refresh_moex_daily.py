@@ -35,10 +35,11 @@ EQUITIES = [
     "UWGN", "LSNGP", "MBNK", "NKNCP",
 ]
 INDICES = [
-    "IMOEX", "RGBI", "RGBITR", "RVI",
+    "IMOEX", "RGBI", "RGBITR", "RGBITR10Y", "RUGBITR10Y", "RVI",
     "MOEXOG", "MOEXMM", "MOEXFN", "MOEXCN", "MOEXCH", "MOEXEU", "MOEXTN",
     "MOEX10", "MOEXIT", "MOEXRE", "MOEXTL",
 ]
+# refresh пишет close в indices_daily; полный OHLC RGBITR10Y живёт в candles_extra.
 FUTURES = ["GLDRUBF", "SLVRUBF", "PLTRUBF", "PLDRUBF", "USDRUBF", "CNYRUBF", "BR"]
 
 TICKER_ALIASES = {
