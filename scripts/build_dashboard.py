@@ -2782,7 +2782,7 @@ def _inline_risk_ladder_assets() -> tuple[str, str]:
 
 
 def build_credit_equity_for_dashboard() -> dict:
-    """Стек кредит vs акции: IMOEX + HY/IG прокси-спреды."""
+    """Стек кредит vs акции: IMOEX + HY/IG прокси-спреды + junk panel."""
     from scripts.credit_equity_stack import build_credit_equity_payload, write_credit_equity_json
 
     payload = build_credit_equity_payload()
@@ -2790,7 +2790,14 @@ def build_credit_equity_for_dashboard() -> dict:
         write_credit_equity_json(payload)
     except OSError:
         pass
-    return payload
+    # Slim for HTML embed: series already heavy; junk SVG lives in charts[].
+    out = dict(payload)
+    out.pop("series", None)
+    junk = out.get("junkRisk")
+    if isinstance(junk, dict):
+        slim_junk = {k: v for k, v in junk.items() if k not in {"series", "svg"}}
+        out["junkRisk"] = slim_junk
+    return out
 
 
 def _inline_credit_equity_assets() -> tuple[str, str]:
