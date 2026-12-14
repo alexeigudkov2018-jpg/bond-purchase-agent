@@ -22,6 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CLEAN = ROOT / "data" / "clean"
+DERIVED = ROOT / "data" / "derived"
 
 OUT = ROOT / "dashboard.html"
 OUT_INDEX = ROOT / "index.html"
@@ -2494,6 +2495,7 @@ def build_payload() -> dict:
         "indicesStocks": build_indices_stocks_for_dashboard(),
         "zweigRf": build_zweig_rf_for_dashboard(),
         "bullishPercent": build_bullish_percent_for_dashboard(),
+        "economyRf": build_economy_rf_for_dashboard(),
         "almanac_diff": parse_almanac_diff(),
         "almanac_compare": build_almanac_compare(series, bars, kpi, stovall, sr_moex),
         "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией.",
@@ -2888,6 +2890,21 @@ def build_bullish_percent_for_dashboard() -> dict:
     except OSError:
         pass
     return payload
+
+
+def build_economy_rf_for_dashboard() -> dict:
+    """Сводка economy_rf для подвала Макро-радара (файл data/derived/economy_rf.json)."""
+    path = DERIVED / "economy_rf.json"
+    if not path.exists():
+        return {
+            "ok": False,
+            "note": "Нет data/derived/economy_rf.json — запустите python economy_rf.py",
+            "table": [],
+        }
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {"ok": False, "note": f"economy_rf.json: {exc}", "table": []}
 
 
 def _inline_bullish_percent_assets() -> tuple[str, str]:
@@ -4491,6 +4508,11 @@ __SVG_LUPA_CSS__
 
     <div class="mh-section-title">Аналитический вывод</div>
     <div id="narrative-output" data-tone="none">Нет данных</div>
+
+    <div class="mh-section-title">Панель индикаторов РФ · economy_rf</div>
+    <div id="mhEconomyPanel" class="mh-economy" data-ok="0">
+      <p class="mh-economy-empty">Нет данных — запустите <span class="mono">python economy_rf.py</span></p>
+    </div>
   </div>
 
   <div class="mr-board">
@@ -4902,6 +4924,7 @@ const DATA = Object.assign({
   indicesStocks: null,
   zweigRf: null,
   bullishPercent: null,
+  economyRf: null,
   almanac_diff: { file: "", rows: [] },
   almanac_compare: { file: "", rows: [] },
   disclaimer: "",

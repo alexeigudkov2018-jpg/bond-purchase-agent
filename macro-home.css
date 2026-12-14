@@ -264,3 +264,85 @@ body.theme-dark #tab-macro #mhMatrixRegime[data-regime="risk_on"] {
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
+
+/* economy_rf basement panel */
+#tab-macro .mh-economy {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+#tab-macro .mh-economy-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+#tab-macro .mh-economy-meta {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+#tab-macro .mh-economy-summary {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+#tab-macro .mh-economy-chg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+#tab-macro .mh-economy-table-wrap {
+  margin-bottom: 12px;
+  max-height: 360px;
+}
+#tab-macro .mh-economy-table-wrap th:last-child,
+#tab-macro .mh-economy-table-wrap td:last-child {
+  text-align: left;
+  white-space: normal;
+  min-width: 180px;
+}
+#tab-macro .mh-eco-trend {
+  font-weight: 700;
+  text-align: center;
+}
+#tab-macro .mh-economy-block {
+  margin: 0 0 10px;
+}
+#tab-macro .mh-economy-block h4 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+#tab-macro .mh-economy-block ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+#tab-macro .mh-economy-block p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+#tab-macro .mh-economy-lead {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-left: 3px solid #b8860b;
+  background: rgba(184, 134, 11, 0.08);
+  font-size: 13px;
+}
+#tab-macro .mh-economy-missing {
+  border-top: 1px dashed var(--rule);
+  padding-top: 8px;
+  color: #8a4b08;
+}
+#tab-macro .mh-economy-disc {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}

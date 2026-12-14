@@ -499,6 +499,104 @@
       .join("");
   }
 
+  function fmtCell(v, unit) {
+    if (v == null || Number.isNaN(v)) return "—";
+    const n = typeof v === "number" ? v : Number(v);
+    if (Number.isNaN(n)) return "—";
+    const abs = Math.abs(n);
+    const digits = abs >= 100 ? 1 : 2;
+    return `${n.toFixed(digits)}${unit ? " " + unit : ""}`;
+  }
+
+  function renderEconomyPanel() {
+    const host = el("mhEconomyPanel");
+    if (!host) return;
+    const data = (pageData() && pageData().economyRf) || null;
+    if (!data || !data.ok) {
+      host.dataset.ok = "0";
+      host.innerHTML = `<p class="mh-economy-empty">${
+        (data && data.note) ||
+        "Нет данных — запустите <span class=\"mono\">python economy_rf.py</span>"
+      }</p>`;
+      return;
+    }
+    host.dataset.ok = "1";
+    const tableRows = (data.table || [])
+      .map((r) => {
+        const trend = r.trend || "—";
+        return `<tr data-trend="${trend}">
+          <td>${r.name || r.id || "—"}</td>
+          <td class="mono">${fmtCell(r.now, r.unit)}</td>
+          <td class="mono">${fmtCell(r.month_ago, r.unit)}</td>
+          <td class="mh-eco-trend">${trend}</td>
+          <td>${r.meaning || "—"}</td>
+        </tr>`;
+      })
+      .join("");
+    const idx = data.indices_text || {};
+    const sig = data.signals || {};
+    const missing = (data.missing || [])
+      .map((m) => `<li>${m}</li>`)
+      .join("");
+    const checks = (data.check_soon || [])
+      .map((m) => `<li>${m}</li>`)
+      .join("");
+    const chg = data.changes_20d || {};
+    host.innerHTML = `
+      <div class="mh-economy-meta">Срез: <b>${data.as_of || "—"}</b> · ${data.source || ""}</div>
+      <p class="mh-economy-summary">${data.summary || ""}</p>
+      <div class="mh-economy-chg">
+        <span>20д IMOEX: <b>${fmtCell(chg.IMOEX, "%")}</b></span>
+        <span>RGBI: <b>${fmtCell(chg.RGBI, "%")}</b></span>
+        <span>USD/RUB: <b>${fmtCell(chg.USDRUB, "%")}</b></span>
+      </div>
+      <div class="mh-table-wrap mh-economy-table-wrap">
+        <table>
+          <thead>
+            <tr><th>Показатель</th><th>Сейчас</th><th>Месяц назад</th><th>Тренд</th><th>Что значит</th></tr>
+          </thead>
+          <tbody>${tableRows || `<tr><td colspan="5" class="mh-empty">Пусто</td></tr>`}</tbody>
+        </table>
+      </div>
+      <div class="mh-economy-block">
+        <h4>Индексы</h4>
+        <ul>
+          <li><strong>STRESS</strong> — ${idx.STRESS_INDEX || "—"}</li>
+          <li><strong>FIN_COND</strong> — ${idx.FIN_COND_INDEX || "—"}</li>
+          <li><strong>OVERHEAT</strong> — ${idx.OVERHEAT_INDEX || "—"}</li>
+          <li><strong>LEADING_INFL</strong> — ${idx.LEADING_INFLATION || "—"}</li>
+        </ul>
+      </div>
+      <div class="mh-economy-block">
+        <h4>Сигналы</h4>
+        <ul>
+          <li><strong>RGBI_SIGNAL</strong> — ${sig.RGBI_SIGNAL || "—"}</li>
+          <li><strong>REAL_RATE</strong> — ${sig.REAL_RATE_SIGN || "—"}</li>
+          <li><strong>CASH_SHARE</strong> — ${sig.CASH_SHARE_TEXT || "—"}</li>
+        </ul>
+      </div>
+      ${
+        data.leading_note
+          ? `<p class="mh-economy-lead"><strong>Опережение:</strong> ${data.leading_note}</p>`
+          : ""
+      }
+      <div class="mh-economy-block">
+        <h4>Люди</h4>
+        <p>${data.people || "—"}</p>
+      </div>
+      <div class="mh-economy-block">
+        <h4>Что проверить</h4>
+        <ul>${checks || "<li>—</li>"}</ul>
+      </div>
+      ${
+        missing
+          ? `<div class="mh-economy-block mh-economy-missing"><h4>Не хватает данных</h4><ul>${missing}</ul></div>`
+          : ""
+      }
+      <p class="mh-economy-disc">${data.disclaimer || ""}</p>
+    `;
+  }
+
   async function ensureLarryScan() {
     const LW = global.LarryWilliams;
     if (!LW || typeof LW.scanAllTickers !== "function") return;
@@ -558,6 +656,7 @@
       renderEquityTable(equities);
       renderBondTable(bonds);
       renderNarrative(narrative);
+      renderEconomyPanel();
 
       MH.last = { matrix, gauge, equities, bonds, narrative, at: Date.now() };
       MH.ready = true;
