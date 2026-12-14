@@ -180,6 +180,9 @@
       " " +
       escapeHtml(data.note || "") +
       "</p>";
+    if (window.SvgLupa && typeof window.SvgLupa.scan === "function") {
+      window.SvgLupa.scan(root);
+    }
   }
 
   if (document.readyState === "loading") {

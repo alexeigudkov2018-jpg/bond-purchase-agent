@@ -196,6 +196,9 @@
       '<p class="ce-disclaimer">' +
       escapeHtml(data.disclaimer || "Не является ИИР.") +
       "</p>";
+    if (window.SvgLupa && typeof window.SvgLupa.scan === "function") {
+      window.SvgLupa.scan(root);
+    }
   }
 
   if (document.readyState === "loading") {
