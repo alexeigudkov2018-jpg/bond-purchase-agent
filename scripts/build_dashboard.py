@@ -52,6 +52,8 @@ CREDIT_EQUITY_JS = ROOT / "credit-equity.js"
 CREDIT_EQUITY_CSS = ROOT / "credit-equity.css"
 INDICES_STOCKS_JS = ROOT / "indices-stocks.js"
 INDICES_STOCKS_CSS = ROOT / "indices-stocks.css"
+ZWEIG_RF_JS = ROOT / "zweig-rf.js"
+ZWEIG_RF_CSS = ROOT / "zweig-rf.css"
 
 # RRG Multi-TF Confluence — 9 отраслей МОЕХ vs IMOEX (аналог IRUS на TV).
 RRG_SECTORS = (
@@ -2486,6 +2488,7 @@ def build_payload() -> dict:
         "riskLadder": build_risk_ladder_for_dashboard(),
         "creditEquity": build_credit_equity_for_dashboard(),
         "indicesStocks": build_indices_stocks_for_dashboard(),
+        "zweigRf": build_zweig_rf_for_dashboard(),
         "almanac_diff": parse_almanac_diff(),
         "almanac_compare": build_almanac_compare(series, bars, kpi, stovall, sr_moex),
         "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией.",
@@ -2846,6 +2849,31 @@ def _inline_indices_stocks_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def build_zweig_rf_for_dashboard() -> dict:
+    from scripts.zweig_rf import build_zweig_payload, write_zweig_json
+
+    payload = build_zweig_payload()
+    try:
+        write_zweig_json(payload)
+    except OSError:
+        pass
+    return payload
+
+
+def _inline_zweig_rf_assets() -> tuple[str, str]:
+    if not ZWEIG_RF_CSS.exists() or not ZWEIG_RF_JS.exists():
+        raise FileNotFoundError("нет zweig-rf.css / zweig-rf.js")
+    css = ZWEIG_RF_CSS.read_text(encoding="utf-8")
+    js = ZWEIG_RF_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* ZWEIG_RF_CSS_BEGIN */\n{css}\n/* ZWEIG_RF_CSS_END */"
+    js_block = (
+        "<!-- ZWEIG_RF_SCRIPT_BEGIN -->\n<script>\n"
+        f"{js}\n</script>\n<!-- ZWEIG_RF_SCRIPT_END -->"
+    )
+    return css_block, js_block
+
+
 def _rrg_align_closes(
     own: dict[str, float], dates: list[str]
 ) -> tuple[list[float | None], int]:
@@ -2999,6 +3027,7 @@ def build() -> None:
     rl_css, rl_js = _inline_risk_ladder_assets()
     ce_css, ce_js = _inline_credit_equity_assets()
     is_css, is_js = _inline_indices_stocks_assets()
+    zw_css, zw_js = _inline_zweig_rf_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
         .replace("__LWC_SCRIPT__", _inline_lwc_script())
@@ -3028,6 +3057,8 @@ def build() -> None:
         .replace("__CREDIT_EQUITY_SCRIPT__", ce_js)
         .replace("__INDICES_STOCKS_CSS__", is_css)
         .replace("__INDICES_STOCKS_SCRIPT__", is_js)
+        .replace("__ZWEIG_RF_CSS__", zw_css)
+        .replace("__ZWEIG_RF_SCRIPT__", zw_js)
     )
     # Единый автономный HTML для localhost и GitHub Pages.
     OUT.write_text(html, encoding="utf-8")
@@ -3059,7 +3090,9 @@ def build() -> None:
         f"credit_js={CREDIT_EQUITY_JS.stat().st_size} "
         f"credit_verdict={((payload.get('creditEquity') or {}).get('verdict') or {}).get('title')} "
         f"indices_stocks_js={INDICES_STOCKS_JS.stat().st_size} "
-        f"is_as_of={(payload.get('indicesStocks') or {}).get('as_of')}"
+        f"is_as_of={(payload.get('indicesStocks') or {}).get('as_of')} "
+        f"zweig_js={ZWEIG_RF_JS.stat().st_size} "
+        f"zweig_verdict={((payload.get('zweigRf') or {}).get('verdict') or {}).get('title')}"
     )
     _publish_github_pages_best_effort()
 
@@ -3754,6 +3787,7 @@ __RRG_AGENT_CSS__
 __RISK_LADDER_CSS__
 __CREDIT_EQUITY_CSS__
 __INDICES_STOCKS_CSS__
+__ZWEIG_RF_CSS__
 </style>
 </head>
 <body>
@@ -3779,6 +3813,7 @@ __INDICES_STOCKS_CSS__
   <button type="button" data-tab="risk">10. Лестница рисков</button>
   <button type="button" data-tab="credit">11. Кредит vs акции</button>
   <button type="button" data-tab="indices">12. Индексы и акции</button>
+  <button type="button" data-tab="zweig">13. Цвейг · ширина/деньги</button>
 </nav>
 
 <section class="panel" id="tab-candles">
@@ -4707,6 +4742,21 @@ __INDICES_STOCKS_CSS__
 </section>
 <!-- INDICES_STOCKS_TAB_END -->
 
+<!-- ZWEIG_RF_TAB_BEGIN -->
+<section class="panel" id="tab-zweig">
+  <div class="zw-board">
+    <div class="zw-head">
+      <h2>Цвейг · ширина и деньги (адаптация под РФ)</h2>
+      <p class="hint">
+        Breadth Thrust по акциям терминала + «не спорь с ЦБ» (ставка / ОФЗ / USD) + tape IMOEX.
+        Логика Martin Zweig, данные МОЕХ/ЦБ — не оригинал US Super Model. Не совет.
+      </p>
+    </div>
+    <div id="zwRoot"></div>
+  </div>
+</section>
+<!-- ZWEIG_RF_TAB_END -->
+
 <section class="panel" id="tab-bonds">
   <div class="board ba-board">
     <div class="ba-head">
@@ -4812,6 +4862,7 @@ const DATA = Object.assign({
   riskLadder: null,
   creditEquity: null,
   indicesStocks: null,
+  zweigRf: null,
   almanac_diff: { file: "", rows: [] },
   almanac_compare: { file: "", rows: [] },
   disclaimer: "",
@@ -9957,6 +10008,7 @@ __RRG_AGENT_SCRIPT__
 __RISK_LADDER_SCRIPT__
 __CREDIT_EQUITY_SCRIPT__
 __INDICES_STOCKS_SCRIPT__
+__ZWEIG_RF_SCRIPT__
 </body>
 </html>
 """
