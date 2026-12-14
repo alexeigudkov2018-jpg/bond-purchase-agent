@@ -54,6 +54,8 @@ INDICES_STOCKS_JS = ROOT / "indices-stocks.js"
 INDICES_STOCKS_CSS = ROOT / "indices-stocks.css"
 ZWEIG_RF_JS = ROOT / "zweig-rf.js"
 ZWEIG_RF_CSS = ROOT / "zweig-rf.css"
+BULLISH_PERCENT_JS = ROOT / "bullish-percent.js"
+BULLISH_PERCENT_CSS = ROOT / "bullish-percent.css"
 
 # RRG Multi-TF Confluence — 9 отраслей МОЕХ vs IMOEX (аналог IRUS на TV).
 RRG_SECTORS = (
@@ -2489,6 +2491,7 @@ def build_payload() -> dict:
         "creditEquity": build_credit_equity_for_dashboard(),
         "indicesStocks": build_indices_stocks_for_dashboard(),
         "zweigRf": build_zweig_rf_for_dashboard(),
+        "bullishPercent": build_bullish_percent_for_dashboard(),
         "almanac_diff": parse_almanac_diff(),
         "almanac_compare": build_almanac_compare(series, bars, kpi, stovall, sr_moex),
         "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией.",
@@ -2874,6 +2877,31 @@ def _inline_zweig_rf_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def build_bullish_percent_for_dashboard() -> dict:
+    from scripts.bullish_percent import build_bpi_payload, write_bpi_json
+
+    payload = build_bpi_payload()
+    try:
+        write_bpi_json(payload)
+    except OSError:
+        pass
+    return payload
+
+
+def _inline_bullish_percent_assets() -> tuple[str, str]:
+    if not BULLISH_PERCENT_CSS.exists() or not BULLISH_PERCENT_JS.exists():
+        raise FileNotFoundError("нет bullish-percent.css / bullish-percent.js")
+    css = BULLISH_PERCENT_CSS.read_text(encoding="utf-8")
+    js = BULLISH_PERCENT_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* BULLISH_PERCENT_CSS_BEGIN */\n{css}\n/* BULLISH_PERCENT_CSS_END */"
+    js_block = (
+        "<!-- BULLISH_PERCENT_SCRIPT_BEGIN -->\n<script>\n"
+        f"{js}\n</script>\n<!-- BULLISH_PERCENT_SCRIPT_END -->"
+    )
+    return css_block, js_block
+
+
 def _rrg_align_closes(
     own: dict[str, float], dates: list[str]
 ) -> tuple[list[float | None], int]:
@@ -3028,6 +3056,7 @@ def build() -> None:
     ce_css, ce_js = _inline_credit_equity_assets()
     is_css, is_js = _inline_indices_stocks_assets()
     zw_css, zw_js = _inline_zweig_rf_assets()
+    bp_css, bp_js = _inline_bullish_percent_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
         .replace("__LWC_SCRIPT__", _inline_lwc_script())
@@ -3059,6 +3088,8 @@ def build() -> None:
         .replace("__INDICES_STOCKS_SCRIPT__", is_js)
         .replace("__ZWEIG_RF_CSS__", zw_css)
         .replace("__ZWEIG_RF_SCRIPT__", zw_js)
+        .replace("__BULLISH_PERCENT_CSS__", bp_css)
+        .replace("__BULLISH_PERCENT_SCRIPT__", bp_js)
     )
     # Единый автономный HTML для localhost и GitHub Pages.
     OUT.write_text(html, encoding="utf-8")
@@ -3092,7 +3123,9 @@ def build() -> None:
         f"indices_stocks_js={INDICES_STOCKS_JS.stat().st_size} "
         f"is_as_of={(payload.get('indicesStocks') or {}).get('as_of')} "
         f"zweig_js={ZWEIG_RF_JS.stat().st_size} "
-        f"zweig_verdict={((payload.get('zweigRf') or {}).get('verdict') or {}).get('title')}"
+        f"zweig_verdict={((payload.get('zweigRf') or {}).get('verdict') or {}).get('title')} "
+        f"bpi_js={BULLISH_PERCENT_JS.stat().st_size} "
+        f"bpi_verdict={((payload.get('bullishPercent') or {}).get('verdict') or {}).get('title')}"
     )
     _publish_github_pages_best_effort()
 
@@ -3788,6 +3821,7 @@ __RISK_LADDER_CSS__
 __CREDIT_EQUITY_CSS__
 __INDICES_STOCKS_CSS__
 __ZWEIG_RF_CSS__
+__BULLISH_PERCENT_CSS__
 </style>
 </head>
 <body>
@@ -3814,6 +3848,7 @@ __ZWEIG_RF_CSS__
   <button type="button" data-tab="credit">11. Кредит vs акции</button>
   <button type="button" data-tab="indices">12. Индексы и акции</button>
   <button type="button" data-tab="zweig">13. Цвейг · ширина/деньги</button>
+  <button type="button" data-tab="bpi">14. BPI · бычий %</button>
 </nav>
 
 <section class="panel" id="tab-candles">
@@ -4756,6 +4791,21 @@ __ZWEIG_RF_CSS__
   </div>
 </section>
 <!-- ZWEIG_RF_TAB_END -->
+
+<!-- BULLISH_PERCENT_TAB_BEGIN -->
+<section class="panel" id="tab-bpi">
+  <div class="bp-board">
+    <div class="bp-head">
+      <h2>BPI · индекс бычьего процента по секторам</h2>
+      <p class="hint">
+        Доля акций на P&F-покупке (StockCharts-логика) для рынка, эшелонов и 9 секторов МОЕХ.
+        Шесть режимов: алерты / подтверждения / коррекции. A/D Цвейга отложено. Не совет.
+      </p>
+    </div>
+    <div id="bpRoot"></div>
+  </div>
+</section>
+<!-- BULLISH_PERCENT_TAB_END -->
 
 <section class="panel" id="tab-bonds">
   <div class="board ba-board">
@@ -10009,6 +10059,7 @@ __RISK_LADDER_SCRIPT__
 __CREDIT_EQUITY_SCRIPT__
 __INDICES_STOCKS_SCRIPT__
 __ZWEIG_RF_SCRIPT__
+__BULLISH_PERCENT_SCRIPT__
 </body>
 </html>
 """
