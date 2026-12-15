@@ -189,11 +189,11 @@ EQUITY_UNIVERSE = (
 TICKER_FETCH_ALIASES = {
     "FIVE": ("FIVE", "X5"),
     "SURG": ("SURG", "SNGS"),
-    # Нефть BR на FORTS — вечный тикер часто пустой; берём ближайшие месячные.
-    "BR": ("BR", "BRG7", "BRH7", "BRF7", "BRN7", "BRZ6", "BRZ7"),
+    # Нефть BR на FORTS — вечный тикер пустой; фронт-месяц + соседние (код меняется).
+    "BR": ("BRF7", "BRG7", "BRH7", "BRJ7", "BRK7", "BRM7", "BRN7", "BR", "BRZ7", "BRZ6"),
     # Платина/палладий: вечные иногда отваливаются на ISS — запасные коды.
-    "PLTRUBF": ("PLTRUBF", "PLT", "PLTm"),
-    "PLDRUBF": ("PLDRUBF", "PLD", "PLDm"),
+    "PLTRUBF": ("PLTRUBF", "PLT", "PLTm", "PLTF7", "PLTG7", "PLTH7"),
+    "PLDRUBF": ("PLDRUBF", "PLD", "PLDm", "PLDF7", "PLDG7", "PLDH7"),
     # Образец терминала подписывает RGBITR10Y; SECID на ISS — RUGBITR10Y.
     "RGBITR10Y": ("RGBITR10Y", "RUGBITR10Y"),
 }
@@ -358,6 +358,9 @@ def _json_blob(payload) -> str:
 def _is_index_series_name(name: str) -> bool:
     if not name:
         return False
+    # Акция «MOEX» (МосБиржа) — не индексный ряд, несмотря на префикс.
+    if name in EQUITY_UNIVERSE:
+        return False
     if name in INDEX_UNIVERSE or name in FULL_HISTORY_TICKERS:
         return True
     if name.startswith("MOEX") or name.startswith("RUGBITR") or name in {
@@ -367,6 +370,16 @@ def _is_index_series_name(name: str) -> bool:
     return any(name == code for code, _label in SECTOR_INDICES) or any(
         name == code for code, _label in STOVALL_SECTORS
     )
+
+
+def _is_forts_secid(secid: str) -> bool:
+    """FORTS: вечные металлы/FX/нефть и их месячные алиасы (BRF7, …)."""
+    if secid in METAL_UNIVERSE or secid in FX_UNIVERSE or secid in OIL_UNIVERSE:
+        return True
+    for canon in (*METAL_UNIVERSE, *FX_UNIVERSE, *OIL_UNIVERSE):
+        if secid in TICKER_FETCH_ALIASES.get(canon, ()):
+            return True
+    return False
 
 
 def load_index_series() -> dict[str, dict[str, float]]:
@@ -1441,7 +1454,7 @@ def _iss_history_urls(secid: str) -> list[str]:
             f"https://iss.moex.com/iss/history/engines/stock/markets/index/boards/SNDX/securities/{secid}.json?{window}",
             f"https://iss.moex.com/iss/history/engines/stock/markets/index/boards/RTSI/securities/{secid}.json?{window}",
         ]
-    if secid in METAL_UNIVERSE or secid in FX_UNIVERSE or secid in OIL_UNIVERSE:
+    if _is_forts_secid(secid):
         return [
             f"https://iss.moex.com/iss/history/engines/futures/markets/forts/boards/RFUD/securities/{secid}.json?{window}",
             f"https://iss.moex.com/iss/history/engines/futures/markets/forts/securities/{secid}.json?{window}",
@@ -1517,10 +1530,10 @@ def _iss_candle_url(secid: str, *, full_history: bool = False, start: int = 0) -
         f"interval=24&from={start_date}&till={end.isoformat()}"
         f"&start={max(0, int(start))}&iss.meta=off"
     )
+    if _is_forts_secid(secid):
+        return f"https://iss.moex.com/iss/engines/futures/markets/forts/securities/{secid}/candles.json?{window}"
     if _is_index_series_name(secid) or secid.startswith("RUGBITR"):
         return f"https://iss.moex.com/iss/engines/stock/markets/index/securities/{secid}/candles.json?{window}"
-    if secid in METAL_UNIVERSE or secid in FX_UNIVERSE or secid in OIL_UNIVERSE:
-        return f"https://iss.moex.com/iss/engines/futures/markets/forts/securities/{secid}/candles.json?{window}"
     return (
         f"https://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR/securities/{secid}/candles.json?{window}"
     )
