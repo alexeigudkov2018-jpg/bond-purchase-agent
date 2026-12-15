@@ -1,5 +1,5 @@
 {
-  "asof": "2026-12-08",
+  "asof": "2026-12-15",
   "broker": {
     "id": "alfa",
     "name": "Альфа 2030",
@@ -35,16 +35,16 @@
   "turnover": {
     "metric": "среднее дневного оборота VALUE",
     "sessions": [
-      "2026-11-24",
-      "2026-11-25",
-      "2026-11-26",
-      "2026-11-27",
-      "2026-11-30",
       "2026-12-01",
       "2026-12-02",
       "2026-12-03",
       "2026-12-04",
-      "2026-12-07"
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09",
+      "2026-12-10",
+      "2026-12-11",
+      "2026-12-14"
     ],
     "session_count": 10,
     "missing_day": "0 ₽, день входит в среднее",
@@ -58,9 +58,9 @@
       "slot_title": "ОФЗ",
       "bucket": "ofz",
       "verdict": "брать",
-      "secid": "SU26246RMFS7",
-      "isin": "RU000A108EE1",
-      "shortname": "ОФЗ 26246",
+      "secid": "SU26244RMFS2",
+      "isin": "RU000A1074G2",
+      "shortname": "ОФЗ 26244",
       "issuer": "Минфин России",
       "rating": null,
       "rating_agency": null,
@@ -69,39 +69,39 @@
       "rating_source": null,
       "rating_confirmed": false,
       "sector": null,
-      "qty": 67,
+      "qty": 68,
       "lot": 1,
       "face": 1000.0,
       "initial_face": 1000.0,
-      "price_pct": 78.745,
+      "price_pct": 78.41,
       "price_source": "MOEX ISS последняя сделка LAST",
-      "price_asof": "2026-12-08 17:01:41",
-      "nkd": 25.32,
-      "dirty": 812.77,
-      "position_sum": 54455.59,
-      "commission": 158.47,
-      "debit": 54614.06,
-      "ytm": 17.2396,
+      "price_asof": "2026-12-15 17:04:04",
+      "nkd": 25.89,
+      "dirty": 809.99,
+      "position_sum": 55079.32,
+      "commission": 160.28,
+      "debit": 55239.6,
+      "ytm": 17.121,
       "ytm_source": "MOEX ISS marketdata_yields.EFFECTIVEYIELD",
-      "ytm_cashflow": 17.2299,
-      "ytm_after_tax": 14.9645,
+      "ytm_cashflow": 17.1102,
+      "ytm_after_tax": 14.8672,
       "ytm_after_tax_method": "IRR фактических дат купонов, НДФЛ 13% с каждого купона и с дисконта к номиналу на погашении; премия к номиналу налогом не компенсируется",
-      "naive_ytm_after_13": 14.9985,
-      "duration_days": 1905.0,
-      "duration_years": 5.219,
-      "years": 9.26,
-      "maturity": "2036-03-12",
+      "naive_ytm_after_13": 14.8953,
+      "duration_days": 1713.0,
+      "duration_years": 4.693,
+      "years": 7.25,
+      "maturity": "2034-03-15",
       "g_spread_bp": null,
       "moex_g_spread_bp": null,
       "score": null,
-      "coupon_percent": 12.0,
+      "coupon_percent": 11.25,
       "coupon_label": "полугодовой",
-      "annual_coupon": 120.0,
-      "current_yield": 15.24,
-      "annual_coupon_position": 8040.0,
-      "avg_turnover": 880826165.28,
-      "median_turnover": 827057217.62,
-      "dohod_median_turnover": 805220000.0,
+      "annual_coupon": 112.5,
+      "current_yield": 14.35,
+      "annual_coupon_position": 7650.0,
+      "avg_turnover": 655034588.52,
+      "median_turnover": 248772920.71,
+      "dohod_median_turnover": 210900000.0,
       "screener_rating": null,
       "screener_quality": null,
       "screener_credit_quality": null,
@@ -113,250 +113,119 @@
       "bondization_note": "амортизация и оферта в графике MOEX bondization не найдены, номинал равен начальному",
       "coupon_schedule": [
         {
+          "date": "2024-03-27",
+          "amount": 47.47
+        },
+        {
           "date": "2024-09-25",
-          "amount": 43.73
+          "amount": 56.1
         },
         {
           "date": "2025-03-26",
-          "amount": 59.84
+          "amount": 56.1
         },
         {
           "date": "2025-09-24",
-          "amount": 59.84
+          "amount": 56.1
         },
         {
           "date": "2026-03-25",
-          "amount": 59.84
+          "amount": 56.1
         },
         {
           "date": "2026-09-23",
-          "amount": 59.84
+          "amount": 56.1
         },
         {
           "date": "2027-03-24",
-          "amount": 59.84
+          "amount": 56.1
         },
         {
           "date": "2027-09-22",
-          "amount": 59.84
+          "amount": 56.1
         },
         {
           "date": "2028-03-22",
-          "amount": 59.84
+          "amount": 56.1
         },
         {
           "date": "2028-09-20",
-          "amount": 59.84
+          "amount": 56.1
         },
         {
           "date": "2029-03-21",
-          "amount": 59.84
+          "amount": 56.1
         },
         {
           "date": "2029-09-19",
-          "amount": 59.84
+          "amount": 56.1
         },
         {
           "date": "2030-03-20",
-          "amount": 59.84
+          "amount": 56.1
         },
         {
           "date": "2030-09-18",
-          "amount": 59.84
+          "amount": 56.1
         },
         {
           "date": "2031-03-19",
-          "amount": 59.84
+          "amount": 56.1
         },
         {
           "date": "2031-09-17",
-          "amount": 59.84
+          "amount": 56.1
         },
         {
           "date": "2032-03-17",
-          "amount": 59.84
+          "amount": 56.1
         },
         {
           "date": "2032-09-15",
-          "amount": 59.84
+          "amount": 56.1
         },
         {
           "date": "2033-03-16",
-          "amount": 59.84
+          "amount": 56.1
         },
         {
           "date": "2033-09-14",
-          "amount": 59.84
+          "amount": 56.1
         },
         {
           "date": "2034-03-15",
-          "amount": 59.84
-        },
-        {
-          "date": "2034-09-13",
-          "amount": 59.84
-        },
-        {
-          "date": "2035-03-14",
-          "amount": 59.84
-        },
-        {
-          "date": "2035-09-12",
-          "amount": 59.84
-        },
-        {
-          "date": "2036-03-12",
-          "amount": 59.84
+          "amount": 56.1
         }
       ],
-      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQOB&code=SU26246RMFS7",
-      "card_url": null
-    },
-    {
-      "slot_id": "ofz",
-      "slot_title": "ОФЗ",
-      "bucket": "ofz",
-      "verdict": "брать",
-      "secid": "SU26249RMFS1",
-      "isin": "RU000A10BVC8",
-      "shortname": "ОФЗ 26249",
-      "issuer": "Минфин России",
-      "rating": null,
-      "rating_agency": null,
-      "rating_date": null,
-      "rating_outlook": null,
-      "rating_source": null,
-      "rating_confirmed": false,
-      "sector": null,
-      "qty": 62,
-      "lot": 1,
-      "face": 1000.0,
-      "initial_face": 1000.0,
-      "price_pct": 82.909,
-      "price_source": "MOEX ISS последняя сделка LAST",
-      "price_asof": "2026-12-08 17:01:47",
-      "nkd": 50.63,
-      "dirty": 879.72,
-      "position_sum": 54542.64,
-      "commission": 158.72,
-      "debit": 54701.36,
-      "ytm": 16.3621,
-      "ytm_source": "MOEX ISS marketdata_yields.EFFECTIVEYIELD",
-      "ytm_cashflow": 16.3498,
-      "ytm_after_tax": 14.0669,
-      "ytm_after_tax_method": "IRR фактических дат купонов, НДФЛ 13% с каждого купона и с дисконта к номиналу на погашении; премия к номиналу налогом не компенсируется",
-      "naive_ytm_after_13": 14.235,
-      "duration_days": 1425.0,
-      "duration_years": 3.904,
-      "years": 5.52,
-      "maturity": "2032-06-16",
-      "g_spread_bp": null,
-      "moex_g_spread_bp": null,
-      "score": null,
-      "coupon_percent": 11.0,
-      "coupon_label": "полугодовой",
-      "annual_coupon": 110.0,
-      "current_yield": 13.27,
-      "annual_coupon_position": 6820.0,
-      "avg_turnover": 872816118.57,
-      "median_turnover": 355360410.74,
-      "dohod_median_turnover": 614270000.0,
-      "screener_rating": null,
-      "screener_quality": null,
-      "screener_credit_quality": null,
-      "traded_days": 10,
-      "turnover_sessions": 10,
-      "flags": [],
-      "notes": [],
-      "reason": "большой купон, погашение в 2033–2036, под продажу в 2030–2032",
-      "bondization_note": "амортизация и оферта в графике MOEX bondization не найдены, номинал равен начальному",
-      "coupon_schedule": [
-        {
-          "date": "2025-12-24",
-          "amount": 54.85
-        },
-        {
-          "date": "2026-06-24",
-          "amount": 54.85
-        },
-        {
-          "date": "2026-12-23",
-          "amount": 54.85
-        },
-        {
-          "date": "2027-06-23",
-          "amount": 54.85
-        },
-        {
-          "date": "2027-12-22",
-          "amount": 54.85
-        },
-        {
-          "date": "2028-06-21",
-          "amount": 54.85
-        },
-        {
-          "date": "2028-12-20",
-          "amount": 54.85
-        },
-        {
-          "date": "2029-06-20",
-          "amount": 54.85
-        },
-        {
-          "date": "2029-12-19",
-          "amount": 54.85
-        },
-        {
-          "date": "2030-06-19",
-          "amount": 54.85
-        },
-        {
-          "date": "2030-12-18",
-          "amount": 54.85
-        },
-        {
-          "date": "2031-06-18",
-          "amount": 54.85
-        },
-        {
-          "date": "2031-12-17",
-          "amount": 54.85
-        },
-        {
-          "date": "2032-06-16",
-          "amount": 54.85
-        }
-      ],
-      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQOB&code=SU26249RMFS1",
+      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQOB&code=SU26244RMFS2",
       "card_url": null
     }
   ],
   "weights": {
-    "ytm": 16.8005,
-    "ytm_after_tax": 14.5153,
-    "duration_years": 4.561,
+    "ytm": 17.121,
+    "ytm_after_tax": 14.8672,
+    "duration_years": 4.693,
     "meets_target": true,
     "target": 16.0,
     "weight_base": "сумма позиций с НКД, без комиссии"
   },
   "target_ytm": 16.0,
   "cash": {
-    "spent_dirty": 108998.23,
-    "commission": 317.19,
-    "total_debit": 109315.42,
-    "remainder": 60684.58,
-    "remainder_pct": 0.357,
+    "spent_dirty": 55079.32,
+    "commission": 160.28,
+    "total_debit": 55239.6,
+    "remainder": 114760.4,
+    "remainder_pct": 0.6751,
     "unspent_alert": true,
-    "positions": 2,
-    "positions_short": false
+    "positions": 1,
+    "positions_short": true
   },
   "calendar": [
     {
       "month": "2026-12",
-      "ofz": 3400.7,
+      "ofz": 0.0,
       "corporate": 0.0,
-      "total": 3400.7
+      "total": 0.0
     },
     {
       "month": "2027-01",
@@ -372,9 +241,9 @@
     },
     {
       "month": "2027-03",
-      "ofz": 4009.28,
+      "ofz": 3814.8,
       "corporate": 0.0,
-      "total": 4009.28
+      "total": 3814.8
     },
     {
       "month": "2027-04",
@@ -390,9 +259,9 @@
     },
     {
       "month": "2027-06",
-      "ofz": 3400.7,
+      "ofz": 0.0,
       "corporate": 0.0,
-      "total": 3400.7
+      "total": 0.0
     },
     {
       "month": "2027-07",
@@ -408,9 +277,9 @@
     },
     {
       "month": "2027-09",
-      "ofz": 4009.28,
+      "ofz": 3814.8,
       "corporate": 0.0,
-      "total": 4009.28
+      "total": 3814.8
     },
     {
       "month": "2027-10",
@@ -437,12 +306,12 @@
       "rating_outlook": "Позитивный",
       "rating_source": "https://corpbonds.ru/org/303",
       "sector": "кредитная организация",
-      "years": 2.9,
+      "years": 2.89,
       "maturity": "2029-11-03",
-      "ytm": 17.8927,
-      "duration_years": 2.301,
-      "g_spread_bp": 257.3,
-      "moex_g_spread_bp": 238.0,
+      "ytm": 17.929,
+      "duration_years": 2.282,
+      "g_spread_bp": 238.0,
+      "moex_g_spread_bp": 249.0,
       "score": 10.0,
       "score_parts": [
         {
@@ -478,12 +347,12 @@
       ],
       "coupon_percent": 16.6,
       "coupon_label": "ежемесячный",
-      "avg_turnover": 93697642.52,
-      "median_turnover": 88394038.7,
+      "avg_turnover": 69421907.86,
+      "median_turnover": 59878035.95,
       "dohod_median_turnover": 0.0,
       "screener_rating": "AA",
       "screener_quality": 7.16,
-      "price": 100.05,
+      "price": 99.98,
       "flags": [],
       "notes": [],
       "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
@@ -492,9 +361,9 @@
       "card_url": "https://corpbonds.ru/bond/RU000A10GLD6"
     },
     {
-      "secid": "RU000A10C6P6",
-      "isin": "RU000A10C6P6",
-      "shortname": "АФБАНК1Р15",
+      "secid": "RU000A10FGX6",
+      "isin": "RU000A10FGX6",
+      "shortname": "АФБАНК1Р19",
       "issuer": "АО \"Авто Финанс Банк\"",
       "rating": "AA",
       "rating_agency": "АКРА",
@@ -502,12 +371,12 @@
       "rating_outlook": "Позитивный",
       "rating_source": "https://corpbonds.ru/org/303",
       "sector": "кредитная организация",
-      "years": 1.59,
-      "maturity": "2028-07-09",
-      "ytm": 17.1594,
-      "duration_years": 1.389,
-      "g_spread_bp": 235.7,
-      "moex_g_spread_bp": 238.0,
+      "years": 2.48,
+      "maturity": "2029-06-07",
+      "ytm": 17.8706,
+      "duration_years": 2.068,
+      "g_spread_bp": 240.8,
+      "moex_g_spread_bp": 261.0,
       "score": 10.0,
       "score_parts": [
         {
@@ -541,217 +410,20 @@
           "substituted": false
         }
       ],
-      "coupon_percent": 16.75,
+      "coupon_percent": 14.2,
       "coupon_label": "ежемесячный",
-      "avg_turnover": 14350842.8,
-      "median_turnover": 13739230.3,
-      "dohod_median_turnover": 7730000.0,
+      "avg_turnover": 58848386.66,
+      "median_turnover": 58785090.3,
+      "dohod_median_turnover": 11740000.0,
       "screener_rating": "AA",
       "screener_quality": 7.16,
-      "price": 101.13,
+      "price": 95.24,
       "flags": [],
       "notes": [],
       "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
       "status": "exception",
-      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10C6P6",
-      "card_url": "https://corpbonds.ru/bond/RU000A10C6P6"
-    },
-    {
-      "secid": "RU000A10D9K0",
-      "isin": "RU000A10D9K0",
-      "shortname": "АФБАНК1Р16",
-      "issuer": "АО \"Авто Финанс Банк\"",
-      "rating": "AA",
-      "rating_agency": "АКРА",
-      "rating_date": "2026-09-28",
-      "rating_outlook": "Позитивный",
-      "rating_source": "https://corpbonds.ru/org/303",
-      "sector": "кредитная организация",
-      "years": 1.19,
-      "maturity": "2028-02-14",
-      "ytm": 16.7875,
-      "duration_years": 1.074,
-      "g_spread_bp": 222.8,
-      "moex_g_spread_bp": 227.0,
-      "score": 10.0,
-      "score_parts": [
-        {
-          "criterion": "G-спред",
-          "points": 3.0,
-          "note": "G-спред от 200 до 600 б.п. включительно",
-          "substituted": false
-        },
-        {
-          "criterion": "Долг / кредитное качество",
-          "points": 3.0,
-          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
-          "substituted": true
-        },
-        {
-          "criterion": "Покрытие / качество эмитента",
-          "points": 2.0,
-          "note": "качество эмитента от 7 → 2 вместо покрытия процентов",
-          "substituted": true
-        },
-        {
-          "criterion": "Частота купона",
-          "points": 1.0,
-          "note": "ежемесячный купон",
-          "substituted": false
-        },
-        {
-          "criterion": "Свежесть рейтинга",
-          "points": 1.0,
-          "note": "рейтинг подтверждён или повышен за последние 12 месяцев",
-          "substituted": false
-        }
-      ],
-      "coupon_percent": 16.65,
-      "coupon_label": "ежемесячный",
-      "avg_turnover": 5782030.44,
-      "median_turnover": 5601318.05,
-      "dohod_median_turnover": 4920000.0,
-      "screener_rating": "AA",
-      "screener_quality": 7.16,
-      "price": 101.1,
-      "flags": [],
-      "notes": [],
-      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
-      "status": "exception",
-      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10D9K0",
-      "card_url": "https://corpbonds.ru/bond/RU000A10D9K0"
-    },
-    {
-      "secid": "RU000A10EQ34",
-      "isin": "RU000A10EQ34",
-      "shortname": "АФБАНК1Р18",
-      "issuer": "АО \"Авто Финанс Банк\"",
-      "rating": "AA",
-      "rating_agency": "АКРА",
-      "rating_date": "2026-09-28",
-      "rating_outlook": "Позитивный",
-      "rating_source": "https://corpbonds.ru/org/303",
-      "sector": "кредитная организация",
-      "years": 2.26,
-      "maturity": "2029-03-14",
-      "ytm": 16.827,
-      "duration_years": 1.921,
-      "g_spread_bp": 168.0,
-      "moex_g_spread_bp": 162.0,
-      "score": 9.0,
-      "score_parts": [
-        {
-          "criterion": "G-спред",
-          "points": 2.0,
-          "note": "G-спред от 130 до менее 200 б.п.",
-          "substituted": false
-        },
-        {
-          "criterion": "Долг / кредитное качество",
-          "points": 3.0,
-          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
-          "substituted": true
-        },
-        {
-          "criterion": "Покрытие / качество эмитента",
-          "points": 2.0,
-          "note": "качество эмитента от 7 → 2 вместо покрытия процентов",
-          "substituted": true
-        },
-        {
-          "criterion": "Частота купона",
-          "points": 1.0,
-          "note": "ежемесячный купон",
-          "substituted": false
-        },
-        {
-          "criterion": "Свежесть рейтинга",
-          "points": 1.0,
-          "note": "рейтинг подтверждён или повышен за последние 12 месяцев",
-          "substituted": false
-        }
-      ],
-      "coupon_percent": 14.75,
-      "coupon_label": "ежемесячный",
-      "avg_turnover": 6226342.85,
-      "median_turnover": 5329137.2,
-      "dohod_median_turnover": 8800000.0,
-      "screener_rating": "AA",
-      "screener_quality": 7.16,
-      "price": 98.28,
-      "flags": [],
-      "notes": [],
-      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
-      "status": "exception",
-      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10EQ34",
-      "card_url": "https://corpbonds.ru/bond/RU000A10EQ34"
-    },
-    {
-      "secid": "RU000A10BWC6",
-      "isin": "RU000A10BWC6",
-      "shortname": "iПозитивР3",
-      "issuer": "ПАО \"Группа Позитив\"",
-      "rating": "AA",
-      "rating_agency": "АКРА",
-      "rating_date": "2026-09-23",
-      "rating_outlook": "Стабильный",
-      "rating_source": "https://corpbonds.ru/org/407",
-      "sector": "Деятельность холдинговых компаний",
-      "years": 1.34,
-      "maturity": "2028-04-12",
-      "ytm": 16.4771,
-      "duration_years": 1.192,
-      "g_spread_bp": 182.7,
-      "moex_g_spread_bp": 184.0,
-      "score": 9.0,
-      "score_parts": [
-        {
-          "criterion": "G-спред",
-          "points": 2.0,
-          "note": "G-спред от 130 до менее 200 б.п.",
-          "substituted": false
-        },
-        {
-          "criterion": "Долг / кредитное качество",
-          "points": 3.0,
-          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
-          "substituted": true
-        },
-        {
-          "criterion": "Покрытие / качество эмитента",
-          "points": 2.0,
-          "note": "качество эмитента от 7 → 2 вместо покрытия процентов",
-          "substituted": true
-        },
-        {
-          "criterion": "Частота купона",
-          "points": 1.0,
-          "note": "ежемесячный купон",
-          "substituted": false
-        },
-        {
-          "criterion": "Свежесть рейтинга",
-          "points": 1.0,
-          "note": "рейтинг подтверждён или повышен за последние 12 месяцев",
-          "substituted": false
-        }
-      ],
-      "coupon_percent": 18.0,
-      "coupon_label": "ежемесячный",
-      "avg_turnover": 14982777.38,
-      "median_turnover": 12818538.0,
-      "dohod_median_turnover": 15180000.0,
-      "screener_rating": "A",
-      "screener_quality": 8.85,
-      "price": 103.19,
-      "flags": [],
-      "notes": [
-        "скринер ДОХОДЪ показывает A, карточка агентства — AA. Для окна срока взято агентство."
-      ],
-      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
-      "status": "exception",
-      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10BWC6",
-      "card_url": "https://corpbonds.ru/bond/RU000A10BWC6"
+      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10FGX6",
+      "card_url": "https://corpbonds.ru/bond/RU000A10FGX6"
     },
     {
       "secid": "RU000A10FZ16",
@@ -764,12 +436,12 @@
       "rating_outlook": "Стабильный",
       "rating_source": "https://corpbonds.ru/org/96",
       "sector": "Капиталовложения в ценные бумаги",
-      "years": 2.68,
+      "years": 2.66,
       "maturity": "2029-08-12",
-      "ytm": 18.4758,
-      "duration_years": 2.153,
-      "g_spread_bp": 319.5,
-      "moex_g_spread_bp": 310.0,
+      "ytm": 18.5311,
+      "duration_years": 2.134,
+      "g_spread_bp": 301.9,
+      "moex_g_spread_bp": 322.0,
       "score": 8.0,
       "score_parts": [
         {
@@ -805,12 +477,12 @@
       ],
       "coupon_percent": 17.05,
       "coupon_label": "ежемесячный",
-      "avg_turnover": 87920498.74,
-      "median_turnover": 77168926.75,
-      "dohod_median_turnover": 70980000.0,
+      "avg_turnover": 84541440.11,
+      "median_turnover": 63475958.8,
+      "dohod_median_turnover": 69380000.0,
       "screener_rating": "A",
       "screener_quality": 4.0,
-      "price": 99.94,
+      "price": 99.84,
       "flags": [],
       "notes": [
         "скринер ДОХОДЪ показывает A, карточка агентства — AA-. Для окна срока взято агентство."
@@ -821,160 +493,28 @@
       "card_url": "https://corpbonds.ru/bond/RU000A10FZ16"
     },
     {
-      "secid": "RU000A10DJH8",
-      "isin": "RU000A10DJH8",
-      "shortname": "ПКТ 2P1",
-      "issuer": "АО \"ПКТ\"",
-      "rating": "AA-",
-      "rating_agency": "Эксперт РА",
-      "rating_date": null,
-      "rating_outlook": null,
-      "rating_source": "https://corpbonds.ru/org/97",
-      "sector": "Транспортная обработка грузов",
-      "years": 2.94,
-      "maturity": "2029-11-15",
-      "ytm": 18.0717,
-      "duration_years": 2.373,
-      "g_spread_bp": 278.4,
-      "moex_g_spread_bp": 251.0,
-      "score": 7.5,
-      "score_parts": [
-        {
-          "criterion": "G-спред",
-          "points": 3.0,
-          "note": "G-спред от 200 до 600 б.п. включительно",
-          "substituted": false
-        },
-        {
-          "criterion": "Долг / кредитное качество",
-          "points": 3.0,
-          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
-          "substituted": true
-        },
-        {
-          "criterion": "Покрытие / качество эмитента",
-          "points": 1.0,
-          "note": "качество эмитента от 5 до менее 7 → 1",
-          "substituted": true
-        },
-        {
-          "criterion": "Частота купона",
-          "points": 0.5,
-          "note": "квартальный купон",
-          "substituted": false
-        },
-        {
-          "criterion": "Свежесть рейтинга",
-          "points": 0.0,
-          "note": "балл за рейтинг не начислен: нет подтверждения агентства за 12 месяцев",
-          "substituted": false
-        }
-      ],
-      "coupon_percent": 15.99,
-      "coupon_label": "квартальный",
-      "avg_turnover": 5785792.37,
-      "median_turnover": 5513093.95,
-      "dohod_median_turnover": 7040000.0,
-      "screener_rating": "A",
-      "screener_quality": 6.42,
-      "price": 97.78,
-      "flags": [],
-      "notes": [
-        "скринер ДОХОДЪ показывает A, карточка агентства — AA-. Для окна срока взято агентство."
-      ],
-      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
-      "status": "exception",
-      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10DJH8",
-      "card_url": "https://corpbonds.ru/bond/RU000A10DJH8"
-    },
-    {
-      "secid": "RU000A10BK17",
-      "isin": "RU000A10BK17",
-      "shortname": "Газпн3P15R",
-      "issuer": "ПАО \"Газпром нефть\"",
-      "rating": "AAA",
-      "rating_agency": "АКРА",
-      "rating_date": "2026-04-02",
-      "rating_outlook": "Стабильный",
-      "rating_source": "https://corpbonds.ru/org/125",
-      "sector": "Торговля оптовая твердым, жидким и газообразным топливом и подобными продуктами",
-      "years": 3.34,
-      "maturity": "2030-04-11",
-      "ytm": 16.491,
-      "duration_years": 3.195,
-      "g_spread_bp": 59.9,
-      "moex_g_spread_bp": 51.0,
-      "score": 7.0,
-      "score_parts": [
-        {
-          "criterion": "G-спред",
-          "points": 0.0,
-          "note": "G-спред менее 80 б.п.",
-          "substituted": false
-        },
-        {
-          "criterion": "Долг / кредитное качество",
-          "points": 3.0,
-          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
-          "substituted": true
-        },
-        {
-          "criterion": "Покрытие / качество эмитента",
-          "points": 2.0,
-          "note": "качество эмитента от 7 → 2 вместо покрытия процентов",
-          "substituted": true
-        },
-        {
-          "criterion": "Частота купона",
-          "points": 1.0,
-          "note": "ежемесячный купон",
-          "substituted": false
-        },
-        {
-          "criterion": "Свежесть рейтинга",
-          "points": 1.0,
-          "note": "рейтинг подтверждён или повышен за последние 12 месяцев",
-          "substituted": false
-        }
-      ],
-      "coupon_percent": 2.0,
-      "coupon_label": "ежемесячный",
-      "avg_turnover": 48355501.81,
-      "median_turnover": 49222112.5,
-      "dohod_median_turnover": 44190000.0,
-      "screener_rating": "AA",
-      "screener_quality": 7.62,
-      "price": 65.25,
-      "flags": [],
-      "notes": [],
-      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
-      "status": "exception",
-      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10BK17",
-      "card_url": "https://corpbonds.ru/bond/RU000A10BK17"
-    },
-    {
       "secid": "RU000A10ETQ6",
       "isin": "RU000A10ETQ6",
       "shortname": "ПСБ 4P-02",
       "issuer": "ПАО \"Банк ПСБ\"",
       "rating": "AAA",
-      "rating_agency": "АКРА",
-      "rating_date": "2026-08-28",
+      "rating_agency": "Эксперт РА",
+      "rating_date": "2026-12-01",
       "rating_outlook": "Стабильный",
       "rating_source": "https://corpbonds.ru/org/94",
       "sector": "кредитная организация",
-      "years": 2.31,
+      "years": 2.29,
       "maturity": "2029-03-29",
-      "ytm": 15.8825,
-      "duration_years": 1.953,
-      "g_spread_bp": 71.5,
-      "moex_g_spread_bp": 65.0,
-      "score": 7.0,
+      "ytm": 16.3036,
+      "duration_years": 1.956,
+      "g_spread_bp": 92.6,
+      "moex_g_spread_bp": 115.0,
+      "score": 8.0,
       "score_parts": [
         {
           "criterion": "G-спред",
-          "points": 0.0,
-          "note": "G-спред менее 80 б.п.",
+          "points": 1.0,
+          "note": "G-спред от 80 до менее 130 б.п.",
           "substituted": false
         },
         {
@@ -1004,12 +544,12 @@
       ],
       "coupon_percent": 14.05,
       "coupon_label": "ежемесячный",
-      "avg_turnover": 35095577.31,
-      "median_turnover": 16695671.55,
-      "dohod_median_turnover": 21430000.0,
+      "avg_turnover": 63528691.49,
+      "median_turnover": 51749254.4,
+      "dohod_median_turnover": 24980000.0,
       "screener_rating": "AA",
       "screener_quality": 7.76,
-      "price": 98.49,
+      "price": 97.8,
       "flags": [],
       "notes": [],
       "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
@@ -1018,87 +558,22 @@
       "card_url": "https://corpbonds.ru/bond/RU000A10ETQ6"
     },
     {
-      "secid": "RU000A10C8T4",
-      "isin": "RU000A10C8T4",
-      "shortname": "СибурХ1Р07",
-      "issuer": "ПАО \"СИБУР Холдинг\"",
-      "rating": "AAA",
-      "rating_agency": "АКРА",
-      "rating_date": "2026-08-18",
-      "rating_outlook": "Стабильный",
-      "rating_source": "https://corpbonds.ru/org/219",
-      "sector": "Производство нефтепродуктов",
-      "years": 2.18,
-      "maturity": "2029-02-11",
-      "ytm": 15.8066,
-      "duration_years": 1.877,
-      "g_spread_bp": 68.8,
-      "moex_g_spread_bp": 65.0,
-      "score": 7.0,
-      "score_parts": [
-        {
-          "criterion": "G-спред",
-          "points": 0.0,
-          "note": "G-спред менее 80 б.п.",
-          "substituted": false
-        },
-        {
-          "criterion": "Долг / кредитное качество",
-          "points": 3.0,
-          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
-          "substituted": true
-        },
-        {
-          "criterion": "Покрытие / качество эмитента",
-          "points": 2.0,
-          "note": "качество эмитента от 7 → 2 вместо покрытия процентов",
-          "substituted": true
-        },
-        {
-          "criterion": "Частота купона",
-          "points": 1.0,
-          "note": "ежемесячный купон",
-          "substituted": false
-        },
-        {
-          "criterion": "Свежесть рейтинга",
-          "points": 1.0,
-          "note": "рейтинг подтверждён или повышен за последние 12 месяцев",
-          "substituted": false
-        }
-      ],
-      "coupon_percent": 13.95,
-      "coupon_label": "ежемесячный",
-      "avg_turnover": 44783031.0,
-      "median_turnover": 25238501.35,
-      "dohod_median_turnover": 38820000.0,
-      "screener_rating": "AA",
-      "screener_quality": 7.91,
-      "price": 98.5,
-      "flags": [],
-      "notes": [],
-      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
-      "status": "exception",
-      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10C8T4",
-      "card_url": "https://corpbonds.ru/bond/RU000A10C8T4"
-    },
-    {
-      "secid": "RU000A10FJR2",
-      "isin": "RU000A10FJR2",
-      "shortname": "ПСБ 4Р-06",
+      "secid": "RU000A10CP78",
+      "isin": "RU000A10CP78",
+      "shortname": "ПСБ 4P-01",
       "issuer": "ПАО \"Банк ПСБ\"",
       "rating": "AAA",
-      "rating_agency": "АКРА",
-      "rating_date": "2026-08-28",
+      "rating_agency": "Эксперт РА",
+      "rating_date": "2026-12-01",
       "rating_outlook": "Стабильный",
       "rating_source": "https://corpbonds.ru/org/94",
       "sector": "кредитная организация",
-      "years": 2.02,
-      "maturity": "2028-12-16",
-      "ytm": 15.4278,
-      "duration_years": 1.759,
-      "g_spread_bp": 38.6,
-      "moex_g_spread_bp": 36.0,
+      "years": 1.72,
+      "maturity": "2028-09-05",
+      "ytm": 15.6372,
+      "duration_years": 1.529,
+      "g_spread_bp": 58.2,
+      "moex_g_spread_bp": 92.0,
       "score": 7.0,
       "score_parts": [
         {
@@ -1132,150 +607,20 @@
           "substituted": false
         }
       ],
-      "coupon_percent": 14.2,
+      "coupon_percent": 14.25,
       "coupon_label": "ежемесячный",
-      "avg_turnover": 9424172.6,
-      "median_turnover": 7047539.0,
-      "dohod_median_turnover": 3890000.0,
+      "avg_turnover": 15305948.84,
+      "median_turnover": 15148708.35,
+      "dohod_median_turnover": 6010000.0,
       "screener_rating": "AA",
       "screener_quality": 7.76,
-      "price": 99.59,
+      "price": 99.44,
       "flags": [],
       "notes": [],
       "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
       "status": "exception",
-      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10FJR2",
-      "card_url": "https://corpbonds.ru/bond/RU000A10FJR2"
-    },
-    {
-      "secid": "RU000A10CMT9",
-      "isin": "RU000A10CMT9",
-      "shortname": "ЯНДЕКС1Р2",
-      "issuer": "МКПАО \"ЯНДЕКС\"",
-      "rating": "AAA",
-      "rating_agency": "АКРА",
-      "rating_date": "2026-12-07",
-      "rating_outlook": "Стабильный",
-      "rating_source": "https://corpbonds.ru/org/565",
-      "sector": "Деятельность холдинговых компаний",
-      "years": 1.22,
-      "maturity": "2028-02-26",
-      "ytm": 15.1492,
-      "duration_years": 1.123,
-      "g_spread_bp": 55.2,
-      "moex_g_spread_bp": 58.0,
-      "score": 7.0,
-      "score_parts": [
-        {
-          "criterion": "G-спред",
-          "points": 0.0,
-          "note": "G-спред менее 80 б.п.",
-          "substituted": false
-        },
-        {
-          "criterion": "Долг / кредитное качество",
-          "points": 3.0,
-          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
-          "substituted": true
-        },
-        {
-          "criterion": "Покрытие / качество эмитента",
-          "points": 2.0,
-          "note": "качество эмитента от 7 → 2 вместо покрытия процентов",
-          "substituted": true
-        },
-        {
-          "criterion": "Частота купона",
-          "points": 1.0,
-          "note": "ежемесячный купон",
-          "substituted": false
-        },
-        {
-          "criterion": "Свежесть рейтинга",
-          "points": 1.0,
-          "note": "рейтинг подтверждён или повышен за последние 12 месяцев",
-          "substituted": false
-        }
-      ],
-      "coupon_percent": 13.5,
-      "coupon_label": "ежемесячный",
-      "avg_turnover": 8937713.45,
-      "median_turnover": 6496212.6,
-      "dohod_median_turnover": 10230000.0,
-      "screener_rating": "AA",
-      "screener_quality": 7.47,
-      "price": 99.24,
-      "flags": [],
-      "notes": [],
-      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
-      "status": "exception",
-      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10CMT9",
-      "card_url": "https://corpbonds.ru/bond/RU000A10CMT9"
-    },
-    {
-      "secid": "RU000A10F7R7",
-      "isin": "RU000A10F7R7",
-      "shortname": "Сбер Sb56R",
-      "issuer": "ПАО Сбербанк",
-      "rating": "AAA",
-      "rating_agency": "АКРА",
-      "rating_date": "2026-05-19",
-      "rating_outlook": "Стабильный",
-      "rating_source": "https://corpbonds.ru/org/507",
-      "sector": "кредитная организация",
-      "years": 2.52,
-      "maturity": "2029-06-16",
-      "ytm": 15.3117,
-      "duration_years": 2.14,
-      "g_spread_bp": 3.6,
-      "moex_g_spread_bp": -9.0,
-      "score": 6.0,
-      "score_parts": [
-        {
-          "criterion": "G-спред",
-          "points": 0.0,
-          "note": "G-спред менее 80 б.п.",
-          "substituted": false
-        },
-        {
-          "criterion": "Долг / кредитное качество",
-          "points": 3.0,
-          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
-          "substituted": true
-        },
-        {
-          "criterion": "Покрытие / качество эмитента",
-          "points": 1.0,
-          "note": "качество эмитента от 5 до менее 7 → 1",
-          "substituted": true
-        },
-        {
-          "criterion": "Частота купона",
-          "points": 1.0,
-          "note": "ежемесячный купон",
-          "substituted": false
-        },
-        {
-          "criterion": "Свежесть рейтинга",
-          "points": 1.0,
-          "note": "рейтинг подтверждён или повышен за последние 12 месяцев",
-          "substituted": false
-        }
-      ],
-      "coupon_percent": 13.4,
-      "coupon_label": "ежемесячный",
-      "avg_turnover": 43387076.94,
-      "median_turnover": 39008589.4,
-      "dohod_median_turnover": 40000000.0,
-      "screener_rating": "AA",
-      "screener_quality": 6.28,
-      "price": 98.03,
-      "flags": [],
-      "notes": [],
-      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
-      "status": "exception",
-      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10F7R7",
-      "card_url": "https://corpbonds.ru/bond/RU000A10F7R7"
+      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10CP78",
+      "card_url": "https://corpbonds.ru/bond/RU000A10CP78"
     },
     {
       "secid": "RU000A10EF52",
@@ -1283,17 +628,17 @@
       "shortname": "Сбер Sb52R",
       "issuer": "ПАО Сбербанк",
       "rating": "AAA",
-      "rating_agency": "АКРА",
-      "rating_date": "2026-05-19",
+      "rating_agency": "НКР",
+      "rating_date": "2026-10-12",
       "rating_outlook": "Стабильный",
       "rating_source": "https://corpbonds.ru/org/507",
       "sector": "кредитная организация",
-      "years": 1.72,
+      "years": 1.71,
       "maturity": "2028-08-29",
-      "ytm": 15.1685,
-      "duration_years": 1.537,
-      "g_spread_bp": 27.0,
-      "moex_g_spread_bp": 29.0,
+      "ytm": 15.3649,
+      "duration_years": 1.518,
+      "g_spread_bp": 31.8,
+      "moex_g_spread_bp": 66.0,
       "score": 6.0,
       "score_parts": [
         {
@@ -1329,12 +674,12 @@
       ],
       "coupon_percent": 14.2,
       "coupon_label": "ежемесячный",
-      "avg_turnover": 63678103.21,
-      "median_turnover": 59795984.85,
-      "dohod_median_turnover": 79730000.0,
+      "avg_turnover": 141596188.63,
+      "median_turnover": 84010547.8,
+      "dohod_median_turnover": 80880000.0,
       "screener_rating": "AA",
       "screener_quality": 6.28,
-      "price": 99.99,
+      "price": 99.76,
       "flags": [],
       "notes": [],
       "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
@@ -1343,152 +688,22 @@
       "card_url": "https://corpbonds.ru/bond/RU000A10EF52"
     },
     {
-      "secid": "RU000A10EJQ7",
-      "isin": "RU000A10EJQ7",
-      "shortname": "Атомэнпр11",
-      "issuer": "АО \"Атомэнергопром\"",
-      "rating": "AAA",
-      "rating_agency": "АКРА",
-      "rating_date": "2026-10-28",
-      "rating_outlook": "Стабильный",
-      "rating_source": "https://corpbonds.ru/org/218",
-      "sector": "Деятельность, связанная с использованием вычислительной техники и информационных технологий, прочая",
-      "years": 3.0,
-      "maturity": "2029-12-07",
-      "ytm": 16.1482,
-      "duration_years": 2.386,
-      "g_spread_bp": 86.6,
-      "moex_g_spread_bp": 62.0,
-      "score": 5.5,
-      "score_parts": [
-        {
-          "criterion": "G-спред",
-          "points": 1.0,
-          "note": "G-спред от 80 до менее 130 б.п.",
-          "substituted": false
-        },
-        {
-          "criterion": "Долг / кредитное качество",
-          "points": 3.0,
-          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
-          "substituted": true
-        },
-        {
-          "criterion": "Покрытие / качество эмитента",
-          "points": 0.0,
-          "note": "качество эмитента ниже 5 → 0",
-          "substituted": true
-        },
-        {
-          "criterion": "Частота купона",
-          "points": 0.5,
-          "note": "квартальный купон",
-          "substituted": false
-        },
-        {
-          "criterion": "Свежесть рейтинга",
-          "points": 1.0,
-          "note": "рейтинг подтверждён или повышен за последние 12 месяцев",
-          "substituted": false
-        }
-      ],
-      "coupon_percent": 14.7,
-      "coupon_label": "квартальный",
-      "avg_turnover": 35645013.17,
-      "median_turnover": 31790517.9,
-      "dohod_median_turnover": 46000000.0,
-      "screener_rating": "AA",
-      "screener_quality": 4.8,
-      "price": 98.69,
-      "flags": [],
-      "notes": [],
-      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
-      "status": "exception",
-      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10EJQ7",
-      "card_url": "https://corpbonds.ru/bond/RU000A10EJQ7"
-    },
-    {
-      "secid": "RU000A10ER66",
-      "isin": "RU000A10ER66",
-      "shortname": "ФосАгро2П6",
-      "issuer": "ПАО \"ФосАгро\"",
-      "rating": "AAA",
-      "rating_agency": "АКРА",
-      "rating_date": "2026-03-10",
-      "rating_outlook": "Стабильный",
-      "rating_source": "https://corpbonds.ru/org/323",
-      "sector": "Деятельность холдинговых компаний",
-      "years": 2.35,
-      "maturity": "2029-04-16",
-      "ytm": 15.5731,
-      "duration_years": 2.011,
-      "g_spread_bp": 36.8,
-      "moex_g_spread_bp": 31.0,
-      "score": 5.0,
-      "score_parts": [
-        {
-          "criterion": "G-спред",
-          "points": 0.0,
-          "note": "G-спред менее 80 б.п.",
-          "substituted": false
-        },
-        {
-          "criterion": "Долг / кредитное качество",
-          "points": 3.0,
-          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
-          "substituted": true
-        },
-        {
-          "criterion": "Покрытие / качество эмитента",
-          "points": 0.0,
-          "note": "качество эмитента ниже 5 → 0",
-          "substituted": true
-        },
-        {
-          "criterion": "Частота купона",
-          "points": 1.0,
-          "note": "ежемесячный купон",
-          "substituted": false
-        },
-        {
-          "criterion": "Свежесть рейтинга",
-          "points": 1.0,
-          "note": "рейтинг подтверждён или повышен за последние 12 месяцев",
-          "substituted": false
-        }
-      ],
-      "coupon_percent": 13.75,
-      "coupon_label": "ежемесячный",
-      "avg_turnover": 24338799.52,
-      "median_turnover": 19313092.65,
-      "dohod_median_turnover": 48950000.0,
-      "screener_rating": "AA",
-      "screener_quality": 3.8,
-      "price": 98.39,
-      "flags": [],
-      "notes": [],
-      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
-      "status": "exception",
-      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10ER66",
-      "card_url": "https://corpbonds.ru/bond/RU000A10ER66"
-    },
-    {
       "secid": "RU000A10CC24",
       "isin": "RU000A10CC24",
       "shortname": "РусГид2Р07",
       "issuer": "ПАО \"РусГидро\"",
       "rating": "AAA",
-      "rating_agency": "АКРА",
-      "rating_date": "2026-09-09",
+      "rating_agency": "Эксперт РА",
+      "rating_date": "2026-11-02",
       "rating_outlook": "Стабильный",
       "rating_source": "https://corpbonds.ru/org/83",
       "sector": "Производство электроэнергии гидроэлектростанциями, в том числе деятельность по обеспечению работоспо",
-      "years": 1.63,
+      "years": 1.61,
       "maturity": "2028-07-26",
-      "ytm": 15.5317,
-      "duration_years": 1.463,
-      "g_spread_bp": 68.1,
-      "moex_g_spread_bp": 72.0,
+      "ytm": 15.7169,
+      "duration_years": 1.444,
+      "g_spread_bp": 72.6,
+      "moex_g_spread_bp": 112.0,
       "score": 5.0,
       "score_parts": [
         {
@@ -1524,18 +739,148 @@
       ],
       "coupon_percent": 13.85,
       "coupon_label": "ежемесячный",
-      "avg_turnover": 59530940.49,
-      "median_turnover": 14679501.05,
-      "dohod_median_turnover": 15770000.0,
+      "avg_turnover": 39358604.74,
+      "median_turnover": 15353171.25,
+      "dohod_median_turnover": 15650000.0,
       "screener_rating": "AA",
       "screener_quality": 4.6,
-      "price": 99.02,
+      "price": 98.8,
       "flags": [],
       "notes": [],
       "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
       "status": "exception",
       "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10CC24",
       "card_url": "https://corpbonds.ru/bond/RU000A10CC24"
+    },
+    {
+      "secid": "RU000A10ER66",
+      "isin": "RU000A10ER66",
+      "shortname": "ФосАгро2П6",
+      "issuer": "ПАО \"ФосАгро\"",
+      "rating": "AAA",
+      "rating_agency": "Эксперт РА",
+      "rating_date": "2026-03-11",
+      "rating_outlook": "Стабильный",
+      "rating_source": "https://corpbonds.ru/org/323",
+      "sector": "Деятельность холдинговых компаний",
+      "years": 2.34,
+      "maturity": "2029-04-16",
+      "ytm": 15.6145,
+      "duration_years": 1.992,
+      "g_spread_bp": 21.0,
+      "moex_g_spread_bp": 42.0,
+      "score": 5.0,
+      "score_parts": [
+        {
+          "criterion": "G-спред",
+          "points": 0.0,
+          "note": "G-спред менее 80 б.п.",
+          "substituted": false
+        },
+        {
+          "criterion": "Долг / кредитное качество",
+          "points": 3.0,
+          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
+          "substituted": true
+        },
+        {
+          "criterion": "Покрытие / качество эмитента",
+          "points": 0.0,
+          "note": "качество эмитента ниже 5 → 0",
+          "substituted": true
+        },
+        {
+          "criterion": "Частота купона",
+          "points": 1.0,
+          "note": "ежемесячный купон",
+          "substituted": false
+        },
+        {
+          "criterion": "Свежесть рейтинга",
+          "points": 1.0,
+          "note": "рейтинг подтверждён или повышен за последние 12 месяцев",
+          "substituted": false
+        }
+      ],
+      "coupon_percent": 13.75,
+      "coupon_label": "ежемесячный",
+      "avg_turnover": 27930448.73,
+      "median_turnover": 30127343.85,
+      "dohod_median_turnover": 43950000.0,
+      "screener_rating": "AA",
+      "screener_quality": 3.8,
+      "price": 98.33,
+      "flags": [],
+      "notes": [],
+      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
+      "status": "exception",
+      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10ER66",
+      "card_url": "https://corpbonds.ru/bond/RU000A10ER66"
+    },
+    {
+      "secid": "RU000A10D3C0",
+      "isin": "RU000A10D3C0",
+      "shortname": "РусГид2Р08",
+      "issuer": "ПАО \"РусГидро\"",
+      "rating": "AAA",
+      "rating_agency": "Эксперт РА",
+      "rating_date": "2026-11-02",
+      "rating_outlook": "Стабильный",
+      "rating_source": "https://corpbonds.ru/org/83",
+      "sector": "Производство электроэнергии гидроэлектростанциями, в том числе деятельность по обеспечению работоспо",
+      "years": 1.79,
+      "maturity": "2028-09-28",
+      "ytm": 15.5107,
+      "duration_years": 1.567,
+      "g_spread_bp": 42.7,
+      "moex_g_spread_bp": 76.0,
+      "score": 5.0,
+      "score_parts": [
+        {
+          "criterion": "G-спред",
+          "points": 0.0,
+          "note": "G-спред менее 80 б.п.",
+          "substituted": false
+        },
+        {
+          "criterion": "Долг / кредитное качество",
+          "points": 3.0,
+          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
+          "substituted": true
+        },
+        {
+          "criterion": "Покрытие / качество эмитента",
+          "points": 0.0,
+          "note": "качество эмитента ниже 5 → 0",
+          "substituted": true
+        },
+        {
+          "criterion": "Частота купона",
+          "points": 1.0,
+          "note": "ежемесячный купон",
+          "substituted": false
+        },
+        {
+          "criterion": "Свежесть рейтинга",
+          "points": 1.0,
+          "note": "рейтинг подтверждён или повышен за последние 12 месяцев",
+          "substituted": false
+        }
+      ],
+      "coupon_percent": 15.45,
+      "coupon_label": "ежемесячный",
+      "avg_turnover": 5450068.95,
+      "median_turnover": 5063098.05,
+      "dohod_median_turnover": 6320000.0,
+      "screener_rating": "AA",
+      "screener_quality": 4.6,
+      "price": 101.48,
+      "flags": [],
+      "notes": [],
+      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
+      "status": "exception",
+      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10D3C0",
+      "card_url": "https://corpbonds.ru/bond/RU000A10D3C0"
     },
     {
       "secid": "RU000A10E739",
@@ -1548,12 +893,12 @@
       "rating_outlook": "Стабильный",
       "rating_source": "https://corpbonds.ru/org/87",
       "sector": "Деятельность в области связи на базе проводных технологий",
-      "years": 1.62,
+      "years": 1.6,
       "maturity": "2028-07-23",
-      "ytm": 15.4593,
-      "duration_years": 1.447,
-      "g_spread_bp": 61.9,
-      "moex_g_spread_bp": 63.0,
+      "ytm": 15.5034,
+      "duration_years": 1.427,
+      "g_spread_bp": 52.6,
+      "moex_g_spread_bp": 93.0,
       "score": 5.0,
       "score_parts": [
         {
@@ -1589,12 +934,12 @@
       ],
       "coupon_percent": 14.75,
       "coupon_label": "ежемесячный",
-      "avg_turnover": 6740063.0,
-      "median_turnover": 6210549.75,
-      "dohod_median_turnover": 3050000.0,
+      "avg_turnover": 8437211.9,
+      "median_turnover": 6486007.2,
+      "dohod_median_turnover": 3750000.0,
       "screener_rating": "AA",
       "screener_quality": 3.8,
-      "price": 100.41,
+      "price": 100.35,
       "flags": [],
       "notes": [],
       "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
@@ -1613,12 +958,12 @@
       "rating_outlook": "Стабильный",
       "rating_source": "https://corpbonds.ru/org/87",
       "sector": "Деятельность в области связи на базе проводных технологий",
-      "years": 1.32,
+      "years": 1.3,
       "maturity": "2028-04-03",
-      "ytm": 15.1276,
-      "duration_years": 1.197,
-      "g_spread_bp": 47.4,
-      "moex_g_spread_bp": 46.0,
+      "ytm": 14.9134,
+      "duration_years": 1.192,
+      "g_spread_bp": 36.6,
+      "moex_g_spread_bp": 57.0,
       "score": 5.0,
       "score_parts": [
         {
@@ -1654,12 +999,12 @@
       ],
       "coupon_percent": 13.65,
       "coupon_label": "ежемесячный",
-      "avg_turnover": 22342487.87,
-      "median_turnover": 2026028.45,
-      "dohod_median_turnover": 2020000.0,
+      "avg_turnover": 22576270.06,
+      "median_turnover": 2512636.2,
+      "dohod_median_turnover": 1900000.0,
       "screener_rating": "AA",
       "screener_quality": 3.8,
-      "price": 99.38,
+      "price": 99.61,
       "flags": [],
       "notes": [],
       "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
@@ -1668,23 +1013,693 @@
       "card_url": "https://corpbonds.ru/bond/RU000A10ETL7"
     },
     {
+      "secid": "RU000A10C6P6",
+      "isin": "RU000A10C6P6",
+      "shortname": "АФБАНК1Р15",
+      "issuer": "АО \"Авто Финанс Банк\"",
+      "rating": "AA",
+      "rating_agency": "скринер ДОХОДЪ",
+      "rating_date": null,
+      "rating_outlook": null,
+      "rating_source": "https://www.dohod.ru/analytic/bonds",
+      "sector": "кредитная организация",
+      "years": 1.57,
+      "maturity": "2028-07-09",
+      "ytm": 17.0424,
+      "duration_years": 1.37,
+      "g_spread_bp": 211.5,
+      "moex_g_spread_bp": 249.0,
+      "score": 9.0,
+      "score_parts": [
+        {
+          "criterion": "G-спред",
+          "points": 3.0,
+          "note": "G-спред от 200 до 600 б.п. включительно",
+          "substituted": false
+        },
+        {
+          "criterion": "Долг / кредитное качество",
+          "points": 3.0,
+          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
+          "substituted": true
+        },
+        {
+          "criterion": "Покрытие / качество эмитента",
+          "points": 2.0,
+          "note": "качество эмитента от 7 → 2 вместо покрытия процентов",
+          "substituted": true
+        },
+        {
+          "criterion": "Частота купона",
+          "points": 1.0,
+          "note": "ежемесячный купон",
+          "substituted": false
+        },
+        {
+          "criterion": "Свежесть рейтинга",
+          "points": 0.0,
+          "note": "балл за рейтинг не начислен: нет подтверждения агентства за 12 месяцев",
+          "substituted": false
+        }
+      ],
+      "coupon_percent": 16.75,
+      "coupon_label": "ежемесячный",
+      "avg_turnover": 11662537.13,
+      "median_turnover": 7285017.1,
+      "dohod_median_turnover": 7780000.0,
+      "screener_rating": "AA",
+      "screener_quality": 7.16,
+      "price": 101.26,
+      "flags": [],
+      "notes": [
+        "буква рейтинга взята из скринера ДОХОДЪ, карточка агентства не сопоставлена"
+      ],
+      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
+      "status": "exception",
+      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10C6P6",
+      "card_url": "https://corpbonds.ru/bond/RU000A10C6P6"
+    },
+    {
+      "secid": "RU000A10D9K0",
+      "isin": "RU000A10D9K0",
+      "shortname": "АФБАНК1Р16",
+      "issuer": "АО \"Авто Финанс Банк\"",
+      "rating": "AA",
+      "rating_agency": "скринер ДОХОДЪ",
+      "rating_date": null,
+      "rating_outlook": null,
+      "rating_source": "https://www.dohod.ru/analytic/bonds",
+      "sector": "кредитная организация",
+      "years": 1.17,
+      "maturity": "2028-02-14",
+      "ytm": 16.8794,
+      "duration_years": 1.055,
+      "g_spread_bp": 262.4,
+      "moex_g_spread_bp": 259.0,
+      "score": 9.0,
+      "score_parts": [
+        {
+          "criterion": "G-спред",
+          "points": 3.0,
+          "note": "G-спред от 200 до 600 б.п. включительно",
+          "substituted": false
+        },
+        {
+          "criterion": "Долг / кредитное качество",
+          "points": 3.0,
+          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
+          "substituted": true
+        },
+        {
+          "criterion": "Покрытие / качество эмитента",
+          "points": 2.0,
+          "note": "качество эмитента от 7 → 2 вместо покрытия процентов",
+          "substituted": true
+        },
+        {
+          "criterion": "Частота купона",
+          "points": 1.0,
+          "note": "ежемесячный купон",
+          "substituted": false
+        },
+        {
+          "criterion": "Свежесть рейтинга",
+          "points": 0.0,
+          "note": "балл за рейтинг не начислен: нет подтверждения агентства за 12 месяцев",
+          "substituted": false
+        }
+      ],
+      "coupon_percent": 16.65,
+      "coupon_label": "ежемесячный",
+      "avg_turnover": 6255962.32,
+      "median_turnover": 6111474.8,
+      "dohod_median_turnover": 5660000.0,
+      "screener_rating": "AA",
+      "screener_quality": 7.16,
+      "price": 101.0,
+      "flags": [],
+      "notes": [
+        "буква рейтинга взята из скринера ДОХОДЪ, карточка агентства не сопоставлена"
+      ],
+      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
+      "status": "exception",
+      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10D9K0",
+      "card_url": "https://corpbonds.ru/bond/RU000A10D9K0"
+    },
+    {
+      "secid": "RU000A10EQ34",
+      "isin": "RU000A10EQ34",
+      "shortname": "АФБАНК1Р18",
+      "issuer": "АО \"Авто Финанс Банк\"",
+      "rating": "AA",
+      "rating_agency": "скринер ДОХОДЪ",
+      "rating_date": null,
+      "rating_outlook": null,
+      "rating_source": "https://www.dohod.ru/analytic/bonds",
+      "sector": "кредитная организация",
+      "years": 2.25,
+      "maturity": "2029-03-14",
+      "ytm": 16.8407,
+      "duration_years": 1.901,
+      "g_spread_bp": 150.5,
+      "moex_g_spread_bp": 176.0,
+      "score": 8.0,
+      "score_parts": [
+        {
+          "criterion": "G-спред",
+          "points": 2.0,
+          "note": "G-спред от 130 до менее 200 б.п.",
+          "substituted": false
+        },
+        {
+          "criterion": "Долг / кредитное качество",
+          "points": 3.0,
+          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
+          "substituted": true
+        },
+        {
+          "criterion": "Покрытие / качество эмитента",
+          "points": 2.0,
+          "note": "качество эмитента от 7 → 2 вместо покрытия процентов",
+          "substituted": true
+        },
+        {
+          "criterion": "Частота купона",
+          "points": 1.0,
+          "note": "ежемесячный купон",
+          "substituted": false
+        },
+        {
+          "criterion": "Свежесть рейтинга",
+          "points": 0.0,
+          "note": "балл за рейтинг не начислен: нет подтверждения агентства за 12 месяцев",
+          "substituted": false
+        }
+      ],
+      "coupon_percent": 14.75,
+      "coupon_label": "ежемесячный",
+      "avg_turnover": 5341243.36,
+      "median_turnover": 5295734.4,
+      "dohod_median_turnover": 8060000.0,
+      "screener_rating": "AA",
+      "screener_quality": 7.16,
+      "price": 98.27,
+      "flags": [],
+      "notes": [
+        "буква рейтинга взята из скринера ДОХОДЪ, карточка агентства не сопоставлена"
+      ],
+      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
+      "status": "exception",
+      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10EQ34",
+      "card_url": "https://corpbonds.ru/bond/RU000A10EQ34"
+    },
+    {
+      "secid": "RU000A10DYC8",
+      "isin": "RU000A10DYC8",
+      "shortname": "ФПК2Р01",
+      "issuer": "АО \"ФПК\"",
+      "rating": "AA",
+      "rating_agency": "скринер ДОХОДЪ",
+      "rating_date": null,
+      "rating_outlook": null,
+      "rating_source": "https://www.dohod.ru/analytic/bonds",
+      "sector": "Перевозка пассажиров железнодорожным транспортом в междугородном сообщении",
+      "years": 1.49,
+      "maturity": "2028-06-10",
+      "ytm": 16.3398,
+      "duration_years": 1.321,
+      "g_spread_bp": 151.7,
+      "moex_g_spread_bp": 184.0,
+      "score": 7.0,
+      "score_parts": [
+        {
+          "criterion": "G-спред",
+          "points": 2.0,
+          "note": "G-спред от 130 до менее 200 б.п.",
+          "substituted": false
+        },
+        {
+          "criterion": "Долг / кредитное качество",
+          "points": 3.0,
+          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
+          "substituted": true
+        },
+        {
+          "criterion": "Покрытие / качество эмитента",
+          "points": 1.0,
+          "note": "качество эмитента от 5 до менее 7 → 1",
+          "substituted": true
+        },
+        {
+          "criterion": "Частота купона",
+          "points": 1.0,
+          "note": "ежемесячный купон",
+          "substituted": false
+        },
+        {
+          "criterion": "Свежесть рейтинга",
+          "points": 0.0,
+          "note": "балл за рейтинг не начислен: нет подтверждения агентства за 12 месяцев",
+          "substituted": false
+        }
+      ],
+      "coupon_percent": 15.4,
+      "coupon_label": "ежемесячный",
+      "avg_turnover": 69588051.57,
+      "median_turnover": 40132220.6,
+      "dohod_median_turnover": 26300000.0,
+      "screener_rating": "AA",
+      "screener_quality": 6.64,
+      "price": 100.23,
+      "flags": [],
+      "notes": [
+        "буква рейтинга взята из скринера ДОХОДЪ, карточка агентства не сопоставлена"
+      ],
+      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
+      "status": "exception",
+      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10DYC8",
+      "card_url": "https://corpbonds.ru/bond/RU000A10DYC8"
+    },
+    {
+      "secid": "RU000A10CMT9",
+      "isin": "RU000A10CMT9",
+      "shortname": "ЯНДЕКС1Р2",
+      "issuer": "МКПАО \"ЯНДЕКС\"",
+      "rating": "AA",
+      "rating_agency": "скринер ДОХОДЪ",
+      "rating_date": null,
+      "rating_outlook": null,
+      "rating_source": "https://www.dohod.ru/analytic/bonds",
+      "sector": "Деятельность холдинговых компаний",
+      "years": 1.2,
+      "maturity": "2028-02-26",
+      "ytm": 15.4322,
+      "duration_years": 1.104,
+      "g_spread_bp": 107.3,
+      "moex_g_spread_bp": 115.0,
+      "score": 7.0,
+      "score_parts": [
+        {
+          "criterion": "G-спред",
+          "points": 1.0,
+          "note": "G-спред от 80 до менее 130 б.п.",
+          "substituted": false
+        },
+        {
+          "criterion": "Долг / кредитное качество",
+          "points": 3.0,
+          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
+          "substituted": true
+        },
+        {
+          "criterion": "Покрытие / качество эмитента",
+          "points": 2.0,
+          "note": "качество эмитента от 7 → 2 вместо покрытия процентов",
+          "substituted": true
+        },
+        {
+          "criterion": "Частота купона",
+          "points": 1.0,
+          "note": "ежемесячный купон",
+          "substituted": false
+        },
+        {
+          "criterion": "Свежесть рейтинга",
+          "points": 0.0,
+          "note": "балл за рейтинг не начислен: нет подтверждения агентства за 12 месяцев",
+          "substituted": false
+        }
+      ],
+      "coupon_percent": 13.5,
+      "coupon_label": "ежемесячный",
+      "avg_turnover": 12730477.02,
+      "median_turnover": 12026470.1,
+      "dohod_median_turnover": 10190000.0,
+      "screener_rating": "AA",
+      "screener_quality": 7.47,
+      "price": 98.98,
+      "flags": [],
+      "notes": [
+        "буква рейтинга взята из скринера ДОХОДЪ, карточка агентства не сопоставлена"
+      ],
+      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
+      "status": "exception",
+      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10CMT9",
+      "card_url": "https://corpbonds.ru/bond/RU000A10CMT9"
+    },
+    {
+      "secid": "RU000A10BK17",
+      "isin": "RU000A10BK17",
+      "shortname": "Газпн3P15R",
+      "issuer": "ПАО \"Газпром нефть\"",
+      "rating": "AA",
+      "rating_agency": "скринер ДОХОДЪ",
+      "rating_date": null,
+      "rating_outlook": null,
+      "rating_source": "https://www.dohod.ru/analytic/bonds",
+      "sector": "Торговля оптовая твердым, жидким и газообразным топливом и подобными продуктами",
+      "years": 3.32,
+      "maturity": "2030-04-11",
+      "ytm": 16.7851,
+      "duration_years": 3.175,
+      "g_spread_bp": 73.5,
+      "moex_g_spread_bp": 71.0,
+      "score": 6.0,
+      "score_parts": [
+        {
+          "criterion": "G-спред",
+          "points": 0.0,
+          "note": "G-спред менее 80 б.п.",
+          "substituted": false
+        },
+        {
+          "criterion": "Долг / кредитное качество",
+          "points": 3.0,
+          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
+          "substituted": true
+        },
+        {
+          "criterion": "Покрытие / качество эмитента",
+          "points": 2.0,
+          "note": "качество эмитента от 7 → 2 вместо покрытия процентов",
+          "substituted": true
+        },
+        {
+          "criterion": "Частота купона",
+          "points": 1.0,
+          "note": "ежемесячный купон",
+          "substituted": false
+        },
+        {
+          "criterion": "Свежесть рейтинга",
+          "points": 0.0,
+          "note": "балл за рейтинг не начислен: нет подтверждения агентства за 12 месяцев",
+          "substituted": false
+        }
+      ],
+      "coupon_percent": 2.0,
+      "coupon_label": "ежемесячный",
+      "avg_turnover": 87422363.1,
+      "median_turnover": 46314185.05,
+      "dohod_median_turnover": 43620000.0,
+      "screener_rating": "AA",
+      "screener_quality": 7.62,
+      "price": 64.88,
+      "flags": [],
+      "notes": [
+        "буква рейтинга взята из скринера ДОХОДЪ, карточка агентства не сопоставлена"
+      ],
+      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
+      "status": "exception",
+      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10BK17",
+      "card_url": "https://corpbonds.ru/bond/RU000A10BK17"
+    },
+    {
+      "secid": "RU000A10C8T4",
+      "isin": "RU000A10C8T4",
+      "shortname": "СибурХ1Р07",
+      "issuer": "ПАО \"СИБУР Холдинг\"",
+      "rating": "AA",
+      "rating_agency": "скринер ДОХОДЪ",
+      "rating_date": null,
+      "rating_outlook": null,
+      "rating_source": "https://www.dohod.ru/analytic/bonds",
+      "sector": "Производство нефтепродуктов",
+      "years": 2.16,
+      "maturity": "2029-02-11",
+      "ytm": 15.7446,
+      "duration_years": 1.858,
+      "g_spread_bp": 44.1,
+      "moex_g_spread_bp": 70.0,
+      "score": 6.0,
+      "score_parts": [
+        {
+          "criterion": "G-спред",
+          "points": 0.0,
+          "note": "G-спред менее 80 б.п.",
+          "substituted": false
+        },
+        {
+          "criterion": "Долг / кредитное качество",
+          "points": 3.0,
+          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
+          "substituted": true
+        },
+        {
+          "criterion": "Покрытие / качество эмитента",
+          "points": 2.0,
+          "note": "качество эмитента от 7 → 2 вместо покрытия процентов",
+          "substituted": true
+        },
+        {
+          "criterion": "Частота купона",
+          "points": 1.0,
+          "note": "ежемесячный купон",
+          "substituted": false
+        },
+        {
+          "criterion": "Свежесть рейтинга",
+          "points": 0.0,
+          "note": "балл за рейтинг не начислен: нет подтверждения агентства за 12 месяцев",
+          "substituted": false
+        }
+      ],
+      "coupon_percent": 13.95,
+      "coupon_label": "ежемесячный",
+      "avg_turnover": 111302525.93,
+      "median_turnover": 31876857.1,
+      "dohod_median_turnover": 40070000.0,
+      "screener_rating": "AA",
+      "screener_quality": 7.91,
+      "price": 98.61,
+      "flags": [],
+      "notes": [
+        "буква рейтинга взята из скринера ДОХОДЪ, карточка агентства не сопоставлена"
+      ],
+      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
+      "status": "exception",
+      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10C8T4",
+      "card_url": "https://corpbonds.ru/bond/RU000A10C8T4"
+    },
+    {
+      "secid": "RU000A10FJR2",
+      "isin": "RU000A10FJR2",
+      "shortname": "ПСБ 4Р-06",
+      "issuer": "ПАО \"Банк ПСБ\"",
+      "rating": "AA",
+      "rating_agency": "скринер ДОХОДЪ",
+      "rating_date": null,
+      "rating_outlook": null,
+      "rating_source": "https://www.dohod.ru/analytic/bonds",
+      "sector": "кредитная организация",
+      "years": 2.0,
+      "maturity": "2028-12-16",
+      "ytm": 15.272,
+      "duration_years": 1.74,
+      "g_spread_bp": 5.8,
+      "moex_g_spread_bp": 28.0,
+      "score": 6.0,
+      "score_parts": [
+        {
+          "criterion": "G-спред",
+          "points": 0.0,
+          "note": "G-спред менее 80 б.п.",
+          "substituted": false
+        },
+        {
+          "criterion": "Долг / кредитное качество",
+          "points": 3.0,
+          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
+          "substituted": true
+        },
+        {
+          "criterion": "Покрытие / качество эмитента",
+          "points": 2.0,
+          "note": "качество эмитента от 7 → 2 вместо покрытия процентов",
+          "substituted": true
+        },
+        {
+          "criterion": "Частота купона",
+          "points": 1.0,
+          "note": "ежемесячный купон",
+          "substituted": false
+        },
+        {
+          "criterion": "Свежесть рейтинга",
+          "points": 0.0,
+          "note": "балл за рейтинг не начислен: нет подтверждения агентства за 12 месяцев",
+          "substituted": false
+        }
+      ],
+      "coupon_percent": 14.2,
+      "coupon_label": "ежемесячный",
+      "avg_turnover": 6534539.91,
+      "median_turnover": 6586137.3,
+      "dohod_median_turnover": 4050000.0,
+      "screener_rating": "AA",
+      "screener_quality": 7.76,
+      "price": 99.83,
+      "flags": [],
+      "notes": [
+        "буква рейтинга взята из скринера ДОХОДЪ, карточка агентства не сопоставлена"
+      ],
+      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
+      "status": "exception",
+      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10FJR2",
+      "card_url": "https://corpbonds.ru/bond/RU000A10FJR2"
+    },
+    {
+      "secid": "RU000A10DS74",
+      "isin": "RU000A10DS74",
+      "shortname": "Сбер Sb51R",
+      "issuer": "ПАО Сбербанк",
+      "rating": "AA",
+      "rating_agency": "скринер ДОХОДЪ",
+      "rating_date": null,
+      "rating_outlook": null,
+      "rating_source": "https://www.dohod.ru/analytic/bonds",
+      "sector": "кредитная организация",
+      "years": 1.47,
+      "maturity": "2028-06-03",
+      "ytm": 15.4672,
+      "duration_years": 1.323,
+      "g_spread_bp": 64.0,
+      "moex_g_spread_bp": 97.0,
+      "score": 5.0,
+      "score_parts": [
+        {
+          "criterion": "G-спред",
+          "points": 0.0,
+          "note": "G-спред менее 80 б.п.",
+          "substituted": false
+        },
+        {
+          "criterion": "Долг / кредитное качество",
+          "points": 3.0,
+          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
+          "substituted": true
+        },
+        {
+          "criterion": "Покрытие / качество эмитента",
+          "points": 1.0,
+          "note": "качество эмитента от 5 до менее 7 → 1",
+          "substituted": true
+        },
+        {
+          "criterion": "Частота купона",
+          "points": 1.0,
+          "note": "ежемесячный купон",
+          "substituted": false
+        },
+        {
+          "criterion": "Свежесть рейтинга",
+          "points": 0.0,
+          "note": "балл за рейтинг не начислен: нет подтверждения агентства за 12 месяцев",
+          "substituted": false
+        }
+      ],
+      "coupon_percent": 14.85,
+      "coupon_label": "ежемесячный",
+      "avg_turnover": 210886160.65,
+      "median_turnover": 100928448.65,
+      "dohod_median_turnover": 113570000.0,
+      "screener_rating": "AA",
+      "screener_quality": 6.28,
+      "price": 100.51,
+      "flags": [],
+      "notes": [
+        "буква рейтинга взята из скринера ДОХОДЪ, карточка агентства не сопоставлена"
+      ],
+      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
+      "status": "exception",
+      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10DS74",
+      "card_url": "https://corpbonds.ru/bond/RU000A10DS74"
+    },
+    {
+      "secid": "RU000A10EJQ7",
+      "isin": "RU000A10EJQ7",
+      "shortname": "Атомэнпр11",
+      "issuer": "АО \"Атомэнергопром\"",
+      "rating": "AA",
+      "rating_agency": "скринер ДОХОДЪ",
+      "rating_date": null,
+      "rating_outlook": null,
+      "rating_source": "https://www.dohod.ru/analytic/bonds",
+      "sector": "Деятельность, связанная с использованием вычислительной техники и информационных технологий, прочая",
+      "years": 2.98,
+      "maturity": "2029-12-07",
+      "ytm": 16.3615,
+      "duration_years": 2.452,
+      "g_spread_bp": 92.4,
+      "moex_g_spread_bp": 75.0,
+      "score": 4.5,
+      "score_parts": [
+        {
+          "criterion": "G-спред",
+          "points": 1.0,
+          "note": "G-спред от 80 до менее 130 б.п.",
+          "substituted": false
+        },
+        {
+          "criterion": "Долг / кредитное качество",
+          "points": 3.0,
+          "note": "кредитное качество от 7 до 10 → 3 вместо долга/EBITDA",
+          "substituted": true
+        },
+        {
+          "criterion": "Покрытие / качество эмитента",
+          "points": 0.0,
+          "note": "качество эмитента ниже 5 → 0",
+          "substituted": true
+        },
+        {
+          "criterion": "Частота купона",
+          "points": 0.5,
+          "note": "квартальный купон",
+          "substituted": false
+        },
+        {
+          "criterion": "Свежесть рейтинга",
+          "points": 0.0,
+          "note": "балл за рейтинг не начислен: нет подтверждения агентства за 12 месяцев",
+          "substituted": false
+        }
+      ],
+      "coupon_percent": 14.7,
+      "coupon_label": "квартальный",
+      "avg_turnover": 48539357.78,
+      "median_turnover": 42967990.6,
+      "dohod_median_turnover": 46000000.0,
+      "screener_rating": "AA",
+      "screener_quality": 4.8,
+      "price": 98.25,
+      "flags": [],
+      "notes": [
+        "буква рейтинга взята из скринера ДОХОДЪ, карточка агентства не сопоставлена"
+      ],
+      "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
+      "status": "exception",
+      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10EJQ7",
+      "card_url": "https://corpbonds.ru/bond/RU000A10EJQ7"
+    },
+    {
       "secid": "RU000A10C6L5",
       "isin": "RU000A10C6L5",
       "shortname": "Атомэнпр07",
       "issuer": "АО \"Атомэнергопром\"",
-      "rating": "AAA",
-      "rating_agency": "АКРА",
-      "rating_date": "2026-10-28",
-      "rating_outlook": "Стабильный",
-      "rating_source": "https://corpbonds.ru/org/218",
+      "rating": "AA",
+      "rating_agency": "скринер ДОХОДЪ",
+      "rating_date": null,
+      "rating_outlook": null,
+      "rating_source": "https://www.dohod.ru/analytic/bonds",
       "sector": "Деятельность, связанная с использованием вычислительной техники и информационных технологий, прочая",
-      "years": 3.61,
+      "years": 3.59,
       "maturity": "2030-07-19",
-      "ytm": 16.2172,
-      "duration_years": 2.814,
-      "g_spread_bp": 59.0,
-      "moex_g_spread_bp": 40.0,
-      "score": 4.5,
+      "ytm": 16.3307,
+      "duration_years": 2.795,
+      "g_spread_bp": 58.1,
+      "moex_g_spread_bp": 52.0,
+      "score": 3.5,
       "score_parts": [
         {
           "criterion": "G-спред",
@@ -1712,44 +1727,46 @@
         },
         {
           "criterion": "Свежесть рейтинга",
-          "points": 1.0,
-          "note": "рейтинг подтверждён или повышен за последние 12 месяцев",
+          "points": 0.0,
+          "note": "балл за рейтинг не начислен: нет подтверждения агентства за 12 месяцев",
           "substituted": false
         }
       ],
       "coupon_percent": 14.35,
       "coupon_label": "квартальный",
-      "avg_turnover": 43558975.28,
-      "median_turnover": 28571612.6,
-      "dohod_median_turnover": 42950000.0,
+      "avg_turnover": 57901950.02,
+      "median_turnover": 38020834.0,
+      "dohod_median_turnover": 38380000.0,
       "screener_rating": "AA",
       "screener_quality": 4.8,
-      "price": 97.35,
+      "price": 97.09,
       "flags": [],
-      "notes": [],
+      "notes": [
+        "буква рейтинга взята из скринера ДОХОДЪ, карточка агентства не сопоставлена"
+      ],
       "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
       "status": "exception",
       "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10C6L5",
       "card_url": "https://corpbonds.ru/bond/RU000A10C6L5"
     },
     {
-      "secid": "RU000A10BFG2",
-      "isin": "RU000A10BFG2",
-      "shortname": "Атомэнпр05",
+      "secid": "RU000A10CT33",
+      "isin": "RU000A10CT33",
+      "shortname": "Атомэнпр08",
       "issuer": "АО \"Атомэнергопром\"",
-      "rating": "AAA",
-      "rating_agency": "АКРА",
-      "rating_date": "2026-10-28",
-      "rating_outlook": "Стабильный",
-      "rating_source": "https://corpbonds.ru/org/218",
+      "rating": "AA",
+      "rating_agency": "скринер ДОХОДЪ",
+      "rating_date": null,
+      "rating_outlook": null,
+      "rating_source": "https://www.dohod.ru/analytic/bonds",
       "sector": "Деятельность, связанная с использованием вычислительной техники и информационных технологий, прочая",
-      "years": 3.34,
-      "maturity": "2030-04-11",
-      "ytm": 16.0645,
-      "duration_years": 2.564,
-      "g_spread_bp": 64.3,
-      "moex_g_spread_bp": 40.0,
-      "score": 4.5,
+      "years": 3.76,
+      "maturity": "2030-09-17",
+      "ytm": 15.8648,
+      "duration_years": 2.849,
+      "g_spread_bp": 6.6,
+      "moex_g_spread_bp": 4.0,
+      "score": 3.5,
       "score_parts": [
         {
           "criterion": "G-спред",
@@ -1777,44 +1794,46 @@
         },
         {
           "criterion": "Свежесть рейтинга",
-          "points": 1.0,
-          "note": "рейтинг подтверждён или повышен за последние 12 месяцев",
+          "points": 0.0,
+          "note": "балл за рейтинг не начислен: нет подтверждения агентства за 12 месяцев",
           "substituted": false
         }
       ],
-      "coupon_percent": 17.3,
+      "coupon_percent": 14.7,
       "coupon_label": "квартальный",
-      "avg_turnover": 36870069.21,
-      "median_turnover": 33197596.7,
-      "dohod_median_turnover": 33950000.0,
+      "avg_turnover": 6802117.1,
+      "median_turnover": 4756726.9,
+      "dohod_median_turnover": 5720000.0,
       "screener_rating": "AA",
       "screener_quality": 4.8,
-      "price": 105.46,
+      "price": 99.15,
       "flags": [],
-      "notes": [],
+      "notes": [
+        "буква рейтинга взята из скринера ДОХОДЪ, карточка агентства не сопоставлена"
+      ],
       "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
       "status": "exception",
-      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10BFG2",
-      "card_url": "https://corpbonds.ru/bond/RU000A10BFG2"
+      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10CT33",
+      "card_url": "https://corpbonds.ru/bond/RU000A10CT33"
     },
     {
-      "secid": "RU000A10F7L0",
-      "isin": "RU000A10F7L0",
-      "shortname": "Атомэнпр12",
-      "issuer": "АО \"Атомэнергопром\"",
-      "rating": "AAA",
-      "rating_agency": "АКРА",
-      "rating_date": "2026-10-28",
-      "rating_outlook": "Стабильный",
-      "rating_source": "https://corpbonds.ru/org/218",
-      "sector": "Деятельность, связанная с использованием вычислительной техники и информационных технологий, прочая",
-      "years": 2.44,
-      "maturity": "2029-05-18",
-      "ytm": 15.9596,
-      "duration_years": 2.093,
-      "g_spread_bp": 70.3,
-      "moex_g_spread_bp": 61.0,
-      "score": 4.5,
+      "secid": "RU000A10F8T1",
+      "isin": "RU000A10F8T1",
+      "shortname": "Ростел3P01",
+      "issuer": "ПАО \"Ростелеком\"",
+      "rating": "AA",
+      "rating_agency": "скринер ДОХОДЪ",
+      "rating_date": null,
+      "rating_outlook": null,
+      "rating_source": "https://www.dohod.ru/analytic/bonds",
+      "sector": "Деятельность в области связи на базе проводных технологий",
+      "years": 2.69,
+      "maturity": "2029-08-23",
+      "ytm": 15.675,
+      "duration_years": 2.534,
+      "g_spread_bp": 16.3,
+      "moex_g_spread_bp": 1.0,
+      "score": 3.5,
       "score_parts": [
         {
           "criterion": "G-спред",
@@ -1842,41 +1861,43 @@
         },
         {
           "criterion": "Свежесть рейтинга",
-          "points": 1.0,
-          "note": "рейтинг подтверждён или повышен за последние 12 месяцев",
+          "points": 0.0,
+          "note": "балл за рейтинг не начислен: нет подтверждения агентства за 12 месяцев",
           "substituted": false
         }
       ],
-      "coupon_percent": 13.7,
+      "coupon_percent": 3.85,
       "coupon_label": "квартальный",
-      "avg_turnover": 16535217.54,
-      "median_turnover": 17179307.3,
-      "dohod_median_turnover": 17730000.0,
+      "avg_turnover": 5994649.17,
+      "median_turnover": 3161777.0,
+      "dohod_median_turnover": 380000.0,
       "screener_rating": "AA",
-      "screener_quality": 4.8,
-      "price": 97.21,
+      "screener_quality": 3.8,
+      "price": 76.02,
       "flags": [],
-      "notes": [],
+      "notes": [
+        "буква рейтинга взята из скринера ДОХОДЪ, карточка агентства не сопоставлена"
+      ],
       "reason": "AAA/AA короче 4 лет: кандидат на согласованное исключение, не автоматическая покупка",
       "status": "exception",
-      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10F7L0",
-      "card_url": "https://corpbonds.ru/bond/RU000A10F7L0"
+      "moex_url": "https://www.moex.com/ru/issue.aspx?board=TQCB&code=RU000A10F8T1",
+      "card_url": "https://corpbonds.ru/bond/RU000A10F8T1"
     }
   ],
   "waitlist": [],
   "rejected_counts": {
-    "средний оборот ниже 5 млн ₽": 79,
-    "выпуска нет в скринере ДОХОДЪ": 58,
-    "нет данных об обороте": 41,
-    "рейтинг BBB ниже A−": 21,
-    "событие в дату: «вероятность выкупа (call)», допускается только «погашение»": 18,
-    "рейтинг BB ниже A−": 14,
-    "РЖД: запрет из-за связки с ПГК": 13,
+    "средний оборот ниже 5 млн ₽": 110,
+    "нет данных об обороте": 31,
+    "выпуска нет в скринере ДОХОДЪ": 24,
+    "событие в дату: «вероятность выкупа (call)», допускается только «погашение»": 23,
+    "рейтинг BBB ниже A−": 20,
+    "рейтинг BB ниже A−": 15,
+    "РЖД: запрет из-за связки с ПГК": 14,
+    "событие в дату: «досрочное погашение», допускается только «погашение»": 13,
     "ОФЗ короче 5 лет: для продажи в 2030–2032 году доходность уже слабее большого купона": 12,
     "сектор жилищного строительства": 10,
-    "в скринере купон не фиксированный": 9,
-    "событие в дату: «досрочное погашение», допускается только «погашение»": 9,
-    "ОФЗ длиннее 10 лет: к продаже в 2032 году бумага остаётся слишком длинной": 8
+    "ОФЗ длиннее 10 лет: к продаже в 2032 году бумага остаётся слишком длинной": 8,
+    "в скринере купон не фиксированный": 6
   },
   "rejected_examples": [
     {
@@ -1890,22 +1911,22 @@
       "rating_outlook": null,
       "rating_source": null,
       "sector": null,
-      "years": 0.16,
+      "years": 0.14,
       "maturity": "2027-02-03",
-      "ytm": 14.6351,
-      "duration_years": 0.151,
+      "ytm": 15.0142,
+      "duration_years": 0.134,
       "g_spread_bp": null,
       "moex_g_spread_bp": null,
       "score": null,
       "score_parts": null,
       "coupon_percent": 8.15,
       "coupon_label": "полугодовой",
-      "avg_turnover": null,
-      "median_turnover": null,
-      "dohod_median_turnover": 255090000.0,
+      "avg_turnover": 255624402.96,
+      "median_turnover": 282422543.56,
+      "dohod_median_turnover": 269650000.0,
       "screener_rating": null,
       "screener_quality": null,
-      "price": 99.092,
+      "price": 99.158,
       "flags": [],
       "notes": [],
       "reason": "ОФЗ короче 5 лет: для продажи в 2030–2032 году доходность уже слабее большого купона",
@@ -1924,22 +1945,22 @@
       "rating_outlook": null,
       "rating_source": null,
       "sector": null,
-      "years": 1.11,
+      "years": 1.1,
       "maturity": "2028-01-19",
-      "ytm": 14.2576,
-      "duration_years": 1.058,
+      "ytm": 14.2195,
+      "duration_years": 1.038,
       "g_spread_bp": null,
       "moex_g_spread_bp": null,
       "score": null,
       "score_parts": null,
       "coupon_percent": 7.05,
       "coupon_label": "полугодовой",
-      "avg_turnover": null,
-      "median_turnover": null,
-      "dohod_median_turnover": 38220000.0,
+      "avg_turnover": 39411947.6,
+      "median_turnover": 32998213.55,
+      "dohod_median_turnover": 36970000.0,
       "screener_rating": null,
       "screener_quality": null,
-      "price": 93.248,
+      "price": 93.392,
       "flags": [],
       "notes": [],
       "reason": "ОФЗ короче 5 лет: для продажи в 2030–2032 году доходность уже слабее большого купона",
@@ -1958,22 +1979,22 @@
       "rating_outlook": null,
       "rating_source": null,
       "sector": null,
-      "years": 4.77,
+      "years": 4.76,
       "maturity": "2031-09-17",
-      "ytm": 16.2838,
-      "duration_years": 3.808,
+      "ytm": 16.375,
+      "duration_years": 3.789,
       "g_spread_bp": null,
       "moex_g_spread_bp": null,
       "score": null,
       "score_parts": null,
       "coupon_percent": 8.5,
       "coupon_label": "полугодовой",
-      "avg_turnover": 709297598.52,
-      "median_turnover": 419224214.81,
-      "dohod_median_turnover": 456600000.0,
+      "avg_turnover": 1271772462.45,
+      "median_turnover": 1083840380.94,
+      "dohod_median_turnover": 450960000.0,
       "screener_rating": null,
       "screener_quality": null,
-      "price": 76.468,
+      "price": 76.299,
       "flags": [],
       "notes": [],
       "reason": "ОФЗ короче 5 лет: для продажи в 2030–2032 году доходность уже слабее большого купона",
@@ -1992,22 +2013,22 @@
       "rating_outlook": null,
       "rating_source": null,
       "sector": null,
-      "years": 6.29,
+      "years": 6.27,
       "maturity": "2033-03-23",
-      "ytm": 16.6533,
-      "duration_years": 4.699,
+      "ytm": 16.7483,
+      "duration_years": 4.677,
       "g_spread_bp": null,
       "moex_g_spread_bp": null,
       "score": null,
       "score_parts": null,
       "coupon_percent": 7.7,
       "coupon_label": "полугодовой",
-      "avg_turnover": 156332522.65,
-      "median_turnover": 149986389.06,
-      "dohod_median_turnover": 45140000.0,
+      "avg_turnover": 212778717.37,
+      "median_turnover": 198053680.81,
+      "dohod_median_turnover": 48930000.0,
       "screener_rating": null,
       "screener_quality": null,
-      "price": 67.752,
+      "price": 67.547,
       "flags": [],
       "notes": [],
       "reason": "купон ниже 11%: в этом окне берём большой купон",
@@ -2026,22 +2047,22 @@
       "rating_outlook": null,
       "rating_source": null,
       "sector": null,
-      "years": 2.46,
+      "years": 2.44,
       "maturity": "2029-05-23",
-      "ytm": 15.331,
-      "duration_years": 2.277,
+      "ytm": 15.6036,
+      "duration_years": 2.255,
       "g_spread_bp": null,
       "moex_g_spread_bp": null,
       "score": null,
       "score_parts": null,
       "coupon_percent": 6.9,
       "coupon_label": "полугодовой",
-      "avg_turnover": 90518996.39,
-      "median_turnover": 54938594.76,
-      "dohod_median_turnover": 44000000.0,
+      "avg_turnover": 139454003.5,
+      "median_turnover": 96197767.51,
+      "dohod_median_turnover": 56410000.0,
       "screener_rating": null,
       "screener_quality": null,
-      "price": 84.24,
+      "price": 83.887,
       "flags": [],
       "notes": [],
       "reason": "ОФЗ короче 5 лет: для продажи в 2030–2032 году доходность уже слабее большого купона",
@@ -2060,22 +2081,22 @@
       "rating_outlook": null,
       "rating_source": null,
       "sector": null,
-      "years": 7.42,
+      "years": 7.4,
       "maturity": "2034-05-10",
-      "ytm": 16.8449,
-      "duration_years": 5.337,
+      "ytm": 17.0415,
+      "duration_years": 5.307,
       "g_spread_bp": null,
       "moex_g_spread_bp": null,
       "score": null,
       "score_parts": null,
       "coupon_percent": 7.25,
       "coupon_label": "полугодовой",
-      "avg_turnover": null,
-      "median_turnover": null,
-      "dohod_median_turnover": 51750000.0,
+      "avg_turnover": 76472832.47,
+      "median_turnover": 51649982.16,
+      "dohod_median_turnover": 53870000.0,
       "screener_rating": null,
       "screener_quality": null,
-      "price": 62.16,
+      "price": 61.65,
       "flags": [],
       "notes": [],
       "reason": "купон ниже 11%: в этом окне берём большой купон",
@@ -2094,22 +2115,22 @@
       "rating_outlook": null,
       "rating_source": null,
       "sector": null,
-      "years": 3.34,
+      "years": 3.32,
       "maturity": "2030-04-10",
-      "ytm": 15.7177,
-      "duration_years": 2.923,
+      "ytm": 15.8487,
+      "duration_years": 2.904,
       "g_spread_bp": null,
       "moex_g_spread_bp": null,
       "score": null,
       "score_parts": null,
       "coupon_percent": 7.65,
       "coupon_label": "полугодовой",
-      "avg_turnover": 125929704.06,
-      "median_turnover": 80981645.28,
+      "avg_turnover": 105681786.82,
+      "median_turnover": 80059705.26,
       "dohod_median_turnover": 69400000.0,
       "screener_rating": null,
       "screener_quality": null,
-      "price": 80.892,
+      "price": 80.705,
       "flags": [],
       "notes": [],
       "reason": "ОФЗ короче 5 лет: для продажи в 2030–2032 году доходность уже слабее большого купона",
@@ -2128,22 +2149,22 @@
       "rating_outlook": null,
       "rating_source": null,
       "sector": null,
-      "years": 12.27,
+      "years": 12.25,
       "maturity": "2039-03-16",
-      "ytm": 17.0197,
-      "duration_years": 6.416,
+      "ytm": 17.0333,
+      "duration_years": 6.395,
       "g_spread_bp": null,
       "moex_g_spread_bp": null,
       "score": null,
       "score_parts": null,
       "coupon_percent": 7.7,
       "coupon_label": "полугодовой",
-      "avg_turnover": 186550261.29,
-      "median_turnover": 120715494.35,
-      "dohod_median_turnover": 152490000.0,
+      "avg_turnover": 539933339.19,
+      "median_turnover": 271741668.32,
+      "dohod_median_turnover": 163670000.0,
       "screener_rating": null,
       "screener_quality": null,
-      "price": 54.768,
+      "price": 54.73,
       "flags": [],
       "notes": [],
       "reason": "ОФЗ длиннее 10 лет: к продаже в 2032 году бумага остаётся слишком длинной",
@@ -2162,7 +2183,7 @@
       "rating_outlook": null,
       "rating_source": null,
       "sector": null,
-      "years": 17.62,
+      "years": 17.6,
       "maturity": "2044-07-20",
       "ytm": null,
       "duration_years": null,
@@ -2172,8 +2193,8 @@
       "score_parts": null,
       "coupon_percent": 0.25,
       "coupon_label": "полугодовой",
-      "avg_turnover": null,
-      "median_turnover": null,
+      "avg_turnover": 0.0,
+      "median_turnover": 0.0,
       "dohod_median_turnover": null,
       "screener_rating": null,
       "screener_quality": null,
@@ -2196,22 +2217,22 @@
       "rating_outlook": null,
       "rating_source": null,
       "sector": null,
-      "years": 0.83,
+      "years": 0.81,
       "maturity": "2027-10-06",
-      "ytm": 14.3547,
-      "duration_years": 0.808,
+      "ytm": 13.848,
+      "duration_years": 0.789,
       "g_spread_bp": null,
       "moex_g_spread_bp": null,
       "score": null,
       "score_parts": null,
       "coupon_percent": 6.0,
       "coupon_label": "полугодовой",
-      "avg_turnover": 91135622.75,
-      "median_turnover": 54640889.13,
-      "dohod_median_turnover": 44610000.0,
+      "avg_turnover": 94665462.85,
+      "median_turnover": 71001603.36,
+      "dohod_median_turnover": 41250000.0,
       "screener_rating": null,
       "screener_quality": null,
-      "price": 94.035,
+      "price": 94.5,
       "flags": [],
       "notes": [],
       "reason": "ОФЗ короче 5 лет: для продажи в 2030–2032 году доходность уже слабее большого купона",
@@ -2230,22 +2251,22 @@
       "rating_outlook": null,
       "rating_source": null,
       "sector": null,
-      "years": 8.61,
+      "years": 8.59,
       "maturity": "2035-07-18",
-      "ytm": 16.8082,
-      "duration_years": 5.808,
+      "ytm": 16.9071,
+      "duration_years": 5.781,
       "g_spread_bp": null,
       "moex_g_spread_bp": null,
       "score": null,
       "score_parts": null,
       "coupon_percent": 6.1,
       "coupon_label": "полугодовой",
-      "avg_turnover": 324609323.9,
-      "median_turnover": 271320665.19,
+      "avg_turnover": 466742706.59,
+      "median_turnover": 267125022.6,
       "dohod_median_turnover": 271320000.0,
       "screener_rating": null,
       "screener_quality": null,
-      "price": 54.074,
+      "price": 53.85,
       "flags": [],
       "notes": [],
       "reason": "купон ниже 11%: в этом окне берём большой купон",
@@ -2264,22 +2285,22 @@
       "rating_outlook": null,
       "rating_source": null,
       "sector": null,
-      "years": 4.26,
+      "years": 4.24,
       "maturity": "2031-03-12",
-      "ytm": 16.1612,
-      "duration_years": 3.658,
+      "ytm": 16.2645,
+      "duration_years": 3.638,
       "g_spread_bp": null,
       "moex_g_spread_bp": null,
       "score": null,
       "score_parts": null,
       "coupon_percent": 5.9,
       "coupon_label": "полугодовой",
-      "avg_turnover": null,
-      "median_turnover": null,
+      "avg_turnover": 498226165.24,
+      "median_turnover": 132897864.41,
       "dohod_median_turnover": 149940000.0,
       "screener_rating": null,
       "screener_quality": null,
-      "price": 70.704,
+      "price": 70.6,
       "flags": [],
       "notes": [],
       "reason": "ОФЗ короче 5 лет: для продажи в 2030–2032 году доходность уже слабее большого купона",
@@ -2298,22 +2319,22 @@
       "rating_outlook": null,
       "rating_source": null,
       "sector": null,
-      "years": 1.44,
+      "years": 1.42,
       "maturity": "2028-05-17",
-      "ytm": 14.8062,
-      "duration_years": 1.395,
+      "ytm": 14.9387,
+      "duration_years": 1.375,
       "g_spread_bp": null,
       "moex_g_spread_bp": null,
       "score": null,
       "score_parts": null,
       "coupon_percent": 5.7,
       "coupon_label": "полугодовой",
-      "avg_turnover": 139419655.64,
-      "median_turnover": 58194216.11,
+      "avg_turnover": 230459114.49,
+      "median_turnover": 67272231.52,
       "dohod_median_turnover": 117350000.0,
       "screener_rating": null,
       "screener_quality": null,
-      "price": 89.16,
+      "price": 89.146,
       "flags": [],
       "notes": [],
       "reason": "ОФЗ короче 5 лет: для продажи в 2030–2032 году доходность уже слабее большого купона",
@@ -2332,22 +2353,22 @@
       "rating_outlook": null,
       "rating_source": null,
       "sector": null,
-      "years": 2.26,
+      "years": 2.25,
       "maturity": "2029-03-14",
-      "ytm": 15.2545,
-      "duration_years": 2.088,
+      "ytm": 15.5016,
+      "duration_years": 2.068,
       "g_spread_bp": null,
       "moex_g_spread_bp": null,
       "score": null,
       "score_parts": null,
       "coupon_percent": 6.7,
       "coupon_label": "полугодовой",
-      "avg_turnover": 121975850.9,
-      "median_turnover": 92132816.17,
-      "dohod_median_turnover": 72290000.0,
+      "avg_turnover": null,
+      "median_turnover": null,
+      "dohod_median_turnover": 66470000.0,
       "screener_rating": null,
       "screener_quality": null,
-      "price": 85.007,
+      "price": 84.73,
       "flags": [],
       "notes": [],
       "reason": "ОФЗ короче 5 лет: для продажи в 2030–2032 году доходность уже слабее большого купона",
@@ -2366,22 +2387,22 @@
       "rating_outlook": null,
       "rating_source": null,
       "sector": null,
-      "years": 14.43,
+      "years": 14.41,
       "maturity": "2041-05-15",
-      "ytm": 16.7679,
-      "duration_years": 6.978,
+      "ytm": 16.8239,
+      "duration_years": 6.945,
       "g_spread_bp": null,
       "moex_g_spread_bp": null,
       "score": null,
       "score_parts": null,
       "coupon_percent": 7.1,
       "coupon_label": "полугодовой",
-      "avg_turnover": null,
-      "median_turnover": null,
-      "dohod_median_turnover": 916450000.0,
+      "avg_turnover": 1824394482.81,
+      "median_turnover": 1798197873.05,
+      "dohod_median_turnover": 971490000.0,
       "screener_rating": null,
       "screener_quality": null,
-      "price": 50.01,
+      "price": 49.859,
       "flags": [],
       "notes": [],
       "reason": "ОФЗ длиннее 10 лет: к продаже в 2032 году бумага остаётся слишком длинной",
@@ -2395,33 +2416,32 @@
     "threshold": "оценка 12,947,676 ₽ ниже 15 млн, обычный счёт",
     "issuer_limit": 0.05,
     "issuer_notes": [
-      "ОФЗ 26246: лимит 5% на Минфин не применяется",
-      "ОФЗ 26249: лимит 5% на Минфин не применяется"
+      "ОФЗ 26244: лимит 5% на Минфин не применяется"
     ],
     "portfolio_value": 12947675.83,
     "positions_received": 9
   },
   "market_curve": {
     "g_spread_axis": "дюрация, лет",
-    "g_spread_points": 22,
+    "g_spread_points": 27,
     "tenor_ytm": {
       "2": {
-        "ytm": 15.111,
+        "ytm": 15.318,
         "clamped": false,
         "axis": "срок до погашения, лет"
       },
       "5": {
-        "ytm": 16.307,
+        "ytm": 16.434,
         "clamped": false,
         "axis": "срок до погашения, лет"
       },
       "10": {
-        "ytm": 17.091,
+        "ytm": 17.166,
         "clamped": false,
         "axis": "срок до погашения, лет"
       },
       "15": {
-        "ytm": 17.26,
+        "ytm": 16.824,
         "clamped": true,
         "axis": "срок до погашения, лет"
       }
@@ -2438,14 +2458,14 @@
     },
     {
       "title": "Вариант на согласование: третья ОФЗ вместо пустого корпоративного слота",
-      "detail": "ОФЗ 26252 (SU26252RMFS5), дюрация 4.521 лет, YTM 16.8356%. Это меняет норму 65/35 и в пакет само не входит."
+      "detail": "ОФЗ 26252 (SU26252RMFS5), дюрация 4.493 лет, YTM 16.9915%. Это меняет норму 65/35 и в пакет само не входит."
     },
     {
       "title": "Кандидаты на согласованное исключение по сроку AAA/AA",
-      "detail": "Ближайший по сортировке: АФБАНК1Р20 (RU000A10GLD6), рейтинг AA, срок 2.9 лет, YTM 17.8927, G-спред 257.3 б.п., балл 10.0. Короткий AAA/AA не покупается автоматически. ФосАгро и прочие короткие AAA/AA сравниваются в одном списке."
+      "detail": "Ближайший по сортировке: АФБАНК1Р20 (RU000A10GLD6), рейтинг AA, срок 2.89 лет, YTM 17.929, G-спред 238.0 б.п., балл 10.0. Короткий AAA/AA не покупается автоматически. ФосАгро и прочие короткие AAA/AA сравниваются в одном списке."
     },
     {
-      "title": "В пакете 2 из 3 позиций",
+      "title": "В пакете 1 из 3 позиций",
       "detail": "Две позиции допустимы, когда третьей подходящей нет. Одной позиции правила не просят."
     }
   ],
@@ -2457,56 +2477,45 @@
       "reason": "график выпуска не загрузился: <urlopen error _ssl.c:983: The handshake operation timed out>"
     },
     {
+      "secid": "SU26244RMFS2",
+      "isin": "RU000A1074G2",
+      "shortname": "ОФЗ 26244",
+      "reason": "график выпуска не загрузился: <urlopen error _ssl.c:983: The handshake operation timed out>"
+    },
+    {
       "secid": "SU26252RMFS5",
       "isin": "RU000A10D4Y2",
       "shortname": "ОФЗ 26252",
-      "reason": "график выпуска не загрузился: <urlopen error _ssl.c:983: The handshake operation timed out>"
+      "reason": "слот не заполнен: график выпуска не прошёл проверку"
     }
   ],
-  "curve_bonds": 22,
+  "curve_bonds": 27,
   "score_threshold": 5.0,
   "max_positions": 3,
-  "generated_at": "2026-12-08T17:01:38.035933+03:00",
-  "quotes_fetched_at": "2026-12-08T14:08:20.170812+00:00",
+  "generated_at": "2026-12-15T17:04:02.358152+03:00",
+  "quotes_fetched_at": "2026-12-15T14:09:34.152297+00:00",
   "dohod": {
     "url": "https://www.dohod.ru/analytic/bonds",
-    "fetched_at": "2026-12-08T14:01:46.028909+00:00",
-    "rows": 1950,
+    "fetched_at": "2026-12-15T14:04:08.216521+00:00",
+    "rows": 2178,
     "turnover_metric": "vol_median — медиана дневного оборота, млн ₽; в порог 5 млн не подставляется",
     "scores": "кредитное качество и качество эмитента из скринера заменяют долг/EBITDA и покрытие процентов"
   },
   "tuesday": {
-    "date": "2026-12-08",
+    "date": "2026-12-15",
     "kind": "расчёт на указанную дату",
     "preliminary": false
   },
   "schedule": "каждый вторник в 09:00 МСК",
   "market": {
     "rgbi": {
-      "status": "загружен",
-      "last": 110.18,
-      "last_date": "2026-12-07",
-      "week_ago": 111.24,
-      "week_ago_date": "2026-11-30",
-      "change_pct": -0.95,
-      "source": "MOEX ISS индекс RGBI, режим SNDX"
+      "status": "не загружен",
+      "error": "<urlopen error _ssl.c:983: The handshake operation timed out>"
     },
     "cbr": {
       "status": "решение и дата заседания в этом прогоне не подтверждались запросом к сайту ЦБ",
       "url": "https://www.cbr.ru/hd_base/keyrate/",
       "calendar_url": "https://www.cbr.ru/dkp/mp_dec/"
-    },
-    "defaults": {
-      "status": "в этом прогоне лента дефолтов и реструктуризаций не загружалась",
-      "url": "https://www.moex.com/a1791"
-    },
-    "rating_actions": {
-      "status": "отдельная лента рейтинговых действий не загружалась; даты рейтингов есть только у бумаг, дошедших до карточки",
-      "url": "https://www.acra-ratings.ru/ratings/issuers/"
-    },
-    "primary": {
-      "status": "календарь первичных размещений в прогон не входил",
-      "url": "https://www.moex.com/s14"
     }
   },
   "stocks": {
