@@ -555,6 +555,25 @@
     if (freshSub) freshSub.textContent = fresh.sub;
     const fc = card("fresh");
     if (fc) fc.dataset.tone = fresh.tone || "";
+
+    const nsiPack = (((pageData() || {}).almanac_issue) || {}).nsi || {};
+    const nsiEl = el("mhBriefNsi");
+    const nsiSub = el("mhBriefNsiSub");
+    const nsiCard = card("nsi") || document.getElementById("mhBriefNsiCard");
+    if (nsiEl) {
+      nsiEl.textContent =
+        nsiPack.nsi == null ? "н/д" : `${Number(nsiPack.nsi) >= 0 ? "+" : ""}${Number(nsiPack.nsi).toFixed(0)}`;
+    }
+    if (nsiSub) {
+      nsiSub.textContent = nsiPack.month
+        ? `${nsiPack.month} · ${nsiPack.n_events || 0} соб.`
+        : "radar_events · месяц";
+    }
+    if (nsiCard) {
+      nsiCard.title = nsiPack.tooltip || "";
+      nsiCard.dataset.tone =
+        nsiPack.nsi == null ? "" : Number(nsiPack.nsi) >= 0 ? "up" : "down";
+    }
   }
 
   function renderGauge(gauge) {
