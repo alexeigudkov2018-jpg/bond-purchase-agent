@@ -6,7 +6,7 @@
   "use strict";
 
   const BA = {
-    version: "1.11.1",
+    version: "1.12.0",
     lastScan: null,
     scanning: false,
     debugMode: false,
@@ -18,8 +18,10 @@
     taxMode: "none",
     /** Сдвиг КБД через 1 год, п.п. (для TR-симулятора). */
     cbdShiftPct: 0,
-    /** SECID → true в корзине. */
+    /** SECID → true в корзине / предварительном отборе. */
     basket: {},
+    /** Показать в таблице только бумаги из отбора. */
+    basketOnly: false,
   };
   const BASKET_NOTIONAL = 100_000;
   const TAX_RATES = { none: 0, ndfl13: 0.13, ndfl15: 0.15, iis3: 0 };
@@ -1253,8 +1255,9 @@
       mode = "bond_better";
       hint = "Риск акции не оправдан: ОФЗ дает почти столько же, но без риска";
     } else if (edge > 10) {
+      // На вкладке облигаций плашку stock_better не показываем (см. applyCompareSignalsToUi).
       mode = "stock_better";
-      hint = "Акция интереснее ОФЗ по потенциалу, но требует мониторинга";
+      hint = "";
     }
 
     return {
@@ -1304,7 +1307,8 @@
     const el = document.getElementById("baDoubleSignal");
     if (!el) return;
     const cmp = compareSignals();
-    if (!cmp.active) {
+    // Зелёную плашку «акция интереснее» на вкладке облигаций не показываем.
+    if (!cmp.active || cmp.mode === "stock_better" || !cmp.hint) {
       el.hidden = true;
       el.textContent = "";
       el.classList.toggle("ba-double--empty", false);
@@ -1316,7 +1320,7 @@
     el.textContent = cmp.hint;
     el.classList.toggle("ba-double--empty", cmp.mode === "empty");
     el.classList.toggle("ba-double--bond", cmp.mode === "bond_better");
-    el.classList.toggle("ba-double--stock", cmp.mode === "stock_better");
+    el.classList.toggle("ba-double--stock", false);
   }
 
   function applyDoubleSignalToUi(stockSignal) {
@@ -1581,10 +1585,22 @@
         const x = durationYears(b.DURATION);
         const y = num(b.EFFECTIVEYIELD);
         const key = gradeColorKey(b);
-        const label = `${b.SECID || ""} · ${b.SHORTNAME || ""} · ${y.toFixed(2)}% · ${x.toFixed(2)}г`;
+        const secid = String(b.SECID || "");
+        const picked = !!(BA.basket && BA.basket[secid]);
+        const cx = xScale(x);
+        const cy = yScale(y);
+        const label = `${secid} · ${b.SHORTNAME || ""} · ${y.toFixed(2)}% · ${x.toFixed(2)}г`;
+        const r = picked ? 7.2 : 4.5;
+        const stroke = picked ? "#c45c26" : "rgba(0,0,0,0.25)";
+        const sw = picked ? 2.4 : 0.6;
+        const tick = picked
+          ? `<text class="ba-sc-lbl" x="${(cx + 9).toFixed(1)}" y="${(cy + 3).toFixed(1)}" font-size="10" font-weight="700" fill="#8a3a12">${escapeHtml(secid)}</text>`
+          : "";
         return (
-          `<circle class="ba-sc-pt" data-tip="${escapeHtml(label)}" cx="${xScale(x).toFixed(1)}" cy="${yScale(y).toFixed(1)}" ` +
-          `r="4.5" fill="${color[key] || color.bbb}" stroke="rgba(0,0,0,0.25)" stroke-width="0.6"></circle>`
+          `<g class="ba-sc-hit" data-secid="${escapeHtml(secid)}">` +
+          `<circle class="ba-sc-pt${picked ? " ba-sc-pt--on" : ""}" data-secid="${escapeHtml(secid)}" data-tip="${escapeHtml(label)}" ` +
+          `cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r}" fill="${color[key] || color.bbb}" ` +
+          `stroke="${stroke}" stroke-width="${sw}"></circle>${tick}</g>`
         );
       })
       .join("");
@@ -1607,7 +1623,7 @@
       yTicks.join("") +
       xTicks.join("") +
       (curvePath
-        ? `<path d="${curvePath}" fill="none" stroke="#8a6a2f" stroke-width="2"></path>`
+        ? `<path d="${curvePath}" fill="none" stroke="#8a6a2f" stroke-width="2" pointer-events="none"></path>`
         : "") +
       dots +
       `</svg><div class="ba-scatter-tip" id="baScatterTip" hidden></div>`;
@@ -1631,6 +1647,54 @@
         const tip = document.getElementById("baScatterTip");
         if (tip) tip.hidden = true;
       });
+      host.addEventListener("click", (ev) => {
+        const hit = ev.target && ev.target.closest ? ev.target.closest("[data-secid]") : null;
+        if (!hit || !host.contains(hit)) return;
+        const secid = hit.getAttribute("data-secid");
+        if (!secid) return;
+        ev.preventDefault();
+        const next = !(BA.basket && BA.basket[secid]);
+        const ok = setBasket(secid, next);
+        if (!ok) setStatus("В отборе максимум 6 бумаг.");
+      });
+    }
+  }
+
+  function basketCount() {
+    return Object.keys(BA.basket || {}).filter((id) => BA.basket[id]).length;
+  }
+
+  function clearBasketSelection() {
+    BA.basket = {};
+    BA.basketOnly = false;
+    refreshBondViews();
+  }
+
+  function refreshSelectionChrome() {
+    if (typeof document === "undefined") return;
+    const n = basketCount();
+    const onlyBtn = document.getElementById("baBasketOnly");
+    if (onlyBtn) {
+      onlyBtn.textContent = `Предварительный отбор (${n})`;
+      onlyBtn.classList.toggle("active", !!BA.basketOnly);
+      onlyBtn.setAttribute("aria-pressed", BA.basketOnly ? "true" : "false");
+      onlyBtn.disabled = n === 0 && !BA.basketOnly;
+    }
+  }
+
+  function bondsForTable(bonds) {
+    const rows = Array.isArray(bonds) ? bonds : [];
+    if (!BA.basketOnly) return rows;
+    return rows.filter((b) => b && BA.basket && BA.basket[b.SECID]);
+  }
+
+  function refreshBondViews() {
+    const scan = BA.lastScan;
+    if (scan && Array.isArray(scan.bonds)) {
+      renderBondTable(scan.bonds, { debug: !!scan.debug });
+    } else {
+      renderBasketPanel();
+      refreshSelectionChrome();
     }
   }
 
@@ -1741,13 +1805,14 @@
     if (!secid) return;
     if (!BA.basket) BA.basket = {};
     if (on) {
-      const n = Object.keys(BA.basket).filter((k) => BA.basket[k]).length;
+      const n = basketCount();
       if (n >= 6 && !BA.basket[secid]) return false;
       BA.basket[secid] = true;
     } else {
       delete BA.basket[secid];
+      if (basketCount() === 0) BA.basketOnly = false;
     }
-    renderBasketPanel();
+    refreshBondViews();
     return true;
   }
 
@@ -1756,10 +1821,11 @@
     const empty = document.getElementById("baBondEmpty");
     const wrap = document.getElementById("baBondTable");
     if (!body) return;
-    const rows = Array.isArray(bonds) ? bonds : [];
+    const all = Array.isArray(bonds) ? bonds : [];
+    const rows = bondsForTable(all);
     const debug = !!(opts && opts.debug);
     if (wrap) wrap.classList.toggle("ba-table--debug", debug);
-    if (!rows.length) {
+    if (!all.length) {
       body.innerHTML = "";
       if (empty) {
         empty.hidden = false;
@@ -1769,6 +1835,18 @@
       }
       renderScatterPlot([]);
       renderBasketPanel();
+      refreshSelectionChrome();
+      return;
+    }
+    if (!rows.length && BA.basketOnly) {
+      body.innerHTML = "";
+      if (empty) {
+        empty.hidden = false;
+        empty.textContent = "В предварительном отборе пусто — кликните точки на карте или отметьте галочки.";
+      }
+      renderScatterPlot(all);
+      renderBasketPanel();
+      refreshSelectionChrome();
       return;
     }
     if (empty) empty.hidden = true;
@@ -1785,9 +1863,10 @@
           : "";
         const checked = BA.basket && BA.basket[b.SECID] ? " checked" : "";
         const net = netYtm(b, taxMode);
+        const rowOn = checked ? " ba-row--picked" : "";
         return (
-          `<tr data-secid="${escapeHtml(b.SECID)}">` +
-          `<td class="ba-check-col"><input type="checkbox" class="ba-pick" data-secid="${escapeHtml(b.SECID)}"${checked} aria-label="В корзину ${escapeHtml(b.SECID)}" /></td>` +
+          `<tr class="${rowOn.trim()}" data-secid="${escapeHtml(b.SECID)}">` +
+          `<td class="ba-check-col"><input type="checkbox" class="ba-pick" data-secid="${escapeHtml(b.SECID)}"${checked} aria-label="В отбор ${escapeHtml(b.SECID)}" /></td>` +
           `<td class="mono">${escapeHtml(b.SECID)}</td>` +
           `<td>${escapeHtml(b.SHORTNAME)}${warn}</td>` +
           `<td><span class="${gradeCls}">${escapeHtml(grade.label || "—")}</span></td>` +
@@ -1807,8 +1886,10 @@
       })
       .join("");
     markActiveBondRow();
-    renderScatterPlot(rows);
+    // Облако — полный скан, чтобы можно было добирать точки даже в режиме «только выбранные».
+    renderScatterPlot(all);
     renderBasketPanel();
+    refreshSelectionChrome();
   }
 
   const BOND_CHART_BOARDS = ["TQOB", "TQCB", "TQOD", "TQOE", "TQIR"];
@@ -2502,27 +2583,41 @@
           renderScenarioTr(bondChartBond);
         });
       }
+      const clearBasket = () => clearBasketSelection();
       const clearBtn = document.getElementById("baBasketClear");
       if (clearBtn && !clearBtn._baWired) {
         clearBtn._baWired = true;
-        clearBtn.addEventListener("click", () => {
-          BA.basket = {};
-          const scan = BA.lastScan;
-          if (scan && Array.isArray(scan.bonds)) {
-            renderBondTable(scan.bonds, { debug: !!scan.debug });
-          } else {
-            renderBasketPanel();
+        clearBtn.addEventListener("click", clearBasket);
+      }
+      const clearSel = document.getElementById("baBasketClearSel");
+      if (clearSel && !clearSel._baWired) {
+        clearSel._baWired = true;
+        clearSel.addEventListener("click", clearBasket);
+      }
+      const onlyBtn = document.getElementById("baBasketOnly");
+      if (onlyBtn && !onlyBtn._baWired) {
+        onlyBtn._baWired = true;
+        onlyBtn.addEventListener("click", () => {
+          if (basketCount() === 0 && !BA.basketOnly) {
+            setStatus("Сначала отметьте бумаги на карте или галочками.");
+            return;
           }
+          BA.basketOnly = !BA.basketOnly;
+          refreshBondViews();
         });
       }
+      refreshSelectionChrome();
       const scatter = document.getElementById("baScatterBlock");
-      if (scatter && !scatter._baWired) {
-        scatter._baWired = true;
-        scatter.addEventListener("toggle", () => {
-          if (scatter.open && BA.lastScan && Array.isArray(BA.lastScan.bonds)) {
-            renderScatterPlot(BA.lastScan.bonds);
-          }
-        });
+      if (scatter) {
+        if (!scatter.open) scatter.open = true;
+        if (!scatter._baWired) {
+          scatter._baWired = true;
+          scatter.addEventListener("toggle", () => {
+            if (scatter.open && BA.lastScan && Array.isArray(BA.lastScan.bonds)) {
+              renderScatterPlot(BA.lastScan.bonds);
+            }
+          });
+        }
       }
     }
     const dur = typeof document !== "undefined" ? document.getElementById("baMaxDuration") : null;
@@ -2811,9 +2906,26 @@
     const cmpHigh = compareSignals({ ticker: "SBER", potentialPct: 28, tone: "buy" });
     assert(
       "compare_stock_better",
-      cmpHigh.mode === "stock_better" && cmpHigh.hint.includes("Акция интереснее ОФЗ"),
+      cmpHigh.mode === "stock_better" && !cmpHigh.hint,
+      String(cmpHigh.hint)
+    );
+    assert(
+      "no_stock_better_banner_copy",
+      !String(cmpHigh.hint || "").includes("Акция интереснее"),
       cmpHigh.hint
     );
+    BA.basket = {};
+    BA.basketOnly = false;
+    assert("basket_toggle_on", setBasket("SU1", true) === true && BA.basket.SU1 === true);
+    assert("basket_count_1", basketCount() === 1);
+    BA.basketOnly = true;
+    const onlyRows = bondsForTable([
+      { SECID: "SU1", EFFECTIVEYIELD: 17, DURATION: 365 },
+      { SECID: "SU2", EFFECTIVEYIELD: 18, DURATION: 400 },
+    ]);
+    assert("basket_only_filter", onlyRows.length === 1 && onlyRows[0].SECID === "SU1");
+    assert("basket_toggle_off", setBasket("SU1", false) === true && !BA.basket.SU1);
+    assert("basket_only_clears", BA.basketOnly === false);
     BA.lastScan = null;
 
     const series = bondSeries([
@@ -2968,6 +3080,10 @@
   BA.applyDoubleSignalToUi = applyDoubleSignalToUi;
   BA.applyCompareSignalsToUi = applyCompareSignalsToUi;
   BA.renderBondTable = renderBondTable;
+  BA.basketCount = basketCount;
+  BA.bondsForTable = bondsForTable;
+  BA.clearBasketSelection = clearBasketSelection;
+  BA.refreshBondViews = refreshBondViews;
   BA.couponType = couponType;
   BA.issuerAllowed = issuerAllowed;
   BA.passesHardFilters = passesHardFilters;

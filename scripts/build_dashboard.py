@@ -5347,7 +5347,7 @@ __SVG_LUPA_CSS__
     <div class="ba-warning" id="baRatingWarning"></div>
     <div class="ba-double" id="baDoubleSignal" hidden></div>
     <p class="ba-empty" id="baBondEmpty" hidden></p>
-    <details class="ba-scatter" id="baScatterBlock">
+    <details class="ba-scatter" id="baScatterBlock" open>
       <summary>Карта «КБД + облако облигаций» · дюрация × YTM</summary>
       <div class="ba-scatter-body">
         <div class="ba-scatter-legend" id="baScatterLegend">
@@ -5356,11 +5356,17 @@ __SVG_LUPA_CSS__
           <span class="ba-dot ba-dot--a"></span> A
           <span class="ba-dot ba-dot--bbb"></span> BBB/прочие
           <span class="ba-scatter-line"></span> КБД
+          <span class="ba-dot ba-dot--picked"></span> В отборе
         </div>
         <div class="ba-scatter-plot" id="baScatterPlot" aria-label="Scatter дюрация vs YTM"></div>
-        <p class="hint ba-scatter-hint">Точки — бумаги текущей таблицы. Линия — бескупонная КБД ОФЗ из терминала. Наведите на точку для названия.</p>
+        <p class="hint ba-scatter-hint">Клик по точке — в предварительный отбор / корзину (повторный клик снимает). Линия — бескупонная КБД ОФЗ. Наведите для названия.</p>
       </div>
     </details>
+    <div class="ba-select-bar" id="baSelectBar">
+      <button type="button" id="baBasketOnly" class="ba-select-toggle" aria-pressed="false">Предварительный отбор (0)</button>
+      <button type="button" id="baBasketClearSel">Очистить выбор</button>
+      <span class="ba-select-hint hint">Сравнивайте накликанные выпуски между собой</span>
+    </div>
     <div class="ba-table-wrap">
       <table class="ba-table" id="baBondTable">
         <thead>
