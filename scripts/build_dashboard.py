@@ -308,7 +308,11 @@ SR_MOEX_PHASE_RECO = {
     "СРЕДНЯЯ КОНТРАКЦИЯ": "DEFENSIVE: КОММУНАЛКА + ТЕЛЕКОМ | CASH+ОФЗ-ИН",
     "ПОЗДНЯЯ КОНТРАКЦИЯ": "BUY: ФИНАНСЫ (готовимся к развороту) | DEFENSIVE: КОММУНАЛКА",
     "ПИК СТАВКИ": "BARBELL: ДЛИННЫЕ ОФЗ + ЛИНКЕРЫ | НЕ ПОКУПАТЬ АКЦИИ ЦИКЛИЧНЫЕ",
-    "БОКОВИК": "Ждём чёткого сигнала фазы",
+    "БОКОВИК": (
+        "Ставка почти не движется (плато) — фазового макро-бонуса нет. "
+        "Смотрите топ Score с +избытком к IMOEX слева; "
+        "при старте снижения ставки обычно выигрывают девелопмент / IT / финансы."
+    ),
     "НЕТ ДАННЫХ": "Нет ряда RUSFAR для фазы",
 }
 ROTATION_CSV = CLEAN / "indices_rotation_daily.csv"
@@ -497,6 +501,32 @@ def build_stovall_rotation(series: dict[str, dict[str, float]]) -> dict:
     imoex = series.get("IMOEX", {})
     phase = cycle.get("phase") or ""
     delta_dir = cycle.get("delta_dir") or ""
+    title_by = {code: title for code, title in STOVALL_SECTORS}
+    favored_codes = cycle.get("favored") or []
+    favored_titles = [title_by.get(code, code) for code in favored_codes]
+    cycle["favored_titles"] = favored_titles
+    if favored_titles:
+        cycle["favored_note"] = ", ".join(favored_titles[:4])
+    elif delta_dir == "ПЛАТО":
+        cut = STOVALL_RATE_BONUS.get("СНИЖЕНИЕ", {})
+        if_cut = [
+            title_by.get(code, code)
+            for code, bonus in sorted(cut.items(), key=lambda item: -item[1])
+            if float(bonus) > 0
+        ][:3]
+        cycle["if_cut_favored"] = if_cut
+        cycle["favored_note"] = (
+            "нет — ставка в плато, бонус не раздаём"
+            + (f"; при снижении: {', '.join(if_cut)}" if if_cut else "")
+        )
+        cycle["recommendation"] = (
+            "Плато RUSFAR: фазового бонуса нет. Смотрите топ Score; "
+            "при старте снижения обычно сильнее девелопмент / финансы / IT."
+        )
+    else:
+        cycle["favored_note"] = "нет макро-бонуса для этой фазы"
+    if not cycle.get("recommendation") and favored_titles:
+        cycle["recommendation"] = f"Фаза «{phase}»: фокус {', '.join(favored_titles[:3])}"
     phase_bonus_map = STOVALL_PHASE_BONUS.get(phase, {})
     rate_bonus_map = STOVALL_RATE_BONUS.get(delta_dir, {})
     horizons_out: dict[str, list[dict]] = {}
@@ -701,10 +731,31 @@ def classify_rusfar_cycle_sr_moex(rusfar: dict[str, float]) -> dict:
         phase = "БОКОВИК"
     favored_map = SR_MOEX_PHASE_BONUS.get(phase, {})
     alias = {code: alias for code, alias, _title, _stocks in SR_MOEX_SECTORS}
+    title_by = {code: title for code, _alias, title, _stocks in SR_MOEX_SECTORS}
     favored = [
         alias.get(code, code)
         for code, _ in sorted(favored_map.items(), key=lambda item: -item[1])
     ]
+    favored_titles = [
+        title_by.get(code, alias.get(code, code))
+        for code, _ in sorted(favored_map.items(), key=lambda item: -item[1])
+    ]
+    # Подсказка «если ставка пойдёт вниз» — полезна при БОКОВИК/ПЛАТО без фазового бонуса.
+    cut_map = SR_MOEX_RATE_BONUS_CUT.get("СНИЖЕНИЕ", {})
+    if_cut = [
+        title_by.get(code, alias.get(code, code))
+        for code, bonus in sorted(cut_map.items(), key=lambda item: -item[1])
+        if float(bonus) > 0
+    ][:3]
+    if favored_titles:
+        favored_note = ", ".join(favored_titles[:4])
+    elif phase == "БОКОВИК" or delta_dir == "ПЛАТО":
+        favored_note = (
+            "нет — ставка в плато, бонус не раздаём"
+            + (f"; при снижении: {', '.join(if_cut)}" if if_cut else "")
+        )
+    else:
+        favored_note = "нет макро-бонуса для этой фазы"
     idx20 = max(0, len(dates) - 1 - 20)
     rusfar_1m = rusfar[dates[idx20]]
     rusfar_3m = rate_60d
@@ -732,6 +783,9 @@ def classify_rusfar_cycle_sr_moex(rusfar: dict[str, float]) -> dict:
         "rate_min_3y": rate_min_3y,
         "window_days": len(win_3y),
         "favored": favored,
+        "favored_titles": favored_titles,
+        "favored_note": favored_note,
+        "if_cut_favored": if_cut,
         "recommendation": SR_MOEX_PHASE_RECO.get(phase, SR_MOEX_PHASE_RECO["БОКОВИК"]),
         "curve": {
             "now": rate,
@@ -10973,10 +11027,30 @@ function renderRotationVerdict(pack, horizon) {
   const weak = [...rows].filter((r) => r && r.score != null).slice(-3).reverse();
   const dir = c.delta_dir || "";
   const dirWord = dir === "СНИЖЕНИЕ" ? "снижение" : dir === "ПОВЫШЕНИЕ" ? "повышение" : (dir === "ПЛАТО" ? "плато" : String(dir || "—").toLowerCase());
-  const favored = (c.favored || []).slice(0, 4).join(", ") || "—";
+  const favoredList = (c.favored_titles && c.favored_titles.length)
+    ? c.favored_titles.slice(0, 4).join(", ")
+    : (c.favored || []).slice(0, 4).join(", ");
+  const favoredNote = c.favored_note || "";
+  let phaseClause;
+  if (favoredList) {
+    phaseClause = `Фаза «${c.phase || "—"}»: выигрывают ${favoredList}.`;
+  } else if (favoredNote) {
+    phaseClause = `Фаза «${c.phase || "—"}»: ${favoredNote}.`;
+  } else if (c.phase === "БОКОВИК" || dir === "ПЛАТО") {
+    const ifCut = (c.if_cut_favored || []).slice(0, 3).join(", ");
+    phaseClause = `Фаза «${c.phase || "Боковик"}»: ставка почти не меняется — макро-бонуса нет`
+      + (ifCut ? `; при снижении обычно: ${ifCut}` : "")
+      + ". Ориентир — топ Score слева.";
+  } else {
+    phaseClause = `Фаза «${c.phase || "—"}»: макро-бонуса нет.`;
+  }
   const rateLine = `RUSFAR ${fmt(c.rate, 2)}% · ${dirWord}` +
     (c.delta_60 != null ? ` (Δ60 ${fmt(c.delta_60, 2)} п.п.)` : "") +
-    `. Фаза «${c.phase || "—"}»: выигрывают ${favored}.`;
+    `. ${phaseClause}`;
+  const reco = c.recommendation
+    || ((c.phase === "БОКОВИК" || dir === "ПЛАТО")
+      ? "Нет фазовых лидеров — смотрите «Фокус на покупку» и таблицу Score."
+      : "");
   const focusHtml = focus.length
     ? focus.map((r) => `${esc(r.title)} <span class="meta">${esc(r.alias || r.code)}</span>`).join("<br>")
     : "—";
@@ -10997,7 +11071,7 @@ function renderRotationVerdict(pack, horizon) {
     <div class="pane rate">
       <div class="k">RUSFAR · ставка</div>
       <div class="v">${esc(rateLine)}</div>
-      <div class="meta-line">${esc(c.recommendation || "")}</div>
+      <div class="meta-line">${esc(reco)}</div>
     </div>`;
   if (!host.dataset.leaderWired) {
     host.dataset.leaderWired = "1";
@@ -11040,7 +11114,16 @@ function renderSectorRotation() {
   const c = pack.cycle || {};
   const horizons = (pack.horizons && typeof pack.horizons === "object") ? pack.horizons : {};
   const horizon = horizons[sectorRotationHorizon] || horizons.cycle || { rows: [], label: "" };
-  const favored = (c.favored || []).join(", ") || "—";
+  const favoredList = (c.favored_titles && c.favored_titles.length)
+    ? c.favored_titles.join(", ")
+    : (c.favored || []).join(", ");
+  const favoredCell = favoredList
+    || c.favored_note
+    || ((c.phase === "БОКОВИК" || c.delta_dir === "ПЛАТО")
+      ? ("нет — плато" + ((c.if_cut_favored || []).length
+        ? `; при снижении: ${(c.if_cut_favored || []).slice(0, 3).join(", ")}`
+        : ""))
+      : "нет");
   const posPct = c.cycle_pos == null ? "нет" : (100 * c.cycle_pos).toFixed(0) + "%";
   const dirCls = c.delta_dir === "СНИЖЕНИЕ" ? "up" : (c.delta_dir === "ПОВЫШЕНИЕ" ? "down" : "flat");
   cycleEl.innerHTML = `
@@ -11048,7 +11131,7 @@ function renderSectorRotation() {
     <div class="cell"><span class="k">RUSFAR</span><span class="v mono">${fmt(c.rate, 2)}% · ${esc(c.asof || "")}</span></div>
     <div class="cell"><span class="k">cycle_pos</span><span class="v mono">${esc(posPct)}</span></div>
     <div class="cell"><span class="k">Δ 60 сессий</span><span class="v mono ${dirCls}">${fmt(c.delta_60, 2)} п.п. · ${esc(c.delta_dir || "")}</span></div>
-    <div class="cell"><span class="k">Макро-бонус фазы</span><span class="v">${esc(favored)}</span></div>`;
+    <div class="cell"><span class="k">Макро-бонус фазы</span><span class="v">${esc(favoredCell)}</span></div>`;
 
   renderRotationVerdict(pack, horizon);
 
