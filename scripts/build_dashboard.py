@@ -3108,9 +3108,9 @@ def build_rrg_payload(
             ),
         }
 
-    from scripts.stock_radar_div import ticker_sector_map
+    from scripts.stock_radar_div import compute_rrg_sector_phases, ticker_sector_map
 
-    return {
+    payload = {
         "universe": "moex_sectors_iss",
         "universes": [
             {
@@ -3135,6 +3135,14 @@ def build_rrg_payload(
             "Клик по сектору — RRG акций внутри сектора. Не совет."
         ),
     }
+    # Фазы для радара акций: считаем на сборке, чтобы не зависеть от порядка <script>.
+    phases = compute_rrg_sector_phases(payload, RRG_AGENT_JS)
+    payload["sector_phases"] = phases
+    if phases:
+        print(f"rrg sector_phases n={len(phases)} {phases}")
+    else:
+        print("rrg sector_phases soft-fail (empty)")
+    return payload
 
 
 def build_stock_div_for_dashboard(ps_rows: list[dict], bars: dict) -> dict:
@@ -10305,23 +10313,40 @@ function stockRadarSectorCode(ticker) {
 }
 
 let _radarSectorPhaseCache = null;
+let _radarSectorPhaseRetry = false;
 function stockRadarSectorPhases() {
-  if (_radarSectorPhaseCache) return _radarSectorPhaseCache;
+  if (_radarSectorPhaseCache && Object.keys(_radarSectorPhaseCache).length) {
+    return _radarSectorPhaseCache;
+  }
   const out = {};
   try {
-    const pack = DATA.rrg;
-    if (pack && window.RrgAgent && typeof RrgAgent.scanUniverse === "function") {
+    const pack = DATA.rrg || {};
+    // 1) Снимок со сборки — не зависит от порядка загрузки RrgAgent.
+    const baked = pack.sector_phases || {};
+    Object.keys(baked).forEach((code) => {
+      if (baked[code]) out[code] = baked[code];
+    });
+    // 2) Живой пересчёт, если агент уже доступен.
+    if (window.RrgAgent && typeof RrgAgent.scanUniverse === "function") {
       const scan = RrgAgent.scanUniverse(pack) || {};
-      const rows = scan.rows || scan || [];
+      const rows = scan.rows || [];
       (Array.isArray(rows) ? rows : []).forEach((r) => {
         if (!r || !r.code) return;
-        out[r.code] = r.qW || r.qD || r.qM || null;
+        const phase = r.qW || r.qD || r.qM || null;
+        if (phase) out[r.code] = phase;
       });
+    } else if (!Object.keys(out).length && !_radarSectorPhaseRetry) {
+      // RrgAgent грузится позже основного скрипта — один отложенный перерисов.
+      _radarSectorPhaseRetry = true;
+      setTimeout(() => {
+        _radarSectorPhaseCache = null;
+        safeRun("renderPsTable:rrg-ready", renderPsTable);
+      }, 0);
     }
   } catch (e) {
     console.error("[dashboard] stockRadarSectorPhases", e);
   }
-  _radarSectorPhaseCache = out;
+  if (Object.keys(out).length) _radarSectorPhaseCache = out;
   return out;
 }
 

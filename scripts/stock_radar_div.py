@@ -284,7 +284,78 @@ def ticker_sector_map(sector_stocks: dict[str, tuple]) -> dict[str, str]:
     for code, members in sector_stocks.items():
         for ticker, _short, _title in members:
             out[str(ticker).upper()] = code
-    # алиасы
+    # алиасы / бумаги скринера вне канона RRG_SECTOR_STOCKS
+    aliases = {
+        "X5": "FIVE",
+        "SNGSP": "SURG",
+        "SNGS": "SURG",
+        "TATN": "MOEXOG",
+        "TATNP": "MOEXOG",
+        "BANEP": "MOEXOG",
+        "BANE": "MOEXOG",
+        "RASP": "MOEXMM",
+        "LSRG": "MOEXIT",
+        "PIKK": "MOEXIT",
+        "SMLT": "MOEXIT",
+        "LENT": "MOEXCN",
+        "TGKA": "MOEXEU",
+        "MSNG": "MOEXEU",
+    }
+    for alias, target in aliases.items():
+        if alias in out:
+            continue
+        if target in out:
+            out[alias] = out[target]
+        elif target.startswith("MOEX"):
+            out[alias] = target
     if "FIVE" in out:
         out.setdefault("X5", out["FIVE"])
     return out
+
+
+def compute_rrg_sector_phases(rrg_payload: dict, rrg_js: Path | None = None) -> dict[str, str]:
+    """Фазы секторов (недельный квадрант) через rrg-agent.js. Soft-fail → {}."""
+    import subprocess
+    import tempfile
+
+    js_path = rrg_js or (ROOT / "rrg-agent.js")
+    if not js_path.exists():
+        return {}
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            pack_path = Path(tmp) / "rrg.json"
+            out_path = Path(tmp) / "phases.json"
+            pack_path.write_text(json.dumps(rrg_payload, ensure_ascii=False), encoding="utf-8")
+            script = f"""
+const fs = require("fs");
+const vm = require("vm");
+const pack = JSON.parse(fs.readFileSync({json.dumps(str(pack_path))}, "utf8"));
+const sandbox = {{
+  console, Math, Date, Number, String, Object, Array, JSON, Map, Set,
+  parseInt, isNaN, setTimeout, clearTimeout,
+}};
+sandbox.window = sandbox;
+sandbox.document = {{
+  readyState: "complete",
+  getElementById: () => null,
+  querySelector: () => null,
+  querySelectorAll: () => [],
+  addEventListener: () => {{}},
+}};
+vm.createContext(sandbox);
+vm.runInContext(fs.readFileSync({json.dumps(str(js_path))}, "utf8"), sandbox);
+const scan = sandbox.RrgAgent.scanUniverse(pack) || {{}};
+const phases = {{}};
+for (const r of scan.rows || []) {{
+  if (!r || !r.code) continue;
+  const phase = r.qW || r.qD || r.qM || null;
+  if (phase) phases[r.code] = phase;
+}}
+fs.writeFileSync({json.dumps(str(out_path))}, JSON.stringify(phases));
+"""
+            script_path = Path(tmp) / "scan.js"
+            script_path.write_text(script, encoding="utf-8")
+            subprocess.run(["node", str(script_path)], check=True, capture_output=True, timeout=60)
+            return json.loads(out_path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return {}
