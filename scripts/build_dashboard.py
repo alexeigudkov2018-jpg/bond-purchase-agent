@@ -3572,6 +3572,70 @@ a[href*="tradingview.com"] { display: none !important; }
   font-size: 11px;
   color: var(--muted);
 }
+.sec-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sec-title-row h2 { margin: 0; }
+.help-q {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--muted);
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  cursor: pointer;
+}
+.help-q:hover,
+.help-q[aria-expanded="true"] {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+.help-panel {
+  margin: 8px 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.help-panel[hidden] { display: none !important; }
+.help-panel h3 { margin: 0 0 8px; font-size: 13px; }
+.help-panel h4 { margin: 10px 0 4px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.help-panel p { margin: 0 0 6px; }
+.help-panel ul, .help-panel ol { margin: 4px 0 8px 18px; padding: 0; }
+.help-panel li { margin: 2px 0; }
+.ticker-link,
+button.ticker-link {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 2px;
+}
+.ticker-link:hover,
+button.ticker-link:hover { text-decoration-color: currentColor; }
+tr[data-open-ticker],
+.murphy-lead-ticker[data-open-ticker],
+.rl-legend .ticker-link { cursor: pointer; }
+tr[data-open-ticker]:hover { filter: brightness(0.97); }
 .draw-legend {
   display: inline-flex;
   gap: 10px;
@@ -3663,9 +3727,11 @@ a[href*="tradingview.com"] { display: none !important; }
 .chart.small { height: 260px; }
 #lower { position: relative; height: 150px; margin-top: 8px; border: 1px solid var(--rule); background: var(--chart-bg); }
 #optChart, #pctRChart, #rsiStochChart, #rsxChart, #haChart { position: relative; }
-#optBox, #pctRBox, #rsiStochBox, #haBox, #rsxBox, #leiBox, #volRocBox { display: none; margin-top: 8px; border: 1px solid var(--rule); background: var(--card); padding: 8px; }
+#optBox, #pctRBox, #rsiStochBox, #haBox, #rsxBox, #leiBox, #volRocBox,
+#orBox, #ptBox, #zcBox, #roBox { display: none; margin-top: 8px; border: 1px solid var(--rule); background: var(--card); padding: 8px; }
 #optBox .pct-head, #pctRBox .pct-head, #rsiStochBox .pct-head, #haBox .pct-head, #rsxBox .pct-head, #leiBox .pct-head, #volRocBox .pct-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 #optBox .pct-head h3, #pctRBox .pct-head h3, #rsiStochBox .pct-head h3, #haBox .pct-head h3, #rsxBox .pct-head h3, #leiBox .pct-head h3, #volRocBox .pct-head h3 { margin: 0; font-size: 13px; }
+#lower.is-empty { display: none !important; }
 #volRocBox .volroc-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
 #volRocBox .volroc-controls label { display: inline-flex; gap: 4px; align-items: center; }
 #volRocBox .volroc-controls input { width: 56px; font-family: "JetBrains Mono", Consolas, monospace; }
@@ -3948,12 +4014,15 @@ __SVG_LUPA_CSS__
             </div>
             <button type="button" id="btnMacroLei" class="fs-btn" title="Показать Российский LEI на нижнем графике">LEI</button>
             <button type="button" id="btnClearDraw" class="fs-btn" title="Удалить линии рисования">✕ Линии</button>
+            <button type="button" class="help-q" data-help="drawHelpPanel" title="Как рисовать" aria-expanded="false">?</button>
             <button type="button" id="btnFullscreen" class="fs-btn" title="Развернуть график">⛶ На весь экран</button>
           </div>
         </div>
-        <p class="draw-hint" id="drawHint">Рисование: тренд — 2 клика; канал — 3 клика; уровень — 1 клик. Сопротивление красное, поддержка зелёная.
-          <span class="draw-legend"><span><span class="swatch res"></span>сопротивление</span><span><span class="swatch sup"></span>поддержка</span></span>
-        </p>
+        <div class="help-panel" id="drawHelpPanel" hidden>
+          <p class="draw-hint" id="drawHint">Рисование: тренд — 2 клика; канал — 3 клика; уровень — 1 клик. Сопротивление красное, поддержка зелёная.
+            <span class="draw-legend"><span><span class="swatch res"></span>сопротивление</span><span><span class="swatch sup"></span>поддержка</span></span>
+          </p>
+        </div>
         <div class="ticker-picker">
           <div class="ticker-cats" id="tickerCats"></div>
           <div class="tickers" id="tickers"></div>
@@ -4246,7 +4315,10 @@ __SVG_LUPA_CSS__
   <div class="board" id="psFloorBoard">
     <div class="ps-head">
       <div>
-        <h2>P/S к полу ряда</h2>
+        <div class="sec-title-row">
+          <h2>P/S к полу ряда</h2>
+          <button type="button" class="help-q" data-help="psGuide" title="Как читать индикатор P/S" aria-expanded="false">?</button>
+        </div>
         <p class="hint" id="psFloorHint">P/S каждой бумаги к полу её годового ряда. Срез пола — 18.11.2026, точка — последний клиринг.</p>
       </div>
       <div class="modes" id="psFloorBasket">
@@ -4254,47 +4326,7 @@ __SVG_LUPA_CSS__
         <button type="button" data-basket="bmi">Вне IMOEX</button>
       </div>
     </div>
-    <div class="ps-verdicts" id="psVerdicts"></div>
-    <div class="modes ps-tickers" id="psTickerSwitch"></div>
-    <div class="ps-screen" id="psScreen">
-      <div class="ps-screen-label" id="psScreenLabel">Выберите тикер</div>
-      <div id="psDrawWorkspace" class="ps-draw-workspace">
-        <div class="ps-draw-toolbar">
-          <div class="interact-toggle" id="psInteractToggle" title="Рисование на свечах P/S">
-            <button type="button" data-interact="cursor" class="active">🖱 Курсор</button>
-            <button type="button" data-interact="trend">／ Тренд</button>
-            <button type="button" data-interact="channel">☰ Канал</button>
-            <button type="button" data-interact="level">― Уровень</button>
-            <button type="button" data-interact="fibret" title="Коррекция Фибоначчи">Φ Корр.</button>
-            <button type="button" data-interact="fibproj" title="Проекция Фибоначчи">Φ Проек.</button>
-            <button type="button" data-interact="fibtime" title="Проекция времени Фибоначчи">Φ Время</button>
-            <button type="button" data-interact="move" title="Сдвинуть линии мышью · двойной клик — удалить">✥ Двигать</button>
-          </div>
-          <button type="button" id="btnPsClearDraw" class="fs-btn" title="Удалить линии рисования">✕ Линии</button>
-        </div>
-        <p class="draw-hint" id="psDrawHint">Рисование на P/S: тренд — 2 клика; канал — 3 клика; уровень — 1 клик. Сопротивление красное, поддержка зелёная.
-          <span class="draw-legend"><span><span class="swatch res"></span>сопротивление</span><span><span class="swatch sup"></span>поддержка</span></span>
-        </p>
-        <div class="wrap chart-pane">
-          <div class="chart" id="psCandleChart"></div>
-          <canvas id="psDrawOverlay" class="draw-overlay" aria-hidden="true"></canvas>
-        </div>
-      </div>
-      <div class="ps-cross" id="psCrossRead">Наведите на свечу — P/S и индикаторы встанут на этот же день.</div>
-      <div class="chart" id="psStockChart"></div>
-      <div class="ps-study-label">Индикаторы для изучения</div>
-      <div class="modes" id="psStudyModes">
-        <button type="button" data-study="sma">SMA 20 / 50 / 200</button>
-        <button type="button" data-study="rsx">Jurik RSX</button>
-        <button type="button" data-study="pctr">%R (14)</button>
-        <button type="button" data-study="rsi">RSI (14)</button>
-        <button type="button" data-study="stoch">Stochastic</button>
-        <button type="button" data-study="ha">Heikin-Ashi</button>
-      </div>
-      <div id="psStudyStack"></div>
-      <p class="hint" id="psScreenVerdict"></p>
-    </div>
-    <div class="ps-guide" id="psGuide">
+    <div class="help-panel ps-guide" id="psGuide" hidden>
       <h3>Как читать индикатор P/S</h3>
       <p><strong>P/S (Price/Sales)</strong> — капитализация бумаги, делённая на продажи последнего полного года (у банков — ЧОД). Это не «дешевизна» относительно других акций, а <strong>свой</strong> множитель к <strong>своему</strong> минимуму за годовой ряд.</p>
       <p class="entry-best"><strong>Лучший вход (месяц ещё не закрыт):</strong> точка у своего пола, в полосе <strong>−12%…+5%</strong> к полу. Такие бумаги в блоке «Лучшие» (зелёная точка на ползунке).</p>
@@ -4319,6 +4351,49 @@ __SVG_LUPA_CSS__
         <li><strong>Stochastic (8, 5, 3)</strong> — %K и %D. Пересечение снизу у 20 — разворот вверх, сверху у 80 — разворот вниз.</li>
         <li><strong>Heikin-Ashi</strong> — сглаженные свечи. Серия зелёных без нижних теней — ход вверх, красных без верхних — ход вниз.</li>
       </ul>
+    </div>
+    <div class="ps-verdicts" id="psVerdicts"></div>
+    <div class="modes ps-tickers" id="psTickerSwitch"></div>
+    <div class="ps-screen" id="psScreen">
+      <div class="ps-screen-label" id="psScreenLabel">Выберите тикер</div>
+      <div id="psDrawWorkspace" class="ps-draw-workspace">
+        <div class="ps-draw-toolbar">
+          <div class="interact-toggle" id="psInteractToggle" title="Рисование на свечах P/S">
+            <button type="button" data-interact="cursor" class="active">🖱 Курсор</button>
+            <button type="button" data-interact="trend">／ Тренд</button>
+            <button type="button" data-interact="channel">☰ Канал</button>
+            <button type="button" data-interact="level">― Уровень</button>
+            <button type="button" data-interact="fibret" title="Коррекция Фибоначчи">Φ Корр.</button>
+            <button type="button" data-interact="fibproj" title="Проекция Фибоначчи">Φ Проек.</button>
+            <button type="button" data-interact="fibtime" title="Проекция времени Фибоначчи">Φ Время</button>
+            <button type="button" data-interact="move" title="Сдвинуть линии мышью · двойной клик — удалить">✥ Двигать</button>
+          </div>
+          <button type="button" id="btnPsClearDraw" class="fs-btn" title="Удалить линии рисования">✕ Линии</button>
+          <button type="button" class="help-q" data-help="psDrawHelpPanel" title="Как рисовать на P/S" aria-expanded="false">?</button>
+        </div>
+        <div class="help-panel" id="psDrawHelpPanel" hidden>
+          <p class="draw-hint" id="psDrawHint">Рисование на P/S: тренд — 2 клика; канал — 3 клика; уровень — 1 клик. Сопротивление красное, поддержка зелёная.
+            <span class="draw-legend"><span><span class="swatch res"></span>сопротивление</span><span><span class="swatch sup"></span>поддержка</span></span>
+          </p>
+        </div>
+        <div class="wrap chart-pane">
+          <div class="chart" id="psCandleChart"></div>
+          <canvas id="psDrawOverlay" class="draw-overlay" aria-hidden="true"></canvas>
+        </div>
+      </div>
+      <div class="ps-cross" id="psCrossRead">Наведите на свечу — P/S и индикаторы встанут на этот же день.</div>
+      <div class="chart" id="psStockChart"></div>
+      <div class="ps-study-label">Индикаторы для изучения</div>
+      <div class="modes" id="psStudyModes">
+        <button type="button" data-study="sma">SMA 20 / 50 / 200</button>
+        <button type="button" data-study="rsx">Jurik RSX</button>
+        <button type="button" data-study="pctr">%R (14)</button>
+        <button type="button" data-study="rsi">RSI (14)</button>
+        <button type="button" data-study="stoch">Stochastic</button>
+        <button type="button" data-study="ha">Heikin-Ashi</button>
+      </div>
+      <div id="psStudyStack"></div>
+      <p class="hint" id="psScreenVerdict"></p>
     </div>
     <h3 style="margin:4px 0 2px">Ползунки к полу</h3>
     <div id="psFloorList"></div>
@@ -4404,7 +4479,10 @@ __SVG_LUPA_CSS__
   <div class="lw-board">
     <div class="lw-head">
       <div>
-        <h2>Индикаторы Ларри Уильямса</h2>
+        <div class="sec-title-row">
+          <h2>Индикаторы Ларри Уильямса</h2>
+          <button type="button" class="help-q" data-help="lwGuide" title="Как читать индикаторы" aria-expanded="false">?</button>
+        </div>
         <p class="hint">Сканер + панели по тикеру + MOEX A/D по вселенной акций терминала. Не совет.</p>
       </div>
       <div class="lw-controls">
@@ -4420,8 +4498,8 @@ __SVG_LUPA_CSS__
         </select>
       </div>
     </div>
-    <details class="lw-howto">
-      <summary>Как читать индикаторы</summary>
+    <div class="help-panel lw-howto" id="lwGuide" hidden>
+      <h3>Как читать индикаторы</h3>
       <ul>
         <li><strong>WillTrend</strong> — typical price на шкале цены; смотреть, где close относительно линии.</li>
         <li><strong>True Seasonal DETREND(1г / 10л)</strong> — сезонная волна по календарю после снятия тренда; 10л сглаженнее.</li>
@@ -4433,7 +4511,7 @@ __SVG_LUPA_CSS__
         <li><strong>Cycle Forecast</strong> — доминирующий лаг цикла по цене.</li>
         <li><strong>MOEX A/D</strong> — кумулятив advances−declines по акциям терминала (не NYSE). Дивергенции с индексом/тикером.</li>
       </ul>
-    </details>
+    </div>
     <div class="lw-scanner-bar">
       <button type="button" id="lwScanBtn">Сканировать все тикеры</button>
       <span id="lwScanStatus">Сигналы: не сканировано</span>
@@ -4554,13 +4632,16 @@ __SVG_LUPA_CSS__
     <div class="mh-lei-sep">Ниже — детальный Российский LEI (прежняя панель)</div>
     <div class="mr-head">
       <div>
-        <h2>Макро-Радар · Российский LEI</h2>
+        <div class="sec-title-row">
+          <h2>Макро-Радар · Российский LEI</h2>
+          <button type="button" class="help-q" data-help="mrGuide" title="Как читать Российский LEI" aria-expanded="false">?</button>
+        </div>
         <p class="hint">Межрыночный анализ по Джону Мерфи: ставка ЦБ, наклон КБД, RGBI, IMOEX, USD/RUB. Опережающий композит для раннего сигнала замедления. Не совет.</p>
       </div>
     </div>
     <div id="mrWarn" class="mr-warn" role="alert"></div>
-    <details class="mr-howto">
-      <summary>Как читается Российский LEI</summary>
+    <div class="help-panel mr-howto" id="mrGuide" hidden>
+      <h3>Как читается Российский LEI</h3>
       <ul>
         <li><strong>Ставка ЦБ (30%)</strong> — рост ставки = минус для кредитования и LEI.</li>
         <li><strong>Наклон КБД 10−2 (20%)</strong> — инверсия (отрицательный спред) = сильный сигнал рецессии.</li>
@@ -4570,7 +4651,7 @@ __SVG_LUPA_CSS__
         <li><strong>Цвет LEI</strong>: зелёный — ускорение; красный — замедление; ярко-красный — падение ≥4% за ~6 месяцев.</li>
         <li>Плавающая кнопка «Макро-Радар» доступна на всех вкладках; на свечах — кнопка <span class="mono">LEI</span> на нижнем графике.</li>
       </ul>
-    </details>
+    </div>
     <div id="mrKpis" class="mr-kpis"></div>
     <div class="mr-grid">
       <div class="mr-pane">
@@ -4605,7 +4686,10 @@ __SVG_LUPA_CSS__
   <div class="rrg-board">
     <div class="rrg-head">
       <div>
-        <h2 id="rrgTitle">RRG Multi-TF · Сектора МОЕХ</h2>
+        <div class="sec-title-row">
+          <h2 id="rrgTitle">RRG Multi-TF · Сектора МОЕХ</h2>
+          <button type="button" class="help-q" data-help="rrgHowTo" title="Как читать эту вкладку" aria-expanded="false">?</button>
+        </div>
         <p class="hint" id="rrgHint">Четыре слоя. Сверху вниз: ① макро → ② RRG → ③ Мёрфи → ④ SCTR. Клик по сектору — подвал: SCTR/RRG/Мёрфи по акциям. Не совет.</p>
         <div class="rrg-breadcrumb" id="rrgBreadcrumb" hidden></div>
       </div>
@@ -4636,8 +4720,8 @@ __SVG_LUPA_CSS__
       </div>
     </div>
 
-    <div class="rrg-howto" id="rrgHowTo">
-      <div class="rrg-howto-title">Как читать эту вкладку</div>
+    <div class="help-panel rrg-howto" id="rrgHowTo" hidden>
+      <h3 class="rrg-howto-title">Как читать эту вкладку</h3>
       <ol class="rrg-howto-steps">
         <li><strong>① SR MOEX</strong> — куда смотреть сначала: фаза ставки RUSFAR и score «кому сейчас весит макро». Согласие топа с фазой = сильный консенсус.</li>
         <li><strong>② RRG M+W+D</strong> — подтверждение вращения: LEAD/IMPR/WEAK/LAG на месяце, неделе и дне. BULL 3/3 = все ТФ за покупку; расхождение с ① = осторожнее.</li>
@@ -5067,22 +5151,84 @@ function renderKpi() {
     });
   }
 }
+function openTabByName(name) {
+  const btn = document.querySelector(`button[data-tab="${name}"]`);
+  if (btn) btn.click();
+}
+function normalizeOpenTicker(raw) {
+  const text = String(raw || "").trim().toUpperCase();
+  if (!text) return "";
+  return text.split(/[\s,/;|→\-–—]+/).map((p) => p.trim()).filter(Boolean)[0] || "";
+}
+function groupForTicker(ticker) {
+  const groups = (candleData && candleData.groups) || {};
+  for (const [key, cfg] of Object.entries(groups)) {
+    if ((cfg.tickers || []).includes(ticker)) return key;
+  }
+  return activeTickerGroup || candleData.default_group || "equities";
+}
+function openCandlesTicker(ticker, group) {
+  const t = normalizeOpenTicker(ticker);
+  if (!t) return false;
+  activeTickerGroup = group || groupForTicker(t);
+  tickerSearchQuery = "";
+  if (typeof renderTickerPicker === "function") renderTickerPicker();
+  openTabByName("candles");
+  if (typeof showTicker === "function") showTicker(t);
+  const el = document.getElementById("chartWorkspace") || document.getElementById("price");
+  if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  return true;
+}
+window.openCandlesTicker = openCandlesTicker;
+function wireHelpButtons() {
+  if (document.documentElement.dataset.helpWired === "1") return;
+  document.documentElement.dataset.helpWired = "1";
+  const closeAll = (exceptId) => {
+    document.querySelectorAll(".help-panel").forEach((panel) => {
+      if (exceptId && panel.id === exceptId) return;
+      panel.setAttribute("hidden", "");
+    });
+    document.querySelectorAll("button.help-q[data-help]").forEach((btn) => {
+      if (exceptId && btn.getAttribute("data-help") === exceptId) return;
+      btn.setAttribute("aria-expanded", "false");
+    });
+  };
+  document.addEventListener("click", (event) => {
+    const btn = event.target.closest("button.help-q[data-help]");
+    if (btn) {
+      const id = btn.getAttribute("data-help");
+      const panel = id ? document.getElementById(id) : null;
+      if (!panel) return;
+      const willOpen = panel.hasAttribute("hidden");
+      closeAll(willOpen ? id : null);
+      if (willOpen) {
+        panel.removeAttribute("hidden");
+        btn.setAttribute("aria-expanded", "true");
+      } else {
+        panel.setAttribute("hidden", "");
+        btn.setAttribute("aria-expanded", "false");
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (event.target.closest(".help-panel")) return;
+    closeAll(null);
+  });
+}
+wireHelpButtons();
 function openKpi(id) {
   document.querySelectorAll("#kpi button[data-kpi]").forEach((el) => {
     el.classList.toggle("active", el.getAttribute("data-kpi") === id);
   });
-  const openTab = (name) => {
-    const btn = document.querySelector(`button[data-tab="${name}"]`);
-    if (btn) btn.click();
-  };
   if (id === "ofz") {
-    openTab("ofz");
+    openTabByName("ofz");
     const el = document.getElementById("curveChart");
     if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
     return;
   }
   if (id === "ps") {
-    openTab("ps");
+    openTabByName("ps");
     const el = document.getElementById("psChart");
     if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
     return;
@@ -5094,14 +5240,7 @@ function openKpi(id) {
     cny: ["CNYRUBF", "fx"],
   }[id];
   if (!spec) return;
-  const ticker = spec[0];
-  activeTickerGroup = spec[1];
-  tickerSearchQuery = "";
-  renderTickerPicker();
-  openTab("candles");
-  if (candleData.bars && candleData.bars[ticker] && candleData.bars[ticker].length) showTicker(ticker);
-  const el = document.getElementById("chartWorkspace") || document.getElementById("price");
-  if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  openCandlesTicker(spec[0], spec[1]);
 }
 // Ранний рендер KPI: даже если дальше упадёт LWC/индикаторы, шапка не останется пустой.
 safeRun("renderKpi:early", renderKpi);
@@ -6753,7 +6892,7 @@ function clearAllIndicators() {
   if (window.RangeOscillator && RangeOscillator.setOn) RangeOscillator.setOn(false);
   if (window.VolTerrain && VolTerrain.clear) VolTerrain.clear();
   restorePriceLeftScale();
-  if (lowerEl) lowerEl.style.display = "";
+  syncBasementVisibility();
   refreshActiveBadges();
   if (explainBoard) explainBoard.style.display = "none";
   if (currentTicker) showTicker(currentTicker);
@@ -7165,34 +7304,42 @@ function clearIndicatorOverlays() {
   if (borodenStatusEl) borodenStatusEl.innerHTML = "";
   if (elliottStatusEl) elliottStatusEl.innerHTML = "";
   if (optStatusEl) optStatusEl.innerHTML = "";
-  pctRBox.style.display = "none";
-  rsiStochBox.style.display = "none";
-  rsxBox.style.display = "none";
-  haBox.style.display = "none";
-  if (optBox) optBox.style.display = "none";
-  const leiBoxEl = document.getElementById("leiBox");
-  if (leiBoxEl && !(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn())) {
-    leiBoxEl.style.display = "none";
-  }
-  const orBoxEl = document.getElementById("orBox");
-  if (orBoxEl && !(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn())) {
-    orBoxEl.style.display = "none";
-  }
-  const ptBoxEl = document.getElementById("ptBox");
-  if (ptBoxEl && !(window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn())) {
-    ptBoxEl.style.display = "none";
-  }
-  const zcBoxEl = document.getElementById("zcBox");
-  if (zcBoxEl && !(window.ZoneClusters && ZoneClusters.isOn && ZoneClusters.isOn())) {
-    zcBoxEl.style.display = "none";
-  }
-  const roBoxEl = document.getElementById("roBox");
-  if (roBoxEl && !(window.RangeOscillator && RangeOscillator.isOn && RangeOscillator.isOn())) {
-    roBoxEl.style.display = "none";
-  }
   haBox.classList.remove("ha-bull", "ha-bear");
   fairModeEl.style.display = fairOn ? "flex" : "none";
+  syncBasementVisibility();
 }
+function syncBasementVisibility() {
+  const pairs = [
+    ["pctRBox", () => !!pctROn],
+    ["rsiStochBox", () => !!rsiStochOn],
+    ["rsxBox", () => !!rsxOn],
+    ["haBox", () => !!haOn],
+    ["optBox", () => !!optOn],
+    ["volRocBox", () => !!volRocOn],
+    ["leiBox", () => !!(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn())],
+    ["orBox", () => !!(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn())],
+    ["ptBox", () => !!(window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn())],
+    ["zcBox", () => !!(window.ZoneClusters && ZoneClusters.isOn && ZoneClusters.isOn())],
+    ["roBox", () => !!(window.RangeOscillator && RangeOscillator.isOn && RangeOscillator.isOn())],
+  ];
+  pairs.forEach(([id, onFn]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.style.display = onFn() ? "block" : "none";
+  });
+  const gannCard = document.getElementById("gann9Card");
+  if (gannCard && !gann9On) {
+    gannCard.classList.remove("is-on");
+    gannCard.style.display = "none";
+  }
+  if (lowerEl) {
+    const rows = currentTicker ? eventsOf(currentTicker) : [];
+    const empty = !rows.length;
+    lowerEl.classList.toggle("is-empty", empty);
+    lowerEl.style.display = empty ? "none" : "";
+  }
+}
+window.syncBasementVisibility = syncBasementVisibility;
 
 function refreshExplainVisibility() {
   const any = anyIndicatorOn();
@@ -8978,6 +9125,7 @@ function showTicker(ticker) {
   refreshExplainVisibility();
   if (typeof priceSeries.setMarkers === "function") priceSeries.setMarkers(markers);
   const panel = dayPanel(rows);
+  syncBasementVisibility();
   heat.setData(panel.map((row) => ({
     time: row.date,
     value: row.heat,
@@ -9881,9 +10029,24 @@ function renderPsTable() {
     const spike = row.volume_spike != null && row.volume_spike >= 1.8;
     const strong = row.rs_imoex_20 != null && row.rs_imoex_20 > 0;
     const cls = [spike ? "spike" : "", strong ? "rs-strong" : ""].filter(Boolean).join(" ");
-    return `<tr class="${cls}"><td>${esc(row.issuer)}</td><td>${esc(row.tickers || row.ticker)}</td><td class="num">${fmt(row.weight_pct, 2)}</td><td class="num">${fmt(row.ps, 3)}</td><td class="num ${clsPct(row.delta_ps)}">${fmt(row.delta_ps, 4)}</td><td class="num">${fmt(row.volume_spike, 2)}</td><td class="num ${clsPct(row.rs_imoex_20)}">${fmt(row.rs_imoex_20, 2)}</td><td>${esc(row.window)}</td></tr>`;
+    const raw = row.tickers || row.ticker || "";
+    const openTicker = normalizeOpenTicker(raw);
+    const tickerCell = openTicker
+      ? `<button type="button" class="ticker-link" data-open-ticker="${esc(openTicker)}" title="Открыть свечи ${esc(openTicker)}">${esc(raw)}</button>`
+      : esc(raw);
+    const trAttr = openTicker ? ` data-open-ticker="${esc(openTicker)}" title="Открыть свечи ${esc(openTicker)}"` : "";
+    return `<tr class="${cls}"${trAttr}><td>${esc(row.issuer)}</td><td>${tickerCell}</td><td class="num">${fmt(row.weight_pct, 2)}</td><td class="num">${fmt(row.ps, 3)}</td><td class="num ${clsPct(row.delta_ps)}">${fmt(row.delta_ps, 4)}</td><td class="num">${fmt(row.volume_spike, 2)}</td><td class="num ${clsPct(row.rs_imoex_20)}">${fmt(row.rs_imoex_20, 2)}</td><td>${esc(row.window)}</td></tr>`;
   }).join("");
-  document.getElementById("psTable").innerHTML = head + (body || `<tr><td colspan="8">Нет строк скринера</td></tr>`);
+  const table = document.getElementById("psTable");
+  table.innerHTML = head + (body || `<tr><td colspan="8">Нет строк скринера</td></tr>`);
+  if (table && !table.dataset.openTickerWired) {
+    table.dataset.openTickerWired = "1";
+    table.addEventListener("click", (event) => {
+      const hit = event.target.closest("[data-open-ticker]");
+      if (!hit || !table.contains(hit)) return;
+      openCandlesTicker(hit.getAttribute("data-open-ticker"), "equities");
+    });
+  }
 }
 
 let stovallHorizon = (DATA.stovall && DATA.stovall.default_horizon) || "cycle";

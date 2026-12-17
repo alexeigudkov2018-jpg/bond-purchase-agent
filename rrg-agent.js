@@ -994,14 +994,22 @@
             `<td colspan="6" class="rrg-miss">нет ряда ISS</td></tr>`
           );
         }
-        const trCls = drillable ? ` class="rrg-row--drill" data-rrg-sector="${escapeHtml(r.code)}" title="Открыть RRG акций сектора"` : "";
+        const stockOpen = !drillable && r.short
+          ? ` class="rrg-row--ticker" data-open-ticker="${escapeHtml(r.short)}" title="Открыть свечи ${escapeHtml(r.short)}"`
+          : "";
+        const trCls = drillable
+          ? ` class="rrg-row--drill" data-rrg-sector="${escapeHtml(r.code)}" title="Открыть RRG акций сектора"`
+          : stockOpen;
         const nameCell = drillable
           ? `<td class="rrg-name-drill">${escapeHtml(r.title)} <span class="rrg-drill-hint">↘</span></td>`
           : `<td>${escapeHtml(r.title)}</td>`;
+        const tickerCell = !drillable && r.short
+          ? `<td class="mono"><button type="button" class="ticker-link" data-open-ticker="${escapeHtml(r.short)}">${escapeHtml(r.short)}</button></td>`
+          : `<td class="mono">${escapeHtml(r.short)}</td>`;
         return (
           `<tr${trCls}>` +
           nameCell +
-          `<td class="mono">${escapeHtml(r.short)}</td>` +
+          tickerCell +
           `<td><span class="rrg-q" style="background:${QUAD_COLORS[r.qM] || "#777"}">${quadShort(r.qM)}</span></td>` +
           `<td><span class="rrg-q" style="background:${QUAD_COLORS[r.qW] || "#777"}">${quadShort(r.qW)}</span></td>` +
           `<td><span class="rrg-q" style="background:${QUAD_COLORS[r.qD] || "#777"}">${quadShort(r.qD)}</span></td>` +
@@ -1129,10 +1137,18 @@
         const rankCls =
           idx === 0 ? "murphy-rank--1" : idx === 1 ? "murphy-rank--2" : idx === 2 ? "murphy-rank--3" : "";
         const vCol = murphyColor(r.verdict);
+        const tickerTd =
+          RRG.viewLevel === "sector" && r.short
+            ? `<td class="mono" title="${escapeHtml(r.title)}"><button type="button" class="ticker-link" data-open-ticker="${escapeHtml(r.short)}">${escapeHtml(r.short)}</button></td>`
+            : `<td class="mono" title="${escapeHtml(r.title)}">${escapeHtml(r.short)}</td>`;
+        const trOpen =
+          RRG.viewLevel === "sector" && r.short
+            ? ` data-open-ticker="${escapeHtml(r.short)}" title="Открыть свечи ${escapeHtml(r.short)}"`
+            : "";
         return (
-          `<tr>` +
+          `<tr${trOpen}>` +
           `<td class="murphy-rank ${rankCls}">${rank}</td>` +
-          `<td class="mono" title="${escapeHtml(r.title)}">${escapeHtml(r.short)}</td>` +
+          tickerTd +
           `<td class="murphy-ratio" style="background:${ratioBg(r.ratio)}">${fmtNum(r.ratio, 1)}</td>` +
           `<td class="murphy-diff" style="background:${diffColor(r.diffS)}">${fmtPct(r.diffS, 1)}</td>` +
           `<td class="murphy-diff" style="background:${diffColor(r.diffM)}">${fmtPct(r.diffM, 1)}</td>` +
@@ -1184,7 +1200,7 @@
                   return (
                     `<div class="murphy-lead-row">` +
                     `<span class="murphy-lead-rank">${i + 1}</span>` +
-                    `<span class="mono murphy-lead-ticker" title="${escapeHtml(r.title)}">${escapeHtml(r.short)}</span>` +
+                    `<button type="button" class="mono murphy-lead-ticker ticker-link" data-open-ticker="${escapeHtml(r.short)}" title="Открыть свечи ${escapeHtml(r.title)}">${escapeHtml(r.short)}</button>` +
                     `<span class="murphy-lead-diff" style="background:${diffColor(r.diffM)}">${fmtPct(r.diffM, 1)}</span>` +
                     `<span class="murphy-lead-verdict" style="background:${vCol}">${escapeHtml(r.verdict)}</span>` +
                     `</div>`
@@ -1407,10 +1423,14 @@
           r.delta == null ? "#34495e" : r.delta >= 0 ? "rgba(22,160,133,0.55)" : "rgba(192,57,43,0.55)";
         const trAttrs = drillable
           ? ` class="sctr-row--drill" data-rrg-sector="${escapeHtml(r.code)}" title="Провал: SCTR + RRG + Мёрфи по акциям"`
-          : "";
+          : r.short
+            ? ` class="sctr-row--ticker" data-open-ticker="${escapeHtml(r.short)}" title="Открыть свечи ${escapeHtml(r.short)}"`
+            : "";
         const nameCell = drillable
           ? `<td class="mono sctr-name-drill">${escapeHtml(r.short)} <span class="rrg-drill-hint">↘</span></td>`
-          : `<td class="mono">${escapeHtml(r.short)}</td>`;
+          : r.short
+            ? `<td class="mono"><button type="button" class="ticker-link" data-open-ticker="${escapeHtml(r.short)}">${escapeHtml(r.short)}</button></td>`
+            : `<td class="mono">${escapeHtml(r.short)}</td>`;
         return (
           `<tr${trAttrs}>` +
           `<td class="murphy-rank ${rankCls}">${rank}</td>` +
@@ -1556,9 +1576,18 @@
         const st = stocksLabelForSector(row.code, row.top_stocks);
         const score =
           row.score == null || !Number.isFinite(row.score) ? "—" : Number(row.score).toFixed(2);
-        const stocksHtml = st.live
-          ? `<span class="live">${escapeHtml(st.text)}</span>`
-          : escapeHtml(st.text);
+        const stockParts = String(st.text || "")
+          .split(/[\/,\s]+/)
+          .map((p) => p.trim())
+          .filter(Boolean);
+        const stocksHtml = stockParts.length
+          ? stockParts
+              .map((tk) => {
+                const cls = st.live ? "live ticker-link" : "ticker-link";
+                return `<button type="button" class="${cls}" data-open-ticker="${escapeHtml(tk)}" title="Открыть свечи ${escapeHtml(tk)}">${escapeHtml(tk)}</button>`;
+              })
+              .join(" / ")
+          : "—";
         return (
           `<tr class="${srRowClass(row.signal)}">` +
           `<td>${escapeHtml(row.rank)}</td>` +
@@ -1639,7 +1668,11 @@
       if (hint)
         hint.textContent =
           `Провал в сектор: RRG и Мёрфи по бумагам vs индекс ${p.benchmark || RRG.viewSector}. Не совет.`;
-      if (howto) howto.hidden = true;
+      if (howto) {
+        howto.setAttribute("hidden", "");
+        const helpBtn = document.querySelector('button.help-q[data-help="rrgHowTo"]');
+        if (helpBtn) helpBtn.setAttribute("aria-expanded", "false");
+      }
       if (layer) {
         const head = layer.querySelector(".rrg-layer-head");
         if (head) head.hidden = true;
@@ -1661,7 +1694,8 @@
       if (hint)
         hint.textContent =
           "Четыре слоя. Сверху вниз: ① макро → ② RRG → ③ Мёрфи → ④ SCTR. Клик по сектору — подвал: SCTR/RRG/Мёрфи по акциям. Не совет.";
-      if (howto) howto.hidden = false;
+      // howto stays collapsed under "?" — do not auto-expand on market view
+      if (howto) howto.setAttribute("hidden", "");
       if (layer) {
         const head = layer.querySelector(".rrg-layer-head");
         if (head) head.hidden = false;
@@ -1749,6 +1783,15 @@
     if (table && !table._rrgDrillWired) {
       table._rrgDrillWired = true;
       table.addEventListener("click", (ev) => {
+        const openHit = ev.target && ev.target.closest ? ev.target.closest("[data-open-ticker]") : null;
+        if (openHit && table.contains(openHit)) {
+          const tk = openHit.getAttribute("data-open-ticker");
+          if (tk && typeof global.openCandlesTicker === "function") {
+            global.openCandlesTicker(tk, "equities");
+            ev.preventDefault();
+            return;
+          }
+        }
         const tr = ev.target && ev.target.closest ? ev.target.closest("tr[data-rrg-sector]") : null;
         if (!tr || RRG.viewLevel !== "market") return;
         const code = tr.getAttribute("data-rrg-sector");
@@ -1767,6 +1810,16 @@
     if (leaders && !leaders._rrgDrillWired) {
       leaders._rrgDrillWired = true;
       leaders.addEventListener("click", (ev) => {
+        const openHit = ev.target && ev.target.closest ? ev.target.closest("[data-open-ticker]") : null;
+        if (openHit && leaders.contains(openHit)) {
+          const tk = openHit.getAttribute("data-open-ticker");
+          if (tk && typeof global.openCandlesTicker === "function") {
+            global.openCandlesTicker(tk, "equities");
+            ev.preventDefault();
+            ev.stopPropagation();
+            return;
+          }
+        }
         const btn = ev.target && ev.target.closest ? ev.target.closest("[data-rrg-sector]") : null;
         if (!btn || RRG.viewLevel !== "market") return;
         const code = btn.getAttribute("data-rrg-sector");
@@ -1801,10 +1854,45 @@
     if (sctrTable && !sctrTable._rrgDrillWired) {
       sctrTable._rrgDrillWired = true;
       sctrTable.addEventListener("click", (ev) => {
+        const openHit = ev.target && ev.target.closest ? ev.target.closest("[data-open-ticker]") : null;
+        if (openHit && sctrTable.contains(openHit)) {
+          const tk = openHit.getAttribute("data-open-ticker");
+          if (tk && typeof global.openCandlesTicker === "function") {
+            global.openCandlesTicker(tk, "equities");
+            ev.preventDefault();
+            return;
+          }
+        }
         const tr = ev.target && ev.target.closest ? ev.target.closest("tr[data-rrg-sector]") : null;
         if (!tr || RRG.viewLevel !== "market") return;
         const code = tr.getAttribute("data-rrg-sector");
         if (code) enterSector(code);
+      });
+    }
+    const murphyTable = document.getElementById("murphyTable");
+    if (murphyTable && !murphyTable._openTickerWired) {
+      murphyTable._openTickerWired = true;
+      murphyTable.addEventListener("click", (ev) => {
+        const openHit = ev.target && ev.target.closest ? ev.target.closest("[data-open-ticker]") : null;
+        if (!openHit || !murphyTable.contains(openHit)) return;
+        const tk = openHit.getAttribute("data-open-ticker");
+        if (tk && typeof global.openCandlesTicker === "function") {
+          global.openCandlesTicker(tk, "equities");
+          ev.preventDefault();
+        }
+      });
+    }
+    const srBody = document.getElementById("srHandyBody");
+    if (srBody && !srBody._openTickerWired) {
+      srBody._openTickerWired = true;
+      srBody.addEventListener("click", (ev) => {
+        const openHit = ev.target && ev.target.closest ? ev.target.closest("[data-open-ticker]") : null;
+        if (!openHit || !srBody.contains(openHit)) return;
+        const tk = openHit.getAttribute("data-open-ticker");
+        if (tk && typeof global.openCandlesTicker === "function") {
+          global.openCandlesTicker(tk, "equities");
+          ev.preventDefault();
+        }
       });
     }
     ["rrgRatioLen", "rrgMomLen", "rrgNormLen", "rrgTailLen", "rrgPlotScale", "rrgUniverse"].forEach((id) => {

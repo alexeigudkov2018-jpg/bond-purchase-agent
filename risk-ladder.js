@@ -75,8 +75,13 @@
             '"><i class="rl-swatch" style="background:' +
             escapeHtml(item.color || "#111") +
             '"></i>' +
+            '<button type="button" class="ticker-link" data-open-ticker="' +
             escapeHtml(item.ticker) +
-            " " +
+            '" title="Открыть свечи ' +
+            escapeHtml(item.ticker) +
+            '">' +
+            escapeHtml(item.ticker) +
+            "</button> " +
             pct +
             "</span>"
           );
@@ -165,7 +170,19 @@
       escapeHtml(String(data.sma_weeks || 40)) +
       " нед.</span>" +
       "<span>Ступени: " +
-      escapeHtml((data.tickers || []).join(" → ")) +
+      (data.tickers || [])
+        .map(function (tk) {
+          return (
+            '<button type="button" class="ticker-link" data-open-ticker="' +
+            escapeHtml(tk) +
+            '" title="Открыть свечи ' +
+            escapeHtml(tk) +
+            '">' +
+            escapeHtml(tk) +
+            "</button>"
+          );
+        })
+        .join(" → ") +
       "</span>" +
       "</div>" +
       '<ol class="rl-rules" aria-label="Правила чтения лестницы">' +
@@ -180,6 +197,18 @@
       " " +
       escapeHtml(data.note || "") +
       "</p>";
+    if (!root._openTickerWired) {
+      root._openTickerWired = true;
+      root.addEventListener("click", function (ev) {
+        const hit = ev.target && ev.target.closest ? ev.target.closest("[data-open-ticker]") : null;
+        if (!hit || !root.contains(hit)) return;
+        const tk = hit.getAttribute("data-open-ticker");
+        if (tk && typeof window.openCandlesTicker === "function") {
+          window.openCandlesTicker(tk);
+          ev.preventDefault();
+        }
+      });
+    }
     if (window.SvgLupa && typeof window.SvgLupa.scan === "function") {
       window.SvgLupa.scan(root);
     }

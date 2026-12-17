@@ -1168,8 +1168,8 @@
         const emoji = row ? row.emoji : "⚪";
         const mfi = row && row.mfi != null ? row.mfi.toFixed(1) : "—";
         const cls = t === active ? "active" : "";
-        return `<tr data-lw-ticker="${t}" class="${cls}">
-          <td>${t}</td>
+        return `<tr data-lw-ticker="${t}" data-open-ticker="${t}" class="${cls}" title="Открыть свечи ${t}">
+          <td><button type="button" class="ticker-link" data-open-ticker="${t}">${t}</button></td>
           <td><span class="lw-sig"><span class="lw-sig-dot lw-sig-dot--${tone}"></span>${emoji}</span></td>
           <td class="lw-signal-status lw-signal-status--${tone}">${label}</td>
           <td>${mfi}</td>
@@ -1695,9 +1695,16 @@
     if (signalBody && !signalBody.dataset.lwBound) {
       signalBody.dataset.lwBound = "1";
       signalBody.addEventListener("click", (event) => {
+        const openHit = event.target.closest("[data-open-ticker]");
         const row = event.target.closest("tr[data-lw-ticker]");
-        if (!row) return;
-        renderTicker(row.getAttribute("data-lw-ticker"));
+        const ticker = (openHit && openHit.getAttribute("data-open-ticker"))
+          || (row && row.getAttribute("data-lw-ticker"));
+        if (!ticker) return;
+        if (typeof global.openCandlesTicker === "function") {
+          global.openCandlesTicker(ticker, "equities");
+          return;
+        }
+        renderTicker(ticker);
       });
     }
     const scanBtn = document.getElementById("lwScanBtn");
