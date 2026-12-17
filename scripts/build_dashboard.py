@@ -4971,8 +4971,8 @@ __SVG_LUPA_CSS__
       <div class="lw-controls">
         <label for="lwDynamicSelect">5-я панель</label>
         <select id="lwDynamicSelect">
+          <option value="vixfix" selected>VIXFIX</option>
           <option value="willtrend">WillTrend (цена)</option>
-          <option value="vixfix">VIXFIX</option>
           <option value="wad">WAD (A/D цены)</option>
           <option value="pinch">Pinch / Paunch</option>
           <option value="willval">WillVal</option>
@@ -5000,6 +5000,11 @@ __SVG_LUPA_CSS__
       <span id="lwScanStatus">Сигналы: не сканировано</span>
     </div>
     <div id="lwTickers" class="lw-tickers" hidden></div>
+    <div class="lw-signal-filters" id="lwSignalFilters" role="group" aria-label="Фильтр сигналов сканера">
+      <button type="button" data-lw-filter="all" class="active">Все</button>
+      <button type="button" data-lw-filter="buy">🟢 Покупать</button>
+      <button type="button" data-lw-filter="sell">🔴 Продавать</button>
+    </div>
     <div class="lw-signal-wrap">
       <table class="lw-signal-table" id="lwSignalTable">
         <thead>
@@ -5007,6 +5012,11 @@ __SVG_LUPA_CSS__
         </thead>
         <tbody id="lwSignalBody"></tbody>
       </table>
+    </div>
+    <div id="lwVerdict" class="lw-verdict lw-verdict--wait" data-tone="wait">
+      <div class="lw-verdict-badge" id="lwVerdictBadge">ЖДАТЬ</div>
+      <div class="lw-verdict-k" id="lwVerdictTitle">Вердикт системы</div>
+      <div class="lw-verdict-v" id="lwVerdictDetail">Выберите тикер — сводка появится здесь.</div>
     </div>
     <div class="lw-pane-toggles" id="lwPaneToggles">
       <span class="lw-pane-toggles-label">Панели:</span>
@@ -5033,7 +5043,7 @@ __SVG_LUPA_CSS__
       <div class="lw-chart" id="lwMfi"></div>
     </div>
     <div class="lw-pane" data-lw-pane="dynamic">
-      <div class="lw-pane-h"><span id="lwDynamicLabel">WillTrend</span><span>панель 5</span></div>
+      <div class="lw-pane-h"><span id="lwDynamicLabel">VIXFIX</span><span>панель 5</span></div>
       <div class="lw-chart" id="lwDynamic"></div>
       <p id="lwCycleNote" class="lw-pane-note"></p>
     </div>
@@ -5041,11 +5051,6 @@ __SVG_LUPA_CSS__
       <div class="lw-pane-h"><span>MOEX Advance/Decline</span><span id="lwBreadthMeta">панель 6</span></div>
       <div class="lw-chart" id="lwBreadth"></div>
       <p id="lwBreadthNote" class="lw-pane-note"></p>
-    </div>
-    <div id="lwVerdict" class="lw-verdict lw-verdict--wait" data-tone="wait">
-      <div class="lw-verdict-badge" id="lwVerdictBadge">ЖДАТЬ</div>
-      <div class="lw-verdict-k" id="lwVerdictTitle">Вердикт системы</div>
-      <div class="lw-verdict-v" id="lwVerdictDetail">Выберите тикер — сводка появится здесь.</div>
     </div>
   </div>
 </section>
