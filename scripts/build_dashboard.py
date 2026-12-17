@@ -2130,7 +2130,7 @@ def build_sectors(series: dict[str, dict[str, float]]) -> list[dict]:
     return rows
 
 
-def build_kpi(series, curve, ps_history, extras) -> dict:
+def build_kpi(series, curve, ps_history, extras, bars: dict | None = None) -> dict:
     imoex_date, imoex, _, imoex_day = last_two(series.get("IMOEX", {}))
     rgbi_date, rgbitr, _, rgbitr_day = last_two(series.get("RGBITR", {}))
     y10 = _num(curve.get("t_10y"))
@@ -2138,6 +2138,21 @@ def build_kpi(series, curve, ps_history, extras) -> dict:
     spread = None if y10 is None or y2 is None else y10 - y2
     ps_vals = [row["ps"] for row in ps_history if row.get("ps") is not None]
     ps_last = ps_history[-1] if ps_history else {}
+
+    # RVI / CNY: prefer live ISS series+bars; finradar markdown is only a fallback.
+    rvi_date, rvi_val, _, rvi_day = last_two(series.get("RVI", {}))
+    cny_map = _close_map_from_series_and_bars(series, bars or {}, "CNYRUBF")
+    cny_date, cny_val, _, cny_day = last_two(cny_map)
+    extras = extras or {}
+    if rvi_val is None and extras.get("rvi") is not None:
+        rvi_val = extras.get("rvi")
+        rvi_date = extras.get("as_of") or rvi_date
+        rvi_day = None
+    if cny_val is None and extras.get("cnyrub") is not None:
+        cny_val = extras.get("cnyrub")
+        cny_date = extras.get("as_of") or cny_date
+        cny_day = None
+
     return {
         "updated_at": now_msk().strftime("%Y-%m-%d %H:%M МСК"),
         "imoex": {"date": imoex_date, "value": imoex, "day_pct": imoex_day},
@@ -2149,8 +2164,20 @@ def build_kpi(series, curve, ps_history, extras) -> dict:
             "min": min(ps_vals) if ps_vals else None,
             "max": max(ps_vals) if ps_vals else None,
         },
-        "rvi": {"value": extras.get("rvi"), "as_of": extras.get("as_of"), "source": extras.get("source")},
-        "cnyrub": {"value": extras.get("cnyrub"), "as_of": extras.get("as_of"), "source": extras.get("source")},
+        "rvi": {
+            "value": rvi_val,
+            "date": rvi_date,
+            "as_of": rvi_date,
+            "day_pct": rvi_day,
+            "source": "indices_daily+candles_extra" if series.get("RVI") else extras.get("source"),
+        },
+        "cnyrub": {
+            "value": cny_val,
+            "date": cny_date,
+            "as_of": cny_date,
+            "day_pct": cny_day,
+            "source": "candles_extra/CNYRUBF" if cny_map else extras.get("source"),
+        },
     }
 
 
@@ -2407,7 +2434,7 @@ def build_payload() -> dict:
     bonds = ensure_bonds_tuesday()
     ps_rows = ensure_ps_screener()
     ensure_macro_md(series, curve)
-    kpi = build_kpi(series, curve, ps_history, extras)
+    kpi = build_kpi(series, curve, ps_history, extras, bars)
     stovall = build_stovall_rotation(series)
     sr_moex = build_sr_moex_rotation(series)
     macro_radar = build_macro_radar_payload(series, bars, curve)
@@ -3803,6 +3830,21 @@ tr.stale-row { opacity: 0.72; }
   font-size: 13px; line-height: 1.35; pointer-events: none;
 }
 #tip .meta, .meta { font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; color: var(--muted); }
+#eventList .event-row { border-top: 1px solid var(--rule); padding: 8px 0; }
+#eventList .event-head { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: space-between; align-items: flex-start; margin-bottom: 4px; }
+#eventList .rx-row { display: inline-flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+#eventList .rx-badge {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  padding: 2px 6px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  white-space: nowrap;
+}
+#eventList .rx-badge.rx-up { color: var(--up); border-color: color-mix(in srgb, var(--up) 45%, var(--rule)); }
+#eventList .rx-badge.rx-down { color: var(--down); border-color: color-mix(in srgb, var(--down) 45%, var(--rule)); }
+#eventList .rx-badge.rx-flat, #eventList .rx-badge.rx-na { color: var(--muted); }
 table.grid {
   width: 100%;
   border-collapse: collapse;
@@ -4582,6 +4624,29 @@ __SVG_LUPA_CSS__
       </div>
     </div>
 
+    <div class="mh-briefing" id="mhBriefing" aria-label="Утренний брифинг">
+      <article class="mh-brief-card" data-brief="regime">
+        <div class="mh-brief-k">Режим рынка</div>
+        <div class="mh-brief-v" id="mhBriefRegime">—</div>
+        <div class="mh-brief-s" id="mhBriefRegimeSub">LEI / Мерфи</div>
+      </article>
+      <article class="mh-brief-card" data-brief="equity">
+        <div class="mh-brief-k">Лучшая идея · акции</div>
+        <div class="mh-brief-v" id="mhBriefEquity">—</div>
+        <div class="mh-brief-s" id="mhBriefEquitySub">сектор RRG + пол P/S</div>
+      </article>
+      <article class="mh-brief-card" data-brief="bond">
+        <div class="mh-brief-k">Лучшая облигация</div>
+        <div class="mh-brief-v" id="mhBriefBond">—</div>
+        <div class="mh-brief-s" id="mhBriefBondSub">по фильтрам</div>
+      </article>
+      <article class="mh-brief-card" data-brief="fresh">
+        <div class="mh-brief-k">Свежесть данных</div>
+        <div class="mh-brief-v" id="mhBriefFresh">—</div>
+        <div class="mh-brief-s" id="mhBriefFreshSub">KPI vs IMOEX</div>
+      </article>
+    </div>
+
     <div id="mhRiskGauge" data-zone="none" aria-label="Risk Gauge">
       <div class="mh-risk-top">
         <span class="mh-risk-score" id="mhRiskScore">—</span>
@@ -4955,7 +5020,7 @@ __SVG_LUPA_CSS__
         </label>
         <label class="ba-dur-label" for="baYtmMax">
           YTM макс %
-          <input type="number" id="baYtmMax" min="0" max="50" step="0.1" value="20" />
+          <input type="number" id="baYtmMax" min="0" max="50" step="0.1" value="24" />
         </label>
         <div class="ba-mode" id="baUniverseMode" role="group" aria-label="Вселенная облигаций">
           <span class="ba-presets-label">Режим:</span>
@@ -5143,8 +5208,8 @@ function renderKpi() {
     ["rgbitr", "RGBITR", fmt(rgbitr.value, 2), `${fmtPct(rgbitr.day_pct)} · ${rgbitr.date || "нет"}`, clsPct(rgbitr.day_pct)],
     ["ofz", "КБД 10Y", fmt(ofz10.value, 2) + "%", `спред 10−2: ${fmt(ofz10.spread_10_2, 2)} п.п. · ${ofz10.date || "нет"}`, "flat"],
     ["ps", "P/S IMOEX", fmt(ps.value, 5), `коридор ${fmt(ps.min, 5)}–${fmt(ps.max, 5)} · ${ps.date || "нет"}`, "flat"],
-    ["rvi", "RVI", fmt(rvi.value, 2), `страх · ${rvi.as_of || "нет"}`, "flat"],
-    ["cny", "CNY/RUB", fmt(cnyrub.value, 4), `${cnyrub.as_of || "нет"}`, "flat"],
+    ["rvi", "RVI", fmt(rvi.value, 2), `страх · ${fmtPct(rvi.day_pct)} · ${rvi.date || rvi.as_of || "нет"}`, clsPct(rvi.day_pct)],
+    ["cny", "CNY/RUB", fmt(cnyrub.value, 4), `${fmtPct(cnyrub.day_pct)} · ${cnyrub.date || cnyrub.as_of || "нет"}`, clsPct(cnyrub.day_pct)],
   ];
   const host = document.getElementById("kpi");
   if (!host) return;
@@ -5583,6 +5648,48 @@ function eventsLagNote(ticker, bars, rows) {
     return `<p class="hint">События по ${esc(ticker)} до ${esc(lastEvent)} (свечи до ${esc(lastBar)}).</p>`;
   }
   return `<p class="hint">Свечи до <strong>${esc(lastBar)}</strong>, а события/индикатор — только до <strong>${esc(lastEvent)}</strong>: лента не ездит за ISS, её дописывают в <span class="mono">radar_events.csv</span> после отчёта радара.</p>`;
+}
+/** T0 / T+1 / T+3 % vs previous close from session bars (event ticker, else IMOEX). */
+function eventSessionReturns(bars, eventDate) {
+  const rows = (Array.isArray(bars) ? bars : []).filter((b) => b && b.time && Number.isFinite(Number(b.close)));
+  if (!rows.length || !eventDate) return null;
+  let idx = rows.findIndex((b) => String(b.time) === String(eventDate));
+  if (idx < 0) {
+    idx = rows.findIndex((b) => String(b.time) > String(eventDate));
+    if (idx < 0) return null;
+  }
+  const pct = (a, b) => {
+    const prev = Number(a);
+    const next = Number(b);
+    if (!Number.isFinite(prev) || !Number.isFinite(next) || prev === 0) return null;
+    return ((next / prev) - 1) * 100;
+  };
+  const t0 = idx > 0 ? pct(rows[idx - 1].close, rows[idx].close) : null;
+  const t1 = idx + 1 < rows.length ? pct(rows[idx].close, rows[idx + 1].close) : null;
+  const t3 = idx + 3 < rows.length ? pct(rows[idx].close, rows[idx + 3].close) : null;
+  return { t0, t1, t3, asOf: rows[idx].time, usedIdx: idx };
+}
+function reactionBadge(label, value) {
+  if (value == null || !Number.isFinite(value)) {
+    return `<span class="rx-badge rx-na" title="${esc(label)} нет данных">${esc(label)} —</span>`;
+  }
+  const tone = value > 0.05 ? "up" : value < -0.05 ? "down" : "flat";
+  const sign = value > 0 ? "+" : "";
+  return `<span class="rx-badge rx-${tone}" title="${esc(label)}">${esc(label)} ${sign}${value.toFixed(2)}%</span>`;
+}
+function eventReactionHtml(row, tickerBars) {
+  const barsAll = (candleData && candleData.bars) || {};
+  const eventTicker = String((row && row.ticker) || "").toUpperCase();
+  const primary = (tickerBars && tickerBars.length) ? tickerBars : (barsAll[eventTicker] || []);
+  const fallback = barsAll.IMOEX || [];
+  let pack = eventSessionReturns(primary, row && row.date);
+  let src = eventTicker || currentTicker || "";
+  if (!pack || (pack.t0 == null && pack.t1 == null && pack.t3 == null)) {
+    pack = eventSessionReturns(fallback, row && row.date);
+    src = "IMOEX";
+  }
+  if (!pack) return `<span class="rx-row" title="нет свечей">—</span>`;
+  return `<span class="rx-row" title="реакция ${esc(src)}">${reactionBadge("T0", pack.t0)}${reactionBadge("T+1", pack.t1)}${reactionBadge("T+3", pack.t3)}</span>`;
 }
 function markerColor(toneValue) {
   if (toneValue > 0) return getComputedStyle(root).getPropertyValue("--up").trim();
@@ -9199,7 +9306,7 @@ function showTicker(ticker) {
   listEl.innerHTML = `<h2 style="font-size:14px;margin:12px 0 6px">${esc(ticker)}</h2>`
     + eventsLagNote(ticker, bars, rows)
     + (rows.map((row) => (
-    `<article style="border-top:1px solid var(--rule);padding:6px 0"><div class="meta">${esc(row.date)} ${esc(row.time_msk)} МСК · жар ${esc(row.heat)} · тон ${esc(row.tone)} · ${esc(row.category)} · ${esc(row.source_channel)}</div><div>${esc(row.thesis)}</div></article>`
+    `<article class="event-row"><div class="event-head"><div class="meta">${esc(row.date)} ${esc(row.time_msk)} МСК · жар ${esc(row.heat)} · тон ${esc(row.tone)} · ${esc(row.category)} · ${esc(row.source_channel)}</div>${eventReactionHtml(row, bars)}</div><div>${esc(row.thesis)}</div></article>`
   )).join("") || `<p class="hint">Событий нет.</p>`);
 }
 
