@@ -1,0 +1,322 @@
+/* BPI · блок внутри вкладки 12 «Индексы и акции» */
+#tab-indices .bp-board {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0 18px 18px;
+  padding: 12px 14px 18px;
+  background: var(--card, #fff);
+  border: 1px solid var(--rule, #d0c6b0);
+  box-shadow: 0 1px 0 var(--shadow, rgba(0, 0, 0, 0.06));
+}
+
+#tab-indices .bp-head h2 {
+  margin: 0 0 4px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  font-size: 16px;
+}
+
+#tab-indices .bp-head .hint {
+  margin: 0;
+  max-width: 92ch;
+  font-size: 13px;
+  line-height: 1.45;
+  opacity: 0.9;
+}
+
+#tab-indices .bp-verdict {
+  padding: 12px 14px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(184, 152, 86, 0.1);
+}
+
+#tab-indices .bp-verdict[data-code="bullish"] {
+  background: rgba(46, 125, 50, 0.1);
+  border-color: #a5d6a7;
+}
+
+#tab-indices .bp-verdict[data-code="bearish"] {
+  background: rgba(198, 40, 40, 0.08);
+  border-color: #ef9a9a;
+}
+
+#tab-indices .bp-verdict-code {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.75;
+  margin-bottom: 4px;
+}
+
+#tab-indices .bp-verdict h3 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+#tab-indices .bp-verdict p {
+  margin: 0 0 6px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+#tab-indices .bp-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  opacity: 0.9;
+}
+
+#tab-indices .bp-howto {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid #8b6914;
+  background: rgba(184, 152, 86, 0.12);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+#tab-indices .bp-rules {
+  margin: 0;
+  padding: 10px 12px 10px 28px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(0, 0, 0, 0.03);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+#tab-indices .bp-subhead {
+  margin: 8px 0 4px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.8;
+}
+
+#tab-indices .bp-table-wrap {
+  overflow-x: auto;
+}
+
+#tab-indices .bp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+#tab-indices .bp-table th,
+#tab-indices .bp-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--rule, #d0c6b0);
+  text-align: left;
+  vertical-align: middle;
+}
+
+#tab-indices .bp-table .num {
+  font-variant-numeric: tabular-nums;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+#tab-indices .bp-table tr[data-band="very_bull"] .bp-pct {
+  color: #1b5e20;
+  font-weight: 700;
+}
+#tab-indices .bp-table tr[data-band="bull"] .bp-pct {
+  color: #2e7d32;
+  font-weight: 600;
+}
+#tab-indices .bp-table tr[data-band="neutral"] .bp-pct {
+  color: #6d4c41;
+}
+#tab-indices .bp-table tr[data-band="bear"] .bp-pct {
+  color: #e65100;
+  font-weight: 600;
+}
+#tab-indices .bp-table tr[data-band="very_bear"] .bp-pct {
+  color: #b71c1c;
+  font-weight: 700;
+}
+
+#tab-indices .bp-spark {
+  display: block;
+}
+
+#tab-indices .bp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+
+@media (max-width: 1100px) {
+  #tab-indices .bp-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  #tab-indices .bp-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+#tab-indices .bp-card {
+  border: 1px solid var(--rule, #d0c6b0);
+  padding: 10px 12px 12px;
+  background: #fffef8;
+}
+
+#tab-indices .bp-card h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+
+#tab-indices .bp-pill {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 13px;
+  padding: 1px 6px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(0, 0, 0, 0.04);
+}
+
+#tab-indices .bp-card-regime {
+  margin: 0 0 8px;
+  font-size: 13px;
+  opacity: 0.9;
+}
+
+#tab-indices .bp-chart-host {
+  overflow-x: auto;
+  margin-bottom: 8px;
+}
+
+#tab-indices .bp-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+#tab-indices .bp-svg .bp-title {
+  font-size: 12px;
+  font-weight: 600;
+  fill: #222;
+}
+
+#tab-indices .bp-svg .bp-sub,
+#tab-indices .bp-svg .bp-asof,
+#tab-indices .bp-svg .bp-axis,
+#tab-indices .bp-svg .bp-zone {
+  font-size: 10px;
+  fill: #555;
+}
+
+#tab-indices .bp-svg .bp-last {
+  font-size: 10px;
+  fill: #fff;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+#tab-indices .bp-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+#tab-indices .bp-guide-row {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 8px;
+}
+
+#tab-indices .bp-guide-row .k {
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+#tab-indices .bp-guide-bias .k {
+  color: #1b5e20;
+}
+
+#tab-indices .bp-guide-avoid .k {
+  color: #b71c1c;
+}
+
+#tab-indices .bp-disclaimer {
+  margin: 8px 0 0;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+#tab-indices .bp-focus-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+#tab-indices .bp-focus-bar select {
+  margin-left: 6px;
+  font: inherit;
+  padding: 2px 6px;
+}
+
+#tab-indices .bp-div {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  border-left: 3px solid #8b6914;
+  background: rgba(184, 152, 86, 0.1);
+}
+
+#tab-indices .bp-div-bear {
+  border-left-color: #c62828;
+  background: rgba(198, 40, 40, 0.08);
+}
+
+#tab-indices .bp-div-bull {
+  border-left-color: #2e7d32;
+  background: rgba(46, 125, 50, 0.08);
+}
+
+#tab-indices .bp-div-tag {
+  font-size: 12px;
+  padding: 2px 8px;
+  border: 1px solid var(--rule, #d0c6b0);
+}
+
+#tab-indices .bp-div-tag.bp-div-bear {
+  color: #b71c1c;
+  border-color: #ef9a9a;
+}
+
+#tab-indices .bp-div-tag.bp-div-bull {
+  color: #1b5e20;
+  border-color: #a5d6a7;
+}
+
+#tab-indices .bp-chart-focus {
+  margin-bottom: 12px;
+}
+
+#tab-indices .bp-grid .bp-card .bp-chart-dual {
+  max-height: none;
+}
+
+@media (max-width: 720px) {
+  #tab-indices .bp-guide-row {
+    grid-template-columns: 1fr;
+  }
+  #tab-indices .bp-board {
+    margin: 0 8px 12px;
+  }
+}
