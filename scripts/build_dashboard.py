@@ -2954,7 +2954,11 @@ def _inline_bullish_percent_assets() -> tuple[str, str]:
 
 def _inline_svg_lupa_assets() -> tuple[str, str]:
     if not SVG_LUPA_CSS.exists() or not SVG_LUPA_JS.exists():
-        raise FileNotFoundError("нет svg-lupa.css / svg-lupa.js")
+        print("svg-lupa unavailable: нет svg-lupa.css / svg-lupa.js — сборка без лупы")
+        return (
+            "/* SVG_LUPA_CSS_BEGIN */\n/* missing svg-lupa.css */\n/* SVG_LUPA_CSS_END */",
+            "<!-- SVG_LUPA_SCRIPT_BEGIN -->\n<!-- missing svg-lupa.js -->\n<!-- SVG_LUPA_SCRIPT_END -->",
+        )
     css = SVG_LUPA_CSS.read_text(encoding="utf-8")
     js = SVG_LUPA_JS.read_text(encoding="utf-8")
     js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
