@@ -72,8 +72,17 @@ class StockRadarDivTests(unittest.TestCase):
         self.assertIn("SBER,", text)
 
     def test_ticker_sector_map(self):
-        mapping = ticker_sector_map({"MOEXFN": (("SBER", "SBER", "Сбер"),)})
+        mapping = ticker_sector_map(
+            {
+                "MOEXFN": (("SBER", "SBER", "Сбер"),),
+                "MOEXOG": (("SURG", "SURG", "Сургут"),),
+                "MOEXCN": (("FIVE", "FIVE", "X5"),),
+            }
+        )
         self.assertEqual(mapping["SBER"], "MOEXFN")
+        self.assertEqual(mapping["X5"], "MOEXCN")
+        self.assertEqual(mapping["SNGSP"], "MOEXOG")
+        self.assertEqual(mapping["TATNP"], "MOEXOG")
 
 
 if __name__ == "__main__":
