@@ -7,11 +7,15 @@
   "use strict";
 
   const MH = {
-    version: "1.0.0",
+    version: "1.1.0",
     ready: false,
     last: null,
     refreshing: false,
   };
+
+  function el(id) {
+    return typeof document !== "undefined" ? document.getElementById(id) : null;
+  }
 
   function pageData() {
     try {
@@ -291,7 +295,7 @@
         source: "DATA.bonds",
       }))
       .filter((row) => {
-        if (row.ytm == null || row.ytm < 14 || row.ytm > 20) return false;
+        if (row.ytm == null || row.ytm < 14 || row.ytm > 24) return false;
         if (row.gSpread == null || row.gSpread <= 0) return false;
         return true;
       })
@@ -349,7 +353,7 @@
     } else if (!bonds.length) {
       bondLine = "На рынке облигаций нет бумаг, проходящих жесткие фильтры. Рекомендуется ждать.";
     } else {
-      bondLine = `На рынке облигаций ${bonds.length} бумаг(и) в жёстком фильтре (YTM 14–20%, G-спред > 0).`;
+      bondLine = `На рынке облигаций ${bonds.length} бумаг(и) в жёстком фильтре (YTM 14–24%, G-спред > 0).`;
     }
 
     const riskOn = matrix.regime === "risk_on" || (imoexUp && rgbiUp && usdDown);
@@ -393,8 +397,164 @@
     };
   }
 
-  function el(id) {
-    return document.getElementById(id);
+  function pickBestEquityIdea() {
+    const data = pageData();
+    let sectorLabel = null;
+    let sectorCode = null;
+    const RA = global.RrgAgent;
+    const bestFromAgent =
+      (RA && RA.lastMurphy && RA.lastMurphy.best) ||
+      (RA && RA.lastScan && RA.lastScan.best) ||
+      null;
+    if (bestFromAgent) {
+      sectorCode = bestFromAgent.code || bestFromAgent.secid || null;
+      sectorLabel = bestFromAgent.short || bestFromAgent.title || sectorCode;
+    } else {
+      // Offline fallback: 20-session relative strength vs IMOEX from DATA.rrg closes.
+      const pack = data.rrg || {};
+      const closes = pack.closes || {};
+      const bench = closes.IMOEX || [];
+      const sectors = Array.isArray(pack.sectors) ? pack.sectors : [];
+      let best = null;
+      for (const sec of sectors) {
+        const arr = closes[sec.code] || [];
+        if (arr.length < 25 || bench.length < 25) continue;
+        const i1 = arr.length - 1;
+        const i0 = i1 - 20;
+        const b1 = bench.length - 1;
+        const b0 = b1 - 20;
+        const a0 = num(arr[i0]);
+        const a1 = num(arr[i1]);
+        const c0 = num(bench[b0]);
+        const c1 = num(bench[b1]);
+        if (a0 == null || a1 == null || c0 == null || c1 == null || a0 === 0 || c0 === 0) continue;
+        const rel = (a1 / a0 - 1) * 100 - (c1 / c0 - 1) * 100;
+        if (!best || rel > best.rel) best = { code: sec.code, short: sec.short || sec.code, rel };
+      }
+      if (best) {
+        sectorCode = best.code;
+        sectorLabel = `${best.short} (${best.rel >= 0 ? "+" : ""}${best.rel.toFixed(1)}%)`;
+      }
+    }
+    // P/S floor: deepest below annual floor (imoex basket preferred).
+    const papers = ((data.ps_floor || {}).papers) || [];
+    let bestPaper = null;
+    for (const p of papers) {
+      const depth = num(p.depth);
+      if (depth == null) continue;
+      if (p.basket && p.basket !== "imoex") continue;
+      if (!bestPaper || depth < num(bestPaper.depth)) bestPaper = p;
+    }
+    if (!bestPaper) {
+      for (const p of papers) {
+        const depth = num(p.depth);
+        if (depth == null) continue;
+        if (!bestPaper || depth < num(bestPaper.depth)) bestPaper = p;
+      }
+    }
+    const buys = collectEquitySignals().filter((e) => e.tone === "buy");
+    const buyTicker = buys.length ? buys[0].ticker : null;
+    const floorTicker = bestPaper && bestPaper.t ? String(bestPaper.t).toUpperCase() : null;
+    const ticker = floorTicker || buyTicker;
+    if (!ticker && !sectorLabel) return null;
+    const depthTxt =
+      bestPaper && num(bestPaper.depth) != null
+        ? `P/S ${fmt(bestPaper.ps, 2)} · к полу ${fmt(bestPaper.depth, 1)}%`
+        : buyTicker
+          ? `Larry · ${buys[0].label || "Купить"}`
+          : "нет сигнала у пола";
+    return {
+      title: [sectorLabel, ticker].filter(Boolean).join(" · ") || "—",
+      sub: depthTxt,
+      ticker,
+      sector: sectorLabel,
+      sectorCode,
+    };
+  }
+
+  function pickBestBondIdea(bonds) {
+    const rows = Array.isArray(bonds) && bonds.length ? bonds : collectBondRows();
+    if (!rows.length) return null;
+    const best = rows[0];
+    return {
+      title: best.secid || "—",
+      sub: `YTM ${best.ytm == null ? "—" : fmt(best.ytm, 2) + "%"} · G ${
+        best.gSpread == null ? "—" : fmt(best.gSpread, 0) + " б.п."
+      }`,
+    };
+  }
+
+  function dataFreshnessStatus() {
+    const kpi = (pageData() || {}).kpi || {};
+    const imoex = (kpi.imoex && kpi.imoex.date) || "";
+    const ofz = (kpi.ofz10 && kpi.ofz10.date) || "";
+    const rvi = (kpi.rvi && (kpi.rvi.date || kpi.rvi.as_of)) || "";
+    const cny = (kpi.cnyrub && (kpi.cnyrub.date || kpi.cnyrub.as_of)) || "";
+    const dates = [ofz, rvi, cny].filter(Boolean);
+    const lag = dates.filter((d) => imoex && d < imoex);
+    if (!imoex) return { title: "нет IMOEX", sub: "проверьте сборку", tone: "warn" };
+    if (!lag.length) {
+      return { title: "синхрон", sub: `IMOEX ${imoex}`, tone: "up" };
+    }
+    const bits = [];
+    if (ofz && ofz < imoex) bits.push(`КБД ${ofz}`);
+    if (rvi && rvi < imoex) bits.push(`RVI ${rvi}`);
+    if (cny && cny < imoex) bits.push(`CNY ${cny}`);
+    return {
+      title: `отстаёт ${lag.length}`,
+      sub: bits.join(" · ") || `IMOEX ${imoex}`,
+      tone: "warn",
+    };
+  }
+
+  function renderBriefing(ctx) {
+    const matrix = (ctx && ctx.matrix) || buildMatrix();
+    const bonds = (ctx && ctx.bonds) || collectBondRows();
+    const regimeEl = el("mhBriefRegime");
+    const regimeSub = el("mhBriefRegimeSub");
+    const equityEl = el("mhBriefEquity");
+    const equitySub = el("mhBriefEquitySub");
+    const bondEl = el("mhBriefBond");
+    const bondSub = el("mhBriefBondSub");
+    const freshEl = el("mhBriefFresh");
+    const freshSub = el("mhBriefFreshSub");
+    const card = (id) => {
+      const node = document.querySelector(`#mhBriefing .mh-brief-card[data-brief="${id}"]`);
+      return node;
+    };
+
+    if (regimeEl) {
+      const text = matrix.regimeText || "—";
+      regimeEl.textContent = text.replace(/^Режим:\s*/i, "") || "—";
+      if (regimeSub) {
+        const lei = (((pageData() || {}).macroRadar || {}).lei) || {};
+        const leiVal = num(lei.value != null ? lei.value : lei.last);
+        regimeSub.textContent =
+          leiVal != null ? `LEI ${fmt(leiVal, 2)} · Мерфи` : "LEI / Мерфи";
+      }
+      const tone =
+        matrix.regime === "risk_on" ? "up" : matrix.regime === "risk_off" ? "down" : "";
+      const c = card("regime");
+      if (c) c.dataset.tone = tone;
+    }
+
+    const equity = pickBestEquityIdea();
+    if (equityEl) equityEl.textContent = equity ? equity.title : "нет идеи";
+    if (equitySub) equitySub.textContent = equity ? equity.sub : "RRG + пол P/S";
+    const ec = card("equity");
+    if (ec) ec.dataset.tone = equity ? "up" : "";
+
+    const bond = pickBestBondIdea(bonds);
+    if (bondEl) bondEl.textContent = bond ? bond.title : "нет бумаг";
+    if (bondSub) bondSub.textContent = bond ? bond.sub : "жёсткий фильтр пуст";
+    const bc = card("bond");
+    if (bc) bc.dataset.tone = bond ? "up" : "warn";
+
+    const fresh = dataFreshnessStatus();
+    if (freshEl) freshEl.textContent = fresh.title;
+    if (freshSub) freshSub.textContent = fresh.sub;
+    const fc = card("fresh");
+    if (fc) fc.dataset.tone = fresh.tone || "";
   }
 
   function renderGauge(gauge) {
@@ -673,6 +833,7 @@
       const bonds = collectBondRows();
       const narrative = generateNarrative({ matrix, equities, bonds });
 
+      renderBriefing({ matrix, equities, bonds, narrative });
       renderGauge(gauge);
       renderMatrix(matrix);
       renderEquityTable(equities);

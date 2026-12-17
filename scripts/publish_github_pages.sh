@@ -169,8 +169,10 @@ CODE_PATHS=(
   scripts/refresh_moex_daily.py
   scripts/build_dashboard.py
   .github/workflows/update-dashboard.yml
+  data/clean/ofz_curve_daily.csv
   bond-agent.js
   bond-agent.css
+  tests/test_bond_agent.py
   larry-williams.js
   larry-williams.css
   macro-radar.js

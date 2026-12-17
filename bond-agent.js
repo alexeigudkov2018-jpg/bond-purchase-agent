@@ -6,7 +6,7 @@
   "use strict";
 
   const BA = {
-    version: "1.9.0",
+    version: "1.10.0",
     lastScan: null,
     scanning: false,
     debugMode: false,
@@ -26,11 +26,13 @@
   const QUOTE_BOARDS = new Set(["TQOB", "TQCB"]);
   const PAGE = 100;
   const YTM_MIN = 14.0;
-  const YTM_MAX = 20.0;
+  const YTM_MAX = 24.0;
   /** @deprecated однодневный VALTODAY больше не порог ликвидности. */
   const MIN_VALTODAY = 5_000_000_000;
-  /** Средний дневной оборот (VALUE) за ~20 торговых дней. */
-  const MIN_AVG_VOLUME_20D = 1_000_000_000;
+  /** Средний дневной оборот (VALUE) за ~20 торговых дней — пресет «Строгий». */
+  const MIN_AVG_VOLUME_20D = 30_000_000;
+  /** Мягкий порог оборота для теноров / флоатеров: 0.01 млрд ₽/день. */
+  const SOFT_AVG_VOLUME_20D = 10_000_000;
   /** Корпоративы: объём в обращении ISSUESIZEPLACED×FACEVALUE ≥ 3 млрд ₽. */
   const MIN_CORP_OUTSTANDING_RUB = 3_000_000_000;
   /** Корпоративы: только 1–2 уровень листинга (3 — отсев «мусора»). */
@@ -44,9 +46,13 @@
   const DEFAULT_MAX_DURATION_YEARS = 10;
   /** По умолчанию G-спред строго > 0 б.п. */
   const DEFAULT_MIN_ZSPREAD_BP = 0;
+  /** Верхняя граница G/Z-спреда в стандартных тенорах, б.п. */
+  const SOFT_MAX_ZSPREAD_BP = 550;
+  /** Верхняя граница G/Z-спреда в пресете «Строгий», б.п. */
+  const STRICT_MAX_ZSPREAD_BP = 350;
   /**
-   * Пресеты «короткие → средние»: мягче оборот и G-спред, иначе коротких ОФЗ нет.
-   * minZSpreadBp: порог «≥» в б.п. (для strict используем строго > 0).
+   * Пресеты «короткие → средние»: мягкий оборот; whitelist только у «Строгий».
+   * minZSpreadBp: порог «≥» в б.п.; maxZSpreadBp: потолок «допустимого» G-спреда.
    */
   const TENOR_PRESETS = {
     short2: {
@@ -54,40 +60,48 @@
       label: "Короткие ≤2г",
       maxDurationYears: 2,
       ytmMin: 12,
-      ytmMax: 20,
-      minAvgVolume20d: 150_000_000,
+      ytmMax: YTM_MAX,
+      minAvgVolume20d: SOFT_AVG_VOLUME_20D,
       minZSpreadBp: -50,
+      maxZSpreadBp: SOFT_MAX_ZSPREAD_BP,
       zSpreadStrictGt: false,
+      requireWhitelist: false,
     },
     short3: {
       id: "short3",
       label: "≤3г",
       maxDurationYears: 3,
       ytmMin: 12,
-      ytmMax: 20,
-      minAvgVolume20d: 200_000_000,
+      ytmMax: YTM_MAX,
+      minAvgVolume20d: SOFT_AVG_VOLUME_20D,
       minZSpreadBp: -40,
+      maxZSpreadBp: SOFT_MAX_ZSPREAD_BP,
       zSpreadStrictGt: false,
+      requireWhitelist: false,
     },
     mid5: {
       id: "mid5",
       label: "≤5г",
       maxDurationYears: 5,
       ytmMin: 13,
-      ytmMax: 20,
-      minAvgVolume20d: 350_000_000,
+      ytmMax: YTM_MAX,
+      minAvgVolume20d: SOFT_AVG_VOLUME_20D,
       minZSpreadBp: -25,
+      maxZSpreadBp: SOFT_MAX_ZSPREAD_BP,
       zSpreadStrictGt: false,
+      requireWhitelist: false,
     },
     mid7: {
       id: "mid7",
       label: "Средние ≤7г",
       maxDurationYears: 7,
       ytmMin: 13,
-      ytmMax: 20,
-      minAvgVolume20d: 500_000_000,
+      ytmMax: YTM_MAX,
+      minAvgVolume20d: SOFT_AVG_VOLUME_20D,
       minZSpreadBp: -15,
+      maxZSpreadBp: SOFT_MAX_ZSPREAD_BP,
       zSpreadStrictGt: false,
+      requireWhitelist: false,
     },
     strict: {
       id: "strict",
@@ -97,7 +111,9 @@
       ytmMax: YTM_MAX,
       minAvgVolume20d: MIN_AVG_VOLUME_20D,
       minZSpreadBp: DEFAULT_MIN_ZSPREAD_BP,
+      maxZSpreadBp: STRICT_MAX_ZSPREAD_BP,
       zSpreadStrictGt: true,
+      requireWhitelist: true,
     },
     floater: {
       id: "floater",
@@ -108,9 +124,11 @@
       skipYtmBand: true,
       floatersOnly: true,
       universeMode: "all",
-      minAvgVolume20d: 200_000_000,
+      minAvgVolume20d: SOFT_AVG_VOLUME_20D,
       minZSpreadBp: -100,
+      maxZSpreadBp: SOFT_MAX_ZSPREAD_BP,
       zSpreadStrictGt: false,
+      requireWhitelist: false,
     },
   };
 
@@ -381,7 +399,12 @@
     for (const key of WHITE_A_STATE) {
       if (blob.includes(key)) return { ok: true, bucket: "a_state", reason: `A госучастие · ${key}` };
     }
-    return { ok: false, bucket: "reject", reason: "нет в белом списке надёжности" };
+    // Стандартные теноры: LISTLEVEL 1|2 + объём ≥ 3 млрд; whitelist только в «Строгий».
+    const needWhite = !!(opts && opts.requireWhitelist);
+    if (needWhite) {
+      return { ok: false, bucket: "reject", reason: "нет в белом списке надёжности" };
+    }
+    return { ok: true, bucket: "bbb", reason: "LISTLEVEL/объём без whitelist" };
   }
 
   function offerDaysLeft(row, now) {
@@ -540,6 +563,17 @@
       if (!(z > minZ)) return { ok: false, reason: `ZSPREADBP ${z} ≤ ${minZ}` };
     } else if (z < minZ) {
       return { ok: false, reason: `ZSPREADBP ${z} < ${minZ}` };
+    }
+
+    const gBp = num(row.GSPREADBP);
+    const spreadForCap = gBp != null ? gBp : z;
+    const maxZ =
+      num(o.maxZSpreadBp) != null ? num(o.maxZSpreadBp) : null;
+    if (maxZ != null && Number.isFinite(maxZ) && spreadForCap != null && spreadForCap > maxZ) {
+      return {
+        ok: false,
+        reason: `G/Z-спред ${spreadForCap} > ${maxZ} б.п.`,
+      };
     }
 
     const ySpread = num(row.YSPREAD);
@@ -837,10 +871,20 @@
         : num(preset.minZSpreadBp) != null
           ? num(preset.minZSpreadBp)
           : DEFAULT_MIN_ZSPREAD_BP;
+    const maxZSpreadBp =
+      num(opts.maxZSpreadBp) != null
+        ? num(opts.maxZSpreadBp)
+        : num(preset.maxZSpreadBp) != null
+          ? num(preset.maxZSpreadBp)
+          : null;
     const zSpreadStrictGt =
       opts.zSpreadStrictGt != null
         ? !!opts.zSpreadStrictGt
         : preset.zSpreadStrictGt !== false;
+    const requireWhitelist =
+      opts.requireWhitelist != null
+        ? !!opts.requireWhitelist
+        : preset.requireWhitelist === true;
     const maxDurYears =
       num(opts.maxDurationYears) != null ? num(opts.maxDurationYears) : getMaxDurationYears();
     const universeMode = getUniverseMode(Object.assign({}, preset, opts));
@@ -915,23 +959,34 @@
       }
 
       const modeLabel =
-        universeMode === "ofz" ? "только ОФЗ (SU)" : universeMode === "corp" ? "только корп. whitelist" : "ОФЗ + корп.";
+        universeMode === "ofz"
+          ? "только ОФЗ (SU)"
+          : universeMode === "corp"
+            ? requireWhitelist
+              ? "только корп. whitelist"
+              : "только корп. LISTLEVEL 1|2"
+            : requireWhitelist
+              ? "ОФЗ + корп. whitelist"
+              : "ОФЗ + корп. LISTLEVEL 1|2";
       setStatus(
         `Всего выпусков: ${universe.length}. Предфильтр · ${modeLabel}${floatersOnly ? " · флоатеры" : ""}…`
       );
 
       // Cheap prefilter (без однодневного VALTODAY) → затем ср. оборот 20д + yields.
       // Корп.: LISTLEVEL 1|2 и объём ≥ 3 млрд — до тяжёлых ISS-запросов.
+      // Whitelist — только пресет «Строгий».
       const scanOptsBase = {
         universeMode,
         ofzOnly,
         skipYtmBand,
         floatersOnly,
         hideNearOffer,
+        requireWhitelist,
         ytmMin: ytmRange.min,
         ytmMax: ytmRange.max,
         minAvgVolume20d: minAvg,
         minZSpreadBp,
+        maxZSpreadBp,
         zSpreadStrictGt,
       };
       const pre = [];
@@ -1045,14 +1100,16 @@
         ytmMax: ytmRange.max,
         tenorPreset: preset.id,
         minZSpreadBp,
+        maxZSpreadBp,
+        requireWhitelist,
         zSpreadStrictGt,
         warning:
-          "Рейтинг (AAA/AA/A) — эвристика по белому списку (ISS не отдаёт ACRA/RAEX бесплатно). Корп.: LISTLEVEL 1|2 + объём ≥ 3 млрд ₽. Флоатеры (ПК): без жёсткой полосы YTM. Ликвидность: ср. VALUE ~20д (кеш ISS 24ч).",
+          "Рейтинг (AAA/AA/A) — эвристика по белому списку (ISS не отдаёт ACRA/RAEX). Корп. в тенорах: LISTLEVEL 1|2 + объём ≥ 3 млрд ₽; whitelist только в «Строгий». Флоатеры (ПК): без жёсткой полосы YTM. Ликвидность: ср. VALUE ~20д.",
       };
       BA.lastScan = result;
       const ytmLbl = skipYtmBand ? "YTM off" : `YTM ${ytmRange.min}–${ytmRange.max}%`;
       setStatus(
-        `Готово: ${passed.length} · ${preset.label} · ${modeLabel} · ${ytmLbl} · оборот ≥ ${(minAvg / 1e9).toFixed(2)} млрд · G≥${minZSpreadBp}б.п. · дюр. ≤ ${maxDurYears} г · ${result.elapsedMs} мс`
+        `Готово: ${passed.length} · ${preset.label} · ${modeLabel} · ${ytmLbl} · оборот ≥ ${(minAvg / 1e9).toFixed(2)} млрд · G≥${minZSpreadBp}б.п.${maxZSpreadBp != null ? `…${maxZSpreadBp}` : ""} · дюр. ≤ ${maxDurYears} г · ${result.elapsedMs} мс`
       );
       renderBondTable(passed);
       renderWarning(result.warning);
@@ -1949,7 +2006,9 @@
         ytmMax: yr.max,
         minAvgVolume20d: preset.minAvgVolume20d,
         minZSpreadBp: preset.minZSpreadBp,
+        maxZSpreadBp: preset.maxZSpreadBp,
         zSpreadStrictGt: preset.zSpreadStrictGt,
+        requireWhitelist: !!preset.requireWhitelist,
       },
       extra || {}
     );
@@ -2088,7 +2147,21 @@
     );
     assert("eurochem_white", issuerAllowed({ SECID: "RU000A0EUR", SHORTNAME: "ЕвроХим 002P" }, { ofzOnly: false }).ok);
     assert("polymetal_white", issuerAllowed({ SECID: "RU000A0POL", SHORTNAME: "Полиметалл 001P" }, { ofzOnly: false }).ok);
-    assert("junk_reject", !issuerAllowed({ SECID: "RU000A0JUNK", SHORTNAME: "ООО Ромашка" }, { ofzOnly: false }).ok);
+    assert(
+      "junk_ok_without_whitelist",
+      issuerAllowed({ SECID: "RU000A0JUNK", SHORTNAME: "ООО Ромашка" }, { ofzOnly: false, requireWhitelist: false }).ok
+    );
+    assert(
+      "junk_reject_strict_whitelist",
+      !issuerAllowed({ SECID: "RU000A0JUNK", SHORTNAME: "ООО Ромашка" }, { ofzOnly: false, requireWhitelist: true }).ok
+    );
+    assert("tenor_no_whitelist", TENOR_PRESETS.short2.requireWhitelist === false);
+    assert("strict_requires_whitelist", TENOR_PRESETS.strict.requireWhitelist === true);
+    assert("soft_avg_vol_10m", TENOR_PRESETS.short2.minAvgVolume20d === 10_000_000);
+    assert("strict_avg_vol_30m", TENOR_PRESETS.strict.minAvgVolume20d === 30_000_000);
+    assert("ytm_max_default_24", YTM_MAX === 24);
+    assert("soft_max_gspread_550", TENOR_PRESETS.mid5.maxZSpreadBp === 550);
+    assert("strict_max_gspread_350", TENOR_PRESETS.strict.maxZSpreadBp === 350);
     assert("gspread_fmt_bp", fmtGSpreadPct(300) === "3.00%", fmtGSpreadPct(300));
     assert("gspread_fmt_neg", fmtGSpreadPct(-27) === "-0.27%", fmtGSpreadPct(-27));
 
@@ -2131,9 +2204,63 @@
       COUPONPERIOD: 182,
       EFFECTIVEYIELD: 16.0,
       ZSPREADBP: 10,
-      AVG_VOLUME_20D: 0.5e9,
+      AVG_VOLUME_20D: 5_000_000,
     });
     assert("reject_low_avg_vol", !badVol.ok, badVol.reason);
+
+    const softCorp = passesHardFilters(
+      {
+        SECID: "RU000A0JUNK",
+        SHORTNAME: "ООО Ромашка 001P",
+        COUPONPERIOD: 182,
+        EFFECTIVEYIELD: 18.0,
+        ZSPREADBP: 80,
+        GSPREADBP: 90,
+        AVG_VOLUME_20D: 12_000_000,
+        FACEVALUE: 1000,
+        ISSUESIZEPLACED: 5_000_000,
+        LISTLEVEL: 1,
+      },
+      {
+        universeMode: "corp",
+        ofzOnly: false,
+        requireWhitelist: false,
+        ytmMin: 12,
+        ytmMax: 24,
+        minAvgVolume20d: 10_000_000,
+        minZSpreadBp: -50,
+        maxZSpreadBp: 550,
+        zSpreadStrictGt: false,
+      }
+    );
+    assert("corp_without_whitelist_ok", softCorp.ok, softCorp.reason);
+
+    const highSpread = passesHardFilters(
+      {
+        SECID: "RU000A0JX0J0",
+        SHORTNAME: "Сбербанк 001P",
+        COUPONPERIOD: 182,
+        EFFECTIVEYIELD: 18.0,
+        ZSPREADBP: 400,
+        GSPREADBP: 600,
+        AVG_VOLUME_20D: 50_000_000,
+        FACEVALUE: 1000,
+        ISSUESIZEPLACED: 5_000_000,
+        LISTLEVEL: 1,
+      },
+      {
+        universeMode: "corp",
+        ofzOnly: false,
+        requireWhitelist: false,
+        ytmMin: 12,
+        ytmMax: 24,
+        minAvgVolume20d: 10_000_000,
+        minZSpreadBp: -50,
+        maxZSpreadBp: 550,
+        zSpreadStrictGt: false,
+      }
+    );
+    assert("corp_gspread_cap_550", !highSpread.ok, highSpread.reason);
 
     const ds = checkDoubleSignal(16.5, "Купить");
     // Without a completed empty scan, classic compare hint when YTM>15.

@@ -241,6 +241,100 @@ def lookback_start(paths: list[Path], days: int) -> str:
     return max(base, floor).isoformat()
 
 
+def fetch_zcyc_row(session: requests.Session, trade_date: str | None = None) -> dict | None:
+    """Fetch official MOEX КБД (zcyc yearyields) for KPI / curve CSV."""
+    tenors = {
+        1.0: "t_1y",
+        2.0: "t_2y",
+        3.0: "t_3y",
+        5.0: "t_5y",
+        7.0: "t_7y",
+        10.0: "t_10y",
+        15.0: "t_15y",
+        20.0: "t_20y",
+    }
+    params: dict[str, str] = {"iss.meta": "off", "iss.only": "yearyields"}
+    if trade_date:
+        params["date"] = trade_date
+    url = "https://iss.moex.com/iss/engines/stock/zcyc.json"
+    payload = None
+    last_err: Exception | None = None
+    for attempt in range(4):
+        for verify in (True, False):
+            try:
+                resp = session.get(url, params=params, timeout=45, verify=verify)
+                if resp.status_code == 200:
+                    payload = resp.json()
+                    break
+                last_err = RuntimeError(f"HTTP {resp.status_code}")
+            except requests.RequestException as exc:
+                last_err = exc
+        if payload is not None:
+            break
+        time.sleep(1.5 * (attempt + 1))
+    if payload is None:
+        print(f"zcyc skip: {last_err}")
+        return None
+    block = payload.get("yearyields") or {}
+    cols = block.get("columns") or []
+    data = block.get("data") or []
+    if not cols or not data:
+        print("zcyc skip: empty yearyields")
+        return None
+    record = {name: None for name in (
+        "date", "t_1y", "t_2y", "t_3y", "t_5y", "t_7y", "t_10y", "t_15y", "t_20y", "source", "fetched_at"
+    )}
+    record["source"] = "S1"
+    record["fetched_at"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for raw in data:
+        row = dict(zip(cols, raw))
+        try:
+            period = float(row.get("period"))
+        except (TypeError, ValueError):
+            continue
+        field = tenors.get(period)
+        if not field:
+            continue
+        try:
+            record[field] = float(row.get("value"))
+        except (TypeError, ValueError):
+            continue
+        tradedate = row.get("tradedate") or row.get("TRADEDATE")
+        if tradedate:
+            record["date"] = str(tradedate)[:10]
+    if not record.get("date") or record.get("t_10y") is None:
+        print(f"zcyc skip: incomplete row date={record.get('date')} t10={record.get('t_10y')}")
+        return None
+    return record
+
+
+def merge_ofz_curve(row: dict | None) -> int:
+    """Upsert one zcyc snapshot into ofz_curve_daily.csv. Returns 1 if written."""
+    if not row or not row.get("date"):
+        return 0
+    path = CLEAN / "ofz_curve_daily.csv"
+    fieldnames = [
+        "date", "t_1y", "t_2y", "t_3y", "t_5y", "t_7y", "t_10y", "t_15y", "t_20y", "source", "fetched_at"
+    ]
+    by_date: dict[str, dict] = {}
+    if path.exists():
+        with path.open(encoding="utf-8", newline="") as handle:
+            for old in csv.DictReader(handle):
+                stamp = (old.get("date") or "").strip()
+                if stamp:
+                    by_date[stamp] = {k: old.get(k) for k in fieldnames}
+    stamp = str(row["date"])[:10]
+    by_date[stamp] = {k: row.get(k) for k in fieldnames}
+    merged = [by_date[k] for k in sorted(by_date)]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(merged)
+    print(f"merge ofz_curve_daily.csv: upsert {stamp} → {len(merged)} rows (t_10y={row.get('t_10y')})")
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--days", type=int, default=45, help="Max lookback window in days")
@@ -275,9 +369,14 @@ def main(argv: list[str] | None = None) -> int:
     merge_csv(candles, fut_rows + eq_rows)
     merge_csv(indices, idx_rows)
 
+    # КБД (zcyc) — иначе KPI «КБД 10Y» застревает на старом ofz_curve_daily.csv.
+    zcyc = fetch_zcyc_row(session)
+    merge_ofz_curve(zcyc)
+
     print(
         f"Fetched MOEX rows: eq={len(eq_rows)}, idx={len(idx_rows)}, fut={len(fut_rows)}; "
-        f"prices_max={_max_date(prices)} candles_max={_max_date(candles)} indices_max={_max_date(indices)}"
+        f"prices_max={_max_date(prices)} candles_max={_max_date(candles)} "
+        f"indices_max={_max_date(indices)} curve_max={_max_date(CLEAN / 'ofz_curve_daily.csv')}"
     )
     return 0
 
