@@ -918,6 +918,13 @@
           console.warn("[MacroHome] YardeniMacro render failed", err);
         }
       }
+      if (global.MacroPulse && typeof global.MacroPulse.renderMacro === "function") {
+        try {
+          global.MacroPulse.renderMacro("mpMacroHost");
+        } catch (err) {
+          console.warn("[MacroHome] MacroPulse render failed", err);
+        }
+      }
       if (global.FortsBasis && typeof global.FortsBasis.renderMacro === "function") {
         try {
           global.FortsBasis.renderMacro("fbMacroHost");

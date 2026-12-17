@@ -106,6 +106,28 @@ jobs:
             echo "warning: data/yardeni_macro.json missing"
           fi
 
+      - name: Macro pulse RF deep indicators (soft-fail)
+        run: |
+          export PYTHONPATH=.
+          pip install -q openpyxl || true
+          python -m scripts.fetch_macro_pulse || echo "macro_pulse soft-fail — using cached data/macro_pulse.json if any"
+          if [ -f data/macro_pulse.json ]; then
+            python - <<'PY'
+          import json
+          from pathlib import Path
+          p = json.loads(Path("data/macro_pulse.json").read_text(encoding="utf-8"))
+          v = p.get("verdict") or {}
+          print(
+              "macro_pulse ok=", p.get("ok"),
+              "bull/bear=", f"{v.get('bullish')}/{v.get('bearish')}",
+              "of=", v.get("total"),
+              "as_of=", p.get("as_of"),
+          )
+          PY
+          else
+            echo "warning: data/macro_pulse.json missing"
+          fi
+
       - name: Build dashboard HTML
         run: |
           export PYTHONPATH=.

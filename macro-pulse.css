@@ -1,0 +1,217 @@
+/* Макро-пульс РФ */
+.mp-card {
+  margin: 16px 0 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule, #d0c6b0);
+}
+
+.mp-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.mp-head h3 {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.mp-meta {
+  font-size: 12px;
+  opacity: 0.85;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+.mp-verdict {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-left: 3px solid #90a4ae;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.mp-verdict[data-tone="bull"] { border-left-color: #2e7d32; }
+.mp-verdict[data-tone="bear"] { border-left-color: #c62828; }
+.mp-verdict[data-tone="neutral"] { border-left-color: #f9a825; }
+.mp-verdict strong { display: block; margin-bottom: 2px; }
+
+.mp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 8px 0 12px;
+}
+
+@media (max-width: 1100px) {
+  .mp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 700px) {
+  .mp-grid { grid-template-columns: 1fr; }
+}
+
+.mp-ind {
+  border: 1px solid var(--rule, #d0c6b0);
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.mp-ind[data-tone="bull"] { box-shadow: inset 3px 0 0 #2e7d32; }
+.mp-ind[data-tone="bear"] { box-shadow: inset 3px 0 0 #c62828; }
+.mp-ind[data-tone="neutral"] { box-shadow: inset 3px 0 0 #f9a825; }
+.mp-ind[data-tone="na"] { opacity: 0.75; }
+
+.mp-ind-k {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted, #666);
+  margin: 0 0 2px;
+}
+
+.mp-ind-sub {
+  font-size: 11px;
+  opacity: 0.75;
+  margin: 0 0 4px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+.mp-ind-v {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.15;
+  margin: 0 0 2px;
+}
+
+.mp-ind[data-tone="bull"] .mp-ind-v { color: #1b5e20; }
+.mp-ind[data-tone="bear"] .mp-ind-v { color: #b71c1c; }
+.mp-ind[data-tone="neutral"] .mp-ind-v { color: #f57f17; }
+
+.mp-chg,
+.mp-ind-extra {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  opacity: 0.85;
+  display: block;
+  margin: 0 0 4px;
+}
+
+.mp-chart-wrap { margin: 4px 0 8px; }
+.mp-chart { width: 100%; height: auto; display: block; }
+.mp-chart-empty {
+  font-size: 11px;
+  opacity: 0.65;
+  margin: 6px 0 8px;
+  min-height: 40px;
+}
+
+.mp-zero { stroke: rgba(0, 0, 0, 0.28); stroke-width: 1; fill: none; }
+.mp-band {
+  stroke: rgba(0, 0, 0, 0.22);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  fill: none;
+}
+.mp-line {
+  fill: none;
+  stroke: #1565c0;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.mp-line-real { stroke: #6a1b9a; stroke-width: 1.3; }
+.mp-area { fill: rgba(21, 101, 192, 0.12); stroke: none; }
+.mp-bar-bull { fill: #2e7d32; }
+.mp-bar-neutral { fill: #f9a825; }
+.mp-bar-bear { fill: #c62828; }
+.mp-xlab {
+  font-size: 9px;
+  fill: rgba(0, 0, 0, 0.55);
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+.mp-xlab-r { text-anchor: end; }
+.mp-chart-leg {
+  font-size: 10px;
+  opacity: 0.8;
+  margin-top: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: center;
+}
+.mp-leg-bei::before,
+.mp-leg-real::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 2px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+.mp-leg-bei::before { background: #1565c0; }
+.mp-leg-real::before { background: #6a1b9a; }
+
+.mp-ind-act {
+  font-size: 12.5px;
+  line-height: 1.35;
+  margin: 0;
+}
+
+.mp-howto {
+  margin: 8px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule, #d0c6b0);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.mp-howto summary {
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+.mp-howto summary::-webkit-details-marker { display: none; }
+.mp-howto[open] summary { margin-bottom: 8px; }
+.mp-howto h4 { margin: 10px 0 4px; font-size: 13px; }
+.mp-howto ul { margin: 4px 0 8px 1.1rem; padding: 0; }
+.mp-howto li { margin: 3px 0; }
+
+.mp-disc {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  opacity: 0.75;
+}
+.mp-empty {
+  opacity: 0.7;
+  font-size: 13px;
+  margin: 8px 0;
+}
+
+.mp-almanac-wrap {
+  margin: 12px 0 8px;
+  overflow-x: auto;
+}
+.mp-almanac-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+.mp-almanac-table th,
+.mp-almanac-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--rule, #e0d8c8);
+  text-align: left;
+  vertical-align: top;
+}
+.mp-almanac-table .num { text-align: right; }
+.mp-almanac-table .mp-act {
+  font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+  max-width: 28rem;
+  line-height: 1.35;
+}
