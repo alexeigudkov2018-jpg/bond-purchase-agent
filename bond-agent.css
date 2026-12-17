@@ -1,0 +1,377 @@
+/* Bond Agent — вкладка «Агент по облигациям» */
+#tab-bonds .ba-board {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#tab-bonds .ba-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#tab-bonds .ba-head h2 {
+  margin: 0 0 4px;
+  letter-spacing: 0.02em;
+}
+
+#tab-bonds .ba-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+#tab-bonds #baScanBtn {
+  appearance: none;
+  border: 1px solid var(--rule, #b89856);
+  background: rgba(184, 152, 86, 0.12);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+#tab-bonds #baScanBtn:hover {
+  background: rgba(184, 152, 86, 0.22);
+}
+
+#tab-bonds #baScanStatus {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+#tab-bonds .ba-debug-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  cursor: pointer;
+  user-select: none;
+}
+
+#tab-bonds .ba-debug-label input {
+  margin: 0;
+}
+
+#tab-bonds .ba-dur-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+#tab-bonds .ba-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+#tab-bonds .ba-presets-label {
+  font-size: 12px;
+  opacity: 0.8;
+  margin-right: 2px;
+}
+
+#tab-bonds .ba-presets button {
+  appearance: none;
+  border: 1px solid var(--rule, #b89856);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+
+#tab-bonds .ba-presets button:hover {
+  background: rgba(184, 152, 86, 0.12);
+}
+
+#tab-bonds .ba-presets button.active {
+  background: rgba(184, 152, 86, 0.22);
+  font-weight: 600;
+}
+
+#tab-bonds #baMaxDuration {
+  width: 4.5rem;
+  font: inherit;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  padding: 4px 6px;
+  border: 1px solid var(--rule, #b89856);
+  background: transparent;
+  color: inherit;
+}
+
+#tab-bonds .ba-double--bond {
+  border-left-color: #8a6a2f;
+  background: rgba(138, 106, 47, 0.12);
+}
+
+#tab-bonds .ba-double--stock {
+  border-left-color: #1b6b3a;
+  background: rgba(27, 107, 58, 0.12);
+}
+
+#tab-bonds .ba-table--debug th {
+  background: rgba(138, 106, 47, 0.16);
+}
+
+#tab-bonds .ba-type--other {
+  border-color: rgba(100, 100, 100, 0.4);
+  color: #666;
+}
+
+#tab-bonds .ba-double--empty {
+  border-left-color: #8a6a2f;
+  background: rgba(138, 106, 47, 0.1);
+}
+
+#tab-bonds .ba-warning {
+  border-left: 3px solid #8a6a2f;
+  background: rgba(138, 106, 47, 0.08);
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+#tab-bonds .ba-double {
+  border-left: 3px solid #1b6b3a;
+  background: rgba(27, 107, 58, 0.1);
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+#tab-bonds .ba-double[hidden],
+#tab-bonds .ba-empty[hidden] {
+  display: none !important;
+}
+
+#tab-bonds .ba-empty {
+  font-size: 13px;
+  opacity: 0.8;
+  padding: 8px 0;
+}
+
+#tab-bonds .ba-table-wrap {
+  overflow: auto;
+  max-height: min(62vh, 640px);
+  border: 1px solid var(--rule, #b89856);
+}
+
+#tab-bonds .ba-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+#tab-bonds .ba-table th,
+#tab-bonds .ba-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid rgba(184, 152, 86, 0.35);
+  text-align: left;
+  white-space: nowrap;
+}
+
+#tab-bonds .ba-table th {
+  position: sticky;
+  top: 0;
+  background: rgba(252, 248, 227, 0.96);
+  font-weight: 600;
+  z-index: 1;
+}
+
+html[data-theme="night"] #tab-bonds .ba-table th,
+html[data-theme="dark"] #tab-bonds .ba-table th {
+  background: rgba(24, 22, 18, 0.96);
+}
+
+#tab-bonds .ba-table td.num,
+#tab-bonds .ba-table th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+#tab-bonds .ba-table td.mono {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+}
+
+#tab-bonds .ba-type {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid rgba(120, 110, 90, 0.35);
+  font-size: 11px;
+}
+
+#tab-bonds .ba-type--float {
+  border-color: rgba(40, 90, 140, 0.45);
+  color: #245a8c;
+}
+
+#tab-bonds .ba-type--fixed {
+  border-color: rgba(27, 107, 58, 0.45);
+  color: #1b6b3a;
+}
+
+#tab-bonds .ba-note {
+  font-size: 12px;
+  max-width: 14rem;
+}
+
+#tab-bonds .ba-note--warn {
+  color: #8a5a12;
+  font-weight: 600;
+}
+
+html[data-theme="night"] #tab-bonds .ba-note--warn,
+html[data-theme="dark"] #tab-bonds .ba-note--warn {
+  color: #d4a24a;
+}
+
+#tab-bonds .ba-meta {
+  font-size: 11.5px;
+  opacity: 0.75;
+}
+
+#tab-bonds .ba-table tbody tr {
+  cursor: pointer;
+}
+
+#tab-bonds .ba-table tbody tr:hover td {
+  background: rgba(184, 152, 86, 0.12);
+}
+
+#tab-bonds .ba-table tbody tr.ba-row--active td {
+  background: rgba(184, 152, 86, 0.22);
+}
+
+#tab-bonds .ba-chart[hidden] {
+  display: none !important;
+}
+
+#tab-bonds .ba-chart {
+  border: 1px solid var(--rule, #b89856);
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#tab-bonds .ba-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#tab-bonds .ba-chart-head h3 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0.03em;
+}
+
+#tab-bonds .ba-chart-note,
+#tab-bonds .ba-chart-params,
+#tab-bonds .ba-chart-scale,
+#tab-bonds .ba-chart-status {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  opacity: 0.85;
+}
+
+#tab-bonds .ba-chart-params {
+  margin-top: 4px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11.5px;
+  opacity: 0.95;
+}
+
+#tab-bonds .ba-mode,
+#tab-bonds .ba-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+#tab-bonds .ba-mode button,
+#tab-bonds .ba-presets button {
+  appearance: none;
+  border: 1px solid var(--rule, #b89856);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+#tab-bonds .ba-mode button.active,
+#tab-bonds .ba-presets button.active {
+  background: rgba(184, 152, 86, 0.22);
+  font-weight: 600;
+}
+
+#tab-bonds .ba-grade {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 1px 6px;
+  border: 1px solid var(--rule, #b89856);
+  white-space: nowrap;
+}
+
+#tab-bonds .ba-grade--ofz { color: #1f4b99; border-color: #1f4b99; }
+#tab-bonds .ba-grade--aaa { color: #1b6b3a; border-color: #1b6b3a; background: rgba(27, 107, 58, 0.08); }
+#tab-bonds .ba-grade--a { color: #8a5a00; border-color: #b89856; background: rgba(184, 152, 86, 0.12); }
+#tab-bonds .ba-grade--bbb { color: #5c4f38; opacity: 0.9; }
+#tab-bonds .ba-spread-warn {
+  color: #8c2f2f;
+  font-weight: 700;
+  margin-left: 4px;
+  white-space: nowrap;
+}
+
+#tab-bonds .ba-chart-ranges {
+  display: flex;
+  gap: 6px;
+}
+
+#tab-bonds .ba-chart-ranges button {
+  appearance: none;
+  border: 1px solid var(--rule, #b89856);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+#tab-bonds .ba-chart-ranges button.active {
+  background: rgba(184, 152, 86, 0.22);
+  font-weight: 600;
+}
+
+#tab-bonds #baPrice {
+  height: 320px;
+}
+
+#tab-bonds #baYield {
+  height: 150px;
+}
+

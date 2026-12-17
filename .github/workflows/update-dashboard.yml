@@ -36,6 +36,10 @@ jobs:
       - name: Refresh MOEX daily candles and build dashboard
         run: |
           export PYTHONPATH=.
+          # КБД (zcyc) + equities/indices/futures helper when module is present.
+          if [ -f scripts/refresh_moex_daily.py ]; then
+            python -m scripts.refresh_moex_daily --days 45 || echo "refresh_moex_daily soft-fail"
+          fi
           python - << 'EOF'
           import csv, datetime, requests
           import urllib3

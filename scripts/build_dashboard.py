@@ -1890,7 +1890,17 @@ def build_sectors(series: dict[str, dict[str, float]]) -> list[dict]:
     return rows
 
 
-def build_kpi(series, curve, ps_history, extras) -> dict:
+def _close_map_from_bars(bars: dict | None, code: str) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for bar in (bars or {}).get(code) or []:
+        stamp = bar.get("time") or bar.get("date")
+        close = _num(bar.get("close"))
+        if stamp and close is not None:
+            out[str(stamp)] = close
+    return out
+
+
+def build_kpi(series, curve, ps_history, extras, bars: dict | None = None) -> dict:
     imoex_date, imoex, _, imoex_day = last_two(series.get("IMOEX", {}))
     rgbi_date, rgbitr, _, rgbitr_day = last_two(series.get("RGBITR", {}))
     y10 = _num(curve.get("t_10y"))
@@ -1898,6 +1908,22 @@ def build_kpi(series, curve, ps_history, extras) -> dict:
     spread = None if y10 is None or y2 is None else y10 - y2
     ps_vals = [row["ps"] for row in ps_history if row.get("ps") is not None]
     ps_last = ps_history[-1] if ps_history else {}
+
+    # Prefer live ISS series/bars; finradar markdown is only a fallback.
+    rvi_date, rvi_val, _, rvi_day = last_two(series.get("RVI", {}))
+    cny_map = dict(series.get("CNYRUBF") or {})
+    cny_map.update(_close_map_from_bars(bars, "CNYRUBF"))
+    cny_date, cny_val, _, cny_day = last_two(cny_map)
+    extras = extras or {}
+    if rvi_val is None and extras.get("rvi") is not None:
+        rvi_val = extras.get("rvi")
+        rvi_date = extras.get("as_of") or rvi_date
+        rvi_day = None
+    if cny_val is None and extras.get("cnyrub") is not None:
+        cny_val = extras.get("cnyrub")
+        cny_date = extras.get("as_of") or cny_date
+        cny_day = None
+
     return {
         "updated_at": now_msk().strftime("%Y-%m-%d %H:%M МСК"),
         "imoex": {"date": imoex_date, "value": imoex, "day_pct": imoex_day},
@@ -1909,8 +1935,20 @@ def build_kpi(series, curve, ps_history, extras) -> dict:
             "min": min(ps_vals) if ps_vals else None,
             "max": max(ps_vals) if ps_vals else None,
         },
-        "rvi": {"value": extras.get("rvi"), "as_of": extras.get("as_of"), "source": extras.get("source")},
-        "cnyrub": {"value": extras.get("cnyrub"), "as_of": extras.get("as_of"), "source": extras.get("source")},
+        "rvi": {
+            "value": rvi_val,
+            "date": rvi_date,
+            "as_of": rvi_date,
+            "day_pct": rvi_day,
+            "source": "indices_daily" if series.get("RVI") else extras.get("source"),
+        },
+        "cnyrub": {
+            "value": cny_val,
+            "date": cny_date,
+            "as_of": cny_date,
+            "day_pct": cny_day,
+            "source": "candles/CNYRUBF" if cny_map else extras.get("source"),
+        },
     }
 
 
@@ -2072,7 +2110,7 @@ def build_payload() -> dict:
     bonds = ensure_bonds_tuesday()
     ps_rows = ensure_ps_screener()
     ensure_macro_md(series, curve)
-    kpi = build_kpi(series, curve, ps_history, extras)
+    kpi = build_kpi(series, curve, ps_history, extras, bars)
     stovall = build_stovall_rotation(series)
     sr_moex = build_sr_moex_rotation(series)
     groups = {
