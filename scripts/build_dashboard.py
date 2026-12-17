@@ -2090,28 +2090,39 @@ def build_almanac_compare(
     ps = kpi.get("ps") or {}
     add_row("P/S корзины", ps.get("date"), ps.get("value"), ps.get("date"), ps.get("value"), digits=4, up_good=False)
 
-    # Лидеры роста/падения — только ликвидное ядро (не весь шум вселенной).
+    # Лидеры роста/падения — ликвидное ядро + только свежие торги (не приостановленные).
     try:
         from scripts.almanac_issue import LIQUID_EQUITY as _LIQUID_EQ
+        from scripts.almanac_issue import is_actively_traded as _is_active
     except Exception:
         _LIQUID_EQ = EQUITY_UNIVERSE[:28]
+        _is_active = None
     day_moves = []
     for ticker in _LIQUID_EQ:
         own = bars.get(ticker) or []
-        if len(own) < 2 or not own[-2]["close"]:
+        if len(own) < 2 or not own[-2].get("close") or not own[-1].get("close"):
+            continue
+        if _is_active is not None and not _is_active(bars, ticker, max_lag_sessions=3, series=series):
+            continue
+        # Skip flat/stale bars where the last two closes share the same session stamp.
+        if own[-1].get("time") == own[-2].get("time"):
+            continue
+        vol = own[-1].get("volume")
+        if vol is not None and float(vol) <= 0:
             continue
         pct = (own[-1]["close"] / own[-2]["close"] - 1.0) * 100.0
         day_moves.append((ticker, own[-1]["time"], own[-2]["close"], own[-1]["close"], pct))
     day_moves.sort(key=lambda item: item[4], reverse=True)
+    pool_n = len(day_moves)
     for ticker, now_d, was_v, now_v, pct in day_moves[:3]:
         add_row(f"Лидер роста · {ticker}", now_d, was_v, now_d, now_v, digits=2, up_good=True)
         rows[-1]["delta_pct"] = pct
-        rows[-1]["signal"] = f"лидер дня · ликвидные {len(_LIQUID_EQ)}"
+        rows[-1]["signal"] = f"лидер дня · активные {pool_n}"
         rows[-1]["ticker"] = ticker
     for ticker, now_d, was_v, now_v, pct in day_moves[-3:]:
         add_row(f"Лидер падения · {ticker}", now_d, was_v, now_d, now_v, digits=2, up_good=True)
         rows[-1]["delta_pct"] = pct
-        rows[-1]["signal"] = f"аутсайдер дня · ликвидные {len(_LIQUID_EQ)}"
+        rows[-1]["signal"] = f"аутсайдер дня · активные {pool_n}"
         rows[-1]["ticker"] = ticker
 
     st_phase = ((stovall or {}).get("cycle") or {}).get("phase")

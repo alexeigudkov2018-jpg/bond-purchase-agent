@@ -39,8 +39,8 @@ STAGE_RULES = {
         "title": "Ступень 0",
         "ofz_pct": 90,
         "equity_pct": 10,
-        "rule": "База 90/10: 90% взносов и купонов → ОФЗ, до 10% → акции (защита/дивиденды).",
-        "focus": ["SBER", "LKOH", "GAZP"],
+        "rule": "База 90/10: 90% взносов и купонов → ОФЗ, до 10% → акции (защитное ядро Главы 7).",
+        "focus": ["PLZL", "MOEX", "ASTR"],
     },
     1: {
         "id": "1",
@@ -48,7 +48,7 @@ STAGE_RULES = {
         "ofz_pct": 70,
         "equity_pct": 30,
         "rule": "70% → ОФЗ, 30% → акции 1-го эшелона (после монетарного разворота и RAI < 1).",
-        "focus": ["SBER", "YDEX", "T", "LKOH"],
+        "focus": ["SBER", "T", "VTBR", "IRAO", "FEES"],
     },
     2: {
         "id": "2",
@@ -56,7 +56,7 @@ STAGE_RULES = {
         "ofz_pct": 50,
         "equity_pct": 50,
         "rule": "50/50 взносов: ОФЗ и акции; купоны — поровну или с лёгким перекосом в акции при NSI ≥ 0.",
-        "focus": ["SBER", "YDEX", "OZON", "MGNT", "MTSS"],
+        "focus": ["ROSN", "LKOH", "TATN", "SNGS"],
     },
     3: {
         "id": "3",
@@ -488,6 +488,64 @@ def _merge_closes(series, bars, code: str) -> dict[str, float]:
     return out
 
 
+def _session_calendar(bars: dict | None, series: dict | None = None) -> list[str]:
+    """Торговый календарь по IMOEX (fallback — SBER)."""
+    closes = _imoex_closes(series, bars)
+    if closes:
+        return sorted(closes)
+    for ticker in ("SBER", "GAZP", "LKOH"):
+        own = (bars or {}).get(ticker) or []
+        dates = [str(b.get("time") or b.get("date") or "") for b in own if b.get("time") or b.get("date")]
+        if dates:
+            return sorted(set(dates))
+    return []
+
+
+def _asof_session(bars: dict | None, series: dict | None = None) -> str | None:
+    cal = _session_calendar(bars, series)
+    return cal[-1] if cal else None
+
+
+def is_actively_traded(
+    bars: dict | None,
+    ticker: str,
+    *,
+    asof: str | None = None,
+    max_lag_sessions: int = 3,
+    series: dict | None = None,
+) -> bool:
+    """Свежие торги: последняя сессия с volume>0 не старше max_lag_sessions от даты среза."""
+    own = list((bars or {}).get(ticker) or [])
+    if not own:
+        return False
+    traded = []
+    for bar in own:
+        stamp = str(bar.get("time") or bar.get("date") or "")
+        if not stamp:
+            continue
+        vol = _num(bar.get("volume"))
+        if vol is None or vol <= 0:
+            continue
+        traded.append(stamp)
+    if not traded:
+        return False
+    last_trade = traded[-1]
+    asof = asof or _asof_session(bars, series) or last_trade
+    cal = _session_calendar(bars, series)
+    if not cal:
+        return last_trade >= asof
+    # Индекс asof в календаре; бумага ок, если last_trade среди последних max_lag_sessions сессий.
+    if asof not in cal:
+        # ближайшая сессия ≤ asof
+        earlier = [d for d in cal if d <= asof]
+        if not earlier:
+            return False
+        asof = earlier[-1]
+    asof_i = cal.index(asof)
+    window = set(cal[max(0, asof_i - (max_lag_sessions - 1)) : asof_i + 1])
+    return last_trade in window
+
+
 def _pair_for_mode(closes: dict[str, float], mode: str) -> tuple[str | None, float | None, str | None, float | None]:
     dates = sorted(closes)
     if not dates:
@@ -585,16 +643,25 @@ def build_compare_windows(series, bars, kpi: dict | None, stovall: dict | None, 
         if spread_hist:
             add_row("Спред 10−2, п.п.", *_pair_for_mode(spread_hist, mode), digits=3, up_good=True, unit=" п.п.")
 
-        # Лидеры/аутсайдеры — ликвидное ядро, доходность за окно сравнения
+        # Лидеры/аутсайдеры — ликвидное ядро + только свежие торги (не приостановленные).
+        asof = _asof_session(bars, series)
+        active = [
+            t for t in LIQUID_EQUITY
+            if is_actively_traded(bars, t, asof=asof, max_lag_sessions=3, series=series)
+        ]
         moves = []
-        for ticker in LIQUID_EQUITY:
+        for ticker in active:
             closes = _merge_closes(series, bars, ticker)
             was_d, was_v, now_d, now_v = _pair_for_mode(closes, mode)
             if was_v in (None, 0) or now_v is None:
                 continue
+            # Исключить «плоские» приостановки с нулевым изменением в окне.
+            if now_d and was_d and now_d == was_d:
+                continue
             pct = (now_v / was_v - 1.0) * 100.0
             moves.append((ticker, was_d, was_v, now_d, now_v, pct))
         moves.sort(key=lambda item: item[5], reverse=True)
+        pool_n = len(active)
         for ticker, was_d, was_v, now_d, now_v, pct in moves[:3]:
             add_row(
                 f"Лидер роста · {ticker}",
@@ -603,7 +670,7 @@ def build_compare_windows(series, bars, kpi: dict | None, stovall: dict | None, 
                 now_d,
                 now_v,
                 ticker=ticker,
-                signal=f"топ роста · ликвидные {len(LIQUID_EQUITY)}",
+                signal=f"топ роста · активные {pool_n}",
             )
             rows[-1]["delta_pct"] = pct
         for ticker, was_d, was_v, now_d, now_v, pct in moves[-3:]:
@@ -614,7 +681,7 @@ def build_compare_windows(series, bars, kpi: dict | None, stovall: dict | None, 
                 now_d,
                 now_v,
                 ticker=ticker,
-                signal=f"топ падения · ликвидные {len(LIQUID_EQUITY)}",
+                signal=f"топ падения · активные {pool_n}",
             )
             rows[-1]["delta_pct"] = pct
 
