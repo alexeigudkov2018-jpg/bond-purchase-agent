@@ -57,6 +57,8 @@ ZWEIG_RF_JS = ROOT / "zweig-rf.js"
 ZWEIG_RF_CSS = ROOT / "zweig-rf.css"
 BULLISH_PERCENT_JS = ROOT / "bullish-percent.js"
 BULLISH_PERCENT_CSS = ROOT / "bullish-percent.css"
+SEASONALITY_JS = ROOT / "seasonality.js"
+SEASONALITY_CSS = ROOT / "seasonality.css"
 SVG_LUPA_JS = ROOT / "svg-lupa.js"
 SVG_LUPA_CSS = ROOT / "svg-lupa.css"
 
@@ -2631,6 +2633,7 @@ def build_payload() -> dict:
         "indicesStocks": build_indices_stocks_for_dashboard(),
         "zweigRf": build_zweig_rf_for_dashboard(),
         "bullishPercent": build_bullish_percent_for_dashboard(),
+        "seasonality": build_seasonality_for_dashboard(),
         "economyRf": build_economy_rf_for_dashboard(),
         "almanac_diff": parse_almanac_diff(),
         "almanac_compare": build_almanac_compare(series, bars, kpi, stovall, sr_moex),
@@ -3127,6 +3130,43 @@ def _inline_bullish_percent_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def build_seasonality_for_dashboard() -> dict:
+    """Сезонность StockCharts-style; soft-fail при отсутствии истории."""
+    try:
+        from scripts.calc_seasonality import build_seasonality_payload, write_seasonality_json
+    except Exception as exc:  # noqa: BLE001
+        print(f"seasonality: soft-fail import ({exc})")
+        return {"ok": False, "note": f"import: {exc}", "items": {}, "favorites_next": []}
+    try:
+        payload = build_seasonality_payload()
+    except Exception as exc:  # noqa: BLE001
+        print(f"seasonality: soft-fail build ({exc})")
+        return {"ok": False, "note": f"build: {exc}", "items": {}, "favorites_next": []}
+    try:
+        write_seasonality_json(payload)
+    except OSError:
+        pass
+    return payload
+
+
+def _inline_seasonality_assets() -> tuple[str, str]:
+    if not SEASONALITY_CSS.exists() or not SEASONALITY_JS.exists():
+        print("seasonality unavailable: нет seasonality.css / seasonality.js")
+        return (
+            "/* SEASONALITY_CSS_BEGIN */\n/* missing */\n/* SEASONALITY_CSS_END */",
+            "<!-- SEASONALITY_SCRIPT_BEGIN -->\n<!-- missing -->\n<!-- SEASONALITY_SCRIPT_END -->",
+        )
+    css = SEASONALITY_CSS.read_text(encoding="utf-8")
+    js = SEASONALITY_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* SEASONALITY_CSS_BEGIN */\n{css}\n/* SEASONALITY_CSS_END */"
+    js_block = (
+        "<!-- SEASONALITY_SCRIPT_BEGIN -->\n<script>\n"
+        f"{js}\n</script>\n<!-- SEASONALITY_SCRIPT_END -->"
+    )
+    return css_block, js_block
+
+
 def _inline_svg_lupa_assets() -> tuple[str, str]:
     if not SVG_LUPA_CSS.exists() or not SVG_LUPA_JS.exists():
         print("svg-lupa unavailable: нет svg-lupa.css / svg-lupa.js — сборка без лупы")
@@ -3420,6 +3460,7 @@ def build() -> None:
     is_css, is_js = _inline_indices_stocks_assets()
     zw_css, zw_js = _inline_zweig_rf_assets()
     bp_css, bp_js = _inline_bullish_percent_assets()
+    sn_css, sn_js = _inline_seasonality_assets()
     lupa_css, lupa_js = _inline_svg_lupa_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
@@ -3454,6 +3495,8 @@ def build() -> None:
         .replace("__ZWEIG_RF_SCRIPT__", zw_js)
         .replace("__BULLISH_PERCENT_CSS__", bp_css)
         .replace("__BULLISH_PERCENT_SCRIPT__", bp_js)
+        .replace("__SEASONALITY_CSS__", sn_css)
+        .replace("__SEASONALITY_SCRIPT__", sn_js)
         .replace("__SVG_LUPA_CSS__", lupa_css)
         .replace("__SVG_LUPA_SCRIPT__", lupa_js)
     )
@@ -3491,7 +3534,9 @@ def build() -> None:
         f"zweig_js={ZWEIG_RF_JS.stat().st_size} "
         f"zweig_verdict={((payload.get('zweigRf') or {}).get('verdict') or {}).get('title')} "
         f"bpi_js={BULLISH_PERCENT_JS.stat().st_size} "
-        f"bpi_verdict={((payload.get('bullishPercent') or {}).get('verdict') or {}).get('title')}"
+        f"bpi_verdict={((payload.get('bullishPercent') or {}).get('verdict') or {}).get('title')} "
+        f"season_ok={(payload.get('seasonality') or {}).get('ok')} "
+        f"season_n={len(((payload.get('seasonality') or {}).get('items') or {}))}"
     )
     _publish_github_pages_best_effort()
 
@@ -4406,6 +4451,7 @@ __CREDIT_EQUITY_CSS__
 __INDICES_STOCKS_CSS__
 __ZWEIG_RF_CSS__
 __BULLISH_PERCENT_CSS__
+__SEASONALITY_CSS__
 __SVG_LUPA_CSS__
 </style>
 </head>
@@ -4875,13 +4921,14 @@ __SVG_LUPA_CSS__
     </div>
     <p class="hint" id="stockRadarNote"></p>
     <div class="scroll"><table class="grid" id="psTable"></table></div>
+    <div id="snPsBoard" class="sn-host" aria-label="Сезонность выбранной акции"></div>
   </div>
 </section>
 
 <section class="panel" id="tab-fractions">
   <div class="board" id="sectorRotationBoard">
     <h2>SR MOEX · Сектора</h2>
-    <p class="hint">Единый вердикт ротации + одна таблица секторов. Режим по умолчанию — SR MOEX v1.0 (Pine, 10 секторов); Стовалл — 9 отраслей. Клик по тикеру лидеров → вкладка P/S (Радар акций).</p>
+    <p class="hint">Единый вердикт ротации + одна таблица секторов. Режим по умолчанию — SR MOEX v1.0 (Pine, 10 секторов); Стовалл — 9 отраслей. Клик по тикеру лидеров → вкладка P/S (Радар акций). Клик по строке сектора → сезонность ниже.</p>
     <div class="rot-verdict" id="rotationVerdict"></div>
     <div id="sectorRotationCycle" class="stovall-cycle"></div>
     <div class="modes" id="sectorRotationModes">
@@ -4896,6 +4943,7 @@ __SVG_LUPA_CSS__
     </div>
     <div class="scroll"><table class="grid" id="sectorRotationTable"></table></div>
     <p class="hint" id="sectorRotationNote"></p>
+    <div id="snSectorBoard" class="sn-host" aria-label="Сезонность секторов StockCharts"></div>
     <!-- legacy anchors kept for any external hooks -->
     <div id="stovallCycle" hidden></div>
     <div id="stovallTable" hidden></div>
@@ -4961,6 +5009,10 @@ __SVG_LUPA_CSS__
     <h3 class="almanac-sub">Ширина рынка · Бычий процент (BPI) по рынку и секторам</h3>
     <p class="hint" id="almanacBpiHint">P&amp;F Buy% · MOEX / эшелоны / 9 секторов. Клик по строке — вкладка 12, фокус BPI.</p>
     <div class="scroll"><table class="grid" id="almanacBpiTable"></table></div>
+
+    <h3 class="almanac-sub">Сезонные фавориты на следующий месяц</h3>
+    <p class="hint" id="almanacSeasonHint">Сектора и акции с Win Rate ≥ 65% · StockCharts-стиль.</p>
+    <div class="scroll"><table class="grid" id="almanacSeasonTable"></table></div>
   </div>
 </section>
 
@@ -5609,6 +5661,7 @@ const DATA = Object.assign({
   indicesStocks: null,
   zweigRf: null,
   bullishPercent: null,
+  seasonality: null,
   economyRf: null,
   almanac_diff: { file: "", rows: [] },
   almanac_compare: { file: "", rows: [] },
@@ -5744,6 +5797,9 @@ function openPsRadarTicker(ticker) {
   stockRadarMode = "all";
   openTabByName("ps");
   if (typeof renderPsTable === "function") renderPsTable();
+  if (window.Seasonality && typeof Seasonality.mountPsHost === "function") {
+    Seasonality.mountPsHost(t);
+  }
   const board = document.getElementById("stockRadarBoard") || document.getElementById("psTable");
   if (board) board.scrollIntoView({ behavior: "smooth", block: "start" });
   // Если бумаги нет в скринере — откроем свечи.
@@ -10957,6 +11013,7 @@ function renderPsTable() {
     <th class="num">Див. %</th>
     <th>Фаза сектора</th>
     <th>SCTR</th>
+    <th class="num" title="Win Rate тек. / след. месяц">Сезон.</th>
     <th class="num">P/E</th>
     <th class="num">Долг</th>
     <th class="num">ROE %</th>
@@ -11050,6 +11107,7 @@ function renderPsTable() {
       <td class="num ${divCls}" title="${esc(divTitle)}">${divYield != null ? fmt(divYield, 2) : "—"}</td>
       <td><span class="${phaseCls}" title="${esc(sector || "")}">${esc(phaseRu)}</span></td>
       <td>${formatRadarSctr(sctrRow, sectorSctr)}</td>
+      <td class="num">${(window.Seasonality && typeof Seasonality.cellHtml === "function") ? Seasonality.cellHtml(ticker) : "—"}</td>
       <td class="num radar-fund ${fundTonePe(pe)}" title="${esc(fundTitle)}">${pe != null ? fmt(pe, 1) : "—"}</td>
       <td class="num radar-fund ${fundToneDebt(nd)}" title="ND/EBITDA">${nd != null ? fmt(nd, 1) : "—"}</td>
       <td class="num radar-fund ${fundToneRoe(roe)}">${roe != null ? fmt(roe, 1) : "—"}</td>
@@ -11068,11 +11126,14 @@ function renderPsTable() {
 
   const table = document.getElementById("psTable");
   if (!table) return;
-  table.innerHTML = head + (body || `<tr><td colspan="19">Нет строк радара</td></tr>`);
+  table.innerHTML = head + (body || `<tr><td colspan="20">Нет строк радара</td></tr>`);
   if (stockRadarFocusTicker) {
     const focusRow = table.querySelector(`tr[data-open-ticker="${stockRadarFocusTicker}"]`);
     if (focusRow) {
       requestAnimationFrame(() => focusRow.scrollIntoView({ behavior: "smooth", block: "center" }));
+    }
+    if (window.Seasonality && typeof Seasonality.mountPsHost === "function") {
+      Seasonality.mountPsHost(stockRadarFocusTicker);
     }
   }
   if (!table.dataset.radarWired) {
@@ -11084,6 +11145,18 @@ function renderPsTable() {
         event.stopPropagation();
         stockRadarToggleWatch(star.getAttribute("data-radar-star"));
         renderPsTable();
+        return;
+      }
+      const sn = event.target.closest("[data-sn-ps]");
+      if (sn && table.contains(sn)) {
+        event.preventDefault();
+        event.stopPropagation();
+        const tk = sn.getAttribute("data-sn-ps");
+        if (window.Seasonality && typeof Seasonality.mountPsHost === "function") {
+          Seasonality.mountPsHost(tk);
+          const board = document.getElementById("snPsBoard");
+          if (board) board.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
         return;
       }
       const hit = event.target.closest("[data-open-ticker]");
@@ -11297,7 +11370,7 @@ function renderSectorRotation() {
     ].filter(Boolean).join(" · ");
     const ex = excess[row.code];
     const signal = row.signal || "HOLD";
-    return `<tr class="${boost} ${stale}">
+    return `<tr class="${boost} ${stale}" data-sn-sector="${esc(row.code)}" title="Клик — сезонность сектора">
       <td>${esc(row.rank)}</td>
       <td>${esc(row.title)}</td>
       <td>${esc(row.alias || row.code)}</td>
@@ -11314,9 +11387,18 @@ function renderSectorRotation() {
     tableEl.dataset.leaderWired = "1";
     tableEl.addEventListener("click", (event) => {
       const hit = event.target.closest("[data-ps-ticker]");
-      if (!hit || !tableEl.contains(hit)) return;
-      event.preventDefault();
-      openPsRadarTicker(hit.getAttribute("data-ps-ticker"));
+      if (hit && tableEl.contains(hit)) {
+        event.preventDefault();
+        openPsRadarTicker(hit.getAttribute("data-ps-ticker"));
+        return;
+      }
+      const row = event.target.closest("[data-sn-sector]");
+      if (row && tableEl.contains(row)) {
+        const code = row.getAttribute("data-sn-sector");
+        if (window.Seasonality && typeof Seasonality.selectSector === "function") {
+          Seasonality.selectSector(code);
+        }
+      }
     });
   }
 
@@ -11713,6 +11795,14 @@ function exportAlmanacMarkdown() {
     lines.push(`| ${label} | ${bpi} | ${buyN} | ${row.regime_title || ""} |`);
   });
   lines.push("");
+  if (window.Seasonality && typeof Seasonality.markdownSection === "function") {
+    lines.push(...Seasonality.markdownSection());
+  } else {
+    lines.push("## Сезонные фавориты на следующий месяц");
+    lines.push("");
+    lines.push("Нет модуля сезонности.");
+    lines.push("");
+  }
   lines.push("## Главные новости месяца");
   lines.push("");
   (pack.month_news || []).forEach((ev) => {
@@ -11738,6 +11828,9 @@ function renderDiff() {
   renderAlmanacCompareTable();
   renderAlmanacTablesABC();
   renderAlmanacBpiTable();
+  if (window.Seasonality && typeof Seasonality.renderAlmanac === "function") {
+    Seasonality.renderAlmanac();
+  }
 }
 
 const almanacModesEl = document.getElementById("almanacCompareModes");
@@ -11820,6 +11913,7 @@ __INDICES_STOCKS_SCRIPT__
 __ZWEIG_RF_SCRIPT__
 __SVG_LUPA_SCRIPT__
 __BULLISH_PERCENT_SCRIPT__
+__SEASONALITY_SCRIPT__
 </body>
 </html>
 """
