@@ -6,13 +6,19 @@
   "use strict";
 
   const BA = {
-    version: "1.8.0",
+    version: "1.9.0",
     lastScan: null,
     scanning: false,
     debugMode: false,
-    /** Активный тенор-пресет: short2|short3|mid5|mid7|strict|null */
+    /** Активный тенор-пресет: short2|short3|mid5|mid7|floater|strict|null */
     tenorPreset: "strict",
+    /** all | ofz | corp */
+    universeMode: "ofz",
   };
+  /** Порог ⚠ спреда для 1–2 эшелона, б.п. */
+  const SPREAD_WARN_BP = 700;
+  /** Резкое расширение спреда за ~20 сессий, б.п. */
+  const SPREAD_WIDEN_BP = 120;
 
   const ISS = "https://iss.moex.com/iss";
   /** Котировальные борды + PACT (крупные обороты аукциона) для суммы VALTODAY. */
@@ -92,6 +98,19 @@
       minAvgVolume20d: MIN_AVG_VOLUME_20D,
       minZSpreadBp: DEFAULT_MIN_ZSPREAD_BP,
       zSpreadStrictGt: true,
+    },
+    floater: {
+      id: "floater",
+      label: "Только флоатеры (ПК)",
+      maxDurationYears: 10,
+      ytmMin: null,
+      ytmMax: null,
+      skipYtmBand: true,
+      floatersOnly: true,
+      universeMode: "all",
+      minAvgVolume20d: 200_000_000,
+      minZSpreadBp: -100,
+      zSpreadStrictGt: false,
     },
   };
 
@@ -223,7 +242,7 @@
       const q =
         `/engines/stock/markets/bonds/boards/${board}/securities.json` +
         `?iss.meta=off&iss.only=securities,marketdata` +
-        `&securities.columns=SECID,BOARDID,SHORTNAME,SECNAME,NAME,COUPONPERIOD,BONDTYPE,BONDSUBTYPE,COUPON_DETAILS,FACEVALUE,ISIN,LISTLEVEL,ISSUESIZEPLACED,ISSUESIZE,OFFERDATE,MATDATE` +
+        `&securities.columns=SECID,BOARDID,SHORTNAME,SECNAME,NAME,COUPONPERIOD,COUPONPERCENT,COUPONVALUE,NEXTCOUPON,BONDTYPE,BONDSUBTYPE,COUPON_DETAILS,FACEVALUE,ISIN,LISTLEVEL,ISSUESIZEPLACED,ISSUESIZE,OFFERDATE,MATDATE` +
         `&marketdata.columns=SECID,BOARDID,VALTODAY,VALTODAY_RUR,YIELD,DURATION,ZSPREAD,NUMTRADES` +
         `&start=${start}`;
       const raw = await issFetch(q);
@@ -244,6 +263,9 @@
           SHORTNAME: sec.SHORTNAME || (prev && prev.SHORTNAME) || md.SECID,
           NAME: sec.SECNAME || sec.NAME || (prev && prev.NAME) || "",
           COUPONPERIOD: num(sec.COUPONPERIOD) != null ? num(sec.COUPONPERIOD) : prev && prev.COUPONPERIOD,
+          COUPONPERCENT: num(sec.COUPONPERCENT) != null ? num(sec.COUPONPERCENT) : prev && prev.COUPONPERCENT,
+          COUPONVALUE: num(sec.COUPONVALUE) != null ? num(sec.COUPONVALUE) : prev && prev.COUPONVALUE,
+          NEXTCOUPON: sec.NEXTCOUPON || (prev && prev.NEXTCOUPON) || null,
           BONDTYPE: sec.BONDTYPE || (prev && prev.BONDTYPE) || "",
           COUPON_DETAILS: sec.COUPON_DETAILS || (prev && prev.COUPON_DETAILS) || "",
           FACEVALUE: num(sec.FACEVALUE) != null ? num(sec.FACEVALUE) : prev && prev.FACEVALUE,
@@ -305,22 +327,52 @@
     return null;
   }
 
-  /** Чекбокс «Искать только ОФЗ» — по умолчанию включён. */
-  function getOfzOnly() {
-    if (typeof document === "undefined") return true;
-    const el = document.getElementById("baOfzOnly");
-    if (!el) return true;
-    return !!el.checked;
+  /** Режим вселенной: all | ofz | corp. По умолчанию ofz. */
+  function getUniverseMode(opts) {
+    if (opts && opts.universeMode) return String(opts.universeMode);
+    if (opts && opts.ofzOnly === true) return "ofz";
+    if (opts && opts.ofzOnly === false) return "all";
+    if (typeof document !== "undefined" && typeof document.querySelector === "function") {
+      const active = document.querySelector("#baUniverseMode button.active[data-ba-mode]");
+      if (active) return active.getAttribute("data-ba-mode") || BA.universeMode || "ofz";
+    }
+    return BA.universeMode || "ofz";
+  }
+
+  /** Совместимость со старыми вызовами / тестами. */
+  function getOfzOnly(opts) {
+    return getUniverseMode(opts) === "ofz";
   }
 
   function isOfzSecid(row) {
     return String((row && row.SECID) || "").startsWith("SU");
   }
 
+  function gradeFromBucket(bucket) {
+    if (bucket === "ofz") return { key: "ofz", label: "ОФЗ" };
+    if (bucket === "aaa_aa") return { key: "aaa", label: "AAA/AA" };
+    if (bucket === "a_state") return { key: "a", label: "A" };
+    return { key: "bbb", label: "BBB/Без рейтинга" };
+  }
+
+  function looksAmortizing(row) {
+    const blob = textOf(row && row.SHORTNAME, row && row.NAME, row && row.BONDTYPE, row && row.COUPON_DETAILS);
+    return (
+      blob.includes("амортиз") ||
+      blob.includes("аморт") ||
+      blob.includes("amort") ||
+      blob.includes("погаш. част")
+    );
+  }
+
   function issuerAllowed(row, opts) {
-    const ofzOnly = opts && opts.ofzOnly != null ? !!opts.ofzOnly : getOfzOnly();
-    if (isOfzSecid(row)) return { ok: true, bucket: "ofz", reason: "ОФЗ (SU)" };
-    if (ofzOnly) return { ok: false, bucket: "reject", reason: "только ОФЗ (SU)" };
+    const mode = getUniverseMode(opts);
+    const ofz = isOfzSecid(row);
+    if (ofz) {
+      if (mode === "corp") return { ok: false, bucket: "reject", reason: "режим: только корпораты" };
+      return { ok: true, bucket: "ofz", reason: "ОФЗ (SU)" };
+    }
+    if (mode === "ofz") return { ok: false, bucket: "reject", reason: "только ОФЗ (SU)" };
 
     const blob = textOf(row.SHORTNAME, row.NAME);
     for (const key of WHITE_AAA_AA) {
@@ -330,6 +382,37 @@
       if (blob.includes(key)) return { ok: true, bucket: "a_state", reason: `A госучастие · ${key}` };
     }
     return { ok: false, bucket: "reject", reason: "нет в белом списке надёжности" };
+  }
+
+  function offerDaysLeft(row, now) {
+    const od = parseIssDate(row && row.OFFERDATE);
+    if (!od) return null;
+    const base = now instanceof Date ? now : new Date();
+    const ms = od.getTime() - Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate());
+    return ms / 86400000;
+  }
+
+  function hideNearOfferEnabled(opts) {
+    if (opts && opts.hideNearOffer != null) return !!opts.hideNearOffer;
+    if (typeof document === "undefined") return false;
+    const el = document.getElementById("baHideNearOffer");
+    return !!(el && el.checked);
+  }
+
+  function spreadWarnInfo(row) {
+    const ll = num(row && row.LISTLEVEL);
+    const gBp = num(row && row.GSPREADBP);
+    const zBp = num(row && row.ZSPREADBP);
+    const spreadBp = gBp != null ? gBp : zBp;
+    const tier12 = ll === 1 || ll === 2;
+    const high = tier12 && spreadBp != null && spreadBp > SPREAD_WARN_BP;
+    const widen = num(row && row.SPREAD_WIDEN_BP);
+    const widened = widen != null && widen >= SPREAD_WIDEN_BP;
+    if (!high && !widened) return null;
+    const bits = [];
+    if (high) bits.push(`G>${SPREAD_WARN_BP}б.п.`);
+    if (widened) bits.push(`+${Math.round(widen)}б.п./20д`);
+    return { warn: true, label: "⚠ Спред", detail: bits.join(" · "), spreadBp, widen };
   }
 
   /** Объём в обращении, ₽ = ISSUESIZEPLACED × FACEVALUE (бесплатные поля ISS). */
@@ -374,8 +457,7 @@
    */
   function passesCorpListingFilters(row, opts) {
     if (isOfzSecid(row)) return { ok: true, skipped: true };
-    const ofzOnly = opts && opts.ofzOnly != null ? !!opts.ofzOnly : getOfzOnly();
-    if (ofzOnly) return { ok: true, skipped: true };
+    if (getUniverseMode(opts) === "ofz") return { ok: true, skipped: true };
 
     const ll = num(row.LISTLEVEL);
     if (ll == null || !CORP_LISTLEVELS.has(ll)) {
@@ -396,6 +478,7 @@
 
   function getYtmRange(opts) {
     const o = opts || {};
+    if (o.skipYtmBand) return { min: null, max: null, skipped: true };
     let min = num(o.ytmMin);
     let max = num(o.ytmMax);
     if (typeof document !== "undefined") {
@@ -409,10 +492,11 @@
       min = max;
       max = t;
     }
-    return { min, max };
+    return { min, max, skipped: false };
   }
 
   function passesHardFilters(row, opts) {
+    const o = opts || {};
     const cp = num(row.COUPONPERIOD);
     // Null/NaN guards — бумага отбрасывается. -1 (флоатер) допустим.
     if (cp == null) return { ok: false, reason: "COUPONPERIOD null/NaN" };
@@ -420,25 +504,38 @@
     const kind = couponType(row);
     if (kind === "discount") return { ok: false, reason: "дисконтная (COUPONPERIOD=0)" };
     if (kind !== "float" && kind !== "fixed") return { ok: false, reason: "неизвестный тип купона" };
+    if (o.floatersOnly && kind !== "float") {
+      return { ok: false, reason: "пресет: только флоатеры" };
+    }
 
-    const issuer = issuerAllowed(row, opts);
+    const issuer = issuerAllowed(row, o);
     if (!issuer.ok) return { ok: false, reason: issuer.reason };
 
-    const corp = passesCorpListingFilters(row, opts);
+    const corp = passesCorpListingFilters(row, o);
     if (!corp.ok) return { ok: false, reason: corp.reason };
 
-    const ytmRange = getYtmRange(opts);
+    if (hideNearOfferEnabled(o)) {
+      const days = offerDaysLeft(row);
+      if (days != null && days >= 0 && days < 182.625) {
+        return { ok: false, reason: `оферта через ${(days / 30.4375).toFixed(1)} мес < 6 мес` };
+      }
+    }
+
+    const skipYtm = !!o.skipYtmBand || (kind === "float" && !!o.skipYtmBandForFloat);
+    const ytmRange = getYtmRange(o);
     const ytm = num(row.EFFECTIVEYIELD != null ? row.EFFECTIVEYIELD : row.YIELD);
-    if (ytm == null || !Number.isFinite(ytm)) return { ok: false, reason: "EFFECTIVEYIELD/YIELD null/NaN" };
-    if (ytm < ytmRange.min || ytm > ytmRange.max) {
-      return { ok: false, reason: `YTM ${ytm} вне ${ytmRange.min}–${ytmRange.max}%` };
+    if (!skipYtm) {
+      if (ytm == null || !Number.isFinite(ytm)) return { ok: false, reason: "EFFECTIVEYIELD/YIELD null/NaN" };
+      if (ytm < ytmRange.min || ytm > ytmRange.max) {
+        return { ok: false, reason: `YTM ${ytm} вне ${ytmRange.min}–${ytmRange.max}%` };
+      }
     }
 
     const z = num(row.ZSPREADBP);
     if (z == null || !Number.isFinite(z)) return { ok: false, reason: "ZSPREADBP null/NaN" };
     const minZ =
-      num(opts && opts.minZSpreadBp) != null ? num(opts.minZSpreadBp) : DEFAULT_MIN_ZSPREAD_BP;
-    const zStrict = opts && opts.zSpreadStrictGt === false ? false : true;
+      num(o.minZSpreadBp) != null ? num(o.minZSpreadBp) : DEFAULT_MIN_ZSPREAD_BP;
+    const zStrict = o.zSpreadStrictGt === false ? false : true;
     if (zStrict) {
       if (!(z > minZ)) return { ok: false, reason: `ZSPREADBP ${z} ≤ ${minZ}` };
     } else if (z < minZ) {
@@ -459,10 +556,16 @@
       return { ok: false, reason: "AVG_VOLUME_20D null/NaN" };
     }
     const minAvg =
-      num(opts && opts.minAvgVolume20d) != null ? num(opts.minAvgVolume20d) : MIN_AVG_VOLUME_20D;
+      num(o.minAvgVolume20d) != null ? num(o.minAvgVolume20d) : MIN_AVG_VOLUME_20D;
     if (avgVol < minAvg) {
       return { ok: false, reason: `ср. оборот 20д ${avgVol} < ${minAvg}` };
     }
+
+    const notes = [];
+    const offer = offerNote(row);
+    if (offer) notes.push(offer);
+    const amort = !!(row.AMORTIZING || looksAmortizing(row));
+    if (amort) notes.push("Аморт.");
 
     return {
       ok: true,
@@ -471,11 +574,20 @@
       corp,
       ytm,
       zSpreadBp: z,
+      gSpreadBp: num(row.GSPREADBP),
       ySpread: ySpread,
       valtoday: num(row.VALTODAY),
       avgVolume20d: avgVol,
       outstandingRub: issueOutstandingRub(row),
-      note: offerNote(row),
+      amortizing: amort,
+      note: notes.join(" · "),
+      grade: gradeFromBucket(issuer.bucket),
+      spreadWarn: spreadWarnInfo({
+        LISTLEVEL: row.LISTLEVEL,
+        GSPREADBP: row.GSPREADBP,
+        ZSPREADBP: z,
+        SPREAD_WIDEN_BP: row.SPREAD_WIDEN_BP,
+      }),
     };
   }
 
@@ -640,10 +752,25 @@
       zBp = Math.round(num(row.ZSPREAD) * 100);
       zApprox = true;
     }
+    const gBp = num(row.GSPREADBP);
     const val = num(row.VALTODAY);
     const avg = num(row.AVG_VOLUME_20D);
     const outstanding = issueOutstandingRub(row);
-    const note = extras && extras.note != null ? extras.note : offerNote(row);
+    const bucket = (extras && extras.bucket) || (isOfzSecid(row) ? "ofz" : "bbb");
+    const grade = (extras && extras.grade) || gradeFromBucket(bucket);
+    const amortizing = !!(extras && extras.amortizing != null ? extras.amortizing : looksAmortizing(row));
+    const noteParts = [];
+    const baseNote = extras && extras.NOTE != null ? extras.NOTE : extras && extras.note != null ? extras.note : offerNote(row);
+    if (baseNote) noteParts.push(baseNote);
+    if (amortizing && noteParts.indexOf("Аморт.") < 0) noteParts.push("Аморт.");
+    const spreadWarn =
+      (extras && extras.spreadWarn) ||
+      spreadWarnInfo({
+        LISTLEVEL: row.LISTLEVEL,
+        GSPREADBP: gBp,
+        ZSPREADBP: zBp,
+        SPREAD_WIDEN_BP: row.SPREAD_WIDEN_BP,
+      });
     return Object.assign(
       {
         SECID: row.SECID,
@@ -654,6 +781,7 @@
         EFFECTIVEYIELD: ytm,
         DURATION: num(row.DURATION),
         ZSPREADBP: zBp,
+        GSPREADBP: gBp,
         YSPREAD: num(row.YSPREAD),
         VALTODAY: val,
         VALTODAY_BLN: val == null ? null : val / 1e9,
@@ -666,10 +794,20 @@
         ISSUE_OUTSTANDING_BLN: outstanding == null ? null : outstanding / 1e9,
         OFFERDATE: row.OFFERDATE || null,
         MATDATE: row.MATDATE || null,
-        NOTE: note || "",
+        NEXTCOUPON: row.NEXTCOUPON || null,
+        COUPONPERCENT: num(row.COUPONPERCENT),
+        COUPONVALUE: num(row.COUPONVALUE),
+        NOTE: noteParts.join(" · "),
         COUPONPERIOD: num(row.COUPONPERIOD),
         board: row.BOARDID,
         zSpreadApprox: zApprox,
+        amortizing,
+        grade,
+        gradeKey: grade.key,
+        gradeLabel: grade.label,
+        spreadWarn,
+        SPREAD_WIDEN_BP: num(row.SPREAD_WIDEN_BP),
+        bucket,
         debug: false,
       },
       extras || {}
@@ -705,8 +843,12 @@
         : preset.zSpreadStrictGt !== false;
     const maxDurYears =
       num(opts.maxDurationYears) != null ? num(opts.maxDurationYears) : getMaxDurationYears();
-    const ofzOnly = opts.ofzOnly != null ? !!opts.ofzOnly : getOfzOnly();
-    const ytmRange = getYtmRange(opts);
+    const universeMode = getUniverseMode(Object.assign({}, preset, opts));
+    const ofzOnly = universeMode === "ofz";
+    const skipYtmBand = !!(opts.skipYtmBand || preset.skipYtmBand);
+    const floatersOnly = !!(opts.floatersOnly || preset.floatersOnly);
+    const hideNearOffer = hideNearOfferEnabled(opts);
+    const ytmRange = getYtmRange(Object.assign({}, opts, { skipYtmBand }));
     const debug =
       opts.debug === true ||
       BA.debugMode === true ||
@@ -772,20 +914,41 @@
         return result;
       }
 
+      const modeLabel =
+        universeMode === "ofz" ? "только ОФЗ (SU)" : universeMode === "corp" ? "только корп. whitelist" : "ОФЗ + корп.";
       setStatus(
-        `Всего выпусков: ${universe.length}. Предфильтр · ${ofzOnly ? "только ОФЗ (SU)" : "ОФЗ + корп. whitelist"}…`
+        `Всего выпусков: ${universe.length}. Предфильтр · ${modeLabel}${floatersOnly ? " · флоатеры" : ""}…`
       );
 
       // Cheap prefilter (без однодневного VALTODAY) → затем ср. оборот 20д + yields.
       // Корп.: LISTLEVEL 1|2 и объём ≥ 3 млрд — до тяжёлых ISS-запросов.
+      const scanOptsBase = {
+        universeMode,
+        ofzOnly,
+        skipYtmBand,
+        floatersOnly,
+        hideNearOffer,
+        ytmMin: ytmRange.min,
+        ytmMax: ytmRange.max,
+        minAvgVolume20d: minAvg,
+        minZSpreadBp,
+        zSpreadStrictGt,
+      };
       const pre = [];
       for (const row of universe) {
         const kind = couponType(row);
         if (kind !== "float" && kind !== "fixed") continue;
-        if (!issuerAllowed(row, { ofzOnly }).ok) continue;
-        if (!passesCorpListingFilters(row, { ofzOnly }).ok) continue;
-        const ytm = num(row.YIELD);
-        if (ytm == null || ytm < ytmRange.min || ytm > ytmRange.max) continue;
+        if (floatersOnly && kind !== "float") continue;
+        if (!issuerAllowed(row, scanOptsBase).ok) continue;
+        if (!passesCorpListingFilters(row, scanOptsBase).ok) continue;
+        if (hideNearOffer) {
+          const days = offerDaysLeft(row);
+          if (days != null && days >= 0 && days < 182.625) continue;
+        }
+        if (!skipYtmBand) {
+          const ytm = num(row.YIELD);
+          if (ytm == null || ytm < ytmRange.min || ytm > ytmRange.max) continue;
+        }
         if (num(row.COUPONPERIOD) == null) continue;
         pre.push(row);
       }
@@ -814,14 +977,7 @@
       const rejected = [];
       for (const row of pre) {
         const checkRow = { ...row };
-        const verdict = passesHardFilters(checkRow, {
-          ofzOnly,
-          ytmMin: ytmRange.min,
-          ytmMax: ytmRange.max,
-          minAvgVolume20d: minAvg,
-          minZSpreadBp,
-          zSpreadStrictGt,
-        });
+        const verdict = passesHardFilters(checkRow, scanOptsBase);
         if (verdict.ok && num(row.AVG_VOLUME_20D) < minAvg) {
           rejected.push({ SECID: row.SECID, reason: `AVG_VOLUME_20D < порога ${minAvg}` });
           continue;
@@ -846,8 +1002,9 @@
           toDisplayRow(
             {
               ...row,
-              EFFECTIVEYIELD: verdict.ytm,
+              EFFECTIVEYIELD: verdict.ytm != null ? verdict.ytm : row.EFFECTIVEYIELD != null ? row.EFFECTIVEYIELD : row.YIELD,
               ZSPREADBP: verdict.zSpreadBp,
+              GSPREADBP: verdict.gSpreadBp != null ? verdict.gSpreadBp : row.GSPREADBP,
               YSPREAD: verdict.ySpread,
               VALTODAY: verdict.valtoday,
               AVG_VOLUME_20D: verdict.avgVolume20d,
@@ -857,6 +1014,9 @@
               type: verdict.kind === "float" ? "Флоатер" : "Простая",
               typeKey: verdict.kind,
               NOTE: verdict.note || "",
+              amortizing: verdict.amortizing,
+              grade: verdict.grade,
+              spreadWarn: verdict.spreadWarn,
             }
           )
         );
@@ -877,17 +1037,22 @@
         minAvgVolume20d: minAvg,
         maxDurationYears: maxDurYears,
         ofzOnly,
+        universeMode,
+        skipYtmBand,
+        floatersOnly,
+        hideNearOffer,
         ytmMin: ytmRange.min,
         ytmMax: ytmRange.max,
         tenorPreset: preset.id,
         minZSpreadBp,
         zSpreadStrictGt,
         warning:
-          "Рейтинг (AAA/AA/A) — эвристика по белому списку (ISS не отдаёт ACRA/RAEX бесплатно). Корп. (без «только ОФЗ»): LISTLEVEL 1|2 + объём в обращении ≥ 3 млрд ₽; оферта <1г — в «Примечание». Ликвидность: ср. VALUE ~20д (кеш ISS 24ч).",
+          "Рейтинг (AAA/AA/A) — эвристика по белому списку (ISS не отдаёт ACRA/RAEX бесплатно). Корп.: LISTLEVEL 1|2 + объём ≥ 3 млрд ₽. Флоатеры (ПК): без жёсткой полосы YTM. Ликвидность: ср. VALUE ~20д (кеш ISS 24ч).",
       };
       BA.lastScan = result;
+      const ytmLbl = skipYtmBand ? "YTM off" : `YTM ${ytmRange.min}–${ytmRange.max}%`;
       setStatus(
-        `Готово: ${passed.length} · ${preset.label} · ${ofzOnly ? "ОФЗ" : "ОФЗ+корп"} · YTM ${ytmRange.min}–${ytmRange.max}% · оборот ≥ ${(minAvg / 1e9).toFixed(2)} млрд · G≥${minZSpreadBp}б.п. · дюр. ≤ ${maxDurYears} г · ${result.elapsedMs} мс`
+        `Готово: ${passed.length} · ${preset.label} · ${modeLabel} · ${ytmLbl} · оборот ≥ ${(minAvg / 1e9).toFixed(2)} млрд · G≥${minZSpreadBp}б.п. · дюр. ≤ ${maxDurYears} г · ${result.elapsedMs} мс`
       );
       renderBondTable(passed);
       renderWarning(result.warning);
@@ -1186,14 +1351,20 @@
         const typeCls =
           b.typeKey === "float" ? "ba-type--float" : b.typeKey === "fixed" ? "ba-type--fixed" : "ba-type--other";
         const note = b.NOTE || "";
+        const grade = b.grade || gradeFromBucket(b.bucket);
+        const gradeCls = `ba-grade ba-grade--${escapeHtml(grade.key || "bbb")}`;
+        const warn = b.spreadWarn
+          ? `<span class="ba-spread-warn" title="${escapeHtml(b.spreadWarn.detail || "")}">${escapeHtml(b.spreadWarn.label || "⚠ Спред")}</span>`
+          : "";
         return (
           `<tr data-secid="${escapeHtml(b.SECID)}">` +
           `<td class="mono">${escapeHtml(b.SECID)}</td>` +
-          `<td>${escapeHtml(b.SHORTNAME)}</td>` +
+          `<td>${escapeHtml(b.SHORTNAME)}${warn}</td>` +
+          `<td><span class="${gradeCls}">${escapeHtml(grade.label || "—")}</span></td>` +
           `<td><span class="ba-type ${typeCls}">${escapeHtml(b.type)}</span></td>` +
           `<td class="num">${fmtYtm(b.EFFECTIVEYIELD)}</td>` +
           `<td class="num">${fmtDur(b.DURATION)}</td>` +
-          `<td class="num">${fmtGSpreadPct(b.ZSPREADBP)}${b.zSpreadApprox ? "*" : ""}</td>` +
+          `<td class="num">${fmtGSpreadPct(b.GSPREADBP != null ? b.GSPREADBP : b.ZSPREADBP)}${b.zSpreadApprox ? "*" : ""}</td>` +
           `<td class="num">${b.YSPREAD == null ? "—" : fmtGSpreadPct(b.YSPREAD)}</td>` +
           `<td class="num">${fmtBln(b.VALTODAY_BLN)}</td>` +
           `<td class="num">${fmtBln(b.AVG_VOLUME_20D_BLN)}</td>` +
@@ -1216,7 +1387,147 @@
   let bondPriceSeries = null;
   let bondPriceKind = "";
   let bondYieldSeries = null;
+  let bondCbdPriceLine = null;
   let bondChartSyncing = false;
+
+  function pageCurvePoints() {
+    try {
+      const data =
+        (typeof DATA !== "undefined" && DATA) ||
+        (typeof global !== "undefined" && global.DATA) ||
+        null;
+      const pts = data && data.curve && Array.isArray(data.curve.points) ? data.curve.points : [];
+      const macro =
+        data && data.macroRadar && data.macroRadar.curve && Array.isArray(data.macroRadar.curve.latest)
+          ? data.macroRadar.curve.latest
+          : [];
+      const fromMacro = macro
+        .map((p) => ({
+          years: num(p.years != null ? p.years : p.tenor_years),
+          ytm: num(p.ytm != null ? p.ytm : p.value),
+        }))
+        .filter((p) => p.years != null && p.ytm != null);
+      const fromCurve = pts
+        .map((p) => ({ years: num(p.years), ytm: num(p.ytm) }))
+        .filter((p) => p.years != null && p.ytm != null);
+      return (fromCurve.length ? fromCurve : fromMacro).sort((a, b) => a.years - b.years);
+    } catch (e) {
+      return [];
+    }
+  }
+
+  /** Линейная интерполяция КБД ОФЗ по дюрации (лет). */
+  function ofzYieldAtDuration(years) {
+    const y = num(years);
+    if (y == null || !(y >= 0)) return null;
+    const pts = pageCurvePoints();
+    if (!pts.length) return null;
+    if (y <= pts[0].years) return pts[0].ytm;
+    if (y >= pts[pts.length - 1].years) return pts[pts.length - 1].ytm;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      if (y >= a.years && y <= b.years) {
+        const t = (y - a.years) / Math.max(1e-9, b.years - a.years);
+        return a.ytm + t * (b.ytm - a.ytm);
+      }
+    }
+    return null;
+  }
+
+  function clearCbdPriceLine() {
+    if (bondYieldSeries && bondCbdPriceLine && typeof bondYieldSeries.removePriceLine === "function") {
+      try {
+        bondYieldSeries.removePriceLine(bondCbdPriceLine);
+      } catch (e) {}
+    }
+    bondCbdPriceLine = null;
+  }
+
+  function applyCbdPriceLine(bond) {
+    clearCbdPriceLine();
+    if (!bondYieldSeries || typeof bondYieldSeries.createPriceLine !== "function") return null;
+    const years = durationYears(bond && bond.DURATION);
+    const ytm = ofzYieldAtDuration(years);
+    if (ytm == null || !Number.isFinite(ytm)) return null;
+    const title = `КБД ${ytm.toFixed(2)}%`;
+    bondCbdPriceLine = bondYieldSeries.createPriceLine({
+      price: ytm,
+      color: cssColor("--muted", "#5C4F38"),
+      lineWidth: 1,
+      lineStyle: 2,
+      axisLabelVisible: true,
+      title,
+    });
+    return { years, ytm, title };
+  }
+
+  function fmtIssDateRu(v) {
+    const d = parseIssDate(v);
+    if (!d) return "—";
+    const dd = String(d.getUTCDate()).padStart(2, "0");
+    const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+    return `${dd}.${mm}.${d.getUTCFullYear()}`;
+  }
+
+  function couponTypeLabel(bond) {
+    if (!bond) return "—";
+    if (bond.typeKey === "float" || bond.type === "Флоатер") return "флоатер";
+    if (bond.typeKey === "fixed" || bond.type === "Простая") return "фикс";
+    return bond.type || "—";
+  }
+
+  function nextEventLabel(bond) {
+    const offer = parseIssDate(bond && bond.OFFERDATE);
+    const mat = parseIssDate(bond && bond.MATDATE);
+    if (offer && mat) {
+      if (offer.getTime() <= mat.getTime()) return `оферта ${fmtIssDateRu(bond.OFFERDATE)}`;
+      return `погашение ${fmtIssDateRu(bond.MATDATE)}`;
+    }
+    if (offer) return `оферта ${fmtIssDateRu(bond.OFFERDATE)}`;
+    if (mat) return `погашение ${fmtIssDateRu(bond.MATDATE)}`;
+    return "оферта/погашение —";
+  }
+
+  function renderBondChartParams(bond) {
+    const el = typeof document !== "undefined" ? document.getElementById("baChartParams") : null;
+    if (!el) return;
+    if (!bond) {
+      el.textContent = "";
+      return;
+    }
+    const face = num(bond.FACEVALUE) || 1000;
+    const couponPct = num(bond.COUPONPERCENT);
+    let couponRub = num(bond.COUPONVALUE);
+    if (couponRub == null && couponPct != null) {
+      // приближение: % годовых × номинал / частота; без частоты — просто % от номинала / 2
+      const period = num(bond.COUPONPERIOD);
+      const freq = period && period > 0 ? 365.25 / period : 2;
+      couponRub = (couponPct / 100) * face / Math.max(1, freq);
+    }
+    const rubLbl = couponRub == null ? "—" : `${couponRub.toFixed(2)} ₽`;
+    const pctLbl = couponPct == null ? "—" : `${couponPct.toFixed(2)}% год.`;
+    const pay = bond.NEXTCOUPON ? fmtIssDateRu(bond.NEXTCOUPON) : "—";
+    el.textContent =
+      `Купон ${rubLbl} · ${pctLbl} · выплата ${pay} · ${couponTypeLabel(bond)} · ${nextEventLabel(bond)}` +
+      (bond.amortizing ? " · Аморт." : "");
+  }
+
+  /**
+   * Оценка расширения спреда: YIELDCLOSE − КБД(дюрация) сейчас vs ~20 сессий назад.
+   */
+  function estimateSpreadWiden(bars, bond) {
+    const years = durationYears(bond && bond.DURATION);
+    const cbd = ofzYieldAtDuration(years);
+    if (cbd == null || !bars || bars.length < 5) return null;
+    const withY = bars.filter((b) => b.yield != null);
+    if (withY.length < 5) return null;
+    const last = withY[withY.length - 1];
+    const prev = withY[Math.max(0, withY.length - 21)];
+    const lastSp = (last.yield - cbd) * 100;
+    const prevSp = (prev.yield - cbd) * 100;
+    return lastSp - prevSp;
+  }
 
   function chartRangeWindow(id, now) {
     const till = now ? new Date(now.getTime()) : new Date();
@@ -1409,6 +1720,7 @@
       const title = document.getElementById("baChartTitle");
       const note = document.getElementById("baChartNote");
       if (title) title.textContent = `${bond.SECID || ""}${bond.SHORTNAME ? " · " + bond.SHORTNAME : ""}`;
+      renderBondChartParams(bond);
       if (note) note.textContent = bondSpreadNote(bond);
     }
     if (!ensureBondCharts()) {
@@ -1445,11 +1757,20 @@
       time: bar.time,
       value: bar.yield,
     })));
+    const cbd = bond ? applyCbdPriceLine(bond) : null;
+    if (bond && list.length) {
+      const widen = estimateSpreadWiden(list, bond);
+      if (widen != null) bond.SPREAD_WIDEN_BP = widen;
+      bond.spreadWarn = spreadWarnInfo(bond);
+    }
     if (list.length) {
       bondPriceChart.timeScale().fitContent();
       const last = list[list.length - 1];
       const yld = last.yield == null ? "—" : `${last.yield.toFixed(2)}%`;
-      setBondChartStatus(`Последняя сессия ${last.time}: цена ${last.close.toFixed(3)}% номинала, доходность ${yld}.`);
+      const cbdLbl = cbd && cbd.ytm != null ? `, КБД ${cbd.ytm.toFixed(2)}%` : "";
+      setBondChartStatus(
+        `Последняя сессия ${last.time}: цена ${last.close.toFixed(3)}% номинала, доходность ${yld}${cbdLbl}.`
+      );
     } else {
       setBondChartStatus("В истории ISS нет закрытий за это окно.");
     }
@@ -1480,6 +1801,46 @@
     return rows;
   }
 
+  async function enrichBondCouponDetails(bond) {
+    if (!bond || !bond.SECID) return bond;
+    if (bond.COUPONPERCENT != null && bond.NEXTCOUPON && bond.COUPONVALUE != null && bond.amortizing != null) {
+      return bond;
+    }
+    try {
+      const q =
+        `/securities/${encodeURIComponent(bond.SECID)}.json` +
+        `?iss.meta=off&iss.only=description,bonds`;
+      const raw = await issFetch(q);
+      const desc = rowsToObjects(raw.description);
+      const byName = {};
+      desc.forEach((r) => {
+        if (r && r.name) byName[String(r.name).toUpperCase()] = r.value;
+      });
+      const pick = (...keys) => {
+        for (const k of keys) {
+          if (byName[k] != null && byName[k] !== "") return byName[k];
+        }
+        return null;
+      };
+      if (bond.COUPONPERCENT == null) bond.COUPONPERCENT = num(pick("COUPONPERCENT", "COUPONPERCENTAGE"));
+      if (bond.COUPONVALUE == null) bond.COUPONVALUE = num(pick("COUPONVALUE", "COUPONVALUEP"));
+      if (!bond.NEXTCOUPON) bond.NEXTCOUPON = pick("NEXTCOUPON", "COUPONDATE") || bond.NEXTCOUPON;
+      if (!bond.OFFERDATE) bond.OFFERDATE = pick("OFFERDATE") || bond.OFFERDATE;
+      if (!bond.MATDATE) bond.MATDATE = pick("MATDATE") || bond.MATDATE;
+      if (bond.FACEVALUE == null) bond.FACEVALUE = num(pick("FACEVALUE"));
+      const amortFlag = pick("AMORTIZATIONFLAG", "ISAMORTIZED");
+      if (amortFlag != null) {
+        const s = String(amortFlag).toLowerCase();
+        bond.amortizing = s === "1" || s === "true" || s === "y" || s === "yes";
+      } else if (bond.amortizing == null) {
+        bond.amortizing = looksAmortizing(bond);
+      }
+    } catch (e) {
+      if (bond.amortizing == null) bond.amortizing = looksAmortizing(bond);
+    }
+    return bond;
+  }
+
   async function showBondChart(bond) {
     if (!bond || !bond.SECID) return;
     const token = ++bondChartToken;
@@ -1490,6 +1851,7 @@
     const title = document.getElementById("baChartTitle");
     const note = document.getElementById("baChartNote");
     if (title) title.textContent = `${bond.SECID}${bond.SHORTNAME ? " · " + bond.SHORTNAME : ""}`;
+    renderBondChartParams(bond);
     if (note) note.textContent = bondSpreadNote(bond);
     document.querySelectorAll("#baChartRanges button").forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-ba-range") === bondChartRange);
@@ -1497,9 +1859,17 @@
     const windowRange = chartRangeWindow(bondChartRange);
     setBondChartStatus(`История ISS ${windowRange.from} — ${windowRange.till}…`);
     try {
+      await enrichBondCouponDetails(bond);
+      if (token !== bondChartToken) return;
+      renderBondChartParams(bond);
       const rows = await fetchBondHistory(bond.SECID, windowRange.from, windowRange.till);
       if (token !== bondChartToken) return;
       paintBondSeries(bondSeries(rows), bond);
+      if (note) {
+        const warn = bond.spreadWarn;
+        note.textContent =
+          bondSpreadNote(bond) + (warn ? ` ${warn.label}${warn.detail ? " · " + warn.detail : ""}` : "");
+      }
     } catch (err) {
       if (token !== bondChartToken) return;
       setBondChartStatus(err && err.message ? err.message : "Не удалось прочитать историю ISS.");
@@ -1542,15 +1912,39 @@
     });
   }
 
+  function markUniverseModeButtons(mode) {
+    if (typeof document === "undefined") return;
+    const m = mode || BA.universeMode || "ofz";
+    document.querySelectorAll("#baUniverseMode button[data-ba-mode]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-ba-mode") === m);
+    });
+  }
+
+  function setUniverseMode(mode, runScan) {
+    const next = mode === "all" || mode === "corp" || mode === "ofz" ? mode : "ofz";
+    BA.universeMode = next;
+    markUniverseModeButtons(next);
+    if (runScan !== false && BA.lastScan && BA.lastScan.ok && !BA.scanning) {
+      return scanBonds(collectScanOpts());
+    }
+    return Promise.resolve(null);
+  }
+
   function collectScanOpts(extra) {
-    const yr = getYtmRange();
     const preset = TENOR_PRESETS[BA.tenorPreset] || TENOR_PRESETS.strict;
+    const skipYtmBand = !!preset.skipYtmBand;
+    const yr = getYtmRange({ skipYtmBand, ytmMin: preset.ytmMin, ytmMax: preset.ytmMax });
+    const universeMode = preset.universeMode || BA.universeMode || getUniverseMode();
     return Object.assign(
       {
         debug: BA.debugMode,
         tenorPreset: preset.id,
         maxDurationYears: getMaxDurationYears(),
-        ofzOnly: getOfzOnly(),
+        universeMode,
+        ofzOnly: universeMode === "ofz",
+        skipYtmBand,
+        floatersOnly: !!preset.floatersOnly,
+        hideNearOffer: hideNearOfferEnabled(),
         ytmMin: yr.min,
         ytmMax: yr.max,
         minAvgVolume20d: preset.minAvgVolume20d,
@@ -1566,13 +1960,22 @@
     const preset = TENOR_PRESETS[id] || TENOR_PRESETS.strict;
     BA.tenorPreset = preset.id;
     markTenorButtons(preset.id);
+    if (preset.universeMode) {
+      BA.universeMode = preset.universeMode;
+      markUniverseModeButtons(BA.universeMode);
+    }
     if (typeof document !== "undefined") {
       const dur = document.getElementById("baMaxDuration");
       const yMin = document.getElementById("baYtmMin");
       const yMax = document.getElementById("baYtmMax");
       if (dur) dur.value = String(preset.maxDurationYears);
-      if (yMin) yMin.value = String(preset.ytmMin);
-      if (yMax) yMax.value = String(preset.ytmMax);
+      if (preset.skipYtmBand) {
+        if (yMin) yMin.value = "";
+        if (yMax) yMax.value = "";
+      } else {
+        if (yMin && preset.ytmMin != null) yMin.value = String(preset.ytmMin);
+        if (yMax && preset.ytmMax != null) yMax.value = String(preset.ytmMax);
+      }
     }
     if (runScan !== false) {
       return scanBonds(collectScanOpts());
@@ -1613,10 +2016,22 @@
       });
       markTenorButtons(BA.tenorPreset || "strict");
     }
-    const ofz = typeof document !== "undefined" ? document.getElementById("baOfzOnly") : null;
-    if (ofz && typeof ofz.addEventListener === "function" && !ofz._baWired) {
-      ofz._baWired = true;
-      ofz.addEventListener("change", rescanIfNeeded);
+    if (typeof document !== "undefined") {
+      const modeHost = document.getElementById("baUniverseMode");
+      if (modeHost && !modeHost._baWired) {
+        modeHost._baWired = true;
+        markUniverseModeButtons(BA.universeMode || "ofz");
+        modeHost.addEventListener("click", (event) => {
+          const btn = event.target && event.target.closest ? event.target.closest("button[data-ba-mode]") : null;
+          if (!btn) return;
+          setUniverseMode(btn.getAttribute("data-ba-mode"), true).catch(() => {});
+        });
+      }
+      const hideOffer = document.getElementById("baHideNearOffer");
+      if (hideOffer && !hideOffer._baWired) {
+        hideOffer._baWired = true;
+        hideOffer.addEventListener("change", rescanIfNeeded);
+      }
     }
     const dur = typeof document !== "undefined" ? document.getElementById("baMaxDuration") : null;
     if (dur && typeof dur.addEventListener === "function" && !dur._baWired) {
@@ -1854,6 +2269,68 @@
     const half = chartRangeWindow("6m", new Date(Date.UTC(2026, 11, 8)));
     assert("range_6m", half.from === "2026-06-08" && half.till === "2026-12-08", JSON.stringify(half));
 
+    const floatSkip = passesHardFilters(
+      {
+        SECID: "RU000A0FLT1",
+        SHORTNAME: "Сбер Флоатер 1",
+        COUPONPERIOD: -1,
+        EFFECTIVEYIELD: 8.0,
+        ZSPREADBP: 10,
+        AVG_VOLUME_20D: 0.5e9,
+        LISTLEVEL: 1,
+        FACEVALUE: 1000,
+        ISSUESIZEPLACED: 5_000_000,
+      },
+      {
+        universeMode: "corp",
+        ofzOnly: false,
+        skipYtmBand: true,
+        floatersOnly: true,
+        minAvgVolume20d: 0.2e9,
+        minZSpreadBp: -50,
+        zSpreadStrictGt: false,
+      }
+    );
+    assert("floater_skip_ytm_band", floatSkip.ok, floatSkip.reason);
+
+    const nearOfferHide = passesHardFilters(
+      {
+        SECID: "SU26218RMFS6",
+        SHORTNAME: "ОФЗ 26218",
+        COUPONPERIOD: 182,
+        EFFECTIVEYIELD: 16.0,
+        ZSPREADBP: 10,
+        AVG_VOLUME_20D: 2e9,
+        OFFERDATE: "2027-03-01",
+      },
+      { universeMode: "ofz", ofzOnly: true, hideNearOffer: true }
+    );
+    assert("hide_offer_lt_6m", !nearOfferHide.ok, nearOfferHide.reason);
+
+    const gradeAaa = gradeFromBucket("aaa_aa");
+    assert("grade_aaa_label", gradeAaa.label === "AAA/AA", gradeAaa.label);
+    const warnHi = spreadWarnInfo({ LISTLEVEL: 1, ZSPREADBP: 850 });
+    assert("spread_warn_700", !!(warnHi && warnHi.warn), JSON.stringify(warnHi));
+
+    // Synthetic curve for CBD interp (no page DATA in node tests).
+    const prevData = global.DATA;
+    global.DATA = {
+      curve: {
+        points: [
+          { years: 1, ytm: 14 },
+          { years: 2, ytm: 15 },
+          { years: 5, ytm: 16 },
+          { years: 10, ytm: 17 },
+        ],
+      },
+    };
+    const mid = ofzYieldAtDuration(3.5);
+    assert("cbd_interp_3_5", mid != null && Math.abs(mid - 15.5) < 0.05, String(mid));
+    global.DATA = prevData;
+
+    assert("amort_token", looksAmortizing({ SHORTNAME: "Выпуск амортиз." }) === true);
+    assert("tenor_preset_floater", !!TENOR_PRESETS.floater && TENOR_PRESETS.floater.skipYtmBand === true);
+
     const passed = results.filter((r) => r.ok).length;
     return { passed, failed: results.length - passed, total: results.length, results };
   }
@@ -1882,11 +2359,18 @@
   BA.durationYears = durationYears;
   BA.getMaxDurationYears = getMaxDurationYears;
   BA.getOfzOnly = getOfzOnly;
+  BA.getUniverseMode = getUniverseMode;
+  BA.setUniverseMode = setUniverseMode;
   BA.getYtmRange = getYtmRange;
   BA.applyTenorPreset = applyTenorPreset;
   BA.TENOR_PRESETS = TENOR_PRESETS;
   BA.fmtGSpreadPct = fmtGSpreadPct;
   BA.WHITELIST_AAA_AA = WHITELIST_AAA_AA;
+  BA.ofzYieldAtDuration = ofzYieldAtDuration;
+  BA.gradeFromBucket = gradeFromBucket;
+  BA.spreadWarnInfo = spreadWarnInfo;
+  BA.looksAmortizing = looksAmortizing;
+  BA.renderBondChartParams = renderBondChartParams;
   BA.runTests = runTests;
   BA.init = init;
   BA.MIN_VALTODAY = MIN_VALTODAY;
@@ -1905,3 +2389,4 @@
     else init();
   }
 })(typeof window !== "undefined" ? window : globalThis);
+

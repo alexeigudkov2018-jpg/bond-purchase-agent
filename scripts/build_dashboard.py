@@ -4957,9 +4957,15 @@ __SVG_LUPA_CSS__
           YTM макс %
           <input type="number" id="baYtmMax" min="0" max="50" step="0.1" value="20" />
         </label>
-        <label class="ba-debug-label" for="baOfzOnly">
-          <input type="checkbox" id="baOfzOnly" checked />
-          Искать только ОФЗ
+        <div class="ba-mode" id="baUniverseMode" role="group" aria-label="Вселенная облигаций">
+          <span class="ba-presets-label">Режим:</span>
+          <button type="button" data-ba-mode="all">Все</button>
+          <button type="button" data-ba-mode="ofz" class="active">Только ОФЗ</button>
+          <button type="button" data-ba-mode="corp">Только корпораты</button>
+        </div>
+        <label class="ba-debug-label" for="baHideNearOffer">
+          <input type="checkbox" id="baHideNearOffer" />
+          Скрыть оферты &lt; 6 мес
         </label>
         <label class="ba-debug-label" for="baDebugAll">
           <input type="checkbox" id="baDebugAll" />
@@ -4973,6 +4979,7 @@ __SVG_LUPA_CSS__
         <button type="button" data-ba-tenor="short3">≤3г</button>
         <button type="button" data-ba-tenor="mid5">≤5г</button>
         <button type="button" data-ba-tenor="mid7">Средние ≤7г</button>
+        <button type="button" data-ba-tenor="floater">Только флоатеры (ПК)</button>
         <button type="button" data-ba-tenor="strict" class="active">Строгий</button>
       </div>
     </div>
@@ -4985,6 +4992,7 @@ __SVG_LUPA_CSS__
           <tr>
             <th>SECID</th>
             <th>SHORTNAME</th>
+            <th>Грейд</th>
             <th>Тип</th>
             <th class="num">YTM</th>
             <th class="num">DURATION</th>
@@ -5004,6 +5012,7 @@ __SVG_LUPA_CSS__
       <div class="ba-chart-head">
         <div>
           <h3 id="baChartTitle">График</h3>
+          <p class="ba-chart-params" id="baChartParams"></p>
           <p class="ba-chart-note" id="baChartNote"></p>
         </div>
         <div class="ba-chart-ranges" id="baChartRanges">
@@ -5013,11 +5022,11 @@ __SVG_LUPA_CSS__
         </div>
       </div>
       <div id="baPrice"></div>
-      <p class="ba-chart-scale">Верх: цена, % номинала. Низ: доходность к погашению на закрытии, %. G-спред и Y-спред остаются числом среза, не линией.</p>
+      <p class="ba-chart-scale">Верх: цена, % номинала. Низ: YTM на закрытии; пунктир — КБД ОФЗ на дюрацию бумаги. G/Y-спред — число среза.</p>
       <div id="baYield"></div>
       <p class="ba-chart-status" id="baChartStatus"></p>
     </div>
-    <p class="ba-meta">Ликвидность: средний VALUE за торговые дни с оборотом &gt; 0 (ISS history, кеш 24ч). Корп.: LISTLEVEL 1|2 + объём ≥ 3 млрд ₽; оферта &lt;1г — в «Примечание». Рейтинг — белый список (не ACRA API). G-спред — % (ZSPREADBP / 100).</p>
+    <p class="ba-meta">Ликвидность: средний VALUE за торговые дни с оборотом &gt; 0 (ISS history, кеш 24ч). Корп.: LISTLEVEL 1|2 + объём ≥ 3 млрд ₽. Пресет «Только флоатеры» отключает жёсткую полосу YTM. Рейтинг — белый список (не ACRA API). G-спред — % (Z/GSPREADBP / 100); ⚠ при &gt;700 б.п. на 1–2 уровне или резком расширении ~20д.</p>
   </div>
 </section>
 
