@@ -6,7 +6,7 @@
   "use strict";
 
   const BA = {
-    version: "1.11.0",
+    version: "1.11.1",
     lastScan: null,
     scanning: false,
     debugMode: false,
@@ -1458,17 +1458,49 @@
 
   /**
    * Полная доходность за 12м при параллельном сдвиге КБД на deltaYtm п.п.:
-   * купон − ModDur × ΔYTM.
+   * TR = YTM + (−ModDur × ΔYTM).
+   * База — текущая YTM (купон к рыночной цене + подтягивание дисконта), не COUPONPERCENT к номиналу.
+   * taxMode: none|iis3 → база gross YTM; ndfl13|ndfl15 → база чистая YTM.
    */
-  function totalReturn12m(bond, deltaYtmPct) {
-    const coupon = annualCouponPct(bond);
+  function totalReturn12m(bond, deltaYtmPct, taxMode) {
+    const ytmGross = num(bond && (bond.EFFECTIVEYIELD != null ? bond.EFFECTIVEYIELD : bond.YIELD));
+    const mode = taxMode != null ? taxMode : getTaxMode();
+    const useNet = mode === "ndfl13" || mode === "ndfl15";
+    const ytmBase = useNet ? netYtm(bond, mode) : ytmGross;
     const mod = modifiedDurationYears(bond);
     const dy = num(deltaYtmPct);
-    if (coupon == null || mod == null || dy == null) {
-      return { ok: false, coupon, modDur: mod, priceChg: null, total: null };
+    if (ytmBase == null || mod == null || dy == null) {
+      return {
+        ok: false,
+        ytm: ytmGross,
+        ytmBase,
+        modDur: mod,
+        priceChg: null,
+        total: null,
+        taxMode: mode,
+        taxed: useNet,
+      };
     }
     const priceChg = -mod * dy;
-    return { ok: true, coupon, modDur: mod, priceChg, total: coupon + priceChg, deltaYtm: dy };
+    return {
+      ok: true,
+      ytm: ytmGross,
+      ytmBase,
+      coupon: annualCouponPct(bond),
+      modDur: mod,
+      priceChg,
+      total: ytmBase + priceChg,
+      deltaYtm: dy,
+      taxMode: mode,
+      taxed: useNet,
+    };
+  }
+
+  function taxModeLabel(mode) {
+    if (mode === "ndfl13") return "НДФЛ 13%";
+    if (mode === "ndfl15") return "НДФЛ 15%";
+    if (mode === "iis3") return "ИИС-3";
+    return "";
   }
 
   function renderScenarioTr(bond) {
@@ -1487,16 +1519,27 @@
       trEl.dataset.tone = "";
       return;
     }
-    const pack = totalReturn12m(bond, BA.cbdShiftPct);
+    const mode = getTaxMode();
+    const pack = totalReturn12m(bond, BA.cbdShiftPct, mode);
     if (!pack.ok) {
       trEl.textContent = "TR 12м: нет данных";
       trEl.dataset.tone = "";
       return;
     }
     const sign = pack.total > 0 ? "+" : "";
+    const shiftSign = pack.priceChg > 0 ? "+" : "";
+    const baseLbl = pack.taxed ? "база чистая YTM" : "база YTM";
+    const taxNote =
+      mode === "none"
+        ? ""
+        : pack.taxed
+          ? ` · ${taxModeLabel(mode)}`
+          : mode === "iis3"
+            ? " · ИИС-3"
+            : " · до налога";
     trEl.textContent =
       `TR 12м: ${sign}${pack.total.toFixed(2)}% ` +
-      `(купон ${pack.coupon.toFixed(2)} · цена ${pack.priceChg >= 0 ? "+" : ""}${pack.priceChg.toFixed(2)} · ModDur ${pack.modDur.toFixed(2)})`;
+      `(${baseLbl} ${pack.ytmBase.toFixed(2)}% + сдвиг ставки ${shiftSign}${pack.priceChg.toFixed(2)}% · ModDur ${pack.modDur.toFixed(2)}${taxNote})`;
     trEl.dataset.tone = pack.total > 0.05 ? "up" : pack.total < -0.05 ? "down" : "";
   }
 
@@ -2859,14 +2902,49 @@
       FACEVALUE: 1000,
       NEXTCOUPON: "2026-06-15",
     };
+    const trFlat = totalReturn12m(sampleBond, 0);
+    assert(
+      "tr_flat_equals_ytm",
+      trFlat.ok && Math.abs(trFlat.total - sampleBond.EFFECTIVEYIELD) < 1e-9,
+      JSON.stringify(trFlat)
+    );
     const trCut = totalReturn12m(sampleBond, -2);
     assert(
-      "tr_cut_positive",
-      trCut.ok && trCut.total > trCut.coupon,
+      "tr_cut_above_ytm",
+      trCut.ok && trCut.total > trCut.ytmBase,
       JSON.stringify(trCut)
     );
     const trHike = totalReturn12m(sampleBond, 2);
-    assert("tr_hike_below_coupon", trHike.ok && trHike.total < trHike.coupon, JSON.stringify(trHike));
+    assert("tr_hike_below_ytm", trHike.ok && trHike.total < trHike.ytmBase, JSON.stringify(trHike));
+    // Дисконтная ОФЗ: купон к номиналу низкий, YTM высокая — база = YTM, не COUPONPERCENT.
+    const discOfz = {
+      SECID: "SU26225RMFS1",
+      SHORTNAME: "ОФЗ 26225",
+      COUPONPERIOD: 182,
+      COUPONPERCENT: 7.25,
+      EFFECTIVEYIELD: 17.07,
+      DURATION: 5.2 * 365.25,
+      PRICEPCT: 67,
+      FACEVALUE: 1000,
+    };
+    const trDisc = totalReturn12m(discOfz, 0);
+    assert(
+      "tr_discount_uses_ytm_not_coupon",
+      trDisc.ok && Math.abs(trDisc.total - 17.07) < 1e-9 && trDisc.total > discOfz.COUPONPERCENT,
+      JSON.stringify(trDisc)
+    );
+    const trDiscCut = totalReturn12m(discOfz, -1);
+    assert(
+      "tr_discount_shift_adds_price",
+      trDiscCut.ok && trDiscCut.priceChg > 0 && trDiscCut.total > 17.07,
+      JSON.stringify(trDiscCut)
+    );
+    const trTaxed = totalReturn12m(sampleBond, 0, "ndfl13");
+    assert(
+      "tr_ndfl13_uses_net_base",
+      trTaxed.ok && trTaxed.taxed && trTaxed.ytmBase < sampleBond.EFFECTIVEYIELD,
+      JSON.stringify(trTaxed)
+    );
     const net13 = netYtm(sampleBond, "ndfl13");
     assert("net_ytm_ndfl13_below", net13 != null && net13 < sampleBond.EFFECTIVEYIELD, String(net13));
     const netIis = netYtm(sampleBond, "iis3");
