@@ -1,0 +1,166 @@
+/* Сезонность StockCharts-style */
+.sn-board {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule, #d0c6b0);
+}
+
+.sn-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+}
+
+.sn-head h3,
+.sn-head h4 {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.sn-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+}
+
+.sn-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sn-controls select,
+.sn-controls button {
+  font: inherit;
+  padding: 4px 8px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: var(--paper, #fff);
+  color: inherit;
+  cursor: pointer;
+}
+
+.sn-controls button.active {
+  border-color: #1565c0;
+  background: rgba(21, 101, 192, 0.1);
+  font-weight: 600;
+}
+
+.sn-meta {
+  font-size: 12px;
+  opacity: 0.85;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+.sn-chart-host {
+  width: 100%;
+  overflow-x: auto;
+  background: #f7f5ef;
+  border: 1px solid #d6d0c4;
+}
+
+.sn-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.sn-svg .sn-title {
+  font: 600 13px/1.2 "IBM Plex Sans", "Segoe UI", sans-serif;
+  fill: #212121;
+}
+
+.sn-svg .sn-sub,
+.sn-svg .sn-axis {
+  font: 10px/1 "JetBrains Mono", Consolas, monospace;
+  fill: #616161;
+}
+
+.sn-svg .sn-win {
+  font: 700 11px/1 "JetBrains Mono", Consolas, monospace;
+  fill: #212121;
+}
+
+.sn-svg .sn-ret {
+  font: 10px/1 "JetBrains Mono", Consolas, monospace;
+  fill: #424242;
+}
+
+.sn-svg .sn-zero {
+  stroke: #9e9e9e;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.sn-svg .sn-curr-box {
+  fill: none;
+  stroke: #1565c0;
+  stroke-width: 2;
+}
+
+.sn-fav-wrap {
+  overflow-x: auto;
+}
+
+.sn-fav {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.sn-fav th,
+.sn-fav td {
+  border: 1px solid var(--rule, #d0c6b0);
+  padding: 5px 8px;
+  text-align: left;
+}
+
+.sn-fav th {
+  background: rgba(0, 0, 0, 0.04);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sn-fav td.num {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  text-align: right;
+}
+
+.sn-fav tr[data-sn-id] {
+  cursor: pointer;
+}
+
+.sn-fav tr[data-sn-id]:hover {
+  background: rgba(21, 101, 192, 0.08);
+}
+
+.sn-cell {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.sn-cell .sn-up { color: #2e7d32; }
+.sn-cell .sn-down { color: #c62828; }
+.sn-cell .sn-na { opacity: 0.55; }
+
+.sn-thin {
+  opacity: 0.7;
+  font-size: 11px;
+}
+
+#almanacSeasonTable tr[data-sn-id] {
+  cursor: pointer;
+}
+#almanacSeasonTable tr[data-sn-id]:hover {
+  background: rgba(21, 101, 192, 0.08);
+}
