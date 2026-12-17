@@ -37,6 +37,7 @@
   }
 
   function renderGuide(obj) {
+    if (!obj || (!obj.look && !obj.bias && !obj.avoid)) return "";
     return (
       '<div class="is-guide">' +
       '<div class="is-guide-row"><span class="is-guide-k">Что смотреть</span><span>' +
@@ -49,6 +50,27 @@
       escapeHtml(obj.avoid || "—") +
       "</span></div>" +
       "</div>"
+    );
+  }
+
+  function cardStatsLine(c) {
+    if (!c || c.error) return "";
+    const vs = c.vs_ma200 || "—";
+    const dist = c.dist_sma200 != null ? "Dist " + fmtNum(c.dist_sma200) + "%" : "Dist —";
+    const roc =
+      c.roc37 != null
+        ? "ROC " + fmtNum(c.roc37) + "%"
+        : c.roc != null
+          ? "ROC " + fmtNum(c.roc) + "%"
+          : "ROC —";
+    return (
+      '<p class="is-card-stats">' +
+      escapeHtml(vs) +
+      " · " +
+      escapeHtml(dist) +
+      " · " +
+      escapeHtml(roc) +
+      "</p>"
     );
   }
 
@@ -121,7 +143,7 @@
             '<div class="is-card-host">' +
             (c.svg || "") +
             "</div>" +
-            renderGuide(c) +
+            cardStatsLine(c) +
             "</article>"
           );
         })
@@ -554,13 +576,13 @@
       const byId = data.focus_by_id || {};
       const picked = byId[focusId] || (focus.id === focusId ? focus : null);
       if (picked && picked.svg) {
-        focusHost.innerHTML = picked.svg + renderGuide(picked);
+        focusHost.innerHTML = picked.svg + cardStatsLine(picked);
       } else {
         const card = grid.find(function (c) {
           return c.id === focusId;
         });
         if (card && card.svg) {
-          focusHost.innerHTML = card.svg + renderGuide(card);
+          focusHost.innerHTML = card.svg + cardStatsLine(card);
         } else {
           focusHost.innerHTML = '<p class="hint">Нет SVG для ' + escapeHtml(focusId) + "</p>";
         }
@@ -714,9 +736,12 @@
       escapeHtml(data.source || "MOEX ISS") +
       "</span>" +
       "</div>" +
+      '<details class="is-howto">' +
+      "<summary>? Памятка</summary>" +
       '<ol class="is-rules">' +
       rules +
       "</ol>" +
+      "</details>" +
       '<div class="is-controls">' +
       '<label>Focus <select id="isFocusSel">' +
       optionsFromUniverse(universe, focusId) +

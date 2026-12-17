@@ -53,7 +53,7 @@
 /* Morning briefing — 4 compact cards */
 #tab-macro .mh-briefing {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin: 0 0 14px;
 }
@@ -92,6 +92,16 @@
 #tab-macro .mh-brief-card[data-tone="up"] .mh-brief-v { color: #1b6b3a; }
 #tab-macro .mh-brief-card[data-tone="down"] .mh-brief-v { color: #a62626; }
 #tab-macro .mh-brief-card[data-tone="warn"] .mh-brief-v { color: #9a6b00; }
+#tab-macro .mh-brief-card--link {
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+#tab-macro .mh-brief-card--link:hover,
+#tab-macro .mh-brief-card--link:focus {
+  border-color: #1565c0;
+  background: rgba(21, 101, 192, 0.06);
+  outline: none;
+}
 
 /* Risk gauge */
 #tab-macro #mhRiskGauge {

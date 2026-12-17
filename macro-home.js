@@ -574,6 +574,56 @@
       nsiCard.dataset.tone =
         nsiPack.nsi == null ? "" : Number(nsiPack.nsi) >= 0 ? "up" : "down";
     }
+
+    const bpiPack = (pageData() || {}).bullishPercent || {};
+    const market = bpiPack.market || {};
+    const sectors = bpiPack.sectors || [];
+    const bpiEl = el("mhBriefBpi");
+    const bpiSub = el("mhBriefBpiSub");
+    const bpiCard = card("bpi") || document.getElementById("mhBriefBpiCard");
+    if (bpiEl) {
+      if (market.bpi == null) {
+        bpiEl.textContent = "н/д";
+      } else {
+        bpiEl.textContent =
+          `${Number(market.bpi).toFixed(1)}% (${market.n_buy != null ? market.n_buy : "—"}/${market.n_used != null ? market.n_used : "—"})`;
+      }
+    }
+    if (bpiSub) {
+      const ranked = sectors
+        .filter((s) => s && s.bpi != null)
+        .slice()
+        .sort((a, b) => Number(b.bpi) - Number(a.bpi));
+      const strong = ranked
+        .slice(0, 2)
+        .map((s) => `${s.id} ${Number(s.bpi).toFixed(0)}%`)
+        .join(", ");
+      const weak = ranked
+        .slice(-2)
+        .reverse()
+        .map((s) => `${s.id} ${Number(s.bpi).toFixed(0)}%`)
+        .join(", ");
+      const regime =
+        market.regime_title ||
+        (bpiPack.verdict && bpiPack.verdict.title) ||
+        "BPI";
+      bpiSub.textContent = strong
+        ? `${regime} · ↑ ${strong} · ↓ ${weak}`
+        : regime;
+    }
+    if (bpiCard) {
+      const code = (bpiPack.verdict && bpiPack.verdict.code) || "";
+      const band = market.band || "";
+      bpiCard.dataset.tone =
+        code === "bullish" || band === "bull" || band === "very_bull"
+          ? "up"
+          : code === "bearish" || band === "bear" || band === "very_bear"
+            ? "down"
+            : band === "neutral"
+              ? "warn"
+              : "";
+      bpiCard.title = "Открыть BPI на вкладке 12 · Индексы и акции";
+    }
   }
 
   function renderGauge(gauge) {
@@ -881,12 +931,51 @@
     }
   }
 
+  function openIndicesBpi(groupId) {
+    if (typeof global.openTabByName === "function") {
+      global.openTabByName("indices");
+    } else {
+      const btn = document.querySelector('button[data-tab="indices"]');
+      if (btn) btn.click();
+    }
+    const go = function () {
+      if (groupId && global.BullishPercent && typeof global.BullishPercent.focusGroup === "function") {
+        global.BullishPercent.focusGroup(groupId);
+      }
+      const host =
+        document.getElementById("isBpiHost") ||
+        document.getElementById("bpFocusHost");
+      if (host) host.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    requestAnimationFrame(function () {
+      setTimeout(go, 40);
+    });
+  }
+
   function bindUi() {
     const btn = el("mhRefreshBtn");
     if (btn && !btn.dataset.bound) {
       btn.dataset.bound = "1";
       btn.addEventListener("click", () => {
         refresh({ force: true });
+      });
+    }
+    const briefing = el("mhBriefing");
+    if (briefing && !briefing.dataset.bpiBound) {
+      briefing.dataset.bpiBound = "1";
+      const open = function (ev) {
+        const hit =
+          ev.target && ev.target.closest
+            ? ev.target.closest('[data-brief="bpi"]')
+            : null;
+        if (!hit || !briefing.contains(hit)) return;
+        ev.preventDefault();
+        openIndicesBpi();
+      };
+      briefing.addEventListener("click", open);
+      briefing.addEventListener("keydown", function (ev) {
+        if (ev.key !== "Enter" && ev.key !== " ") return;
+        open(ev);
       });
     }
   }
@@ -907,7 +996,9 @@
   MH.generateNarrative = generateNarrative;
   MH.collectEquitySignals = collectEquitySignals;
   MH.collectBondRows = collectBondRows;
+  MH.openIndicesBpi = openIndicesBpi;
   MH.refresh = refresh;
   MH.renderAll = refresh;
   global.MacroHome = MH;
+  global.openIndicesBpi = openIndicesBpi;
 })(typeof window !== "undefined" ? window : globalThis);
