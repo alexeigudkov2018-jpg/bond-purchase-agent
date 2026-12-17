@@ -488,6 +488,10 @@ html[data-theme="dark"] #tab-bonds .ba-note--warn {
 #tab-bonds .ba-dot--aaa { background: #1b6b3a; }
 #tab-bonds .ba-dot--a { background: #b8860b; }
 #tab-bonds .ba-dot--bbb { background: #7a6a52; }
+#tab-bonds .ba-dot--picked {
+  background: transparent;
+  box-shadow: 0 0 0 2px #c45c26;
+}
 #tab-bonds .ba-scatter-line {
   display: inline-block;
   width: 18px;
@@ -507,6 +511,59 @@ html[data-theme="dark"] #tab-bonds .ba-note--warn {
   width: 100%;
   height: 100%;
   display: block;
+}
+
+#tab-bonds .ba-sc-pt {
+  cursor: pointer;
+}
+#tab-bonds .ba-sc-pt--on {
+  filter: drop-shadow(0 0 1px rgba(196, 92, 38, 0.55));
+}
+#tab-bonds .ba-sc-lbl {
+  pointer-events: none;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+#tab-bonds .ba-select-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 8px 0 10px;
+}
+
+#tab-bonds .ba-select-bar button {
+  font: inherit;
+  font-size: 12.5px;
+  padding: 5px 10px;
+  border: 1px solid var(--rule, #b89856);
+  background: var(--paper, transparent);
+  color: inherit;
+  cursor: pointer;
+}
+
+#tab-bonds .ba-select-bar button:hover:not(:disabled) {
+  border-color: var(--ink, #2a2418);
+}
+
+#tab-bonds .ba-select-bar button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+#tab-bonds .ba-select-toggle.active {
+  background: var(--ink, #2a2418);
+  color: var(--paper, #fcf8e3);
+  border-color: var(--ink, #2a2418);
+}
+
+#tab-bonds .ba-select-hint {
+  margin: 0;
+  font-size: 12px;
+}
+
+#tab-bonds tr.ba-row--picked {
+  background: rgba(196, 92, 38, 0.08);
 }
 
 #tab-bonds .ba-scatter-tip {
