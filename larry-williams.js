@@ -7,13 +7,14 @@
   "use strict";
 
   const LW = {
-    version: "1.4.0",
+    version: "1.5.0",
     charts: null,
     series: null,
     syncing: false,
     ready: false,
     currentTicker: "",
-    dynamicMode: "willtrend",
+    dynamicMode: "vixfix",
+    signalFilter: "all",
     scanResults: Object.create(null),
     lastPack: null,
     lastBreadth: null,
@@ -30,13 +31,14 @@
     breadth: "lwBreadth",
   };
 
+  // Panels 2–6 ~28% shorter so price + indicators fit one screen.
   const PANE_DEFAULT_HEIGHT = {
     lwPrice: 280,
-    lwSeason1: 140,
-    lwSeason10: 140,
-    lwMfi: 140,
-    lwDynamic: 160,
-    lwBreadth: 150,
+    lwSeason1: 100,
+    lwSeason10: 100,
+    lwMfi: 100,
+    lwDynamic: 115,
+    lwBreadth: 110,
   };
 
   const BREADTH_SKIP = new Set([
@@ -1155,12 +1157,43 @@
     return pack;
   }
 
+  function syncSignalFilterButtons() {
+    const host = document.getElementById("lwSignalFilters");
+    if (!host) return;
+    host.querySelectorAll("[data-lw-filter]").forEach((btn) => {
+      const on = btn.getAttribute("data-lw-filter") === LW.signalFilter;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  function setSignalFilter(filter) {
+    const next = filter === "buy" || filter === "sell" ? filter : "all";
+    LW.signalFilter = next;
+    syncSignalFilterButtons();
+    renderSignalTable(candleUniverse(), LW.currentTicker);
+  }
+
   function renderSignalTable(tickers, activeTicker) {
     const body = document.getElementById("lwSignalBody");
     if (!body) return;
     const list = tickers && tickers.length ? tickers : candleUniverse();
     const active = activeTicker || LW.currentTicker;
-    body.innerHTML = list
+    const filter = LW.signalFilter || "all";
+    const filtered = list.filter((t) => {
+      if (filter === "all") return true;
+      const row = LW.scanResults[t];
+      const tone = row ? row.tone : "wait";
+      return tone === filter;
+    });
+    if (!filtered.length) {
+      const emptyLabel =
+        filter === "buy" ? "Нет сигналов «Покупать»" : filter === "sell" ? "Нет сигналов «Продавать»" : "Нет тикеров";
+      body.innerHTML = `<tr class="lw-signal-empty"><td colspan="4">${emptyLabel}</td></tr>`;
+      syncSignalFilterButtons();
+      return;
+    }
+    body.innerHTML = filtered
       .map((t) => {
         const row = LW.scanResults[t];
         const tone = row ? row.tone : "wait";
@@ -1176,6 +1209,7 @@
         </tr>`;
       })
       .join("");
+    syncSignalFilterButtons();
   }
 
   /**
@@ -1294,7 +1328,7 @@
     if (LW.charts || typeof LightweightCharts === "undefined") return !!LW.charts;
     const ids = ["lwPrice", "lwSeason1", "lwSeason10", "lwMfi", "lwDynamic", "lwBreadth"];
     if (ids.some((id) => !document.getElementById(id))) return false;
-    const heights = [280, 140, 140, 140, 160, 150];
+    const heights = ids.map((id) => PANE_DEFAULT_HEIGHT[id] || 100);
     const charts = {};
     const series = {};
     ids.forEach((id, idx) => {
@@ -1396,7 +1430,7 @@
       if (!el) return;
       const pane = el.closest(".lw-pane");
       if (pane && (pane.hidden || pane.classList.contains("is-hidden"))) return;
-      const height = PANE_DEFAULT_HEIGHT[id] || el.clientHeight || 140;
+      const height = PANE_DEFAULT_HEIGHT[id] || el.clientHeight || 100;
       try {
         if (typeof chart.resize === "function") {
           chart.resize(el.clientWidth || 320, height);
@@ -1434,17 +1468,9 @@
 
   function applyTheme() {
     if (!LW.charts) return;
-    const heights = {
-      lwPrice: 280,
-      lwSeason1: 140,
-      lwSeason10: 140,
-      lwMfi: 140,
-      lwDynamic: 160,
-      lwBreadth: 150,
-    };
     Object.entries(LW.charts).forEach(([id, chart]) => {
       try {
-        chart.applyOptions(themeChart(heights[id] || 140));
+        chart.applyOptions(themeChart(PANE_DEFAULT_HEIGHT[id] || 100));
       } catch (e) {}
     });
     if (LW.series && LW.series.price) {
@@ -1460,7 +1486,7 @@
     if (!pack || !pack.bars || !pack.bars.length) return;
     const bars = pack.bars;
     const mode = LW.dynamicMode;
-    const meta = DYNAMIC_MODES[mode] || DYNAMIC_MODES.willtrend;
+    const meta = DYNAMIC_MODES[mode] || DYNAMIC_MODES.vixfix;
     const label = document.getElementById("lwDynamicLabel");
     if (label) label.textContent = meta.label;
     const values =
@@ -1510,7 +1536,7 @@
   }
 
   function setDynamicMode(mode) {
-    if (!DYNAMIC_MODES[mode]) mode = "willtrend";
+    if (!DYNAMIC_MODES[mode]) mode = "vixfix";
     LW.dynamicMode = mode;
     const label = document.getElementById("lwDynamicLabel");
     if (label) label.textContent = DYNAMIC_MODES[mode].label;
@@ -1713,6 +1739,16 @@
       scanBtn.addEventListener("click", () => {
         scanAllTickers(candleUniverse());
       });
+    }
+    const filters = document.getElementById("lwSignalFilters");
+    if (filters && !filters.dataset.lwBound) {
+      filters.dataset.lwBound = "1";
+      filters.addEventListener("click", (event) => {
+        const btn = event.target.closest("[data-lw-filter]");
+        if (!btn || !filters.contains(btn)) return;
+        setSignalFilter(btn.getAttribute("data-lw-filter"));
+      });
+      syncSignalFilterButtons();
     }
     const toggles = document.getElementById("lwPaneToggles");
     if (toggles && !toggles.dataset.lwBound) {
@@ -2180,10 +2216,12 @@
     applyPaneVisibility();
     const sel = document.getElementById("lwDynamicSelect");
     if (sel) {
-      LW.dynamicMode = sel.value || "willtrend";
+      if (!sel.value) sel.value = "vixfix";
+      LW.dynamicMode = DYNAMIC_MODES[sel.value] ? sel.value : "vixfix";
       const label = document.getElementById("lwDynamicLabel");
       if (label && DYNAMIC_MODES[LW.dynamicMode]) label.textContent = DYNAMIC_MODES[LW.dynamicMode].label;
     }
+    syncSignalFilterButtons();
   }
 
   LW.buildMockBars = buildMockBars;
@@ -2208,6 +2246,7 @@
   LW.updateDetailedVerdict = updateDetailedVerdict;
   LW.scanAllTickers = scanAllTickers;
   LW.renderSignalTable = renderSignalTable;
+  LW.setSignalFilter = setSignalFilter;
   LW.applyPaneVisibility = applyPaneVisibility;
   LW.renderTicker = renderTicker;
   LW.renderAllCharts = renderTicker;
