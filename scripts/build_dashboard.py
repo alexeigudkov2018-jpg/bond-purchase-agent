@@ -2438,6 +2438,7 @@ def build_payload() -> dict:
     stovall = build_stovall_rotation(series)
     sr_moex = build_sr_moex_rotation(series)
     stock_div = build_stock_div_for_dashboard(ps_rows, bars)
+    stock_fund = build_stock_fund_for_dashboard(ps_rows)
     macro_radar = build_macro_radar_payload(series, bars, curve)
     print(
         "macro radar "
@@ -2527,6 +2528,7 @@ def build_payload() -> dict:
         "ps_history": ps_history,
         "ps_floor": build_ps_floor(ps_rows),
         "stock_div": stock_div,
+        "stock_fund": stock_fund,
         "fractions": build_fractions(series),
         "sectors": build_sectors(series),
         "stovall": stovall,
@@ -3147,6 +3149,61 @@ def build_rrg_payload(
         f"sctr_sectors={len(sctr.get('sectors') or {})}"
     )
     return payload
+
+
+def build_stock_fund_for_dashboard(ps_rows: list[dict]) -> dict:
+    """Фундаментал + дневные P/E, ND/EBITDA, грейд качества для радара акций."""
+    from scripts.fetch_fundamentals import (
+        OUT as FUND_CSV,
+        enrich_with_mcap,
+        fetch_and_write,
+        load_existing,
+    )
+
+    # Опционально обновить CSV (CI/локально). Soft-fail внутри fetch.
+    if os.environ.get("SKIP_FUNDAMENTALS_FETCH") != "1":
+        try:
+            fetch_and_write(keep_on_fail=True)
+        except Exception as exc:  # noqa: BLE001
+            print(f"fundamentals fetch soft-fail: {exc}")
+
+    raw = load_existing()
+    if not raw and FUND_CSV.exists():
+        raw = load_existing()
+    mcap: dict[str, float | None] = {}
+    for row in ps_rows:
+        ticker = str(row.get("ticker") or "").upper()
+        cap = _num(row.get("mcap_bn"))
+        if ticker:
+            mcap[ticker] = cap
+        # алиасы из поля tickers
+        for part in str(row.get("tickers") or "").replace(",", " ").split():
+            t = part.strip().upper()
+            if t and t not in mcap:
+                mcap[t] = cap
+    # FIVE/X5
+    if mcap.get("FIVE") is None and mcap.get("X5") is not None:
+        mcap["FIVE"] = mcap["X5"]
+    if mcap.get("X5") is None and mcap.get("FIVE") is not None:
+        mcap["X5"] = mcap["FIVE"]
+
+    enriched = enrich_with_mcap(list(raw.values()), mcap)
+    items = {row["ticker"]: row for row in enriched if row.get("ticker")}
+    grades = {"A": 0, "B": 0, "C": 0, "D": 0}
+    for row in items.values():
+        g = row.get("grade") or "C"
+        grades[g] = grades.get(g, 0) + 1
+    print(f"stock_fund n={len(items)} grades={grades}")
+    return {
+        "as_of": now_msk().strftime("%Y-%m-%d"),
+        "source": "smart-lab.ru/q/shares_fundamental/ + live mcap",
+        "items": items,
+        "grades": grades,
+        "note": (
+            "P/E и EV/EBITDA считаются от свежей капитализации / LTM из fundamentals.csv. "
+            "Грейд A: ND/EBITDA<1.5 + ROE>15% + P/E<8. D — убыток или ND/EBITDA≥3.5. Не совет."
+        ),
+    }
 
 
 def build_stock_div_for_dashboard(ps_rows: list[dict], bars: dict) -> dict:
@@ -3961,6 +4018,17 @@ tr.radar-idea { box-shadow: inset 3px 0 0 #c45c26; background: rgba(196, 92, 38,
 .radar-sctr .sctr-verdict.na { background: rgba(0,0,0,0.12); color: var(--muted); }
 .radar-sctr .sctr-delta.up { color: #1b6b3a; }
 .radar-sctr .sctr-delta.down { color: #8b1e12; }
+.radar-fund.good { color: #1b6b3a; font-weight: 600; }
+.radar-fund.warn { color: #b8860b; font-weight: 600; }
+.radar-fund.bad { color: #8b1e12; font-weight: 600; }
+.radar-grade {
+  display: inline-block; min-width: 1.6em; text-align: center; font-weight: 700;
+  font-family: "JetBrains Mono", Consolas, monospace; padding: 2px 7px; border-radius: 3px;
+}
+.radar-grade.A { background: #1b6b3a; color: #fff; }
+.radar-grade.B { background: #2f6fed; color: #fff; }
+.radar-grade.C { background: #b8860b; color: #fff; }
+.radar-grade.D { background: #8b1e12; color: #fff; }
 .radar-sig.idea { background: #c45c26; color: #fff; }
 .radar-sig.hold { background: rgba(0,0,0,0.06); color: var(--muted); }
 .radar-gann.support { background: rgba(27,107,58,0.18); color: #1b6b3a; }
@@ -4564,12 +4632,13 @@ __SVG_LUPA_CSS__
   </div>
   <div class="board" id="stockRadarBoard">
     <h2>Радар акций · P/S скринер</h2>
-    <p class="hint">Сводная панель: див.%, фаза сектора (RRG), SCTR, SMA200 / Jurik RSX, близость к уровням Ганна, сигнал и ★ watchlist. Клик по строке — свечи. Див.%: ISS 12м или справочник; soft-fail при пустом API. SCTR — тактический ранг (день) vs индекс сектора.</p>
+    <p class="hint">Сводная панель: див.%, RRG, SCTR, P/E · долг · ROE (светофор), грейд качества, техника, Ганн, сигнал и ★. Фундаментал — Smart-Lab LTM; P/E обновляется с капитализацией. Грейд A: ND/EBITDA&lt;1.5 + ROE&gt;15% + P/E&lt;8. Сигнал 🔥 не ставится на грейд D.</p>
     <div class="modes" id="stockRadarModes">
       <button type="button" data-radar-mode="all" class="active">Все акции</button>
       <button type="button" data-radar-mode="watch">★ Мои акции</button>
       <button type="button" data-radar-mode="div">Дивидендные ≥8%</button>
       <button type="button" data-radar-mode="sctr">SCTR ≥65</button>
+      <button type="button" data-radar-mode="quality">Только надёжные (A/B)</button>
     </div>
     <p class="hint" id="stockRadarNote"></p>
     <div class="scroll"><table class="grid" id="psTable"></table></div>
@@ -5284,6 +5353,7 @@ const DATA = Object.assign({
   ps_history: [],
   ps_floor: { papers: [] },
   stock_div: { items: {}, stats: {} },
+  stock_fund: { items: {}, grades: {} },
   fractions: [],
   sectors: [],
   stovall: null,
@@ -10304,6 +10374,32 @@ const STOCK_RADAR_DIV_MIN = 8;
 const STOCK_RADAR_SCTR_MIN = 65;
 const RRG_PHASE_RU = { Lead: "Leading", Improve: "Improving", Weaken: "Weakening", Lag: "Lagging" };
 
+function stockRadarFund(ticker) {
+  const pack = (DATA.stock_fund && DATA.stock_fund.items) || {};
+  const t = String(ticker || "").toUpperCase();
+  return pack[t] || pack[t === "X5" ? "FIVE" : t] || null;
+}
+
+function fundTonePe(pe) {
+  if (pe == null || !Number.isFinite(pe)) return "";
+  if (pe <= 0) return "bad";
+  if (pe < 8) return "good";
+  if (pe < 15) return "warn";
+  return "bad";
+}
+function fundToneDebt(nd) {
+  if (nd == null || !Number.isFinite(nd)) return "";
+  if (nd < 1.5) return "good";
+  if (nd < 3.5) return "warn";
+  return "bad";
+}
+function fundToneRoe(roe) {
+  if (roe == null || !Number.isFinite(roe)) return "";
+  if (roe > 15) return "good";
+  if (roe > 5) return "warn";
+  return "bad";
+}
+
 function stockRadarWatch() {
   try {
     const raw = JSON.parse(localStorage.getItem(STOCK_RADAR_WATCH_KEY) || "[]");
@@ -10471,6 +10567,10 @@ function formatRadarSctr(row, sectorRow) {
 }
 
 function stockRadarSignal(opts) {
+  // Грейд D (убыток / опасный долг) — никогда не даём 🔥.
+  if (opts.grade === "D") {
+    return { key: "hold", label: "—" };
+  }
   const nearFloor = opts.verdict === "best";
   const hiDiv = opts.divYield != null && opts.divYield >= STOCK_RADAR_DIV_MIN;
   const gannSup = opts.gannKind === "support";
@@ -10561,10 +10661,18 @@ function renderPsTable() {
       const s = stockRadarSctr(t);
       return s && s.sctr != null && s.sctr >= STOCK_RADAR_SCTR_MIN;
     }).length;
+    const nAB = rows.filter((r) => {
+      const t = normalizeOpenTicker(r.tickers || r.ticker || "");
+      const f = stockRadarFund(t);
+      return f && (f.grade === "A" || f.grade === "B");
+    }).length;
     const modeLbl = stockRadarMode === "watch" ? "★ Мои"
       : stockRadarMode === "div" ? "Дивидендные ≥8%"
-      : stockRadarMode === "sctr" ? "SCTR ≥65" : "Все";
-    note.textContent = `Режим: ${modeLbl} · в watchlist ${nWatch} · див. фишек ${nDiv} · SCTR≥65: ${nSctr}` +
+      : stockRadarMode === "sctr" ? "SCTR ≥65"
+      : stockRadarMode === "quality" ? "Надёжные A/B" : "Все";
+    const g = (DATA.stock_fund && DATA.stock_fund.grades) || {};
+    note.textContent = `Режим: ${modeLbl} · watch ${nWatch} · див≥8% ${nDiv} · SCTR≥65 ${nSctr} · A/B ${nAB}` +
+      (g.A != null ? ` · грейды A${g.A||0}/B${g.B||0}/C${g.C||0}/D${g.D||0}` : "") +
       (divStats.soft_fail ? ` · ISS soft-fail ${divStats.soft_fail}` : "") +
       (divStats.forecast ? ` · прогноз ${divStats.forecast}` : "");
   }
@@ -10578,6 +10686,10 @@ function renderPsTable() {
     <th class="num">Див. %</th>
     <th>Фаза сектора</th>
     <th>SCTR</th>
+    <th class="num">P/E</th>
+    <th class="num">Долг</th>
+    <th class="num">ROE %</th>
+    <th>Качество</th>
     <th>Техника</th>
     <th>Ганн</th>
     <th>Сигнал</th>
@@ -10592,9 +10704,12 @@ function renderPsTable() {
     const div = stockRadarDivRow(ticker);
     const divYield = div && div.div_yield_pct != null ? Number(div.div_yield_pct) : null;
     const sctrRow = stockRadarSctr(ticker);
+    const fund = stockRadarFund(ticker);
+    const grade = fund && fund.grade ? fund.grade : null;
     if (stockRadarMode === "watch" && !watch.has(ticker)) return "";
     if (stockRadarMode === "div" && !(divYield != null && divYield >= STOCK_RADAR_DIV_MIN)) return "";
     if (stockRadarMode === "sctr" && !(sctrRow && sctrRow.sctr != null && sctrRow.sctr >= STOCK_RADAR_SCTR_MIN)) return "";
+    if (stockRadarMode === "quality" && !(grade === "A" || grade === "B")) return "";
 
     const spike = row.volume_spike != null && row.volume_spike >= 1.8;
     const strong = row.rs_imoex_20 != null && row.rs_imoex_20 > 0;
@@ -10614,6 +10729,7 @@ function renderPsTable() {
       rsx: tech.rsx,
       sctr: sctrRow && sctrRow.sctr,
       sctrDelta: sctrRow && sctrRow.delta,
+      grade,
     });
 
     const cls = [
@@ -10644,6 +10760,15 @@ function renderPsTable() {
     const divCls = divYield != null && divYield >= STOCK_RADAR_DIV_MIN ? "radar-div hot" : "radar-div";
     const divTitle = div ? `source=${div.source || ""} ${div.note || ""}` : "";
     const phaseCls = phase ? `radar-phase ${phase}` : "radar-phase na";
+    const pe = fund && fund.pe != null ? Number(fund.pe) : null;
+    const nd = fund && fund.nd_ebitda != null ? Number(fund.nd_ebitda) : null;
+    const roe = fund && fund.roe_pct != null ? Number(fund.roe_pct) : null;
+    const fundTitle = fund
+      ? `отчёт ${fund.report_period || "—"} · ${fund.reason || ""} · ${fund.source || ""}`
+      : "нет fundamentals.csv";
+    const gradeHtml = grade
+      ? `<span class="radar-grade ${esc(grade)}" title="${esc(fundTitle)}">${esc(grade)}</span>`
+      : `<span class="radar-grade C" title="нет данных">—</span>`;
 
     return `<tr class="${cls}"${trAttr}>
       <td>${starBtn}</td>
@@ -10652,6 +10777,10 @@ function renderPsTable() {
       <td class="num ${divCls}" title="${esc(divTitle)}">${divYield != null ? fmt(divYield, 2) : "—"}</td>
       <td><span class="${phaseCls}" title="${esc(sector || "")}">${esc(phaseRu)}</span></td>
       <td>${formatRadarSctr(sctrRow, sectorSctr)}</td>
+      <td class="num radar-fund ${fundTonePe(pe)}" title="${esc(fundTitle)}">${pe != null ? fmt(pe, 1) : "—"}</td>
+      <td class="num radar-fund ${fundToneDebt(nd)}" title="ND/EBITDA">${nd != null ? fmt(nd, 1) : "—"}</td>
+      <td class="num radar-fund ${fundToneRoe(roe)}">${roe != null ? fmt(roe, 1) : "—"}</td>
+      <td>${gradeHtml}</td>
       <td>${techHtml}</td>
       <td><span class="radar-gann ${esc(gann.kind)}">${esc(gann.label)}</span></td>
       <td><span class="radar-sig ${esc(signal.key)}">${esc(signal.label)}</span></td>
@@ -10666,7 +10795,7 @@ function renderPsTable() {
 
   const table = document.getElementById("psTable");
   if (!table) return;
-  table.innerHTML = head + (body || `<tr><td colspan="15">Нет строк радара</td></tr>`);
+  table.innerHTML = head + (body || `<tr><td colspan="19">Нет строк радара</td></tr>`);
   if (!table.dataset.radarWired) {
     table.dataset.radarWired = "1";
     table.addEventListener("click", (event) => {
