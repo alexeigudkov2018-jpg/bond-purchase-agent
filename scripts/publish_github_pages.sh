@@ -213,6 +213,17 @@ CODE_PATHS=(
   scripts/indices_stocks_scan.py
   data/clean/breadth_indices_daily.csv
   data/derived/indices_stocks_scan.json
+  yardeni-macro.js
+  yardeni-macro.css
+  scripts/fetch_yardeni_macro.py
+  data/yardeni_macro.json
+  data/derived/yardeni_macro.json
+  tests/test_yardeni_macro.py
+  scripts/forts_basis.py
+  forts-basis.js
+  forts-basis.css
+  data/derived/forts_basis.json
+  tests/test_forts_basis.py
 )
 EXISTING_PATHS=()
 for p in "${CODE_PATHS[@]}"; do
