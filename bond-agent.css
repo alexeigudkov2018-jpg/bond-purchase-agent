@@ -375,3 +375,227 @@ html[data-theme="dark"] #tab-bonds .ba-note--warn {
   height: 150px;
 }
 
+#tab-bonds #baTaxMode {
+  font: inherit;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  padding: 4px 6px;
+  border: 1px solid var(--rule, #b89856);
+  background: transparent;
+  color: inherit;
+  max-width: 11rem;
+}
+
+#tab-bonds .ba-check-col {
+  width: 1.6rem;
+  text-align: center;
+}
+
+#tab-bonds .ba-pick {
+  margin: 0;
+  cursor: pointer;
+}
+
+#tab-bonds .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+#tab-bonds .ba-scenario {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--rule, #b89856);
+  background: rgba(184, 152, 86, 0.06);
+}
+
+#tab-bonds .ba-scenario-label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+#tab-bonds #baCbdShift {
+  width: min(220px, 42vw);
+  accent-color: #8a6a2f;
+}
+
+#tab-bonds #baCbdShiftVal {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  min-width: 3.2rem;
+}
+
+#tab-bonds .ba-scenario-tr {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+#tab-bonds .ba-scenario-tr[data-tone="up"] { color: #1b6b3a; }
+#tab-bonds .ba-scenario-tr[data-tone="down"] { color: #8c2f2f; }
+
+#tab-bonds .ba-scatter {
+  border: 1px solid var(--rule, #b89856);
+  background: var(--paper, transparent);
+  padding: 0 10px 8px;
+}
+
+#tab-bonds .ba-scatter > summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+  padding: 8px 0;
+  list-style: none;
+}
+
+#tab-bonds .ba-scatter > summary::-webkit-details-marker { display: none; }
+#tab-bonds .ba-scatter > summary::before {
+  content: "▸ ";
+  opacity: 0.7;
+}
+#tab-bonds .ba-scatter[open] > summary::before { content: "▾ "; }
+
+#tab-bonds .ba-scatter-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  font-size: 11px;
+  color: var(--muted, #5c4f38);
+  margin-bottom: 6px;
+}
+
+#tab-bonds .ba-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 2px;
+  vertical-align: middle;
+}
+#tab-bonds .ba-dot--ofz { background: #1f4b99; }
+#tab-bonds .ba-dot--aaa { background: #1b6b3a; }
+#tab-bonds .ba-dot--a { background: #b8860b; }
+#tab-bonds .ba-dot--bbb { background: #7a6a52; }
+#tab-bonds .ba-scatter-line {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  border-top: 2px solid #8a6a2f;
+  margin: 0 2px 0 4px;
+  vertical-align: middle;
+}
+
+#tab-bonds .ba-scatter-plot {
+  position: relative;
+  width: 100%;
+  height: 280px;
+}
+
+#tab-bonds .ba-scatter-plot svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#tab-bonds .ba-scatter-tip {
+  position: absolute;
+  pointer-events: none;
+  z-index: 3;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  padding: 4px 7px;
+  border: 1px solid var(--rule, #b89856);
+  background: var(--card, #fcf8e3);
+  color: inherit;
+  max-width: 260px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#tab-bonds .ba-basket {
+  border: 1px solid var(--rule, #b89856);
+  background: rgba(184, 152, 86, 0.06);
+  padding: 10px 12px;
+}
+
+#tab-bonds .ba-basket-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+#tab-bonds #baBasketMeta {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  opacity: 0.9;
+}
+
+#tab-bonds #baBasketClear {
+  appearance: none;
+  margin-left: auto;
+  border: 1px solid var(--rule, #b89856);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+
+#tab-bonds .ba-basket-stats {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12.5px;
+  margin-bottom: 8px;
+}
+
+#tab-bonds .ba-basket-bars {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px;
+  align-items: end;
+  min-height: 88px;
+}
+
+#tab-bonds .ba-basket-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+#tab-bonds .ba-basket-bar .ba-bar-fill {
+  width: 100%;
+  max-width: 28px;
+  background: rgba(31, 75, 153, 0.55);
+  border: 1px solid #1f4b99;
+  min-height: 2px;
+}
+
+#tab-bonds .ba-basket-bar .ba-bar-m {
+  font-size: 10px;
+  opacity: 0.75;
+}
+
+#tab-bonds .ba-basket-bar .ba-bar-v {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 9.5px;
+  opacity: 0.85;
+  white-space: nowrap;
+}
+
