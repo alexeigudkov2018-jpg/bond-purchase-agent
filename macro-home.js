@@ -740,16 +740,18 @@
   function renderEconomyPanel() {
     const host = el("mhEconomyPanel");
     if (!host) return;
+    const title = el("mhEconomyTitle");
     const data = (pageData() && pageData().economyRf) || null;
-    if (!data || !data.ok) {
+    if (!data || !data.ok || data.hidden) {
       host.dataset.ok = "0";
-      host.innerHTML = `<p class="mh-economy-empty">${
-        (data && data.note) ||
-        "Нет данных — запустите <span class=\"mono\">python economy_rf.py</span>"
-      }</p>`;
+      host.dataset.hidden = "1";
+      if (title) title.dataset.hidden = "1";
+      host.innerHTML = "";
       return;
     }
     host.dataset.ok = "1";
+    host.dataset.hidden = "0";
+    if (title) title.dataset.hidden = "0";
     const tableRows = (data.table || [])
       .map((r) => {
         const trend = r.trend || "—";
@@ -909,6 +911,13 @@
       renderBondTable(bonds);
       renderNarrative(narrative);
       renderEconomyPanel();
+      if (global.YardeniMacro && typeof global.YardeniMacro.renderMacro === "function") {
+        try {
+          global.YardeniMacro.renderMacro("ydMacroHost");
+        } catch (err) {
+          console.warn("[MacroHome] YardeniMacro render failed", err);
+        }
+      }
       if (global.FortsBasis && typeof global.FortsBasis.renderMacro === "function") {
         try {
           global.FortsBasis.renderMacro("fbMacroHost");

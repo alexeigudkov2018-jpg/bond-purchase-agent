@@ -1,0 +1,98 @@
+{
+  "ok": true,
+  "as_of": "2026-12-17 22:13 UTC",
+  "inputs": {
+    "key_rate": 14.0,
+    "key_rate_date": "27.07.2026",
+    "cpi_yoy": 7.29,
+    "cpi_date": "01.11.2026",
+    "m2_yoy": 12.2,
+    "m2_month": "2026-11",
+    "kbd_10y": 17.457,
+    "kbd_asof": "2026-12-17",
+    "pe_median": 5.76,
+    "pe_n": 142,
+    "moexmm_n": 1495,
+    "mcxsm_n": 1008,
+    "moexbc_n": 1008,
+    "brent_rub_n": 166
+  },
+  "indicators": [
+    {
+      "id": "boom_bust",
+      "title": "Индекс Бум-Спада Ярдени",
+      "ok": true,
+      "tone": "bear",
+      "zone": "bear",
+      "value": 83.6,
+      "unit": "индекс",
+      "chg_20": -8.11,
+      "chg_60": -10.636,
+      "vs_sma50": -9.81,
+      "above_sma50": false,
+      "action": "Охлаждение спроса: давление на маржу сырьевого сектора — корзина слабее инфляции/SMA50.",
+      "detail": "Корзина 0.5·MOEXMM + 0.5·Brent₽, нормированная; деление на индекс ИПЦ."
+    },
+    {
+      "id": "fed_model",
+      "title": "Модель ФРС / Ярдени (E/P vs КБД 10Y)",
+      "ok": true,
+      "tone": "bear",
+      "zone": "bear",
+      "value": -0.1,
+      "unit": "п.п.",
+      "ep_pct": 17.36,
+      "pe_median": 5.76,
+      "kbd_10y": 17.457,
+      "action": "Длинные ОФЗ математически выгоднее акций (спред E/P−КБД -0.1 п.п.).",
+      "detail": "E/P = 1/P/E×100%; сравнение с доходностью КБД 10Y."
+    },
+    {
+      "id": "money_fountain",
+      "title": "Денежный фонтан Ярдени (М2 − ИПЦ)",
+      "ok": true,
+      "tone": "neutral",
+      "zone": "neutral",
+      "value": 4.91,
+      "unit": "п.п.",
+      "m2_yoy": 12.2,
+      "cpi_yoy": 7.29,
+      "action": "Нейтральная ликвидность: Excess Liquidity +4.9 п.п. (0…+5).",
+      "detail": "Excess Liquidity = М2 г/г − ИПЦ г/г."
+    },
+    {
+      "id": "breadth",
+      "title": "Широта рынка Ярдени (MCXSM / MOEXBC)",
+      "ok": true,
+      "tone": "bull",
+      "zone": "bull",
+      "value": 0.0794,
+      "unit": "ratio",
+      "chg_20": 0.003,
+      "chg_60": 6.484,
+      "vs_sma50": 0.0024,
+      "above_sma50": true,
+      "action": "Здоровый широкий рынок: деньги идут во все эшелоны (MCXSM/MOEXBC растёт).",
+      "detail": "Отношение MCXSM к MOEXBC, 20/60 сессий и SMA50."
+    }
+  ],
+  "verdict": {
+    "bullish": 1,
+    "bearish": 2,
+    "total": 4,
+    "title": "1 из 4 бычьих — осторожность",
+    "text": "Ярдени скорее в защитном режиме: снижайте плечо, держите кэш/ОФЗ, фильтруйте покупки.",
+    "tone": "bear"
+  },
+  "sources": {
+    "cbr_maininfo": "MainInfoXML",
+    "cbr_infl": "https://www.cbr.ru/hd_base/infl/",
+    "cbr_m2": "https://www.cbr.ru/vfs/statistics/credit_statistics/monetary_agg.xlsx",
+    "moex": "indices_daily / candles_extra / ISS soft-fill",
+    "kbd": "ofz_curve_daily:2026-12-17",
+    "pe": "fundamentals.csv n=142"
+  },
+  "errors": [],
+  "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией (не ИИР).",
+  "note": "Адаптация Yardeni Research под РФ: Boom-Bust (MOEXMM+Brent₽ vs ИПЦ), Fed Model (E/P vs КБД 10Y), Excess Liquidity (М2−ИПЦ), Breadth (MCXSM/MOEXBC)."
+}

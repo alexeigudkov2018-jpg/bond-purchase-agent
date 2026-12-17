@@ -85,6 +85,27 @@ jobs:
             echo "warning: data/derived/forts_basis.json missing"
           fi
 
+      - name: Yardeni macro barometer RF (soft-fail)
+        run: |
+          export PYTHONPATH=.
+          pip install -q openpyxl || true
+          python -m scripts.fetch_yardeni_macro || echo "yardeni soft-fail — using cached data/yardeni_macro.json if any"
+          if [ -f data/yardeni_macro.json ]; then
+            python - <<'PY'
+          import json
+          from pathlib import Path
+          p = json.loads(Path("data/yardeni_macro.json").read_text(encoding="utf-8"))
+          v = p.get("verdict") or {}
+          print(
+              "yardeni ok=", p.get("ok"),
+              "bull=", f"{v.get('bullish')}/{v.get('total')}",
+              "as_of=", p.get("as_of"),
+          )
+          PY
+          else
+            echo "warning: data/yardeni_macro.json missing"
+          fi
+
       - name: Build dashboard HTML
         run: |
           export PYTHONPATH=.

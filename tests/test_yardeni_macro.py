@@ -1,0 +1,48 @@
+"""Unit tests for Yardeni RF indicator thresholds."""
+from __future__ import annotations
+
+import unittest
+
+from scripts import fetch_yardeni_macro as yd
+
+
+class YardeniThresholdTests(unittest.TestCase):
+    def test_fed_model_zones(self):
+        cheap = yd.indicator_fed_model(pe=8.0, kbd10=10.0)  # E/P=12.5 → spread +2.5 neutral
+        self.assertEqual(cheap["zone"], "neutral")
+        very = yd.indicator_fed_model(pe=5.0, kbd10=10.0)  # E/P=20 → +10 bull
+        self.assertEqual(very["zone"], "bull")
+        rich = yd.indicator_fed_model(pe=20.0, kbd10=10.0)  # E/P=5 → -5 bear
+        self.assertEqual(rich["zone"], "bear")
+
+    def test_money_fountain_zones(self):
+        self.assertEqual(yd.indicator_money_fountain(12.0, 5.0)["zone"], "bull")
+        self.assertEqual(yd.indicator_money_fountain(8.0, 5.0)["zone"], "neutral")
+        self.assertEqual(yd.indicator_money_fountain(3.0, 5.0)["zone"], "bear")
+
+    def test_summary_counts(self):
+        inds = [
+            {"ok": True, "zone": "bull"},
+            {"ok": True, "zone": "bull"},
+            {"ok": True, "zone": "bear"},
+            {"ok": True, "zone": "neutral"},
+        ]
+        v = yd.summary_verdict(inds)
+        self.assertEqual(v["bullish"], 2)
+        self.assertEqual(v["total"], 4)
+        self.assertIn("избирательные", v["title"])
+
+    def test_rusfar_phrase_sign(self):
+        from scripts import forts_basis as fb
+
+        self.assertIn("выше", fb._rusfar_compare_phrase(4.5))
+        self.assertIn("ниже", fb._rusfar_compare_phrase(-4.5))
+        hot = fb.verdict_macro(basis_perp=0.0, implied=20.0, spread=4.5, basis_q=1.0)
+        self.assertIn("выше RUSFAR", hot["text"])
+        cold = fb.verdict_macro(basis_perp=0.0, implied=5.0, spread=-4.5, basis_q=-1.0)
+        self.assertIn("ниже RUSFAR", cold["text"])
+        self.assertNotIn("выше RUSFAR", cold["text"])
+
+
+if __name__ == "__main__":
+    unittest.main()

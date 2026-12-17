@@ -379,6 +379,13 @@ def funding_ann(basis: float | None) -> float | None:
     return round(basis * 365.0, 2)
 
 
+def _rusfar_compare_phrase(spread: float) -> str:
+    """Слово сравнения всегда от знака спреда (выше/ниже), не от abs()."""
+    if spread >= 0:
+        return f"выше RUSFAR на {spread:+.1f} п.п."
+    return f"ниже RUSFAR на {abs(spread):.1f} п.п."
+
+
 def verdict_macro(
     *,
     basis_perp: float | None,
@@ -392,7 +399,7 @@ def verdict_macro(
             "code": "long_heat",
             "title": "Перегрев лонгов",
             "text": (
-                f"Вменённая ставка выше RUSFAR на {spread:+.1f} п.п. — "
+                f"Вменённая ставка {_rusfar_compare_phrase(spread)} — "
                 "не брать плечи, дождаться нормализации базиса."
             ),
         }
@@ -401,7 +408,7 @@ def verdict_macro(
             "code": "hedge",
             "title": "Хедж-давление / бэквордация",
             "text": (
-                f"Вменённая ставка ниже RUSFAR на {abs(spread):.1f} п.п. — "
+                f"Вменённая ставка {_rusfar_compare_phrase(spread)} — "
                 "крупные игроки страхуют портфели; осторожно с агрессивным шортом."
             ),
         }

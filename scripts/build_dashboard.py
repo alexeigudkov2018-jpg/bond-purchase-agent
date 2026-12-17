@@ -61,6 +61,8 @@ SEASONALITY_JS = ROOT / "seasonality.js"
 SEASONALITY_CSS = ROOT / "seasonality.css"
 FORTS_BASIS_JS = ROOT / "forts-basis.js"
 FORTS_BASIS_CSS = ROOT / "forts-basis.css"
+YARDENI_JS = ROOT / "yardeni-macro.js"
+YARDENI_CSS = ROOT / "yardeni-macro.css"
 SVG_LUPA_JS = ROOT / "svg-lupa.js"
 SVG_LUPA_CSS = ROOT / "svg-lupa.css"
 
@@ -2637,6 +2639,7 @@ def build_payload() -> dict:
         "bullishPercent": build_bullish_percent_for_dashboard(),
         "seasonality": build_seasonality_for_dashboard(),
         "fortsBasis": build_forts_basis_for_dashboard(),
+        "yardeniMacro": build_yardeni_macro_for_dashboard(),
         "economyRf": build_economy_rf_for_dashboard(),
         "almanac_diff": parse_almanac_diff(),
         "almanac_compare": build_almanac_compare(series, bars, kpi, stovall, sr_moex),
@@ -3110,13 +3113,55 @@ def build_economy_rf_for_dashboard() -> dict:
     if not path.exists():
         return {
             "ok": False,
-            "note": "Нет data/derived/economy_rf.json — запустите python economy_rf.py",
+            "hidden": True,
+            "note": "Нет data/derived/economy_rf.json",
             "table": [],
         }
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and not data.get("ok"):
+            data = dict(data)
+            data.setdefault("hidden", True)
+        return data
     except (OSError, json.JSONDecodeError) as exc:
-        return {"ok": False, "note": f"economy_rf.json: {exc}", "table": []}
+        return {"ok": False, "hidden": True, "note": f"economy_rf.json: {exc}", "table": []}
+
+
+def build_yardeni_macro_for_dashboard() -> dict:
+    """Барометр Ярдени (РФ); soft-fail + кэш data/yardeni_macro.json."""
+    try:
+        from scripts.fetch_yardeni_macro import build_yardeni_payload_soft, write_cache
+    except Exception as exc:  # noqa: BLE001
+        print(f"yardeniMacro: soft-fail import ({exc})")
+        return {"ok": False, "note": f"import: {exc}", "indicators": [], "verdict": {}}
+    try:
+        payload = build_yardeni_payload_soft()
+    except Exception as exc:  # noqa: BLE001
+        print(f"yardeniMacro: soft-fail build ({exc})")
+        return {"ok": False, "note": f"build: {exc}", "indicators": [], "verdict": {}}
+    try:
+        write_cache(payload)
+    except OSError:
+        pass
+    return payload
+
+
+def _inline_yardeni_assets() -> tuple[str, str]:
+    if not YARDENI_CSS.exists() or not YARDENI_JS.exists():
+        print("yardeni unavailable: нет yardeni-macro.css / yardeni-macro.js")
+        return (
+            "/* YARDENI_CSS_BEGIN */\n/* missing */\n/* YARDENI_CSS_END */",
+            "<!-- YARDENI_SCRIPT_BEGIN -->\n<!-- missing -->\n<!-- YARDENI_SCRIPT_END -->",
+        )
+    css = YARDENI_CSS.read_text(encoding="utf-8")
+    js = YARDENI_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* YARDENI_CSS_BEGIN */\n{css}\n/* YARDENI_CSS_END */"
+    js_block = (
+        "<!-- YARDENI_SCRIPT_BEGIN -->\n<script>\n"
+        f"{js}\n</script>\n<!-- YARDENI_SCRIPT_END -->"
+    )
+    return css_block, js_block
 
 
 def _inline_bullish_percent_assets() -> tuple[str, str]:
@@ -3502,6 +3547,7 @@ def build() -> None:
     bp_css, bp_js = _inline_bullish_percent_assets()
     sn_css, sn_js = _inline_seasonality_assets()
     fb_css, fb_js = _inline_forts_basis_assets()
+    yd_css, yd_js = _inline_yardeni_assets()
     lupa_css, lupa_js = _inline_svg_lupa_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
@@ -3540,6 +3586,8 @@ def build() -> None:
         .replace("__SEASONALITY_SCRIPT__", sn_js)
         .replace("__FORTS_BASIS_CSS__", fb_css)
         .replace("__FORTS_BASIS_SCRIPT__", fb_js)
+        .replace("__YARDENI_CSS__", yd_css)
+        .replace("__YARDENI_SCRIPT__", yd_js)
         .replace("__SVG_LUPA_CSS__", lupa_css)
         .replace("__SVG_LUPA_SCRIPT__", lupa_js)
     )
@@ -3581,7 +3629,10 @@ def build() -> None:
         f"season_ok={(payload.get('seasonality') or {}).get('ok')} "
         f"season_n={len(((payload.get('seasonality') or {}).get('items') or {}))} "
         f"forts_ok={(payload.get('fortsBasis') or {}).get('ok')} "
-        f"forts_eq={len(((payload.get('fortsBasis') or {}).get('equities') or []))}"
+        f"forts_eq={len(((payload.get('fortsBasis') or {}).get('equities') or []))} "
+        f"yardeni_ok={(payload.get('yardeniMacro') or {}).get('ok')} "
+        f"yardeni_bull={((payload.get('yardeniMacro') or {}).get('verdict') or {}).get('bullish')}"
+        f"/{((payload.get('yardeniMacro') or {}).get('verdict') or {}).get('total')}"
     )
     _publish_github_pages_best_effort()
 
@@ -4498,6 +4549,7 @@ __ZWEIG_RF_CSS__
 __BULLISH_PERCENT_CSS__
 __SEASONALITY_CSS__
 __FORTS_BASIS_CSS__
+__YARDENI_CSS__
 __SVG_LUPA_CSS__
 </style>
 </head>
@@ -5060,6 +5112,10 @@ __SVG_LUPA_CSS__
     <h3 class="almanac-sub">Сезонные фавориты на следующий месяц</h3>
     <p class="hint" id="almanacSeasonHint">Сектора и акции с Win Rate ≥ 65% · StockCharts-стиль.</p>
     <div class="scroll"><table class="grid" id="almanacSeasonTable"></table></div>
+
+    <h3 class="almanac-sub">Макро-барометр Эдварда Ярдени (РФ)</h3>
+    <p class="hint">4 индикатора: Бум-Спад · E/P vs КБД · М2−ИПЦ · MCXSM/MOEXBC.</p>
+    <div id="ydAlmanacHost" aria-label="Индикаторы Ярдени в Альманахе"></div>
   </div>
 </section>
 
@@ -5249,12 +5305,13 @@ __SVG_LUPA_CSS__
     <div class="mh-section-title">Аналитический вывод</div>
     <div id="narrative-output" data-tone="none">Нет данных</div>
 
-    <div class="mh-section-title">Панель индикаторов РФ · economy_rf</div>
-    <div id="mhEconomyPanel" class="mh-economy" data-ok="0">
+    <div class="mh-section-title" id="mhEconomyTitle">Панель индикаторов РФ · economy_rf</div>
+    <div id="mhEconomyPanel" class="mh-economy mh-economy-shell" data-ok="0" data-hidden="1">
       <p class="mh-economy-empty">Нет данных — запустите <span class="mono">python economy_rf.py</span></p>
     </div>
 
-    <div class="mh-section-title">Базис фьючерсов и Ликвидность FORTS</div>
+    <div id="ydMacroHost" aria-label="Макро-барометр Ярдени"></div>
+
     <div id="fbMacroHost" aria-label="Базис и фандинг FORTS"></div>
   </div>
 
@@ -5713,6 +5770,7 @@ const DATA = Object.assign({
   bullishPercent: null,
   seasonality: null,
   fortsBasis: null,
+  yardeniMacro: null,
   economyRf: null,
   almanac_diff: { file: "", rows: [] },
   almanac_compare: { file: "", rows: [] },
@@ -11856,6 +11914,15 @@ function exportAlmanacMarkdown() {
     lines.push("Нет модуля сезонности.");
     lines.push("");
   }
+  if (window.YardeniMacro && typeof YardeniMacro.markdownBlock === "function") {
+    const yd = YardeniMacro.markdownBlock();
+    if (yd) lines.push(yd);
+  } else {
+    lines.push("## Макро-барометр Эдварда Ярдени (РФ)");
+    lines.push("");
+    lines.push("Нет модуля Ярдени.");
+    lines.push("");
+  }
   lines.push("## Главные новости месяца");
   lines.push("");
   (pack.month_news || []).forEach((ev) => {
@@ -11883,6 +11950,9 @@ function renderDiff() {
   renderAlmanacBpiTable();
   if (window.Seasonality && typeof Seasonality.renderAlmanac === "function") {
     Seasonality.renderAlmanac();
+  }
+  if (window.YardeniMacro && typeof YardeniMacro.renderAlmanac === "function") {
+    YardeniMacro.renderAlmanac("ydAlmanacHost");
   }
 }
 
@@ -11968,6 +12038,7 @@ __SVG_LUPA_SCRIPT__
 __BULLISH_PERCENT_SCRIPT__
 __SEASONALITY_SCRIPT__
 __FORTS_BASIS_SCRIPT__
+__YARDENI_SCRIPT__
 </body>
 </html>
 """
