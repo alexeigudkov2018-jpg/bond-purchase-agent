@@ -63,6 +63,8 @@ FORTS_BASIS_JS = ROOT / "forts-basis.js"
 FORTS_BASIS_CSS = ROOT / "forts-basis.css"
 YARDENI_JS = ROOT / "yardeni-macro.js"
 YARDENI_CSS = ROOT / "yardeni-macro.css"
+MACRO_PULSE_JS = ROOT / "macro-pulse.js"
+MACRO_PULSE_CSS = ROOT / "macro-pulse.css"
 SVG_LUPA_JS = ROOT / "svg-lupa.js"
 SVG_LUPA_CSS = ROOT / "svg-lupa.css"
 
@@ -2640,6 +2642,7 @@ def build_payload() -> dict:
         "seasonality": build_seasonality_for_dashboard(),
         "fortsBasis": build_forts_basis_for_dashboard(),
         "yardeniMacro": build_yardeni_macro_for_dashboard(),
+        "macroPulse": build_macro_pulse_for_dashboard(),
         "economyRf": build_economy_rf_for_dashboard(),
         "almanac_diff": parse_almanac_diff(),
         "almanac_compare": build_almanac_compare(series, bars, kpi, stovall, sr_moex),
@@ -3164,6 +3167,43 @@ def _inline_yardeni_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def build_macro_pulse_for_dashboard() -> dict:
+    """Глубокие макро-индикаторы РФ; soft-fail + кэш data/macro_pulse.json."""
+    try:
+        from scripts.fetch_macro_pulse import build_macro_pulse_soft, write_cache
+    except Exception as exc:  # noqa: BLE001
+        print(f"macroPulse: soft-fail import ({exc})")
+        return {"ok": False, "note": f"import: {exc}", "indicators": [], "verdict": {}}
+    try:
+        payload = build_macro_pulse_soft()
+    except Exception as exc:  # noqa: BLE001
+        print(f"macroPulse: soft-fail build ({exc})")
+        return {"ok": False, "note": f"build: {exc}", "indicators": [], "verdict": {}}
+    try:
+        write_cache(payload)
+    except OSError:
+        pass
+    return payload
+
+
+def _inline_macro_pulse_assets() -> tuple[str, str]:
+    if not MACRO_PULSE_CSS.exists() or not MACRO_PULSE_JS.exists():
+        print("macro-pulse unavailable: нет macro-pulse.css / macro-pulse.js")
+        return (
+            "/* MACRO_PULSE_CSS_BEGIN */\n/* missing */\n/* MACRO_PULSE_CSS_END */",
+            "<!-- MACRO_PULSE_SCRIPT_BEGIN -->\n<!-- missing -->\n<!-- MACRO_PULSE_SCRIPT_END -->",
+        )
+    css = MACRO_PULSE_CSS.read_text(encoding="utf-8")
+    js = MACRO_PULSE_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* MACRO_PULSE_CSS_BEGIN */\n{css}\n/* MACRO_PULSE_CSS_END */"
+    js_block = (
+        "<!-- MACRO_PULSE_SCRIPT_BEGIN -->\n<script>\n"
+        f"{js}\n</script>\n<!-- MACRO_PULSE_SCRIPT_END -->"
+    )
+    return css_block, js_block
+
+
 def _inline_bullish_percent_assets() -> tuple[str, str]:
     if not BULLISH_PERCENT_CSS.exists() or not BULLISH_PERCENT_JS.exists():
         raise FileNotFoundError("нет bullish-percent.css / bullish-percent.js")
@@ -3548,6 +3588,7 @@ def build() -> None:
     sn_css, sn_js = _inline_seasonality_assets()
     fb_css, fb_js = _inline_forts_basis_assets()
     yd_css, yd_js = _inline_yardeni_assets()
+    mp_css, mp_js = _inline_macro_pulse_assets()
     lupa_css, lupa_js = _inline_svg_lupa_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
@@ -3588,6 +3629,8 @@ def build() -> None:
         .replace("__FORTS_BASIS_SCRIPT__", fb_js)
         .replace("__YARDENI_CSS__", yd_css)
         .replace("__YARDENI_SCRIPT__", yd_js)
+        .replace("__MACRO_PULSE_CSS__", mp_css)
+        .replace("__MACRO_PULSE_SCRIPT__", mp_js)
         .replace("__SVG_LUPA_CSS__", lupa_css)
         .replace("__SVG_LUPA_SCRIPT__", lupa_js)
     )
@@ -3632,7 +3675,10 @@ def build() -> None:
         f"forts_eq={len(((payload.get('fortsBasis') or {}).get('equities') or []))} "
         f"yardeni_ok={(payload.get('yardeniMacro') or {}).get('ok')} "
         f"yardeni_bull={((payload.get('yardeniMacro') or {}).get('verdict') or {}).get('bullish')}"
-        f"/{((payload.get('yardeniMacro') or {}).get('verdict') or {}).get('total')}"
+        f"/{((payload.get('yardeniMacro') or {}).get('verdict') or {}).get('total')} "
+        f"mpulse_ok={(payload.get('macroPulse') or {}).get('ok')} "
+        f"mpulse_bull={((payload.get('macroPulse') or {}).get('verdict') or {}).get('bullish')}"
+        f"/{((payload.get('macroPulse') or {}).get('verdict') or {}).get('total')}"
     )
     _publish_github_pages_best_effort()
 
@@ -4550,6 +4596,7 @@ __BULLISH_PERCENT_CSS__
 __SEASONALITY_CSS__
 __FORTS_BASIS_CSS__
 __YARDENI_CSS__
+__MACRO_PULSE_CSS__
 __SVG_LUPA_CSS__
 </style>
 </head>
@@ -5116,6 +5163,10 @@ __SVG_LUPA_CSS__
     <h3 class="almanac-sub">Макро-барометр Эдварда Ярдени (РФ)</h3>
     <p class="hint">4 индикатора: Бум-Спад · E/P vs КБД · М2−ИПЦ · MCXSM/MOEXBC.</p>
     <div id="ydAlmanacHost" aria-label="Индикаторы Ярдени в Альманахе"></div>
+
+    <h3 class="almanac-sub">Макро-пульс РФ: Ставки, Бюджет, Кредит и Валюта</h3>
+    <p class="hint">5 индикаторов: КБД1Y−RUSFAR · Breakeven · Brent₽ · кредит · долларизация.</p>
+    <div id="mpAlmanacHost" aria-label="Макро-пульс РФ в Альманахе"></div>
   </div>
 </section>
 
@@ -5311,6 +5362,8 @@ __SVG_LUPA_CSS__
     </div>
 
     <div id="ydMacroHost" aria-label="Макро-барометр Ярдени"></div>
+
+    <div id="mpMacroHost" aria-label="Макро-пульс РФ"></div>
 
     <div id="fbMacroHost" aria-label="Базис и фандинг FORTS"></div>
   </div>
@@ -5771,6 +5824,7 @@ const DATA = Object.assign({
   seasonality: null,
   fortsBasis: null,
   yardeniMacro: null,
+  macroPulse: null,
   economyRf: null,
   almanac_diff: { file: "", rows: [] },
   almanac_compare: { file: "", rows: [] },
@@ -11923,6 +11977,15 @@ function exportAlmanacMarkdown() {
     lines.push("Нет модуля Ярдени.");
     lines.push("");
   }
+  if (window.MacroPulse && typeof MacroPulse.markdownBlock === "function") {
+    const mp = MacroPulse.markdownBlock();
+    if (mp) lines.push(mp);
+  } else {
+    lines.push("## Макро-пульс РФ: Ставки, Бюджет, Кредит и Валюта");
+    lines.push("");
+    lines.push("Нет модуля Макро-пульса.");
+    lines.push("");
+  }
   lines.push("## Главные новости месяца");
   lines.push("");
   (pack.month_news || []).forEach((ev) => {
@@ -11953,6 +12016,9 @@ function renderDiff() {
   }
   if (window.YardeniMacro && typeof YardeniMacro.renderAlmanac === "function") {
     YardeniMacro.renderAlmanac("ydAlmanacHost");
+  }
+  if (window.MacroPulse && typeof MacroPulse.renderAlmanac === "function") {
+    MacroPulse.renderAlmanac("mpAlmanacHost");
   }
 }
 
@@ -12039,6 +12105,7 @@ __BULLISH_PERCENT_SCRIPT__
 __SEASONALITY_SCRIPT__
 __FORTS_BASIS_SCRIPT__
 __YARDENI_SCRIPT__
+__MACRO_PULSE_SCRIPT__
 </body>
 </html>
 """

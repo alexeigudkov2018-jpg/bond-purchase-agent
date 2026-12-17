@@ -219,6 +219,12 @@ CODE_PATHS=(
   data/yardeni_macro.json
   data/derived/yardeni_macro.json
   tests/test_yardeni_macro.py
+  macro-pulse.js
+  macro-pulse.css
+  scripts/fetch_macro_pulse.py
+  data/macro_pulse.json
+  data/derived/macro_pulse.json
+  tests/test_macro_pulse.py
   scripts/forts_basis.py
   forts-basis.js
   forts-basis.css
