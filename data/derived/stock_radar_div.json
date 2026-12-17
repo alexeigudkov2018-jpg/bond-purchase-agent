@@ -1,0 +1,50 @@
+{
+  "as_of": "2026-12-17",
+  "fetched_at": "2026-12-17T18:08:15Z",
+  "stats": {
+    "ok": 0,
+    "empty": 0,
+    "soft_fail": 0,
+    "forecast": 2,
+    "cache": 0
+  },
+  "items": {
+    "SBER": {
+      "ticker": "SBER",
+      "price": 273.38,
+      "trailing_dps": null,
+      "trailing_yield_pct": null,
+      "forecast_yield_pct": 11.2,
+      "forecast_dps_rub": 30.5,
+      "div_yield_pct": 11.2,
+      "source": "forecast",
+      "iss_status": "none",
+      "note": "прогноз DPS / рыночная цена"
+    },
+    "YDEX": {
+      "ticker": "YDEX",
+      "price": 4000.0,
+      "trailing_dps": null,
+      "trailing_yield_pct": null,
+      "forecast_yield_pct": 0.0,
+      "forecast_dps_rub": 0.0,
+      "div_yield_pct": 0.0,
+      "source": "forecast",
+      "iss_status": "none",
+      "note": "без див."
+    },
+    "UNKNOWNX": {
+      "ticker": "UNKNOWNX",
+      "price": null,
+      "trailing_dps": null,
+      "trailing_yield_pct": null,
+      "forecast_yield_pct": null,
+      "forecast_dps_rub": null,
+      "div_yield_pct": null,
+      "source": "none",
+      "iss_status": "none",
+      "note": ""
+    }
+  },
+  "note": "Див.% = сумма выплат ISS за 12м / цена; при soft-fail ISS — forecast из data/reference/dividend_forecast.csv. Не совет."
+}

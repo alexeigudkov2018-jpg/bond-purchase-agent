@@ -1,0 +1,60 @@
+ticker,forecast_yield_pct,forecast_dps_rub,note,source
+SBER,11.2,30.5,прогноз DPS / рыночная цена,reference
+SBERP,12.0,32.0,прив. Сбер,reference
+LKOH,12.5,650,прогноз DPS Лукойл,reference
+GAZP,0.0,0,дивиденд 2025–26 маловероятен,reference
+ROSN,6.5,35,прогноз DPS,reference
+NVTK,4.8,35,прогноз DPS,reference
+SIBN,8.0,45,Газпром нефть,reference
+SURG,2.0,1.0,Сургут ао слабо,reference
+SNGSP,14.5,6.0,Сургут-п див. фишка,reference
+TATN,9.5,55,Татнефть ао,reference
+TATNP,11.0,60,Татнефть-п,reference
+GMKN,6.0,800,Норникель (после сплита в руб/акцию ориентир),reference
+CHMF,12.0,150,Северсталь,reference
+NLMK,11.5,25,НЛМК,reference
+MAGN,10.5,2.5,ММК,reference
+PLZL,3.5,60,Полюс низкий payout,reference
+ALRS,7.5,5.0,АЛРОСА,reference
+RUAL,0.0,0,без див.,reference
+MTLR,0.0,0,без устойчивых див.,reference
+MTSS,13.5,25,МТС,reference
+RTKM,8.5,5.0,Ростелеком,reference
+RTKMP,10.0,6.0,Ростелеком-п,reference
+IRAO,9.0,0.25,Интер РАО,reference
+HYDR,5.5,0.05,РусГидро,reference
+FEES,8.0,0.05,ФСК/Россети,reference
+UPRO,7.0,0.2,Юнипро,reference
+OGKB,6.5,0.03,ОГК-2,reference
+PHOR,11.0,600,ФосАгро,reference
+AKRN,8.5,350,Акрон,reference
+ENPG,4.0,5.0,ЭН+,reference
+MGNT,4.5,200,Магнит,reference
+FIVE,8.5,200,X5 / FIVE,reference
+X5,8.5,200,алиас X5,reference
+MVID,0.0,0,без див.,reference
+BELU,6.0,80,НоваБев,reference
+AFLT,0.0,0,без див.,reference
+FLOT,8.0,15,Совкомфлот,reference
+NMTP,9.5,1.2,НМТП,reference
+TRNFP,7.5,150,Транснефть-п,reference
+YDEX,0.0,0,без див.,reference
+OZON,0.0,0,без див.,reference
+POSI,0.0,0,рост без див.,reference
+VKCO,0.0,0,без див.,reference
+HEAD,0.0,0,без див.,reference
+ASTR,2.0,5.0,Астра,reference
+DIAS,4.0,16,Диасофт (разовые),reference
+MOEX,9.5,17,Мосбиржа,reference
+VTBR,3.0,0.1,ВТБ низкий payout,reference
+T,5.5,15,Т-Технологии,reference
+PIKK,4.0,40,ПИК,reference
+SMLT,0.0,0,Самолет без див.,reference
+LSRG,7.0,200,ЛСР,reference
+BANEP,10.0,150,Башнефть-п,reference
+BANE,8.0,120,Башнефть,reference
+RASP,8.5,30,Распадская,reference
+SOFL,0.0,0,Softline,reference
+LENT,5.0,10,Лента,reference
+TGKA,4.0,0.01,ТГК-1,reference
+MSNG,5.0,0.2,Мосэнерго,reference
