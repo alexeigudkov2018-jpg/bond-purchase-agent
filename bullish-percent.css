@@ -72,11 +72,48 @@
 
 #tab-indices .bp-howto {
   margin: 0;
-  padding: 10px 12px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(0, 0, 0, 0.02);
+  padding: 4px 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+#tab-indices .bp-howto summary {
+  cursor: pointer;
+  list-style: none;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  padding: 4px 0;
+  user-select: none;
+}
+
+#tab-indices .bp-howto summary::-webkit-details-marker {
+  display: none;
+}
+
+#tab-indices .bp-howto summary::before {
+  content: "▸ ";
+  color: var(--muted, #757575);
+}
+
+#tab-indices .bp-howto[open] summary::before {
+  content: "▾ ";
+}
+
+#tab-indices .bp-howto-body,
+#tab-indices .bp-howto .bp-rules,
+#tab-indices .bp-howto .bp-guide,
+#tab-indices .bp-howto .bp-avoid {
+  margin: 8px 0 6px;
+}
+
+#tab-indices .bp-howto-body {
+  padding: 8px 10px;
   border-left: 3px solid #8b6914;
   background: rgba(184, 152, 86, 0.12);
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: 13px;
 }
 
 #tab-indices .bp-rules {
@@ -86,6 +123,48 @@
   background: rgba(0, 0, 0, 0.03);
   font-size: 13px;
   line-height: 1.45;
+}
+
+#tab-indices .bp-snap-row {
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+#tab-indices .bp-snap-row:hover,
+#tab-indices .bp-snap-row:focus {
+  background: rgba(139, 105, 20, 0.1);
+  outline: none;
+}
+
+#tab-indices .bp-gallery-bar {
+  margin: 8px 0 4px;
+}
+
+#tab-indices .bp-gallery-btn {
+  font: 600 12px/1.2 "IBM Plex Sans", "Segoe UI", sans-serif;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 7px 12px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(0, 0, 0, 0.03);
+  cursor: pointer;
+  color: inherit;
+}
+
+#tab-indices .bp-gallery-btn[aria-expanded="true"] {
+  border-color: #8b6914;
+  background: rgba(184, 152, 86, 0.15);
+}
+
+#tab-indices .bp-gallery-panel[hidden] {
+  display: none !important;
+}
+
+#tab-indices .bp-gallery-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
 }
 
 #tab-indices .bp-subhead {

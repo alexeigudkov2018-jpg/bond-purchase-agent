@@ -21,7 +21,7 @@
   }
 
   function renderGuide(block) {
-    if (!block) return "";
+    if (!block || (!block.look && !block.bias && !block.avoid)) return "";
     return (
       '<div class="bp-guide">' +
       '<div class="bp-guide-row"><span class="k">Что смотреть</span><span>' +
@@ -34,6 +34,17 @@
       escapeHtml(block.avoid || "—") +
       "</span></div>" +
       "</div>"
+    );
+  }
+
+  function renderMemo(block) {
+    const guide = renderGuide(block);
+    if (!guide) return "";
+    return (
+      '<details class="bp-howto">' +
+      "<summary>? Памятка</summary>" +
+      guide +
+      "</details>"
     );
   }
 
@@ -75,16 +86,21 @@
     if (!rows || !rows.length) return '<p class="hint">Нет групп BPI.</p>';
     return (
       '<div class="bp-table-wrap"><table class="bp-table"><thead><tr>' +
-      "<th>Группа</th><th>BPI</th><th>Buy/N</th><th>Режим</th><th>Спарк</th>" +
+      "<th>Группа</th><th>BPI %</th><th>Buy/N</th><th>Режим P&amp;F</th><th>Спарк</th>" +
       "</tr></thead><tbody>" +
       rows
         .map(function (r) {
+          const id = r.id || "";
           return (
-            '<tr data-band="' +
+            '<tr class="bp-snap-row" data-band="' +
             escapeHtml(r.band || "na") +
+            '" data-bp-focus="' +
+            escapeHtml(id) +
+            '" tabindex="0" title="Фокус · цена над BPI · ' +
+            escapeHtml(id) +
             '">' +
             "<td><strong>" +
-            escapeHtml(r.id) +
+            escapeHtml(id) +
             "</strong> · " +
             escapeHtml(r.title || "") +
             "</td>" +
@@ -483,7 +499,7 @@
       '<div class="bp-chart-host bp-chart-dual" data-bp-group="' +
       escapeHtml(c.id || "") +
       '"></div>' +
-      renderGuide(c) +
+      renderMemo(c) +
       "</article>"
     );
   }
@@ -594,6 +610,11 @@
       };
     }
 
+    const nCharts =
+      (market && market.id ? 1 : 0) +
+      (data.tiers || []).length +
+      (data.sectors || []).length;
+
     root.innerHTML =
       '<div class="bp-verdict" data-code="' +
       escapeHtml(v.code || "mixed") +
@@ -610,11 +631,6 @@
           escapeHtml(v.now_do) +
           "</p>"
         : "") +
-      (v.avoid
-        ? '<p class="bp-avoid"><strong>Чего не делать:</strong> ' +
-          escapeHtml(v.avoid) +
-          "</p>"
-        : "") +
       "</div>" +
       '<div class="bp-meta-bar">' +
       "<span>Срез: <b>" +
@@ -625,16 +641,32 @@
       "</span>" +
       "<span>двойной график · A/D Цвейга отложено</span>" +
       "</div>" +
-      '<p class="bp-howto"><strong>Как читать:</strong> сверху цена индекса сектора, снизу BPI. Ищи расхождение вершин/донышек. &gt;50% за быков, &lt;50% за медведей; 30%/70% — крайности.</p>' +
+      '<details class="bp-howto bp-howto--top">' +
+      "<summary>? Памятка</summary>" +
+      '<p class="bp-howto-body"><strong>Как читать:</strong> сверху цена индекса сектора, снизу BPI. Ищи расхождение вершин/донышек. &gt;50% за быков, &lt;50% за медведей; 30%/70% — крайности.</p>' +
+      (v.avoid
+        ? '<p class="bp-avoid"><strong>Чего не делать:</strong> ' +
+          escapeHtml(v.avoid) +
+          "</p>"
+        : "") +
       '<ol class="bp-rules">' +
       rules +
       "</ol>" +
-      '<h4 class="bp-subhead">Фокус · цена над BPI</h4>' +
+      "</details>" +
+      '<h4 class="bp-subhead" id="bpFocusAnchor">Фокус · цена над BPI</h4>' +
       '<div id="bpFocusHost">' +
       renderFocusDual(groups, focusDefault) +
       "</div>" +
       '<h4 class="bp-subhead">Сводка по группам</h4>' +
       renderTable(tableRows) +
+      '<div class="bp-gallery-bar">' +
+      '<button type="button" class="bp-gallery-btn" id="bpGalleryToggle" aria-expanded="false">' +
+      "Показать все " +
+      nCharts +
+      " графиков BPI" +
+      "</button>" +
+      "</div>" +
+      '<div class="bp-gallery-panel" id="bpGalleryPanel" hidden>' +
       '<h4 class="bp-subhead">Рынок терминала</h4>' +
       renderCard(market) +
       '<h4 class="bp-subhead">Эшелоны</h4>' +
@@ -649,15 +681,75 @@
         .map(renderCard)
         .join("") +
       "</div>" +
+      "</div>" +
       '<p class="bp-disclaimer">' +
       escapeHtml(data.disclaimer || "Не является ИИР.") +
       "</p>";
     bindFocus();
+
+    function focusGroup(id) {
+      if (!id) return;
+      const host = document.getElementById("bpFocusHost");
+      const sel = document.getElementById("bpFocusSel");
+      if (host) {
+        host.innerHTML = renderFocusDual(groups, id);
+        wireBpLupas(host, groups);
+        bindFocus();
+      }
+      if (sel) sel.value = id;
+      const anchor = document.getElementById("bpFocusAnchor") || host;
+      if (anchor) anchor.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    if (!root._bpNavWired) {
+      root._bpNavWired = true;
+      root.addEventListener("click", function (ev) {
+        const galBtn =
+          ev.target && ev.target.closest
+            ? ev.target.closest("#bpGalleryToggle")
+            : null;
+        if (galBtn && root.contains(galBtn)) {
+          const panel = document.getElementById("bpGalleryPanel");
+          if (!panel) return;
+          const open = panel.hasAttribute("hidden");
+          if (open) {
+            panel.removeAttribute("hidden");
+            galBtn.setAttribute("aria-expanded", "true");
+            galBtn.textContent = "Скрыть графики BPI";
+            wireBpLupas(panel, groups);
+          } else {
+            panel.setAttribute("hidden", "");
+            galBtn.setAttribute("aria-expanded", "false");
+            galBtn.textContent = "Показать все " + nCharts + " графиков BPI";
+          }
+          return;
+        }
+        const row =
+          ev.target && ev.target.closest
+            ? ev.target.closest("[data-bp-focus]")
+            : null;
+        if (row && root.contains(row)) {
+          focusGroup(row.getAttribute("data-bp-focus"));
+        }
+      });
+      root.addEventListener("keydown", function (ev) {
+        if (ev.key !== "Enter" && ev.key !== " ") return;
+        const row =
+          ev.target && ev.target.closest
+            ? ev.target.closest("[data-bp-focus]")
+            : null;
+        if (!row || !root.contains(row)) return;
+        ev.preventDefault();
+        focusGroup(row.getAttribute("data-bp-focus"));
+      });
+    }
+
+    window.BullishPercent.focusGroup = focusGroup;
     // Series-lupa сама рисует панель; SvgLupa.scan здесь даёт вторую полоску.
     wireBpLupas(root, groups);
   }
 
-  window.BullishPercent = { mount: mount };
+  window.BullishPercent = { mount: mount, focusGroup: function () {} };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", mount);
