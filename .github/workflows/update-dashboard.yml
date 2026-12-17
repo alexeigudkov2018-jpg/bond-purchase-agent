@@ -64,6 +64,27 @@ jobs:
             echo "warning: data/fundamentals.csv missing"
           fi
 
+      - name: FORTS basis / funding snapshot (soft-fail)
+        run: |
+          export PYTHONPATH=.
+          # Soft-fail: сбой ISS по контракту/снимку не валит daily job; кэш в data/derived.
+          python -m scripts.forts_basis || echo "forts_basis soft-fail — using cached derived JSON if any"
+          if [ -f data/derived/forts_basis.json ]; then
+            python - <<'PY'
+          import json
+          from pathlib import Path
+          p = json.loads(Path("data/derived/forts_basis.json").read_text(encoding="utf-8"))
+          print(
+              "forts_basis ok=", p.get("ok"),
+              "macro=", len(p.get("macro") or []),
+              "equities=", len(p.get("equities") or []),
+              "as_of=", p.get("as_of"),
+          )
+          PY
+          else
+            echo "warning: data/derived/forts_basis.json missing"
+          fi
+
       - name: Build dashboard HTML
         run: |
           export PYTHONPATH=.

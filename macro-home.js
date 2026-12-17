@@ -909,6 +909,13 @@
       renderBondTable(bonds);
       renderNarrative(narrative);
       renderEconomyPanel();
+      if (global.FortsBasis && typeof global.FortsBasis.renderMacro === "function") {
+        try {
+          global.FortsBasis.renderMacro("fbMacroHost");
+        } catch (err) {
+          console.warn("[MacroHome] FortsBasis render failed", err);
+        }
+      }
 
       MH.last = { matrix, gauge, equities, bonds, narrative, at: Date.now() };
       MH.ready = true;

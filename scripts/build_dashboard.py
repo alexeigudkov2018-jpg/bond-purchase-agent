@@ -59,6 +59,8 @@ BULLISH_PERCENT_JS = ROOT / "bullish-percent.js"
 BULLISH_PERCENT_CSS = ROOT / "bullish-percent.css"
 SEASONALITY_JS = ROOT / "seasonality.js"
 SEASONALITY_CSS = ROOT / "seasonality.css"
+FORTS_BASIS_JS = ROOT / "forts-basis.js"
+FORTS_BASIS_CSS = ROOT / "forts-basis.css"
 SVG_LUPA_JS = ROOT / "svg-lupa.js"
 SVG_LUPA_CSS = ROOT / "svg-lupa.css"
 
@@ -2634,6 +2636,7 @@ def build_payload() -> dict:
         "zweigRf": build_zweig_rf_for_dashboard(),
         "bullishPercent": build_bullish_percent_for_dashboard(),
         "seasonality": build_seasonality_for_dashboard(),
+        "fortsBasis": build_forts_basis_for_dashboard(),
         "economyRf": build_economy_rf_for_dashboard(),
         "almanac_diff": parse_almanac_diff(),
         "almanac_compare": build_almanac_compare(series, bars, kpi, stovall, sr_moex),
@@ -3167,6 +3170,43 @@ def _inline_seasonality_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def build_forts_basis_for_dashboard() -> dict:
+    """Базис / вменённая ставка / фандинг FORTS; soft-fail + кэш."""
+    try:
+        from scripts.forts_basis import build_forts_basis_payload, write_forts_basis_json
+    except Exception as exc:  # noqa: BLE001
+        print(f"fortsBasis: soft-fail import ({exc})")
+        return {"ok": False, "note": f"import: {exc}", "macro": [], "equities": [], "screener": {}}
+    try:
+        payload = build_forts_basis_payload()
+    except Exception as exc:  # noqa: BLE001
+        print(f"fortsBasis: soft-fail build ({exc})")
+        return {"ok": False, "note": f"build: {exc}", "macro": [], "equities": [], "screener": {}}
+    try:
+        write_forts_basis_json(payload)
+    except OSError:
+        pass
+    return payload
+
+
+def _inline_forts_basis_assets() -> tuple[str, str]:
+    if not FORTS_BASIS_CSS.exists() or not FORTS_BASIS_JS.exists():
+        print("forts-basis unavailable: нет forts-basis.css / forts-basis.js")
+        return (
+            "/* FORTS_BASIS_CSS_BEGIN */\n/* missing */\n/* FORTS_BASIS_CSS_END */",
+            "<!-- FORTS_BASIS_SCRIPT_BEGIN -->\n<!-- missing -->\n<!-- FORTS_BASIS_SCRIPT_END -->",
+        )
+    css = FORTS_BASIS_CSS.read_text(encoding="utf-8")
+    js = FORTS_BASIS_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* FORTS_BASIS_CSS_BEGIN */\n{css}\n/* FORTS_BASIS_CSS_END */"
+    js_block = (
+        "<!-- FORTS_BASIS_SCRIPT_BEGIN -->\n<script>\n"
+        f"{js}\n</script>\n<!-- FORTS_BASIS_SCRIPT_END -->"
+    )
+    return css_block, js_block
+
+
 def _inline_svg_lupa_assets() -> tuple[str, str]:
     if not SVG_LUPA_CSS.exists() or not SVG_LUPA_JS.exists():
         print("svg-lupa unavailable: нет svg-lupa.css / svg-lupa.js — сборка без лупы")
@@ -3461,6 +3501,7 @@ def build() -> None:
     zw_css, zw_js = _inline_zweig_rf_assets()
     bp_css, bp_js = _inline_bullish_percent_assets()
     sn_css, sn_js = _inline_seasonality_assets()
+    fb_css, fb_js = _inline_forts_basis_assets()
     lupa_css, lupa_js = _inline_svg_lupa_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
@@ -3497,6 +3538,8 @@ def build() -> None:
         .replace("__BULLISH_PERCENT_SCRIPT__", bp_js)
         .replace("__SEASONALITY_CSS__", sn_css)
         .replace("__SEASONALITY_SCRIPT__", sn_js)
+        .replace("__FORTS_BASIS_CSS__", fb_css)
+        .replace("__FORTS_BASIS_SCRIPT__", fb_js)
         .replace("__SVG_LUPA_CSS__", lupa_css)
         .replace("__SVG_LUPA_SCRIPT__", lupa_js)
     )
@@ -3536,7 +3579,9 @@ def build() -> None:
         f"bpi_js={BULLISH_PERCENT_JS.stat().st_size} "
         f"bpi_verdict={((payload.get('bullishPercent') or {}).get('verdict') or {}).get('title')} "
         f"season_ok={(payload.get('seasonality') or {}).get('ok')} "
-        f"season_n={len(((payload.get('seasonality') or {}).get('items') or {}))}"
+        f"season_n={len(((payload.get('seasonality') or {}).get('items') or {}))} "
+        f"forts_ok={(payload.get('fortsBasis') or {}).get('ok')} "
+        f"forts_eq={len(((payload.get('fortsBasis') or {}).get('equities') or []))}"
     )
     _publish_github_pages_best_effort()
 
@@ -4452,6 +4497,7 @@ __INDICES_STOCKS_CSS__
 __ZWEIG_RF_CSS__
 __BULLISH_PERCENT_CSS__
 __SEASONALITY_CSS__
+__FORTS_BASIS_CSS__
 __SVG_LUPA_CSS__
 </style>
 </head>
@@ -4920,6 +4966,7 @@ __SVG_LUPA_CSS__
       <button type="button" data-radar-mode="quality">Только надёжные (A/B)</button>
     </div>
     <p class="hint" id="stockRadarNote"></p>
+    <div id="fbEquityHost" aria-label="Перекос толпы во фьючерсах на акции"></div>
     <div class="scroll"><table class="grid" id="psTable"></table></div>
     <div id="snPsBoard" class="sn-host" aria-label="Сезонность выбранной акции"></div>
   </div>
@@ -5206,6 +5253,9 @@ __SVG_LUPA_CSS__
     <div id="mhEconomyPanel" class="mh-economy" data-ok="0">
       <p class="mh-economy-empty">Нет данных — запустите <span class="mono">python economy_rf.py</span></p>
     </div>
+
+    <div class="mh-section-title">Базис фьючерсов и Ликвидность FORTS</div>
+    <div id="fbMacroHost" aria-label="Базис и фандинг FORTS"></div>
   </div>
 
   <div class="mr-board">
@@ -5662,6 +5712,7 @@ const DATA = Object.assign({
   zweigRf: null,
   bullishPercent: null,
   seasonality: null,
+  fortsBasis: null,
   economyRf: null,
   almanac_diff: { file: "", rows: [] },
   almanac_compare: { file: "", rows: [] },
@@ -11014,6 +11065,7 @@ function renderPsTable() {
     <th>Фаза сектора</th>
     <th>SCTR</th>
     <th class="num" title="Win Rate тек. / след. месяц">Сезон.</th>
+    <th class="num" title="Базис вечного фьючерса FORTS">Фьюч. базис</th>
     <th class="num">P/E</th>
     <th class="num">Долг</th>
     <th class="num">ROE %</th>
@@ -11108,6 +11160,7 @@ function renderPsTable() {
       <td><span class="${phaseCls}" title="${esc(sector || "")}">${esc(phaseRu)}</span></td>
       <td>${formatRadarSctr(sctrRow, sectorSctr)}</td>
       <td class="num">${(window.Seasonality && typeof Seasonality.cellHtml === "function") ? Seasonality.cellHtml(ticker) : "—"}</td>
+      <td class="num">${(window.FortsBasis && typeof FortsBasis.cellHtml === "function") ? FortsBasis.cellHtml(ticker) : "—"}</td>
       <td class="num radar-fund ${fundTonePe(pe)}" title="${esc(fundTitle)}">${pe != null ? fmt(pe, 1) : "—"}</td>
       <td class="num radar-fund ${fundToneDebt(nd)}" title="ND/EBITDA">${nd != null ? fmt(nd, 1) : "—"}</td>
       <td class="num radar-fund ${fundToneRoe(roe)}">${roe != null ? fmt(roe, 1) : "—"}</td>
@@ -11126,7 +11179,7 @@ function renderPsTable() {
 
   const table = document.getElementById("psTable");
   if (!table) return;
-  table.innerHTML = head + (body || `<tr><td colspan="20">Нет строк радара</td></tr>`);
+  table.innerHTML = head + (body || `<tr><td colspan="21">Нет строк радара</td></tr>`);
   if (stockRadarFocusTicker) {
     const focusRow = table.querySelector(`tr[data-open-ticker="${stockRadarFocusTicker}"]`);
     if (focusRow) {
@@ -11914,6 +11967,7 @@ __ZWEIG_RF_SCRIPT__
 __SVG_LUPA_SCRIPT__
 __BULLISH_PERCENT_SCRIPT__
 __SEASONALITY_SCRIPT__
+__FORTS_BASIS_SCRIPT__
 </body>
 </html>
 """

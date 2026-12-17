@@ -1,0 +1,183 @@
+/* FORTS базис · вменённая ставка · фандинг вечных */
+.fb-card {
+  margin: 16px 0 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule, #d0c6b0);
+}
+
+.fb-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.fb-head h3 {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.fb-meta {
+  font-size: 12px;
+  opacity: 0.85;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+.fb-table-wrap {
+  overflow-x: auto;
+  margin: 6px 0 10px;
+}
+
+.fb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+.fb-table th,
+.fb-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--rule, #e0d8c8);
+  text-align: left;
+  vertical-align: top;
+}
+
+.fb-table th {
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0.9;
+}
+
+.fb-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.fb-table .fb-asset {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.fb-verdict {
+  max-width: 28rem;
+  line-height: 1.35;
+  font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+  font-size: 12.5px;
+}
+
+.fb-verdict strong {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.fb-pos { color: #b71c1c; }
+.fb-neg { color: #1b5e20; }
+.fb-neu { color: #455a64; }
+.fb-na { opacity: 0.45; }
+
+.fb-row-long_heat td:first-child,
+.fb-row-perp_long td:first-child,
+.fb-row-long_crowd td:first-child {
+  box-shadow: inset 3px 0 0 #c62828;
+}
+
+.fb-row-hedge td:first-child,
+.fb-row-backwardation td:first-child,
+.fb-row-perp_short td:first-child,
+.fb-row-short_crowd td:first-child {
+  box-shadow: inset 3px 0 0 #2e7d32;
+}
+
+.fb-row-balanced td:first-child,
+.fb-row-neutral td:first-child {
+  box-shadow: inset 3px 0 0 #90a4ae;
+}
+
+.fb-cell {
+  display: inline-block;
+  min-width: 3.2rem;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  text-align: right;
+}
+
+.fb-cell.fb-long {
+  background: rgba(198, 40, 40, 0.12);
+  color: #b71c1c;
+}
+
+.fb-cell.fb-short {
+  background: rgba(46, 125, 50, 0.12);
+  color: #1b5e20;
+}
+
+.fb-cell.fb-neutral {
+  background: rgba(69, 90, 100, 0.1);
+  color: #455a64;
+}
+
+.fb-cell.fb-na {
+  background: transparent;
+}
+
+.fb-howto {
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(255, 255, 255, 0.35);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.fb-howto summary {
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+
+.fb-howto summary::-webkit-details-marker {
+  display: none;
+}
+
+.fb-howto[open] summary {
+  margin-bottom: 8px;
+}
+
+.fb-howto h4 {
+  margin: 10px 0 4px;
+  font-size: 13px;
+}
+
+.fb-howto ul {
+  margin: 4px 0 8px 1.1rem;
+  padding: 0;
+}
+
+.fb-howto li {
+  margin: 3px 0;
+}
+
+.fb-disc {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  opacity: 0.75;
+}
+
+.fb-empty {
+  opacity: 0.7;
+  font-size: 13px;
+  margin: 8px 0;
+}
+
+.fb-ps-block {
+  margin: 14px 0 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule, #d0c6b0);
+}
