@@ -7,7 +7,7 @@
   "use strict";
 
   const RRG = {
-    version: "1.4.0",
+    version: "1.5.0",
     lastScan: null,
     lastMurphy: null,
     lastSctr: null,
@@ -1111,6 +1111,57 @@
     return "#8b0000";
   }
 
+  function signedClass(v) {
+    if (v == null || !Number.isFinite(v)) return "num-flat";
+    if (v > 0) return "num-up";
+    if (v < 0) return "num-down";
+    return "num-flat";
+  }
+
+  function badgeHtml(text, color) {
+    if (!text || text === "—") return "—";
+    return `<span class="rrg-badge" style="--badge:${color}">${escapeHtml(text)}</span>`;
+  }
+
+  function wireLineHighlight(chartHost, tableBody) {
+    if (!chartHost || !tableBody) return;
+    const apply = (key) => {
+      chartHost.querySelectorAll("[data-line]").forEach((el) => {
+        const on = !key || el.getAttribute("data-line") === key;
+        el.classList.toggle("is-dim", !!key && !on);
+        el.classList.toggle("is-hot", !!key && on);
+      });
+      tableBody.querySelectorAll("tr[data-line-key]").forEach((tr) => {
+        const on = !key || tr.getAttribute("data-line-key") === key;
+        tr.classList.toggle("is-line-hot", !!key && on);
+        tr.classList.toggle("is-line-dim", !!key && !on);
+      });
+      chartHost.querySelectorAll(".murphy-leg-item[data-line]").forEach((el) => {
+        const on = !key || el.getAttribute("data-line") === key;
+        el.classList.toggle("is-dim", !!key && !on);
+        el.classList.toggle("is-hot", !!key && on);
+      });
+    };
+    if (!tableBody.dataset.lineHoverWired) {
+      tableBody.dataset.lineHoverWired = "1";
+      tableBody.addEventListener("mouseover", (ev) => {
+        const tr = ev.target && ev.target.closest ? ev.target.closest("tr[data-line-key]") : null;
+        if (!tr || !tableBody.contains(tr)) return;
+        apply(tr.getAttribute("data-line-key"));
+      });
+      tableBody.addEventListener("mouseleave", () => apply(null));
+    }
+    if (!chartHost.dataset.lineHoverWired) {
+      chartHost.dataset.lineHoverWired = "1";
+      chartHost.addEventListener("mouseover", (ev) => {
+        const hit = ev.target && ev.target.closest ? ev.target.closest("[data-line]") : null;
+        if (!hit || !chartHost.contains(hit)) return;
+        apply(hit.getAttribute("data-line"));
+      });
+      chartHost.addEventListener("mouseleave", () => apply(null));
+    }
+  }
+
   function renderMurphy(result) {
     const body = document.getElementById("murphyTableBody");
     const modeEl = document.getElementById("murphyModeLabel");
@@ -1137,6 +1188,7 @@
         const rankCls =
           idx === 0 ? "murphy-rank--1" : idx === 1 ? "murphy-rank--2" : idx === 2 ? "murphy-rank--3" : "";
         const vCol = murphyColor(r.verdict);
+        const lineKey = r.short || r.code || "";
         const tickerTd =
           RRG.viewLevel === "sector" && r.short
             ? `<td class="mono" title="${escapeHtml(r.title)}"><button type="button" class="ticker-link" data-open-ticker="${escapeHtml(r.short)}">${escapeHtml(r.short)}</button></td>`
@@ -1146,15 +1198,15 @@
             ? ` data-open-ticker="${escapeHtml(r.short)}" title="Открыть свечи ${escapeHtml(r.short)}"`
             : "";
         return (
-          `<tr${trOpen}>` +
+          `<tr data-line-key="${escapeHtml(lineKey)}"${trOpen}>` +
           `<td class="murphy-rank ${rankCls}">${rank}</td>` +
           tickerTd +
-          `<td class="murphy-ratio" style="background:${ratioBg(r.ratio)}">${fmtNum(r.ratio, 1)}</td>` +
-          `<td class="murphy-diff" style="background:${diffColor(r.diffS)}">${fmtPct(r.diffS, 1)}</td>` +
-          `<td class="murphy-diff" style="background:${diffColor(r.diffM)}">${fmtPct(r.diffM, 1)}</td>` +
-          `<td class="murphy-diff" style="background:${diffColor(r.diffL)}">${fmtPct(r.diffL, 1)}</td>` +
-          `<td class="murphy-verdict" style="background:${vCol}">${escapeHtml(r.verdict)}</td>` +
-          `<td class="murphy-verdict" style="background:${vCol}">${escapeHtml(r.action)}</td>` +
+          `<td class="murphy-ratio mono">${fmtNum(r.ratio, 1)}</td>` +
+          `<td class="murphy-diff mono ${signedClass(r.diffS)}">${fmtPct(r.diffS, 1)}</td>` +
+          `<td class="murphy-diff mono ${signedClass(r.diffM)}">${fmtPct(r.diffM, 1)}</td>` +
+          `<td class="murphy-diff mono ${signedClass(r.diffL)}">${fmtPct(r.diffL, 1)}</td>` +
+          `<td class="murphy-verdict">${badgeHtml(r.verdict, vCol)}</td>` +
+          `<td class="murphy-verdict">${badgeHtml(r.action, vCol)}</td>` +
           `</tr>`
         );
       })
@@ -1201,8 +1253,8 @@
                     `<div class="murphy-lead-row" data-open-ticker="${escapeHtml(r.short)}" title="Открыть свечи ${escapeHtml(r.title || r.short)}">` +
                     `<span class="murphy-lead-rank">${i + 1}</span>` +
                     `<button type="button" class="mono murphy-lead-ticker ticker-link" data-open-ticker="${escapeHtml(r.short)}" title="Открыть свечи ${escapeHtml(r.title || r.short)}">${escapeHtml(r.short)}</button>` +
-                    `<span class="murphy-lead-diff" style="background:${diffColor(r.diffM)}">${fmtPct(r.diffM, 1)}</span>` +
-                    `<span class="murphy-lead-verdict" style="background:${vCol}">${escapeHtml(r.verdict)}</span>` +
+                    `<span class="murphy-lead-diff mono ${signedClass(r.diffM)}">${fmtPct(r.diffM, 1)}</span>` +
+                    `${badgeHtml(r.verdict, vCol)}` +
                     `</div>`
                   );
                 })
@@ -1254,11 +1306,11 @@
     }
 
     const W = Math.max(320, host.clientWidth || 640);
-    const H = 260;
+    const H = 180;
     const padL = 40;
     const padR = 12;
-    const padT = 16;
-    const padB = 28;
+    const padT = 14;
+    const padB = 24;
     const x0 = padL;
     const y0 = padT;
     const x1 = W - padR;
@@ -1290,20 +1342,26 @@
       const pts = arr
         .map((p, i) => `${mapX(i, arr.length).toFixed(1)},${mapY(p.v).toFixed(1)}`)
         .join(" ");
-      svg += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.8"/>`;
       const last = arr[arr.length - 1];
       const lx = mapX(arr.length - 1, arr.length);
       const ly = mapY(last.v);
       svg +=
+        `<g class="murphy-line" data-line="${escapeHtml(k)}">` +
+        `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.8"/>` +
         `<circle cx="${lx}" cy="${ly}" r="3.2" fill="${col}"/>` +
-        `<text x="${lx - 4}" y="${ly - 6}" text-anchor="end" class="murphy-line-label" fill="${col}">${escapeHtml(k)}</text>`;
+        `<text x="${lx - 4}" y="${ly - 6}" text-anchor="end" class="murphy-line-label" fill="${col}">${escapeHtml(k)}</text>` +
+        `</g>`;
     }
     svg += `</svg>`;
 
     const legend = keys
-      .map((k) => `<span class="murphy-leg-item"><i style="background:${lineColor(k)}"></i>${escapeHtml(k)}</span>`)
+      .map(
+        (k) =>
+          `<span class="murphy-leg-item" data-line="${escapeHtml(k)}"><i style="background:${lineColor(k)}"></i>${escapeHtml(k)}</span>`
+      )
       .join("");
     host.innerHTML = svg + `<div class="murphy-legend">${legend}</div>`;
+    wireLineHighlight(host, document.getElementById("murphyTableBody"));
   }
 
   function runMurphy() {
@@ -1356,11 +1414,11 @@
       maxV = 100;
     }
     const W = Math.max(320, host.clientWidth || 640);
-    const H = 220;
+    const H = 180;
     const padL = 36;
     const padR = 12;
     const padT = 12;
-    const padB = 24;
+    const padB = 22;
     const x0 = padL;
     const y0 = padT;
     const x1 = W - padR;
@@ -1388,12 +1446,16 @@
       const pts = arr
         .map((p, i) => `${mapX(i, arr.length).toFixed(1)},${mapY(p.v).toFixed(1)}`)
         .join(" ");
-      svg += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.6"/>`;
       const last = arr[arr.length - 1];
-      svg += `<text x="${mapX(arr.length - 1, arr.length) - 2}" y="${mapY(last.v) - 4}" text-anchor="end" class="murphy-line-label" fill="${col}">${escapeHtml(k)}</text>`;
+      svg +=
+        `<g class="sctr-line" data-line="${escapeHtml(k)}">` +
+        `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.6"/>` +
+        `<text x="${mapX(arr.length - 1, arr.length) - 2}" y="${mapY(last.v) - 4}" text-anchor="end" class="murphy-line-label" fill="${col}">${escapeHtml(k)}</text>` +
+        `</g>`;
     }
     svg += `</svg>`;
     host.innerHTML = svg;
+    wireLineHighlight(host, document.getElementById("sctrTableBody"));
   }
 
   function renderSctr(result) {
@@ -1419,26 +1481,27 @@
         const rankCls =
           idx === 0 ? "murphy-rank--1" : idx === 1 ? "murphy-rank--2" : idx === 2 ? "murphy-rank--3" : "";
         const vCol = sctrVerdictColor(r.verdict);
-        const dBg =
-          r.delta == null ? "#34495e" : r.delta >= 0 ? "rgba(22,160,133,0.55)" : "rgba(192,57,43,0.55)";
+        const lineKey = r.short || r.code || "";
         const trAttrs = drillable
-          ? ` class="sctr-row--drill" data-rrg-sector="${escapeHtml(r.code)}" title="Провал: SCTR + RRG + Мёрфи по акциям"`
+          ? ` class="sctr-row--drill" data-line-key="${escapeHtml(lineKey)}" data-rrg-sector="${escapeHtml(r.code)}" title="Провал: SCTR + RRG + Мёрфи по акциям"`
           : r.short
-            ? ` class="sctr-row--ticker" data-open-ticker="${escapeHtml(r.short)}" title="Открыть свечи ${escapeHtml(r.short)}"`
-            : "";
+            ? ` class="sctr-row--ticker" data-line-key="${escapeHtml(lineKey)}" data-open-ticker="${escapeHtml(r.short)}" title="Открыть свечи ${escapeHtml(r.short)}"`
+            : ` data-line-key="${escapeHtml(lineKey)}"`;
         const nameCell = drillable
           ? `<td class="mono sctr-name-drill">${escapeHtml(r.short)} <span class="rrg-drill-hint">↘</span></td>`
           : r.short
             ? `<td class="mono"><button type="button" class="ticker-link" data-open-ticker="${escapeHtml(r.short)}">${escapeHtml(r.short)}</button></td>`
             : `<td class="mono">${escapeHtml(r.short)}</td>`;
+        const deltaTxt =
+          r.delta == null ? "—" : (r.delta >= 0 ? "+" : "") + Number(r.delta).toFixed(0);
         return (
           `<tr${trAttrs}>` +
           `<td class="murphy-rank ${rankCls}">${rank}</td>` +
           nameCell +
-          `<td class="murphy-ratio" style="background:${vCol}">${fmtNum(r.sctr, 0)}</td>` +
-          `<td class="murphy-diff" style="background:${dBg}">${r.delta == null ? "—" : (r.delta >= 0 ? "+" : "") + Number(r.delta).toFixed(0)}</td>` +
+          `<td class="murphy-ratio mono">${fmtNum(r.sctr, 0)}</td>` +
+          `<td class="murphy-diff mono ${signedClass(r.delta)}">${deltaTxt}</td>` +
           `<td>${escapeHtml(r.trend)}</td>` +
-          `<td class="murphy-verdict" style="background:${vCol}">${escapeHtml(r.verdict)}</td>` +
+          `<td class="murphy-verdict">${badgeHtml(r.verdict, vCol)}</td>` +
           `</tr>`
         );
       })
