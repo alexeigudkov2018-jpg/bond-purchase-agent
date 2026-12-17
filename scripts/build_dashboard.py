@@ -558,8 +558,13 @@ def build_stovall_rotation(series: dict[str, dict[str, float]]) -> dict:
                 }
             )
         scored.sort(key=lambda item: (item["score"] is None, -(item["score"] or 0.0)))
+        stocks_map = {code: stocks for code, _alias, _title, stocks in SR_MOEX_SECTORS}
+        alias_map = {code: alias for code, alias, _title, _stocks in SR_MOEX_SECTORS}
         for rank, row in enumerate(scored, start=1):
             row["rank"] = rank
+            row["signal"] = _signal_for_rank(rank - 1)
+            row["top_stocks"] = stocks_map.get(row["code"], "")
+            row["alias"] = alias_map.get(row["code"], row["code"])
         horizons_out[key] = scored
     return {
         "model": "Sector Rotation MOEX · Стовалл + RUSFAR",
@@ -570,6 +575,17 @@ def build_stovall_rotation(series: dict[str, dict[str, float]]) -> dict:
                 "rs": STOVALL_HORIZONS[key]["rs"],
                 "mom": STOVALL_HORIZONS[key]["mom"],
                 "rows": rows,
+                "top3": [
+                    {
+                        "code": row["code"],
+                        "title": row["title"],
+                        "alias": row.get("alias") or row["code"],
+                        "top_stocks": row.get("top_stocks") or "",
+                        "score": row.get("score"),
+                    }
+                    for row in rows[:3]
+                    if row.get("score") is not None
+                ],
             }
             for key, rows in horizons_out.items()
         },
@@ -3943,6 +3959,43 @@ tr[data-open-ticker]:hover { filter: brightness(0.97); }
   font-weight: 600;
 }
 .stovall-panels .kv { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 2px 0; font-family: "JetBrains Mono", Consolas, monospace; }
+.rot-verdict {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 8px 0 12px;
+}
+.rot-verdict .pane {
+  border: 1px solid var(--rule);
+  padding: 10px 12px;
+  background: var(--paper);
+}
+.rot-verdict .pane.focus { border-color: rgba(27,107,58,0.45); background: rgba(27,107,58,0.08); }
+.rot-verdict .pane.avoid { border-color: rgba(166,38,38,0.4); background: rgba(166,38,38,0.07); }
+.rot-verdict .pane.rate { border-color: rgba(25,118,210,0.4); background: rgba(25,118,210,0.07); }
+.rot-verdict .k {
+  font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px;
+}
+.rot-verdict .v { font-size: 13px; line-height: 1.4; }
+.rot-verdict .tickers { margin-top: 6px; font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; }
+.rot-verdict .meta-line { margin-top: 6px; font-size: 12px; color: var(--muted); }
+#sectorRotationModes, #sectorRotationHorizon { margin: 8px 0 10px; }
+.leader-link {
+  border: 0; background: transparent; color: #1a4f8b; cursor: pointer;
+  font: inherit; font-family: "JetBrains Mono", Consolas, monospace; padding: 0 1px;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.leader-link:hover { color: #0b2e52; }
+.strength-cell { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.strength-bar {
+  display: inline-block; height: 8px; min-width: 2px; max-width: 72px; border-radius: 2px;
+  background: #1b6b3a;
+}
+.strength-bar.neg { background: #a62626; }
+tr.radar-focus { outline: 2px solid #c45c26; outline-offset: -2px; background: rgba(196, 92, 38, 0.12); }
+@media (max-width: 900px) {
+  .rot-verdict { grid-template-columns: 1fr; }
+}
 .sig-buyplus, .sig-buy { color: #1b6b3a; font-weight: 700; }
 .sig-sell, .sig-sellplus { color: #a62626; font-weight: 700; }
 .sig-hold { color: var(--muted); }
@@ -4646,49 +4699,44 @@ __SVG_LUPA_CSS__
 </section>
 
 <section class="panel" id="tab-fractions">
-  <div class="board">
-    <h2>Sector Rotation MOEX · Стовалл + RUSFAR</h2>
-    <p class="hint">Прежняя логика терминала: фаза денежного цикла по RUSFAR (2-летний коридор ISS) и Score Стовалла по 9 отраслям. Горизонт: Тактика 20/10 · Цикл 60/30 · Долгосрок 120/60.</p>
-    <div id="stovallCycle" class="stovall-cycle"></div>
-    <div id="stovallHorizon" class="modes" style="margin:10px 0 8px">
+  <div class="board" id="sectorRotationBoard">
+    <h2>SR MOEX · Сектора</h2>
+    <p class="hint">Единый вердикт ротации + одна таблица секторов. Режим по умолчанию — SR MOEX v1.0 (Pine, 10 секторов); Стовалл — 9 отраслей. Клик по тикеру лидеров → вкладка P/S (Радар акций).</p>
+    <div class="rot-verdict" id="rotationVerdict"></div>
+    <div id="sectorRotationCycle" class="stovall-cycle"></div>
+    <div class="modes" id="sectorRotationModes">
+      <button type="button" data-rot-model="sr_moex" class="active">SR MOEX v1.0 (Pine)</button>
+      <button type="button" data-rot-model="stovall">Классика Стовалла</button>
+    </div>
+    <div class="modes" id="sectorRotationHorizon">
       <button type="button" data-horizon="tactical">Тактика 20/10</button>
       <button type="button" data-horizon="cycle" class="active">Цикл 60/30</button>
       <button type="button" data-horizon="long">Долгосрок 120/60</button>
+      <button type="button" data-horizon="invest" data-sr-only="1">Инвест 252/126</button>
     </div>
-    <div class="scroll"><table class="grid" id="stovallTable"></table></div>
-    <p class="hint" id="stovallNote"></p>
-  </div>
-  <div class="board">
-    <h2>Ротация секторов · SR MOEX v1.0 (Pine)</h2>
-    <p class="hint">Новая стратегия по TradingView-скрипту: 10 секторов, 4 режима, авто-фаза, мониторинг RUSFAR. Бенчмарк RS — IMOEX (ISS-аналог IRUS). Не заменяет блок Стовалла выше.</p>
-    <div id="srMoexVerdict" class="stovall-verdict"></div>
-    <div id="srMoexCycle" class="stovall-cycle"></div>
-    <div class="stovall-panels">
-      <div class="board-mini">
-        <h3>Мониторинг ставки</h3>
-        <div id="srMoexRate"></div>
-      </div>
-      <div class="board-mini">
-        <h3>История ставки / кривая</h3>
-        <div id="srMoexCurve"></div>
-      </div>
-    </div>
-    <div id="srMoexHorizon" class="modes" style="margin:10px 0 8px">
-      <button type="button" data-horizon="tactical">Тактика 20/10</button>
-      <button type="button" data-horizon="cycle" class="active">Цикл 60/30</button>
-      <button type="button" data-horizon="long">Долгосрок 120/60</button>
-      <button type="button" data-horizon="invest">Инвест 252/126</button>
-    </div>
-    <div class="scroll"><table class="grid" id="srMoexTable"></table></div>
-    <p class="hint" id="srMoexNote"></p>
+    <div class="scroll"><table class="grid" id="sectorRotationTable"></table></div>
+    <p class="hint" id="sectorRotationNote"></p>
+    <!-- legacy anchors kept for any external hooks -->
+    <div id="stovallCycle" hidden></div>
+    <div id="stovallTable" hidden></div>
+    <div id="stovallNote" hidden></div>
+    <div id="stovallHorizon" hidden></div>
+    <div id="srMoexVerdict" hidden></div>
+    <div id="srMoexCycle" hidden></div>
+    <div id="srMoexRate" hidden></div>
+    <div id="srMoexCurve" hidden></div>
+    <div id="srMoexTable" hidden></div>
+    <div id="srMoexNote" hidden></div>
+    <div id="srMoexHorizon" hidden></div>
   </div>
   <div class="board">
     <h2>Межрыночные дроби · 5 и 20 сессий</h2>
-    <p class="hint">Направление по закрытиям из <span class="mono">indices_daily</span> / снимок <span class="mono">macro_ofz_latest.md</span>.</p>
+    <p class="hint">Направление по закрытиям. Бары — сила 20с (зелёный плюс / красный минус).</p>
     <div class="scroll"><table class="grid" id="fracTable"></table></div>
   </div>
   <div class="board">
     <h2>Рейтинг отраслей по избытку к IMOEX</h2>
+    <p class="hint">Дневной избыток к IMOEX с компактным баром силы.</p>
     <div class="scroll"><table class="grid" id="sectorTable"></table></div>
   </div>
 </section>
@@ -5484,6 +5532,31 @@ function openCandlesTicker(ticker, group) {
   return true;
 }
 window.openCandlesTicker = openCandlesTicker;
+
+const LEADER_TICKER_ALIASES = { TCSG: "T", X5: "FIVE", SNGS: "SURG", YNDX: "YDEX" };
+let stockRadarFocusTicker = "";
+function canonLeaderTicker(raw) {
+  const t = normalizeOpenTicker(raw);
+  return LEADER_TICKER_ALIASES[t] || t;
+}
+function openPsRadarTicker(ticker) {
+  const t = canonLeaderTicker(ticker);
+  if (!t) return false;
+  stockRadarFocusTicker = t;
+  stockRadarMode = "all";
+  openTabByName("ps");
+  if (typeof renderPsTable === "function") renderPsTable();
+  const board = document.getElementById("stockRadarBoard") || document.getElementById("psTable");
+  if (board) board.scrollIntoView({ behavior: "smooth", block: "start" });
+  // Если бумаги нет в скринере — откроем свечи.
+  const inScreener = (DATA.ps_screener || []).some((row) => {
+    const raw = row.tickers || row.ticker || "";
+    return normalizeOpenTicker(raw) === t || String(row.ticker || "").toUpperCase() === t;
+  });
+  if (!inScreener) openCandlesTicker(t, "equities");
+  return true;
+}
+window.openPsRadarTicker = openPsRadarTicker;
 function wireHelpButtons() {
   if (document.documentElement.dataset.helpWired === "1") return;
   document.documentElement.dataset.helpWired = "1";
@@ -10732,10 +10805,12 @@ function renderPsTable() {
       grade,
     });
 
+    const focused = stockRadarFocusTicker && ticker === stockRadarFocusTicker;
     const cls = [
       spike ? "spike" : "",
       strong ? "rs-strong" : "",
       signal.key === "idea" ? "radar-idea" : "",
+      focused ? "radar-focus" : "",
     ].filter(Boolean).join(" ");
 
     const starOn = watch.has(ticker);
@@ -10796,6 +10871,12 @@ function renderPsTable() {
   const table = document.getElementById("psTable");
   if (!table) return;
   table.innerHTML = head + (body || `<tr><td colspan="19">Нет строк радара</td></tr>`);
+  if (stockRadarFocusTicker) {
+    const focusRow = table.querySelector(`tr[data-open-ticker="${stockRadarFocusTicker}"]`);
+    if (focusRow) {
+      requestAnimationFrame(() => focusRow.scrollIntoView({ behavior: "smooth", block: "center" }));
+    }
+  }
   if (!table.dataset.radarWired) {
     table.dataset.radarWired = "1";
     table.addEventListener("click", (event) => {
@@ -10824,8 +10905,11 @@ function renderPsTable() {
   }
 }
 
-let stovallHorizon = (DATA.stovall && DATA.stovall.default_horizon) || "cycle";
-let srMoexHorizon = (DATA.sr_moex && DATA.sr_moex.default_horizon) || "cycle";
+let sectorRotationModel = "sr_moex";
+let sectorRotationHorizon = ((DATA.sr_moex && DATA.sr_moex.default_horizon) || "cycle");
+// legacy aliases used by older hooks
+let stovallHorizon = sectorRotationHorizon === "invest" ? "cycle" : sectorRotationHorizon;
+let srMoexHorizon = sectorRotationHorizon;
 
 function sigClass(signal) {
   const s = String(signal || "");
@@ -10836,146 +10920,225 @@ function sigClass(signal) {
   return "sig-hold";
 }
 
-function renderStovall() {
-  const pack = (DATA && DATA.stovall && typeof DATA.stovall === "object") ? DATA.stovall : null;
-  const cycleEl = document.getElementById("stovallCycle");
-  const tableEl = document.getElementById("stovallTable");
-  const noteEl = document.getElementById("stovallNote");
-  if (!cycleEl || !tableEl) return;
-  if (!pack || !pack.cycle) {
-    cycleEl.innerHTML = `<p class="hint">Нет данных RUSFAR / отраслей для модели Стовалла.</p>`;
-    tableEl.innerHTML = "";
-    if (noteEl) noteEl.textContent = "";
-    return;
-  }
-  const c = pack.cycle || {};
-  const favored = (c.favored || []).join(", ") || "—";
-  const posPct = c.cycle_pos == null ? "нет" : (100 * c.cycle_pos).toFixed(0) + "%";
-  const dirCls = c.delta_dir === "СНИЖЕНИЕ" ? "up" : (c.delta_dir === "ПОВЫШЕНИЕ" ? "down" : "flat");
-  cycleEl.innerHTML = `
-    <div class="cell phase"><span class="k">Фаза цикла</span><span class="v">${esc(c.phase || "нет")}</span></div>
-    <div class="cell"><span class="k">RUSFAR</span><span class="v mono">${fmt(c.rate, 2)}% · ${esc(c.asof || "")}</span></div>
-    <div class="cell"><span class="k">cycle_pos (2г)</span><span class="v mono">${esc(posPct)} · [${fmt(c.corridor_low, 2)}; ${fmt(c.corridor_high, 2)}]</span></div>
-    <div class="cell"><span class="k">Δ 60 сессий</span><span class="v mono ${dirCls}">${fmt(c.delta_60, 2)} п.п. · ${esc(c.delta_dir || "")}</span></div>
-    <div class="cell"><span class="k">Макро-бонус фазы</span><span class="v">${esc(favored)}</span></div>`;
-  const horizons = (pack.horizons && typeof pack.horizons === "object") ? pack.horizons : {};
-  const horizon = horizons[stovallHorizon] || horizons.cycle || { rows: [], label: "" };
-  document.querySelectorAll("#stovallHorizon button").forEach((btn) => {
-    btn.classList.toggle("active", btn.getAttribute("data-horizon") === stovallHorizon);
-  });
-  const head = `<tr><th>#</th><th>Сектор</th><th>Код</th><th class="num">Score</th><th class="num">Z(RS)</th><th class="num">Z(Mom)</th><th class="num">Z(Acc)</th><th class="num">RS %</th><th class="num">Mom %</th><th>Макро-бонус</th></tr>`;
-  const body = (horizon.rows || []).map((row) => {
-    const boost = row.macro_boost ? "macro-boost" : "";
-    const scoreCls = row.score == null ? "flat" : (row.score >= 0 ? "up" : "down");
-    return `<tr class="${boost}"><td>${esc(row.rank)}</td><td>${esc(row.title)}</td><td>${esc(row.code)}</td><td class="num ${scoreCls}"><strong>${fmt(row.score, 2)}</strong></td><td class="num">${fmt(row.z_rs, 2)}</td><td class="num">${fmt(row.z_momentum, 2)}</td><td class="num">${fmt(row.z_acceleration, 2)}</td><td class="num ${clsPct(row.rs)}">${fmt(row.rs, 2)}</td><td class="num ${clsPct(row.momentum)}">${fmt(row.momentum, 2)}</td><td>${esc(row.boost_note)}</td></tr>`;
-  }).join("");
-  tableEl.innerHTML = head + (body || `<tr><td colspan="10">Нет строк рейтинга</td></tr>`);
-  if (noteEl) noteEl.textContent = `${pack.model || ""} · горизонт ${horizon.label || stovallHorizon}. ${pack.note || ""} Сектора с макро-бонусом отмечены синей полосой.`;
+function strengthBar(value, scale) {
+  if (value == null || !Number.isFinite(Number(value))) return "";
+  const v = Number(value);
+  const max = Math.max(scale || 5, 0.01);
+  const pct = Math.min(100, Math.abs(v) / max * 100);
+  const cls = v < 0 ? "strength-bar neg" : "strength-bar";
+  return `<span class="${cls}" style="width:${pct.toFixed(0)}%"></span>`;
 }
 
-function renderSrMoex() {
-  const pack = (DATA && DATA.sr_moex && typeof DATA.sr_moex === "object") ? DATA.sr_moex : null;
-  const cycleEl = document.getElementById("srMoexCycle");
-  const tableEl = document.getElementById("srMoexTable");
-  const noteEl = document.getElementById("srMoexNote");
-  const verdictEl = document.getElementById("srMoexVerdict");
-  const rateEl = document.getElementById("srMoexRate");
-  const curveEl = document.getElementById("srMoexCurve");
-  if (!cycleEl || !tableEl) return;
+function leaderLinksHtml(raw) {
+  const parts = String(raw || "").split(/[\/,|;]+/).map((p) => p.trim()).filter(Boolean);
+  if (!parts.length) return "—";
+  return parts.map((p) => {
+    const canon = canonLeaderTicker(p);
+    return `<button type="button" class="leader-link" data-ps-ticker="${esc(canon)}" title="Открыть в Радаре акций ${esc(canon)}">${esc(p)}</button>`;
+  }).join(" · ");
+}
+
+function sectorExcessMap() {
+  const out = {};
+  (DATA.sectors || []).forEach((row) => {
+    if (row && row.code) out[row.code] = row.excess;
+  });
+  return out;
+}
+
+function activeRotationPack() {
+  if (sectorRotationModel === "stovall") {
+    return (DATA && DATA.stovall && typeof DATA.stovall === "object") ? DATA.stovall : null;
+  }
+  return (DATA && DATA.sr_moex && typeof DATA.sr_moex === "object") ? DATA.sr_moex : null;
+}
+
+function renderRotationVerdict(pack, horizon) {
+  const host = document.getElementById("rotationVerdict");
+  if (!host) return;
   if (!pack || !pack.cycle) {
-    cycleEl.innerHTML = `<p class="hint">Нет данных для стратегии SR MOEX v1.0.</p>`;
-    tableEl.innerHTML = "";
-    if (noteEl) noteEl.textContent = "";
-    if (verdictEl) verdictEl.innerHTML = "";
-    if (rateEl) rateEl.innerHTML = "";
-    if (curveEl) curveEl.innerHTML = "";
+    host.innerHTML = `<div class="pane"><div class="k">Вердикт</div><div class="v">Нет данных ротации</div></div>`;
     return;
   }
   const c = pack.cycle || {};
+  const rows = (horizon && horizon.rows) || [];
+  const excess = sectorExcessMap();
+  const buyRows = rows
+    .filter((r) => r && r.score != null)
+    .filter((r) => (excess[r.code] == null ? true : Number(excess[r.code]) > 0) || (r.signal || "").startsWith("BUY"))
+    .slice(0, 3);
+  // Фокус: топ по score с положительным избытком, иначе просто топ-3 BUY/score
+  let focus = rows.filter((r) => r && r.score != null && excess[r.code] != null && Number(excess[r.code]) > 0).slice(0, 3);
+  if (!focus.length) focus = buyRows.length ? buyRows : rows.filter((r) => r && r.score != null).slice(0, 3);
+  const weak = [...rows].filter((r) => r && r.score != null).slice(-3).reverse();
+  const dir = c.delta_dir || "";
+  const dirWord = dir === "СНИЖЕНИЕ" ? "снижение" : dir === "ПОВЫШЕНИЕ" ? "повышение" : (dir === "ПЛАТО" ? "плато" : String(dir || "—").toLowerCase());
+  const favored = (c.favored || []).slice(0, 4).join(", ") || "—";
+  const rateLine = `RUSFAR ${fmt(c.rate, 2)}% · ${dirWord}` +
+    (c.delta_60 != null ? ` (Δ60 ${fmt(c.delta_60, 2)} п.п.)` : "") +
+    `. Фаза «${c.phase || "—"}»: выигрывают ${favored}.`;
+  const focusHtml = focus.length
+    ? focus.map((r) => `${esc(r.title)} <span class="meta">${esc(r.alias || r.code)}</span>`).join("<br>")
+    : "—";
+  const focusTickers = focus.map((r) => leaderLinksHtml(r.top_stocks || "")).join("<br>");
+  const weakHtml = weak.length
+    ? weak.map((r) => `${esc(r.title)} <span class="meta">${esc(r.signal || "")}</span>`).join("<br>")
+    : "—";
+  host.innerHTML = `
+    <div class="pane focus">
+      <div class="k">🟢 Фокус на покупку</div>
+      <div class="v">${focusHtml}</div>
+      <div class="tickers">${focusTickers || ""}</div>
+    </div>
+    <div class="pane avoid">
+      <div class="k">🔴 Слабые / Избегать</div>
+      <div class="v">${weakHtml}</div>
+    </div>
+    <div class="pane rate">
+      <div class="k">RUSFAR · ставка</div>
+      <div class="v">${esc(rateLine)}</div>
+      <div class="meta-line">${esc(c.recommendation || "")}</div>
+    </div>`;
+  if (!host.dataset.leaderWired) {
+    host.dataset.leaderWired = "1";
+    host.addEventListener("click", (event) => {
+      const hit = event.target.closest("[data-ps-ticker]");
+      if (!hit || !host.contains(hit)) return;
+      event.preventDefault();
+      openPsRadarTicker(hit.getAttribute("data-ps-ticker"));
+    });
+  }
+}
+
+function renderSectorRotation() {
+  const pack = activeRotationPack();
+  const cycleEl = document.getElementById("sectorRotationCycle");
+  const tableEl = document.getElementById("sectorRotationTable");
+  const noteEl = document.getElementById("sectorRotationNote");
+  if (!cycleEl || !tableEl) return;
+
+  document.querySelectorAll("#sectorRotationModes button").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-rot-model") === sectorRotationModel);
+  });
+  document.querySelectorAll("#sectorRotationHorizon button").forEach((btn) => {
+    const srOnly = btn.getAttribute("data-sr-only") === "1";
+    btn.hidden = srOnly && sectorRotationModel !== "sr_moex";
+    btn.classList.toggle("active", btn.getAttribute("data-horizon") === sectorRotationHorizon);
+  });
+  if (sectorRotationModel === "stovall" && sectorRotationHorizon === "invest") {
+    sectorRotationHorizon = "cycle";
+  }
+
+  if (!pack || !pack.cycle) {
+    cycleEl.innerHTML = `<p class="hint">Нет данных ротации секторов.</p>`;
+    tableEl.innerHTML = "";
+    renderRotationVerdict(null, null);
+    if (noteEl) noteEl.textContent = "";
+    return;
+  }
+
+  const c = pack.cycle || {};
   const horizons = (pack.horizons && typeof pack.horizons === "object") ? pack.horizons : {};
-  const horizon = horizons[srMoexHorizon] || horizons.cycle || { rows: [], label: "", top3: [] };
+  const horizon = horizons[sectorRotationHorizon] || horizons.cycle || { rows: [], label: "" };
   const favored = (c.favored || []).join(", ") || "—";
   const posPct = c.cycle_pos == null ? "нет" : (100 * c.cycle_pos).toFixed(0) + "%";
   const dirCls = c.delta_dir === "СНИЖЕНИЕ" ? "up" : (c.delta_dir === "ПОВЫШЕНИЕ" ? "down" : "flat");
-  const top3 = (horizon.top3 || []).map((row) => `${esc(row.title)} (${esc(row.top_stocks)})`).join(", ") || "—";
-  if (verdictEl) {
-    verdictEl.innerHTML = `
-      <div class="meta">ВЕРДИКТ · ${esc(pack.model || "SR MOEX v1.0")}</div>
-      <div class="phase-line">ФАЗА: ${esc(c.phase || "нет")}</div>
-      <div class="reco">${esc(c.recommendation || "")}</div>
-      <div class="top3">ТОП-3 BUY: ${top3}</div>`;
-  }
   cycleEl.innerHTML = `
     <div class="cell phase"><span class="k">Фаза цикла</span><span class="v">${esc(c.phase || "нет")}</span></div>
     <div class="cell"><span class="k">RUSFAR</span><span class="v mono">${fmt(c.rate, 2)}% · ${esc(c.asof || "")}</span></div>
-    <div class="cell"><span class="k">cycle_pos</span><span class="v mono">${esc(posPct)} · min3г ${fmt(c.rate_min_3y, 2)} / max2г ${fmt(c.rate_max_2y, 2)}</span></div>
-    <div class="cell"><span class="k">Δ 60 сессий</span><span class="v mono ${dirCls}">${fmt(c.delta_60, 2)} п.п. (${fmt(c.delta_pct_60, 1)}%) · ${esc(c.delta_dir || "")}</span></div>
+    <div class="cell"><span class="k">cycle_pos</span><span class="v mono">${esc(posPct)}</span></div>
+    <div class="cell"><span class="k">Δ 60 сессий</span><span class="v mono ${dirCls}">${fmt(c.delta_60, 2)} п.п. · ${esc(c.delta_dir || "")}</span></div>
     <div class="cell"><span class="k">Макро-бонус фазы</span><span class="v">${esc(favored)}</span></div>`;
-  if (rateEl) {
-    rateEl.innerHTML = `
-      <div class="kv"><span>RUSFAR сейчас</span><span>${fmt(c.rate, 2)}%</span></div>
-      <div class="kv"><span>60 дней назад</span><span>${fmt(c.rate_60d, 2)}%</span></div>
-      <div class="kv"><span>Изменение</span><span class="${dirCls}">${fmt(c.delta_60, 2)} п.п. (${fmt(c.delta_pct_60, 1)}%)</span></div>
-      <div class="kv"><span>Пик 2 года</span><span>${fmt(c.rate_max_2y, 2)}%</span></div>
-      <div class="kv"><span>Дно 3 года</span><span>${fmt(c.rate_min_3y, 2)}%</span></div>
-      <div class="kv"><span>Направление</span><span class="${dirCls}">${esc(c.delta_dir || "")}</span></div>`;
-  }
-  const curve = c.curve || {};
-  if (curveEl) {
-    curveEl.innerHTML = `
-      <div class="kv"><span>Сейчас</span><span>${fmt(curve.now, 2)}%</span></div>
-      <div class="kv"><span>1 мес назад</span><span>${fmt(curve.m1, 2)}%</span></div>
-      <div class="kv"><span>3 мес назад</span><span>${fmt(curve.m3, 2)}%</span></div>
-      <div class="kv"><span>Тренд</span><span>${esc(curve.shape || "—")}</span></div>
-      <div class="kv"><span>Сигнал</span><span>${esc(curve.signal || "—")}</span></div>`;
-  }
-  document.querySelectorAll("#srMoexHorizon button").forEach((btn) => {
-    btn.classList.toggle("active", btn.getAttribute("data-horizon") === srMoexHorizon);
-  });
-  const head = `<tr><th>#</th><th>Сектор</th><th>Тикер</th><th class="num">Score</th><th>Сигнал</th><th>Акции</th><th class="num">Z(RS)</th><th class="num">Z(Mom)</th><th class="num">Z(Acc)</th><th class="num">RS %</th><th class="num">Mom %</th><th>Макро</th></tr>`;
+
+  renderRotationVerdict(pack, horizon);
+
+  const excess = sectorExcessMap();
+  const head = `<tr>
+    <th>#</th><th>Сектор</th><th>Тикер</th>
+    <th class="num">Score</th><th>Сигнал</th><th>Лидеры</th>
+    <th class="num">RS %</th><th class="num">Избыток к IMOEX</th>
+  </tr>`;
   const body = (horizon.rows || []).map((row) => {
     const boost = row.macro_boost ? "macro-boost" : "";
     const stale = row.stale ? "stale-row" : "";
     const scoreCls = row.score == null ? "flat" : (row.score >= 0 ? "up" : "down");
-    return `<tr class="${boost} ${stale}"><td>${esc(row.rank)}</td><td>${esc(row.title)}</td><td>${esc(row.alias || row.code)}</td><td class="num ${scoreCls}"><strong>${fmt(row.score, 2)}</strong></td><td class="${sigClass(row.signal)}">${esc(row.signal)}</td><td>${esc(row.top_stocks || "")}</td><td class="num">${fmt(row.z_rs, 2)}</td><td class="num">${fmt(row.z_momentum, 2)}</td><td class="num">${fmt(row.z_acceleration, 2)}</td><td class="num ${clsPct(row.rs)}">${fmt(row.rs, 2)}</td><td class="num ${clsPct(row.momentum)}">${fmt(row.momentum, 2)}</td><td>${esc(row.boost_note)}</td></tr>`;
+    const tip = [
+      `Z(RS) ${row.z_rs == null ? "—" : Number(row.z_rs).toFixed(2)}`,
+      `Z(Mom) ${row.z_momentum == null ? "—" : Number(row.z_momentum).toFixed(2)}`,
+      `Z(Acc) ${row.z_acceleration == null ? "—" : Number(row.z_acceleration).toFixed(2)}`,
+      row.boost_note || "",
+    ].filter(Boolean).join(" · ");
+    const ex = excess[row.code];
+    const signal = row.signal || "HOLD";
+    return `<tr class="${boost} ${stale}">
+      <td>${esc(row.rank)}</td>
+      <td>${esc(row.title)}</td>
+      <td>${esc(row.alias || row.code)}</td>
+      <td class="num ${scoreCls}" title="${esc(tip)}"><strong>${fmt(row.score, 2)}</strong></td>
+      <td class="${sigClass(signal)}">${esc(signal)}</td>
+      <td>${leaderLinksHtml(row.top_stocks || "")}</td>
+      <td class="num ${clsPct(row.rs)}">${fmt(row.rs, 2)}</td>
+      <td class="num ${clsPct(ex)}"><span class="strength-cell">${fmt(ex, 2)}${strengthBar(ex, 2)}</span></td>
+    </tr>`;
   }).join("");
-  tableEl.innerHTML = head + (body || `<tr><td colspan="12">Нет строк рейтинга</td></tr>`);
-  if (noteEl) {
-    noteEl.textContent = `${pack.model || ""} · горизонт ${horizon.label || srMoexHorizon} · RS=${horizon.rs || "?"}д / MOM=${horizon.mom || "?"}д / ACC=${horizon.accel || "?"}д / Z=${horizon.zs || "?"}д. ${pack.note || ""}`;
+  tableEl.innerHTML = head + (body || `<tr><td colspan="8">Нет строк рейтинга</td></tr>`);
+
+  if (!tableEl.dataset.leaderWired) {
+    tableEl.dataset.leaderWired = "1";
+    tableEl.addEventListener("click", (event) => {
+      const hit = event.target.closest("[data-ps-ticker]");
+      if (!hit || !tableEl.contains(hit)) return;
+      event.preventDefault();
+      openPsRadarTicker(hit.getAttribute("data-ps-ticker"));
+    });
   }
+
+  if (noteEl) {
+    const modelName = sectorRotationModel === "stovall" ? (pack.model || "Стовалл") : (pack.model || "SR MOEX v1.0");
+    noteEl.textContent = `${modelName} · горизонт ${horizon.label || sectorRotationHorizon}. Наведите на Score — Z(RS)/Z(Mom)/Z(Acc). ${pack.note || ""}`;
+  }
+
+  // keep legacy vars in sync
+  stovallHorizon = sectorRotationHorizon === "invest" ? "cycle" : sectorRotationHorizon;
+  srMoexHorizon = sectorRotationHorizon;
 }
 
-const stovallHorizonEl = document.getElementById("stovallHorizon");
-if (stovallHorizonEl) stovallHorizonEl.addEventListener("click", (event) => {
-  const btn = event.target.closest("button[data-horizon]");
+function renderStovall() { renderSectorRotation(); }
+function renderSrMoex() { renderSectorRotation(); }
+
+const sectorRotationModesEl = document.getElementById("sectorRotationModes");
+if (sectorRotationModesEl) sectorRotationModesEl.addEventListener("click", (event) => {
+  const btn = event.target.closest("button[data-rot-model]");
   if (!btn) return;
-  stovallHorizon = btn.getAttribute("data-horizon") || "cycle";
-  safeRun("renderStovall:horizon", renderStovall);
+  sectorRotationModel = btn.getAttribute("data-rot-model") || "sr_moex";
+  if (sectorRotationModel === "stovall" && sectorRotationHorizon === "invest") sectorRotationHorizon = "cycle";
+  safeRun("renderSectorRotation:model", renderSectorRotation);
 });
 
-const srMoexHorizonEl = document.getElementById("srMoexHorizon");
-if (srMoexHorizonEl) srMoexHorizonEl.addEventListener("click", (event) => {
+const sectorRotationHorizonEl = document.getElementById("sectorRotationHorizon");
+if (sectorRotationHorizonEl) sectorRotationHorizonEl.addEventListener("click", (event) => {
   const btn = event.target.closest("button[data-horizon]");
-  if (!btn) return;
-  srMoexHorizon = btn.getAttribute("data-horizon") || "cycle";
-  safeRun("renderSrMoex:horizon", renderSrMoex);
+  if (!btn || btn.hidden) return;
+  sectorRotationHorizon = btn.getAttribute("data-horizon") || "cycle";
+  safeRun("renderSectorRotation:horizon", renderSectorRotation);
 });
 
 function renderFractions() {
-  renderStovall();
-  renderSrMoex();
+  renderSectorRotation();
   const rows = DATA.fractions || [];
   const head = `<tr><th>Дробь</th><th>5 сессий</th><th>20 сессий</th><th class="num">5с %</th><th class="num">20с %</th></tr>`;
   const body = rows.map((row) => (
-    `<tr><td>${esc(row.label)}</td><td><span class="frac ${clsPct(row.ret5)}">${esc(row.dir5)}</span></td><td><span class="frac ${clsPct(row.ret20)}">${esc(row.dir20)}</span></td><td class="num ${clsPct(row.ret5)}">${fmt(row.ret5, 2)}</td><td class="num ${clsPct(row.ret20)}">${fmt(row.ret20, 2)}</td></tr>`
+    `<tr><td>${esc(row.label)}</td><td><span class="frac ${clsPct(row.ret5)}">${esc(row.dir5)}</span></td><td><span class="frac ${clsPct(row.ret20)}">${esc(row.dir20)}</span></td><td class="num ${clsPct(row.ret5)}"><span class="strength-cell">${fmt(row.ret5, 2)}${strengthBar(row.ret5, 4)}</span></td><td class="num ${clsPct(row.ret20)}"><span class="strength-cell">${fmt(row.ret20, 2)}${strengthBar(row.ret20, 6)}</span></td></tr>`
   )).join("");
-  document.getElementById("fracTable").innerHTML = head + body;
+  const fracTable = document.getElementById("fracTable");
+  if (fracTable) fracTable.innerHTML = head + body;
   const sectors = DATA.sectors || [];
   const shead = `<tr><th>#</th><th>Отрасль</th><th>Индекс</th><th class="num">Close</th><th class="num">День %</th><th class="num">Избыток к IMOEX</th></tr>`;
   const sbody = sectors.map((row, i) => (
-    `<tr><td>${i + 1}</td><td>${esc(row.title)}</td><td>${esc(row.code)}</td><td class="num">${fmt(row.close, 2)}</td><td class="num ${clsPct(row.day_pct)}">${fmtPct(row.day_pct)}</td><td class="num ${clsPct(row.excess)}">${fmt(row.excess, 2)}</td></tr>`
+    `<tr><td>${i + 1}</td><td>${esc(row.title)}</td><td>${esc(row.code)}</td><td class="num">${fmt(row.close, 2)}</td><td class="num ${clsPct(row.day_pct)}">${fmtPct(row.day_pct)}</td><td class="num ${clsPct(row.excess)}"><span class="strength-cell">${fmt(row.excess, 2)}${strengthBar(row.excess, 2)}</span></td></tr>`
   )).join("");
-  document.getElementById("sectorTable").innerHTML = shead + sbody;
+  const sectorTable = document.getElementById("sectorTable");
+  if (sectorTable) sectorTable.innerHTML = shead + sbody;
 }
 
 function renderDiff() {
