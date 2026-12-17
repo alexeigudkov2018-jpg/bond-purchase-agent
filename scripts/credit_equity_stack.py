@@ -945,11 +945,37 @@ def build_credit_equity_payload() -> dict[str, Any]:
         f"То же для «нормального» корпората (не junk)."
     )
 
+    eq_verdict = (
+        f"Вывод: IMOEX {'над' if imoex_above else 'под'} SMA200 — "
+        + ("акции в сильном режиме" if imoex_above else "акции в слабом режиме")
+    )
+    if hy_wide:
+        hy_verdict = f"Вывод: HY-прокси расширяется ({hy_slope:+.1f}%/{LOOKBACK_TREND}д) — стресс в ВДО"
+    elif hy_narrow:
+        hy_verdict = f"Вывод: HY-прокси сужается ({hy_slope:+.1f}%/{LOOKBACK_TREND}д) — уверенность в ВДО"
+    else:
+        hy_verdict = (
+            f"Вывод: HY-прокси в боковике"
+            + (f" ({hy_slope:+.1f}%/{LOOKBACK_TREND}д)" if hy_slope is not None else "")
+            + " — без явного сигнала"
+        )
+    if ig_wide:
+        ig_verdict = f"Вывод: IG-прокси расширяется ({ig_slope:+.1f}%/{LOOKBACK_TREND}д) — давление на качественный корп"
+    elif ig_narrow:
+        ig_verdict = f"Вывод: IG-прокси сужается ({ig_slope:+.1f}%/{LOOKBACK_TREND}д) — IG держится"
+    else:
+        ig_verdict = (
+            f"Вывод: IG-прокси в боковике"
+            + (f" ({ig_slope:+.1f}%/{LOOKBACK_TREND}д)" if ig_slope is not None else "")
+            + " — без явного сигнала"
+        )
+
     charts = [
         {
             "id": "imoex",
             "title": "1) IMOEX",
             "svg": svg_eq,
+            "verdict": eq_verdict,
             "plain": plain_eq,
             "conclusion": snapshot[0]["phase"],
             "look": eq_look,
@@ -960,6 +986,7 @@ def build_credit_equity_payload() -> dict[str, Any]:
             "id": "hy",
             "title": "2) HY-прокси (ВДО)",
             "svg": svg_hy,
+            "verdict": hy_verdict,
             "plain": plain_hy,
             "conclusion": snapshot[1]["phase"],
             "look": hy_look,
@@ -970,6 +997,7 @@ def build_credit_equity_payload() -> dict[str, Any]:
             "id": "ig",
             "title": "3) IG-прокси (качественный корп)",
             "svg": svg_ig,
+            "verdict": ig_verdict,
             "plain": plain_ig,
             "conclusion": snapshot[2]["phase"],
             "look": ig_look,
@@ -978,11 +1006,13 @@ def build_credit_equity_payload() -> dict[str, Any]:
         },
     ]
     if junk:
+        junk_verdict = f"Вывод: {junk['mode_title']} — индикатор ВДО (RUCBHYTR) как JNK"
         charts.append(
             {
                 "id": "junk",
                 "title": junk["title"],
                 "svg": junk["svg"],
+                "verdict": junk_verdict,
                 "plain": junk["plain"],
                 "conclusion": junk["conclusion"],
                 "look": junk["look"],
@@ -1066,6 +1096,7 @@ def write_credit_equity_json(payload: dict[str, Any] | None = None) -> Path:
         {
             "id": c["id"],
             "title": c["title"],
+            "verdict": c.get("verdict"),
             "plain": c["plain"],
             "conclusion": c.get("conclusion"),
             "look": c.get("look"),

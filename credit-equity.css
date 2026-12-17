@@ -86,6 +86,74 @@
   opacity: 0.9;
 }
 
+#tab-credit .ce-verdict-actions {
+  margin-top: 10px;
+}
+
+#tab-credit .ce-bond-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(255, 255, 255, 0.75);
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: var(--ink, #212121);
+  cursor: pointer;
+}
+
+#tab-credit .ce-bond-cta:hover {
+  background: #fff;
+  border-color: #1565c0;
+  color: #1565c0;
+}
+
+#tab-credit .ce-howto {
+  margin: 0;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(0, 0, 0, 0.02);
+  padding: 4px 10px;
+}
+
+#tab-credit .ce-howto--top {
+  margin: 0;
+}
+
+#tab-credit .ce-howto summary {
+  cursor: pointer;
+  list-style: none;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  color: var(--ink, #212121);
+  padding: 4px 0;
+  user-select: none;
+}
+
+#tab-credit .ce-howto summary::-webkit-details-marker {
+  display: none;
+}
+
+#tab-credit .ce-howto summary::before {
+  content: "▸ ";
+  color: var(--muted, #757575);
+}
+
+#tab-credit .ce-howto[open] summary::before {
+  content: "▾ ";
+}
+
+#tab-credit .ce-howto .ce-rules,
+#tab-credit .ce-howto .ce-plain,
+#tab-credit .ce-howto .ce-guide,
+#tab-credit .ce-howto .ce-levels,
+#tab-credit .ce-howto .ce-author-story,
+#tab-credit .ce-howto .ce-junk-story {
+  margin: 8px 0 6px;
+}
+
 #tab-credit .ce-rules {
   margin: 0;
   padding: 10px 12px 10px 28px;
@@ -134,6 +202,21 @@
 
 #tab-credit .ce-snapshot .below {
   color: #c62828;
+}
+
+#tab-credit .ce-snapshot tr.ce-snap-row {
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+#tab-credit .ce-snapshot tr.ce-snap-row:hover,
+#tab-credit .ce-snapshot tr.ce-snap-row:focus {
+  background: rgba(106, 27, 154, 0.08);
+  outline: none;
+}
+
+#tab-credit .ce-snapshot tr.ce-snap-row:focus-visible {
+  box-shadow: inset 0 0 0 2px rgba(106, 27, 154, 0.35);
 }
 
 #tab-credit .ce-chart-block {
@@ -190,6 +273,14 @@
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 12px;
   color: #1565c0;
+}
+
+#tab-credit .ce-verdict-line {
+  margin: 0;
+  padding: 6px 0 2px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink, #212121);
 }
 
 #tab-credit .ce-chart-host {
