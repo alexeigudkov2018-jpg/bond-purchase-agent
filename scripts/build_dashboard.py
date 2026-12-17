@@ -2437,6 +2437,7 @@ def build_payload() -> dict:
     kpi = build_kpi(series, curve, ps_history, extras, bars)
     stovall = build_stovall_rotation(series)
     sr_moex = build_sr_moex_rotation(series)
+    stock_div = build_stock_div_for_dashboard(ps_rows, bars)
     macro_radar = build_macro_radar_payload(series, bars, curve)
     print(
         "macro radar "
@@ -2525,6 +2526,7 @@ def build_payload() -> dict:
         ],
         "ps_history": ps_history,
         "ps_floor": build_ps_floor(ps_rows),
+        "stock_div": stock_div,
         "fractions": build_fractions(series),
         "sectors": build_sectors(series),
         "stovall": stovall,
@@ -3106,6 +3108,8 @@ def build_rrg_payload(
             ),
         }
 
+    from scripts.stock_radar_div import ticker_sector_map
+
     return {
         "universe": "moex_sectors_iss",
         "universes": [
@@ -3119,6 +3123,7 @@ def build_rrg_payload(
         "sectors": [
             {"code": code, "short": short, "title": title} for code, short, title in RRG_SECTORS
         ],
+        "ticker_sector": ticker_sector_map(RRG_SECTOR_STOCKS),
         "dates": dates,
         "closes": closes,
         "coverage": coverage,
@@ -3130,6 +3135,56 @@ def build_rrg_payload(
             "Клик по сектору — RRG акций внутри сектора. Не совет."
         ),
     }
+
+
+def build_stock_div_for_dashboard(ps_rows: list[dict], bars: dict) -> dict:
+    """Див.% для радара акций: ISS soft-fail + справочник forecast."""
+    from scripts.stock_radar_div import build_stock_radar_div
+
+    tickers: list[str] = []
+    for row in ps_rows:
+        for key in (row.get("ticker"), row.get("tickers")):
+            raw = str(key or "")
+            for part in raw.replace(",", " ").split():
+                t = part.strip().upper()
+                if t and t not in tickers:
+                    tickers.append(t)
+    prices: dict[str, float | None] = {}
+    for ticker, series in (bars or {}).items():
+        if not series:
+            continue
+        last = series[-1] if isinstance(series, list) else None
+        close = None
+        if isinstance(last, dict):
+            close = _num(last.get("close"))
+        prices[str(ticker).upper()] = close
+    # Добираем close из prices_daily, если свечей нет.
+    prices_path = CLEAN / "prices_daily.csv"
+    if prices_path.exists():
+        with prices_path.open(encoding="utf-8", newline="") as handle:
+            for row in csv.DictReader(handle):
+                t = str(row.get("ticker") or "").upper()
+                if t not in tickers:
+                    continue
+                if prices.get(t) is not None:
+                    continue
+                close = _num(row.get("close_adj"))
+                if close is None:
+                    close = _num(row.get("close"))
+                prices[t] = close
+    fetch_live = os.environ.get("SKIP_ISS_CANDLES") != "1" and os.environ.get("SKIP_ISS_DIV") != "1"
+    try:
+        pack = build_stock_radar_div(tickers, prices, fetch_live=fetch_live)
+        print(
+            "stock_div "
+            f"n={len(pack.get('items') or {})} "
+            f"live={int(fetch_live)} "
+            f"stats={pack.get('stats')}"
+        )
+        return pack
+    except Exception as exc:  # noqa: BLE001
+        print(f"stock_div soft-fail: {exc}")
+        return {"as_of": "", "items": {}, "stats": {}, "note": f"soft-fail: {exc}"}
 
 
 def build() -> None:
@@ -3861,6 +3916,30 @@ table.grid th { color: var(--muted); font-weight: 600; }
 table.grid td.num, table.grid th.num { text-align: right; }
 tr.spike { background: rgba(166, 38, 38, 0.10); }
 tr.rs-strong { box-shadow: inset 3px 0 0 var(--up); }
+tr.radar-idea { box-shadow: inset 3px 0 0 #c45c26; background: rgba(196, 92, 38, 0.08); }
+.radar-star {
+  border: 0; background: transparent; cursor: pointer; font-size: 16px; line-height: 1;
+  color: var(--muted); padding: 2px 4px;
+}
+.radar-star.on { color: #b8860b; }
+.radar-phase, .radar-sig, .radar-gann, .radar-tech {
+  display: inline-block; font-size: 11px; line-height: 1.2; padding: 2px 6px; border-radius: 3px;
+  font-family: "JetBrains Mono", Consolas, monospace; white-space: nowrap;
+}
+.radar-phase.Lead { background: #1b6b3a; color: #fff; }
+.radar-phase.Improve { background: #2f6fed; color: #fff; }
+.radar-phase.Weaken { background: #b8860b; color: #fff; }
+.radar-phase.Lag { background: #8b1e12; color: #fff; }
+.radar-phase.na { background: rgba(0,0,0,0.08); color: var(--muted); }
+.radar-sig.idea { background: #c45c26; color: #fff; }
+.radar-sig.hold { background: rgba(0,0,0,0.06); color: var(--muted); }
+.radar-gann.support { background: rgba(27,107,58,0.18); color: #1b6b3a; }
+.radar-gann.resist { background: rgba(139,30,18,0.16); color: #8b1e12; }
+.radar-gann.mid { background: rgba(0,0,0,0.05); color: var(--muted); }
+.radar-tech .rsx-low { color: #1b6b3a; font-weight: 600; }
+.radar-tech .rsx-high { color: #8b1e12; font-weight: 600; }
+.radar-div.hot { color: #1b6b3a; font-weight: 600; }
+#stockRadarModes { margin: 8px 0 10px; }
 tr.anomaly { background: rgba(138, 90, 18, 0.12); }
 .loops { display: grid; gap: 8px; }
 .loop {
@@ -4453,9 +4532,15 @@ __SVG_LUPA_CSS__
     <p class="hint">Ряд из <span class="mono">almanac_ps_history.md</span>.</p>
     <div class="chart small" id="psChart"></div>
   </div>
-  <div class="board">
-    <h2>P/S скринер и потоки</h2>
-    <p class="hint">Таблица <span class="mono">data/ps_screener_latest.csv</span>. Подсветка: Volume Spike ≥ 1.8× и RS к IMOEX.</p>
+  <div class="board" id="stockRadarBoard">
+    <h2>Радар акций · P/S скринер</h2>
+    <p class="hint">Сводная панель: див.%, фаза сектора (RRG), SMA200 / Jurik RSX, близость к уровням Ганна, сигнал и ★ watchlist. Клик по строке — свечи. Див.%: ISS 12м или справочник; soft-fail при пустом API.</p>
+    <div class="modes" id="stockRadarModes">
+      <button type="button" data-radar-mode="all" class="active">Все акции</button>
+      <button type="button" data-radar-mode="watch">★ Мои акции</button>
+      <button type="button" data-radar-mode="div">Дивидендные ≥8%</button>
+    </div>
+    <p class="hint" id="stockRadarNote"></p>
     <div class="scroll"><table class="grid" id="psTable"></table></div>
   </div>
 </section>
@@ -5167,6 +5252,7 @@ const DATA = Object.assign({
   ps_screener: [],
   ps_history: [],
   ps_floor: { papers: [] },
+  stock_div: { items: {}, stats: {} },
   fractions: [],
   sectors: [],
   stovall: null,
@@ -10181,29 +10267,318 @@ function bindPsFloor() {
   });
 }
 
+let stockRadarMode = "all";
+const STOCK_RADAR_WATCH_KEY = "stockRadarWatch";
+const STOCK_RADAR_DIV_MIN = 8;
+const RRG_PHASE_RU = { Lead: "Leading", Improve: "Improving", Weaken: "Weakening", Lag: "Lagging" };
+
+function stockRadarWatch() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STOCK_RADAR_WATCH_KEY) || "[]");
+    return Array.isArray(raw) ? raw.map((t) => String(t || "").toUpperCase()).filter(Boolean) : [];
+  } catch (e) {
+    return [];
+  }
+}
+function stockRadarSaveWatch(list) {
+  try { localStorage.setItem(STOCK_RADAR_WATCH_KEY, JSON.stringify(list)); } catch (e) {}
+}
+function stockRadarToggleWatch(ticker) {
+  const key = String(ticker || "").toUpperCase();
+  if (!key) return;
+  const list = stockRadarWatch();
+  const i = list.indexOf(key);
+  if (i >= 0) list.splice(i, 1);
+  else list.push(key);
+  stockRadarSaveWatch(list);
+}
+
+function stockRadarDivRow(ticker) {
+  const pack = (DATA && DATA.stock_div && DATA.stock_div.items) || {};
+  return pack[ticker] || pack[String(ticker || "").toUpperCase()] || null;
+}
+
+function stockRadarSectorCode(ticker) {
+  const map = (DATA.rrg && DATA.rrg.ticker_sector) || {};
+  const t = String(ticker || "").toUpperCase();
+  return map[t] || map[t === "X5" ? "FIVE" : t] || null;
+}
+
+let _radarSectorPhaseCache = null;
+function stockRadarSectorPhases() {
+  if (_radarSectorPhaseCache) return _radarSectorPhaseCache;
+  const out = {};
+  try {
+    const pack = DATA.rrg;
+    if (pack && window.RrgAgent && typeof RrgAgent.scanUniverse === "function") {
+      const scan = RrgAgent.scanUniverse(pack) || {};
+      const rows = scan.rows || scan || [];
+      (Array.isArray(rows) ? rows : []).forEach((r) => {
+        if (!r || !r.code) return;
+        out[r.code] = r.qW || r.qD || r.qM || null;
+      });
+    }
+  } catch (e) {
+    console.error("[dashboard] stockRadarSectorPhases", e);
+  }
+  _radarSectorPhaseCache = out;
+  return out;
+}
+
+function stockRadarTech(ticker) {
+  const bars = ((DATA.candles && DATA.candles.bars) || {})[ticker] || [];
+  if (!bars.length) return { ok: false };
+  const closes = bars.map((b) => (b && b.close != null ? Number(b.close) : null)).filter((v) => v != null && Number.isFinite(v));
+  if (closes.length < 30) return { ok: false };
+  const sma200Arr = typeof sma === "function" ? sma(closes, 200) : [];
+  let sma200 = null;
+  for (let i = sma200Arr.length - 1; i >= 0; i--) {
+    if (sma200Arr[i] != null && Number.isFinite(sma200Arr[i])) { sma200 = sma200Arr[i]; break; }
+  }
+  const last = closes[closes.length - 1];
+  const vsSma = sma200 != null && sma200 > 0 ? ((last / sma200) - 1) * 100 : null;
+  let rsx = null;
+  try {
+    if (typeof computeRsxPack === "function") {
+      const pack = computeRsxPack(bars);
+      rsx = pack && pack.status ? pack.status.value : null;
+    } else if (typeof jurikRsx === "function") {
+      const arr = jurikRsx(closes, 14);
+      for (let i = arr.length - 1; i >= 0; i--) {
+        if (arr[i] != null && Number.isFinite(arr[i])) { rsx = arr[i]; break; }
+      }
+    }
+  } catch (e) {}
+  return { ok: true, last, sma200, vsSma, rsx };
+}
+
+function stockRadarGann(bars) {
+  if (!bars || bars.length < 20) return { label: "—", kind: "mid", distPct: null };
+  try {
+    const pivot = (typeof pickMajorSwings === "function" ? pickMajorSwings(bars, 1)[0] : null)
+      || { price: bars[bars.length - 1].close };
+    const px = Number(bars[bars.length - 1].close);
+    const root = Math.sqrt(Math.max(Number(pivot.price) || px, 1e-9));
+    const steps = [0.125, 0.25, 0.5, 0.75, 1.0];
+    const levels = [];
+    steps.forEach((step) => {
+      levels.push(Math.pow(root + step, 2));
+      levels.push(Math.pow(Math.max(root - step, 0), 2));
+    });
+    let best = null;
+    levels.forEach((lvl) => {
+      if (!Number.isFinite(lvl) || lvl <= 0) return;
+      const distPct = ((px - lvl) / lvl) * 100;
+      const abs = Math.abs(distPct);
+      if (!best || abs < best.abs) best = { lvl, distPct, abs };
+    });
+    if (!best || best.abs > 2.5) return { label: "вне уровней", kind: "mid", distPct: best ? best.distPct : null };
+    if (best.distPct >= 0) return { label: "У поддержки Ганна", kind: "support", distPct: best.distPct };
+    return { label: "Сопротивление Ганна", kind: "resist", distPct: best.distPct };
+  } catch (e) {
+    return { label: "—", kind: "mid", distPct: null };
+  }
+}
+
+function stockRadarSignal(opts) {
+  const nearFloor = opts.verdict === "best";
+  const hiDiv = opts.divYield != null && opts.divYield >= STOCK_RADAR_DIV_MIN;
+  const gannSup = opts.gannKind === "support";
+  const rsxOversold = opts.rsx != null && opts.rsx < 25;
+  if ((nearFloor || hiDiv) && (gannSup || rsxOversold)) {
+    return { key: "idea", label: "🔥 Идея в лонг" };
+  }
+  return { key: "hold", label: "—" };
+}
+
+function parseIssDividendsClient(payload) {
+  if (!payload || typeof payload !== "object") return null;
+  const block = payload.dividends;
+  if (!block || !Array.isArray(block.columns) || !Array.isArray(block.data)) return null;
+  return block.data.map((item) => {
+    const row = {};
+    block.columns.forEach((c, i) => { row[c] = item[i]; });
+    return row;
+  });
+}
+
+async function softRefreshStockDivFromIss() {
+  // Soft-fail: пустой/битый ответ ISS не ломает таблицу.
+  try {
+    const items = (DATA.stock_div && DATA.stock_div.items) || {};
+    const tickers = Object.keys(items).slice(0, 12);
+    if (!tickers.length || typeof fetch !== "function") return;
+    let changed = false;
+    for (const ticker of tickers) {
+      try {
+        const url = `https://iss.moex.com/iss/securities/${encodeURIComponent(ticker)}/dividends.json?iss.meta=off`;
+        const resp = await fetch(url);
+        if (!resp || !resp.ok) continue;
+        const payload = await resp.json();
+        const rows = parseIssDividendsClient(payload);
+        if (!rows) continue; // soft-fail empty/malformed
+        const cutoff = Date.now() - 365 * 864e5;
+        let sum = 0;
+        let hit = 0;
+        rows.forEach((r) => {
+          const d = Date.parse(String(r.registryclosedate || r.record_date || "").slice(0, 10));
+          const v = Number(r.value);
+          if (!Number.isFinite(d) || d < cutoff || !Number.isFinite(v)) return;
+          sum += v;
+          hit += 1;
+        });
+        if (!hit) continue;
+        const price = Number(items[ticker].price);
+        if (!Number.isFinite(price) || price <= 0) continue;
+        items[ticker].trailing_dps = sum;
+        items[ticker].trailing_yield_pct = (sum / price) * 100;
+        items[ticker].div_yield_pct = items[ticker].trailing_yield_pct;
+        items[ticker].source = "iss_12m:client";
+        items[ticker].iss_status = "ok";
+        changed = true;
+      } catch (e) {
+        /* soft-fail per ticker */
+      }
+    }
+    if (changed) renderPsTable();
+  } catch (e) {
+    console.error("[dashboard] softRefreshStockDivFromIss", e);
+  }
+}
+
 function renderPsTable() {
   const rows = DATA.ps_screener || [];
-  const head = `<tr><th>Эмитент</th><th>Тикер</th><th class="num">Вес %</th><th class="num">P/S</th><th class="num">ΔP/S</th><th class="num">Vol spike</th><th class="num">RS IMOEX 20с</th><th>Окно</th></tr>`;
+  const watch = new Set(stockRadarWatch());
+  const phases = stockRadarSectorPhases();
+  const note = document.getElementById("stockRadarNote");
+  const divStats = (DATA.stock_div && DATA.stock_div.stats) || {};
+  if (note) {
+    const nWatch = watch.size;
+    const nDiv = rows.filter((r) => {
+      const t = normalizeOpenTicker(r.tickers || r.ticker || "");
+      const d = stockRadarDivRow(t);
+      return d && d.div_yield_pct != null && d.div_yield_pct >= STOCK_RADAR_DIV_MIN;
+    }).length;
+    note.textContent = `Режим: ${stockRadarMode === "watch" ? "★ Мои" : stockRadarMode === "div" ? "Дивидендные ≥8%" : "Все"} · в watchlist ${nWatch} · див. фишек ${nDiv}` +
+      (divStats.soft_fail ? ` · ISS soft-fail ${divStats.soft_fail}` : "") +
+      (divStats.forecast ? ` · прогноз ${divStats.forecast}` : "");
+  }
+  document.querySelectorAll("#stockRadarModes button").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-radar-mode") === stockRadarMode);
+  });
+
+  const head = `<tr>
+    <th title="Watchlist">★</th>
+    <th>Эмитент</th><th>Тикер</th>
+    <th class="num">Див. %</th>
+    <th>Фаза сектора</th>
+    <th>Техника</th>
+    <th>Ганн</th>
+    <th>Сигнал</th>
+    <th class="num">Вес %</th><th class="num">P/S</th><th class="num">ΔP/S</th>
+    <th class="num">Vol spike</th><th class="num">RS IMOEX 20с</th><th>Окно</th>
+  </tr>`;
+
   const body = rows.map((row) => {
-    const spike = row.volume_spike != null && row.volume_spike >= 1.8;
-    const strong = row.rs_imoex_20 != null && row.rs_imoex_20 > 0;
-    const cls = [spike ? "spike" : "", strong ? "rs-strong" : ""].filter(Boolean).join(" ");
     const raw = row.tickers || row.ticker || "";
     const openTicker = normalizeOpenTicker(raw);
-    const tickerCell = openTicker
-      ? `<button type="button" class="ticker-link" data-open-ticker="${esc(openTicker)}" title="Открыть свечи ${esc(openTicker)}">${esc(raw)}</button>`
+    const ticker = openTicker || String(row.ticker || "").toUpperCase();
+    const div = stockRadarDivRow(ticker);
+    const divYield = div && div.div_yield_pct != null ? Number(div.div_yield_pct) : null;
+    if (stockRadarMode === "watch" && !watch.has(ticker)) return "";
+    if (stockRadarMode === "div" && !(divYield != null && divYield >= STOCK_RADAR_DIV_MIN)) return "";
+
+    const spike = row.volume_spike != null && row.volume_spike >= 1.8;
+    const strong = row.rs_imoex_20 != null && row.rs_imoex_20 > 0;
+    const paper = psFind(ticker);
+    const verdict = psVerdict(paper);
+    const sector = stockRadarSectorCode(ticker);
+    const phase = sector ? phases[sector] : null;
+    const phaseRu = phase ? (RRG_PHASE_RU[phase] || phase) : "—";
+    const tech = stockRadarTech(ticker);
+    const bars = ((DATA.candles && DATA.candles.bars) || {})[ticker] || [];
+    const gann = stockRadarGann(bars);
+    const signal = stockRadarSignal({
+      verdict,
+      divYield,
+      gannKind: gann.kind,
+      rsx: tech.rsx,
+    });
+
+    const cls = [
+      spike ? "spike" : "",
+      strong ? "rs-strong" : "",
+      signal.key === "idea" ? "radar-idea" : "",
+    ].filter(Boolean).join(" ");
+
+    const starOn = watch.has(ticker);
+    const starBtn = ticker
+      ? `<button type="button" class="radar-star${starOn ? " on" : ""}" data-radar-star="${esc(ticker)}" title="Watchlist">★</button>`
+      : "";
+    const tickerCell = ticker
+      ? `<button type="button" class="ticker-link" data-open-ticker="${esc(ticker)}" title="Открыть свечи ${esc(ticker)}">${esc(raw)}</button>`
       : esc(raw);
-    const trAttr = openTicker ? ` data-open-ticker="${esc(openTicker)}" title="Открыть свечи ${esc(openTicker)}"` : "";
-    return `<tr class="${cls}"${trAttr}><td>${esc(row.issuer)}</td><td>${tickerCell}</td><td class="num">${fmt(row.weight_pct, 2)}</td><td class="num">${fmt(row.ps, 3)}</td><td class="num ${clsPct(row.delta_ps)}">${fmt(row.delta_ps, 4)}</td><td class="num">${fmt(row.volume_spike, 2)}</td><td class="num ${clsPct(row.rs_imoex_20)}">${fmt(row.rs_imoex_20, 2)}</td><td>${esc(row.window)}</td></tr>`;
-  }).join("");
+    const trAttr = ticker ? ` data-open-ticker="${esc(ticker)}" title="Открыть свечи ${esc(ticker)}"` : "";
+
+    let techHtml = "—";
+    if (tech.ok) {
+      const smaLbl = tech.vsSma == null ? "SMA200 н/д" : (tech.vsSma >= 0 ? `выше SMA200 ${fmt(tech.vsSma, 1)}%` : `ниже SMA200 ${fmt(tech.vsSma, 1)}%`);
+      let rsxLbl = "RSX н/д";
+      if (tech.rsx != null) {
+        const tone = tech.rsx < 25 ? "rsx-low" : tech.rsx > 75 ? "rsx-high" : "";
+        rsxLbl = `<span class="${tone}">RSX ${fmt(tech.rsx, 1)}</span>`;
+      }
+      techHtml = `<span class="radar-tech">${esc(smaLbl)} · ${rsxLbl}</span>`;
+    }
+    const divCls = divYield != null && divYield >= STOCK_RADAR_DIV_MIN ? "radar-div hot" : "radar-div";
+    const divTitle = div ? `source=${div.source || ""} ${div.note || ""}` : "";
+    const phaseCls = phase ? `radar-phase ${phase}` : "radar-phase na";
+
+    return `<tr class="${cls}"${trAttr}>
+      <td>${starBtn}</td>
+      <td>${esc(row.issuer)}</td>
+      <td>${tickerCell}</td>
+      <td class="num ${divCls}" title="${esc(divTitle)}">${divYield != null ? fmt(divYield, 2) : "—"}</td>
+      <td><span class="${phaseCls}" title="${esc(sector || "")}">${esc(phaseRu)}</span></td>
+      <td>${techHtml}</td>
+      <td><span class="radar-gann ${esc(gann.kind)}">${esc(gann.label)}</span></td>
+      <td><span class="radar-sig ${esc(signal.key)}">${esc(signal.label)}</span></td>
+      <td class="num">${fmt(row.weight_pct, 2)}</td>
+      <td class="num">${fmt(row.ps, 3)}</td>
+      <td class="num ${clsPct(row.delta_ps)}">${fmt(row.delta_ps, 4)}</td>
+      <td class="num">${fmt(row.volume_spike, 2)}</td>
+      <td class="num ${clsPct(row.rs_imoex_20)}">${fmt(row.rs_imoex_20, 2)}</td>
+      <td>${esc(row.window)}</td>
+    </tr>`;
+  }).filter(Boolean).join("");
+
   const table = document.getElementById("psTable");
-  table.innerHTML = head + (body || `<tr><td colspan="8">Нет строк скринера</td></tr>`);
-  if (table && !table.dataset.openTickerWired) {
-    table.dataset.openTickerWired = "1";
+  if (!table) return;
+  table.innerHTML = head + (body || `<tr><td colspan="14">Нет строк радара</td></tr>`);
+  if (!table.dataset.radarWired) {
+    table.dataset.radarWired = "1";
     table.addEventListener("click", (event) => {
+      const star = event.target.closest("[data-radar-star]");
+      if (star && table.contains(star)) {
+        event.preventDefault();
+        event.stopPropagation();
+        stockRadarToggleWatch(star.getAttribute("data-radar-star"));
+        renderPsTable();
+        return;
+      }
       const hit = event.target.closest("[data-open-ticker]");
       if (!hit || !table.contains(hit)) return;
       openCandlesTicker(hit.getAttribute("data-open-ticker"), "equities");
+    });
+  }
+  const modes = document.getElementById("stockRadarModes");
+  if (modes && !modes.dataset.wired) {
+    modes.dataset.wired = "1";
+    modes.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-radar-mode]");
+      if (!btn) return;
+      stockRadarMode = btn.getAttribute("data-radar-mode") || "all";
+      renderPsTable();
     });
   }
 }
@@ -10398,6 +10773,7 @@ if (location.hash.indexOf("#ps") === 0) {
   if (psTabBtn) psTabBtn.click();
 }
 safeRun("renderPsTable", renderPsTable);
+safeRun("softRefreshStockDivFromIss", () => { softRefreshStockDivFromIss(); });
 safeRun("renderFractions", renderFractions);
 safeRun("renderDiff", renderDiff);
 const footEl = document.getElementById("foot");
