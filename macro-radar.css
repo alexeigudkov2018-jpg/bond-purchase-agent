@@ -236,6 +236,24 @@
 #mrDockMeta .tone-up { color: #1b6b3a; }
 #mrDockMeta .tone-down { color: #a62626; }
 #mrDockMeta .tone-alert { color: #c41e1e; font-weight: 700; }
+#mrDockStats {
+  margin-top: 8px;
+  display: grid;
+  gap: 4px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  color: var(--ink);
+  line-height: 1.35;
+}
+#mrDockStats .k {
+  display: inline-block;
+  min-width: 7.5em;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  font-size: 10px;
+}
+#mrDockStats .v { color: var(--ink); }
 #mrDockWarn {
   display: none;
   margin-top: 8px;

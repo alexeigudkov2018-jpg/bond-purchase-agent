@@ -574,6 +574,10 @@
   align-items: center;
   margin-top: 4px;
   font-size: 12px;
+  cursor: pointer;
+}
+#tab-rrg .murphy-lead-row:hover {
+  background: rgba(184, 152, 86, 0.12);
 }
 
 #tab-rrg .murphy-lead-rank {
@@ -582,8 +586,26 @@
   text-align: center;
 }
 
-#tab-rrg .murphy-lead-ticker {
-  font-weight: 600;
+#tab-rrg .murphy-lead-ticker,
+#tab-rrg button.murphy-lead-ticker {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-weight: 700;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  color: var(--blue, #1d3e6e);
+  cursor: pointer;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 2px;
+}
+#tab-rrg .murphy-lead-ticker:hover,
+#tab-rrg button.murphy-lead-ticker:hover {
+  text-decoration-color: currentColor;
 }
 
 #tab-rrg .murphy-lead-diff,

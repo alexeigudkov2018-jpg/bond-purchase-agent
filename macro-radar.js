@@ -18,7 +18,7 @@
     "ВНИМАНИЕ: Макро-индикаторы сигнализируют о риске замедления экономики. Рекомендуется снизить долю рисковых активов";
 
   const MR = {
-    version: "1.0.0",
+    version: "1.1.0",
     ready: false,
     data: null,
     lei: null,
@@ -645,25 +645,66 @@
     }
   }
 
+  function lastMapValue(map) {
+    const keys = Object.keys(map || {}).sort();
+    if (!keys.length) return { date: null, value: null };
+    const date = keys[keys.length - 1];
+    return { date, value: num(map[date]) };
+  }
+
+  function murphyModeLabel() {
+    try {
+      const agent = global.RrgAgent;
+      if (agent && agent.murphyMode === "long") return "Мёрфи · ДОЛГОСРОК (неделя)";
+      if (agent && agent.murphyMode) return "Мёрфи · ТАКТИКА (день)";
+    } catch (_) {}
+    const sel = document.getElementById("murphyMode");
+    if (sel && sel.value === "long") return "Мёрфи · ДОЛГОСРОК (неделя)";
+    if (sel) return "Мёрфи · ТАКТИКА (день)";
+    return "Мёрфи · режим —";
+  }
+
   function renderDock(lei, warning) {
+    const safeLei = lei || MR.lei || { series: [], last: null, tone: "flat" };
     const fab = document.getElementById("mrDockFab");
     const meta = document.getElementById("mrDockMeta");
+    const stats = document.getElementById("mrDockStats");
     const warn = document.getElementById("mrDockWarn");
     if (fab) {
-      fab.classList.toggle("alert", !!(warning && warning.active) || lei.tone === "alert");
+      fab.classList.toggle("alert", !!(warning && warning.active) || safeLei.tone === "alert");
       fab.textContent =
-        "Макро-Радар · LEI " + (lei.last ? fmt(lei.last.value, 1) : "—");
+        "Макро-Радар · LEI " + (safeLei.last ? fmt(safeLei.last.value, 1) : "—");
     }
     if (meta) {
       const toneClass =
-        lei.tone === "alert" ? "tone-alert" : lei.tone === "up" ? "tone-up" : lei.tone === "down" ? "tone-down" : "";
+        safeLei.tone === "alert"
+          ? "tone-alert"
+          : safeLei.tone === "up"
+            ? "tone-up"
+            : safeLei.tone === "down"
+              ? "tone-down"
+              : "";
       meta.innerHTML =
-        `<span class="${toneClass}">LEI ${lei.last ? fmt(lei.last.value, 2) : "—"}</span>` +
-        (lei.change1m != null
-          ? ` · 1м <span class="${toneClass}">${lei.change1m > 0 ? "+" : ""}${fmt(lei.change1m, 2)}%</span>`
+        `<span class="${toneClass}">LEI ${safeLei.last ? fmt(safeLei.last.value, 2) : "—"}</span>` +
+        (safeLei.change1m != null
+          ? ` · 1м <span class="${toneClass}">${safeLei.change1m > 0 ? "+" : ""}${fmt(safeLei.change1m, 2)}%</span>`
           : "") +
-        (lei.change6m != null ? ` · 6м ${lei.change6m > 0 ? "+" : ""}${fmt(lei.change6m, 2)}%` : "") +
-        (lei.asOf ? ` · ${lei.asOf}` : "");
+        (safeLei.change6m != null
+          ? ` · 6м ${safeLei.change6m > 0 ? "+" : ""}${fmt(safeLei.change6m, 2)}%`
+          : "") +
+        (safeLei.asOf ? ` · ${safeLei.asOf}` : "");
+    }
+    if (stats) {
+      const pack = MR.data || pageData().macroRadar || {};
+      const rate = lastMapValue(pack.keyRate || {});
+      const slope = lastMapValue((pack.curve && pack.curve.slope) || {});
+      const latest = (pack.curve && pack.curve.latest) || [];
+      const y10 = latest.find((p) => p && p.tenor === "10Y");
+      stats.innerHTML =
+        `<div><span class="k">Ставка ЦБ</span><span class="v">${rate.value == null ? "—" : fmt(rate.value, 2) + "%"}${rate.date ? " · " + rate.date : ""}</span></div>` +
+        `<div><span class="k">Спред КБД 10−2</span><span class="v">${slope.value == null ? "—" : fmt(slope.value, 2) + " п.п."}${slope.date ? " · " + slope.date : ""}</span></div>` +
+        `<div><span class="k">КБД 10Y</span><span class="v">${y10 && y10.ytm != null ? fmt(y10.ytm, 2) + "%" : "—"}</span></div>` +
+        `<div><span class="k">Режим</span><span class="v">${murphyModeLabel()}</span></div>`;
     }
     if (warn) {
       warn.textContent = warning && warning.active ? warning.text : "";
@@ -672,14 +713,18 @@
 
     const spark = document.getElementById("mrDockSpark");
     const LC = global.LightweightCharts;
-    if (!spark || !LC || !(lei.series && lei.series.length)) return;
+    if (!spark || !LC || !(safeLei.series && safeLei.series.length)) return;
+    // Panel is display:none until open — wait for a real width before creating the chart.
+    const width = Math.max(spark.clientWidth || 0, MR.dockOpen ? 280 : 0);
+    if (width < 40) return;
     if (!MR.dockChart) {
-      MR.dockChart = LC.createChart(spark, Object.assign(chartBase(110), { height: 110 }));
-      MR.dockSeries = MR.dockChart.addLineSeries({ lineWidth: 2, color: leiColor(lei.tone) });
+      MR.dockChart = LC.createChart(spark, Object.assign(chartBase(110), { width, height: 110 }));
+      MR.dockSeries = MR.dockChart.addLineSeries({ lineWidth: 2, color: leiColor(safeLei.tone) });
     } else {
-      MR.dockSeries.applyOptions({ color: leiColor(lei.tone) });
+      MR.dockSeries.applyOptions({ color: leiColor(safeLei.tone) });
+      MR.dockChart.applyOptions({ width, height: 110 });
     }
-    MR.dockSeries.setData(lei.series);
+    MR.dockSeries.setData(safeLei.series);
     MR.dockChart.timeScale().fitContent();
   }
 
@@ -687,9 +732,26 @@
     MR.dockOpen = !!open;
     const panel = document.getElementById("mrDockPanel");
     if (panel) panel.classList.toggle("open", MR.dockOpen);
-    if (MR.dockOpen && MR.lei) {
-      requestAnimationFrame(() => renderDock(MR.lei, MR.warning));
+    if (!MR.dockOpen) return;
+    const paint = () => {
+      requestAnimationFrame(() => {
+        renderDock(MR.lei, MR.warning);
+        requestAnimationFrame(() => {
+          const spark = document.getElementById("mrDockSpark");
+          if (MR.dockChart && spark) {
+            MR.dockChart.applyOptions({ width: Math.max(spark.clientWidth, 280), height: 110 });
+            MR.dockChart.timeScale().fitContent();
+          }
+        });
+      });
+    };
+    if (MR.lei) {
+      paint();
+      return;
     }
+    renderAll({ refresh: false })
+      .then(() => paint())
+      .catch(() => paint());
   }
 
   function openMacroTab() {

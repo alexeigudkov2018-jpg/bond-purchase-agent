@@ -1198,9 +1198,9 @@
                 .map((r, i) => {
                   const vCol = murphyColor(r.verdict);
                   return (
-                    `<div class="murphy-lead-row">` +
+                    `<div class="murphy-lead-row" data-open-ticker="${escapeHtml(r.short)}" title="Открыть свечи ${escapeHtml(r.title || r.short)}">` +
                     `<span class="murphy-lead-rank">${i + 1}</span>` +
-                    `<button type="button" class="mono murphy-lead-ticker ticker-link" data-open-ticker="${escapeHtml(r.short)}" title="Открыть свечи ${escapeHtml(r.title)}">${escapeHtml(r.short)}</button>` +
+                    `<button type="button" class="mono murphy-lead-ticker ticker-link" data-open-ticker="${escapeHtml(r.short)}" title="Открыть свечи ${escapeHtml(r.title || r.short)}">${escapeHtml(r.short)}</button>` +
                     `<span class="murphy-lead-diff" style="background:${diffColor(r.diffM)}">${fmtPct(r.diffM, 1)}</span>` +
                     `<span class="murphy-lead-verdict" style="background:${vCol}">${escapeHtml(r.verdict)}</span>` +
                     `</div>`
