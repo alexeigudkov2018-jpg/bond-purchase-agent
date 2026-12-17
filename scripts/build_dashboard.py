@@ -2035,9 +2035,14 @@ def build_almanac_compare(
         ("USDRUBF", "Доллар USDRUBF", False),
         ("BR", "Нефть BR", True),
     ):
-        src = series.get(code) or {}
-        if not src and code in bars:
-            src = {b["time"]: b["close"] for b in bars[code]}
+        # Свежие закрытия: candles/bars перекрывают устаревший indices_daily.
+        src = dict(series.get(code) or {})
+        if code in bars:
+            for bar in bars[code]:
+                stamp = bar.get("time") or bar.get("date")
+                close = bar.get("close")
+                if stamp and close is not None:
+                    src[str(stamp)] = close
         add_row(title, *_series_pair(src, lookback), up_good=up_good)
 
     # КБД 10Y и спред из kpi (текущие) + ofz_curve_daily если есть история.
@@ -2085,9 +2090,13 @@ def build_almanac_compare(
     ps = kpi.get("ps") or {}
     add_row("P/S корзины", ps.get("date"), ps.get("value"), ps.get("date"), ps.get("value"), digits=4, up_good=False)
 
-    # Лидеры роста/падения среди equity-кнопок.
+    # Лидеры роста/падения — только ликвидное ядро (не весь шум вселенной).
+    try:
+        from scripts.almanac_issue import LIQUID_EQUITY as _LIQUID_EQ
+    except Exception:
+        _LIQUID_EQ = EQUITY_UNIVERSE[:28]
     day_moves = []
-    for ticker in EQUITY_UNIVERSE:
+    for ticker in _LIQUID_EQ:
         own = bars.get(ticker) or []
         if len(own) < 2 or not own[-2]["close"]:
             continue
@@ -2097,11 +2106,13 @@ def build_almanac_compare(
     for ticker, now_d, was_v, now_v, pct in day_moves[:3]:
         add_row(f"Лидер роста · {ticker}", now_d, was_v, now_d, now_v, digits=2, up_good=True)
         rows[-1]["delta_pct"] = pct
-        rows[-1]["signal"] = "лидер дня среди 52 акций"
+        rows[-1]["signal"] = f"лидер дня · ликвидные {len(_LIQUID_EQ)}"
+        rows[-1]["ticker"] = ticker
     for ticker, now_d, was_v, now_v, pct in day_moves[-3:]:
         add_row(f"Лидер падения · {ticker}", now_d, was_v, now_d, now_v, digits=2, up_good=True)
         rows[-1]["delta_pct"] = pct
-        rows[-1]["signal"] = "аутсайдер дня среди 52 акций"
+        rows[-1]["signal"] = f"аутсайдер дня · ликвидные {len(_LIQUID_EQ)}"
+        rows[-1]["ticker"] = ticker
 
     st_phase = ((stovall or {}).get("cycle") or {}).get("phase")
     sr_phase = ((sr_moex or {}).get("cycle") or {}).get("phase")
@@ -2612,6 +2623,9 @@ def build_payload() -> dict:
         "economyRf": build_economy_rf_for_dashboard(),
         "almanac_diff": parse_almanac_diff(),
         "almanac_compare": build_almanac_compare(series, bars, kpi, stovall, sr_moex),
+        "almanac_issue": build_almanac_issue_for_dashboard(
+            series, bars, kpi, stovall, sr_moex, bonds, stock_div
+        ),
         "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией.",
     }
 
@@ -2879,6 +2893,55 @@ def _inline_rrg_agent_assets() -> tuple[str, str]:
     css_block = f"/* RRG_AGENT_CSS_BEGIN */\n{css}\n/* RRG_AGENT_CSS_END */"
     js_block = f"<!-- RRG_AGENT_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- RRG_AGENT_SCRIPT_END -->"
     return css_block, js_block
+
+
+def build_almanac_issue_for_dashboard(series, bars, kpi, stovall, sr_moex, bonds, stock_div) -> dict:
+    """Ежемесячный выпуск Альманаха (NSI/RAI/табло/таблицы A–C). Soft-fail."""
+    try:
+        from scripts.almanac_issue import build_almanac_issue
+
+        bond_rows = []
+        for row in bonds or []:
+            if isinstance(row, dict) and ("ytm" in row or "secid" in row):
+                bond_rows.append(
+                    {
+                        "secid": row.get("secid") or "",
+                        "shortname": row.get("shortname") or "",
+                        "bucket": row.get("bucket") or "",
+                        "ytm": _num(row.get("ytm")),
+                        "g_spread_bp": _num(row.get("g_spread_bp")),
+                        "duration_years": _num(row.get("duration_years")),
+                        "status": row.get("status") or "",
+                    }
+                )
+        pack = build_almanac_issue(
+            series=series,
+            bars=bars,
+            kpi=kpi,
+            stovall=stovall,
+            sr_moex=sr_moex,
+            bonds=bond_rows,
+            stock_div=stock_div,
+        )
+        # Backward-compatible default compare = since last issue
+        modes = ((pack.get("compare") or {}).get("modes") or {})
+        default_rows = (modes.get("since_issue") or {}).get("rows") or []
+        if default_rows:
+            pack["compare_default_rows"] = default_rows
+        return pack
+    except Exception as exc:  # noqa: BLE001
+        print(f"almanac_issue: soft-fail ({exc})")
+        return {
+            "ok": False,
+            "error": str(exc),
+            "nsi": {"label": "NSI н/д", "nsi": None, "ok": False, "tooltip": ""},
+            "plan": {},
+            "compare": {"default_mode": "since_issue", "modes": {}},
+            "table_a": [],
+            "table_b": [],
+            "table_c": {"bonds": [], "dividends": []},
+            "month_news": [],
+        }
 
 
 def build_risk_ladder_for_dashboard() -> dict:
@@ -4053,6 +4116,46 @@ tr.radar-focus { outline: 2px solid #c45c26; outline-offset: -2px; background: r
 .sig-buyplus, .sig-buy { color: #1b6b3a; font-weight: 700; }
 .sig-sell, .sig-sellplus { color: #a62626; font-weight: 700; }
 .sig-hold { color: var(--muted); }
+.nsi-badge, .head-badge.nsi-badge {
+  display: inline-flex; flex-direction: column; gap: 2px;
+  border: 1px solid var(--rule); padding: 6px 10px; background: var(--paper);
+  font-size: 12px; cursor: help;
+}
+.nsi-badge[data-tone="up"], .head-badge.nsi-badge[data-tone="up"] { border-color: rgba(27,107,58,0.45); background: rgba(27,107,58,0.08); }
+.nsi-badge[data-tone="down"], .head-badge.nsi-badge[data-tone="down"] { border-color: rgba(166,38,38,0.4); background: rgba(166,38,38,0.07); }
+.almanac-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: flex-start; margin-bottom: 10px; }
+.almanac-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.almanac-actions button {
+  font: inherit; font-size: 12.5px; padding: 6px 10px; cursor: pointer;
+  border: 1px solid var(--rule); background: var(--ink); color: var(--paper);
+}
+.almanac-sub { margin: 18px 0 6px; font-size: 15px; }
+.almanac-split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 900px) { .almanac-split { grid-template-columns: 1fr; } }
+.plan-board {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+  margin: 8px 0 14px;
+}
+.plan-board .plan-card {
+  border: 1px solid var(--rule); padding: 10px 12px; background: var(--paper); font-size: 13px;
+}
+.plan-board .plan-card .k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 4px; }
+.plan-board .plan-card .v { font-size: 15px; font-weight: 650; line-height: 1.3; }
+.plan-board .plan-card .s { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.plan-board .plan-card.ok { border-color: rgba(27,107,58,0.45); background: rgba(27,107,58,0.07); }
+.plan-board .plan-card.bad { border-color: rgba(166,38,38,0.4); background: rgba(166,38,38,0.07); }
+.plan-board .plan-card.warn { border-color: rgba(184,134,11,0.5); background: rgba(184,134,11,0.1); }
+.plan-board .plan-verdict { grid-column: 1 / -1; }
+.plan-board .plan-verdict .v { font-size: 18px; }
+.plan-board .rai-up { color: #a62626; font-weight: 700; }
+.plan-board .rai-down { color: #1b6b3a; font-weight: 700; }
+@media (max-width: 900px) { .plan-board { grid-template-columns: 1fr; } }
+#diffTable .almanac-ticker-link {
+  border: 0; background: transparent; color: #1a4f8b; cursor: pointer;
+  font: inherit; font-family: "JetBrains Mono", Consolas, monospace;
+  text-decoration: underline; text-underline-offset: 2px; padding: 0;
+}
+#almanacCompareModes { margin: 8px 0 10px; }
 tr.macro-boost td:first-child { box-shadow: inset 3px 0 0 var(--blue); }
 tr.stale-row { opacity: 0.72; }
 #tip {
@@ -4061,6 +4164,10 @@ tr.stale-row { opacity: 0.72; }
   font-size: 13px; line-height: 1.35; pointer-events: none;
 }
 #tip .meta, .meta { font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; color: var(--muted); }
+.event-feed-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px; margin: 8px 0 4px;
+}
 #eventList .event-row { border-top: 1px solid var(--rule); padding: 8px 0; }
 #eventList .event-head { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: space-between; align-items: flex-start; margin-bottom: 4px; }
 #eventList .rx-row { display: inline-flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
@@ -4324,6 +4431,7 @@ __SVG_LUPA_CSS__
             <div class="chart-head-meta">
               <div class="head-badge" id="badgeLastCandle"><span class="k">Последняя свеча</span><span class="v" id="badgeLastCandleVal">—</span></div>
               <div class="head-badge" id="badgeBuiltAt"><span class="k">Данные обновлены</span><span class="v" id="badgeBuiltAtVal">—</span></div>
+              <div class="head-badge nsi-badge" id="badgeNsiCandles" title=""><span class="k">NSI · Новостной барометр</span><span class="v" id="badgeNsiCandlesVal">—</span></div>
             </div>
           </div>
           <div class="head-actions">
@@ -4615,6 +4723,10 @@ __SVG_LUPA_CSS__
         <div id="plummerStatus"></div>
       </div>
     </div>
+    <div class="event-feed-head">
+      <strong>Лента нарративов</strong>
+      <span class="nsi-badge" id="badgeNsiEvents" title="">NSI —</span>
+    </div>
     <div id="eventList"></div>
   </div>
   <div class="board">
@@ -4796,10 +4908,41 @@ __SVG_LUPA_CSS__
 </section>
 
 <section class="panel" id="tab-almanac">
-  <div class="board">
-    <h2>5. Сводка Альманаха · Было / Стало</h2>
-    <p class="hint" id="diffHint">Живое сравнение срезов из <span class="mono">data/</span> (≈20 сессий) + фазы ротации.</p>
+  <div class="board almanac-board">
+    <div class="almanac-head">
+      <div>
+        <h2>6. Сводка Альманаха · Выпуск журнала</h2>
+        <p class="hint" id="diffHint">Конвейер ежемесячного выпуска: NSI, табло 90/10→30/70, Было/Стало, таблицы A/B/C. Выпуск №1 зафиксирован на 2026-11-20.</p>
+      </div>
+      <div class="almanac-actions">
+        <span class="nsi-badge" id="almanacNsiBadge" title="">NSI —</span>
+        <button type="button" id="almanacExportMd">Выгрузить выпуск журнала (.md)</button>
+      </div>
+    </div>
+
+    <div class="plan-board" id="almanacPlanBoard" aria-label="Табло торгового плана 2026–2032"></div>
+
+    <div class="modes" id="almanacCompareModes" role="group" aria-label="Окно сравнения">
+      <button type="button" data-almanac-mode="since_issue" class="active">С прошлого выпуска (2026-11-20)</button>
+      <button type="button" data-almanac-mode="mtd">Текущий месяц (MTD)</button>
+      <button type="button" data-almanac-mode="sessions20">За 20 торговых сессий</button>
+    </div>
     <div class="scroll"><table class="grid" id="diffTable"></table></div>
+
+    <h3 class="almanac-sub">Таблица А · Помесячный NSI и IMOEX</h3>
+    <p class="hint">Продолжение Главы 3: NSI месяца, накопление, закрытие IMOEX и сезонная норма 2021–2026.</p>
+    <div class="scroll"><table class="grid" id="almanacTableA"></table></div>
+
+    <h3 class="almanac-sub">Таблица Б · Новые зигзаг-эпизоды RAI (≥ 5% с ноября 2026)</h3>
+    <p class="hint">Продолжение Приложения В: волны падения/восстановления IMOEX.</p>
+    <div class="scroll"><table class="grid" id="almanacTableB"></table></div>
+
+    <h3 class="almanac-sub">Таблица В · Облигации и дивиденды на дату среза</h3>
+    <p class="hint">Топ-5 ОФЗ/корпоратов по YTM и топ-5 дивидендных акций из Радара.</p>
+    <div class="almanac-split">
+      <div class="scroll"><table class="grid" id="almanacTableCBonds"></table></div>
+      <div class="scroll"><table class="grid" id="almanacTableCDivs"></table></div>
+    </div>
   </div>
 </section>
 
@@ -4931,6 +5074,11 @@ __SVG_LUPA_CSS__
         <div class="mh-brief-k">Свежесть данных</div>
         <div class="mh-brief-v" id="mhBriefFresh">—</div>
         <div class="mh-brief-s" id="mhBriefFreshSub">KPI vs IMOEX</div>
+      </article>
+      <article class="mh-brief-card" data-brief="nsi" id="mhBriefNsiCard" title="">
+        <div class="mh-brief-k">NSI · Новостной барометр</div>
+        <div class="mh-brief-v" id="mhBriefNsi">—</div>
+        <div class="mh-brief-s" id="mhBriefNsiSub">radar_events · месяц</div>
       </article>
     </div>
 
@@ -5475,6 +5623,7 @@ const DATA = Object.assign({
   economyRf: null,
   almanac_diff: { file: "", rows: [] },
   almanac_compare: { file: "", rows: [] },
+  almanac_issue: null,
   disclaimer: "",
   built_at: "",
   built_at_label: "",
@@ -11230,23 +11379,307 @@ function renderFractions() {
   if (sectorTable) sectorTable.innerHTML = shead + sbody;
 }
 
-function renderDiff() {
-  const pack = DATA.almanac_compare || DATA.almanac_diff || { file: "", rows: [] };
+let almanacCompareMode = "since_issue";
+
+function almanacIssuePack() {
+  return (DATA && DATA.almanac_issue && typeof DATA.almanac_issue === "object") ? DATA.almanac_issue : null;
+}
+
+function paintNsiBadges() {
+  const pack = almanacIssuePack();
+  const nsi = (pack && pack.nsi) || {};
+  const label = nsi.label || (nsi.nsi == null ? "NSI н/д" : `NSI ${nsi.month || ""} · ${Number(nsi.nsi) >= 0 ? "+" : ""}${fmt(nsi.nsi, 0)}`);
+  const tip = nsi.tooltip || (pack && pack.nsi_tooltip) || "";
+  const tone = nsi.nsi == null ? "" : (Number(nsi.nsi) >= 0 ? "up" : "down");
+  const apply = (node, valNode) => {
+    if (!node) return;
+    node.title = tip;
+    node.dataset.tone = tone;
+    if (valNode) valNode.textContent = label;
+    else node.textContent = label;
+  };
+  apply(document.getElementById("badgeNsiCandles"), document.getElementById("badgeNsiCandlesVal"));
+  apply(document.getElementById("badgeNsiEvents"), null);
+  apply(document.getElementById("almanacNsiBadge"), null);
+  apply(document.getElementById("mhBriefNsiCard"), null);
+  const mhV = document.getElementById("mhBriefNsi");
+  const mhS = document.getElementById("mhBriefNsiSub");
+  if (mhV) mhV.textContent = nsi.nsi == null ? "н/д" : `${Number(nsi.nsi) >= 0 ? "+" : ""}${fmt(nsi.nsi, 0)}`;
+  if (mhS) mhS.textContent = nsi.month ? `${nsi.month} · ${nsi.n_events || 0} соб.` : "radar_events";
+  const mhCard = document.getElementById("mhBriefNsiCard");
+  if (mhCard) {
+    mhCard.title = tip;
+    mhCard.dataset.tone = tone;
+  }
+}
+
+function renderAlmanacPlan() {
+  const host = document.getElementById("almanacPlanBoard");
+  if (!host) return;
+  const plan = (almanacIssuePack() || {}).plan || {};
+  const c = plan.conditions || {};
+  const c1 = c.c1_monetary || {};
+  const c2 = c.c2_rai || {};
+  const c3 = c.c3_nsi || {};
+  const stage = plan.stage || {};
+  const stop = plan.stop_cap || {};
+  const rai = c2.rai;
+  const raiCls = rai == null ? "" : (rai < 1 ? "rai-down" : "rai-up");
+  const streak = c2.months_above_1 != null ? c2.months_above_1 : (stop.streak || 0);
+  const stopWarn = !!c2.stop_warn || (!!stop.active && stop.reason === "rai_gt1_over_2m");
+  host.innerHTML = `
+    <div class="plan-card ${c1.ok ? "ok" : "bad"}">
+      <div class="k">Условие 1 · ${esc(c1.label || "Монетарный разворот")}</div>
+      <div class="v">КС ${fmt(c1.key_rate, 2)}% ${c1.ok ? "≤ 13.5% ✓" : "> 13.5% / рост ✗"}</div>
+      <div class="s">КБД 10Y ${fmt(c1.ofz10_ytm, 2)}% · ${esc(c1.ofz10_as_of || c1.key_rate_as_of || "")}</div>
+    </div>
+    <div class="plan-card ${c2.ok ? "ok" : (stopWarn ? "warn" : "bad")}">
+      <div class="k">Условие 2 · ${esc(c2.label || "RAI")}</div>
+      <div class="v"><span class="${raiCls}">RAI ${rai == null ? "—" : fmt(rai, 3)}</span> ${c2.ok ? "< 1.0 ✓" : "≥ 1.0"}</div>
+      <div class="s">окно ${esc(c2.window || 126)}д · месяцев RAI&gt;1 подряд: <strong>${esc(streak)}</strong>${stopWarn ? " · СТОП-КРАН" : ""}</div>
+    </div>
+    <div class="plan-card ${c3.ok ? "ok" : "bad"}">
+      <div class="k">Условие 3 · ${esc(c3.label || "NSI")}</div>
+      <div class="v">NSI ${c3.nsi == null ? "—" : (Number(c3.nsi) >= 0 ? "+" : "") + fmt(c3.nsi, 0)} ${c3.ok ? "≥ 0 ✓" : "< 0 ✗"}</div>
+      <div class="s">${esc(c3.month || "")}</div>
+    </div>
+    <div class="plan-card plan-verdict ${stop.active ? "warn" : (plan.soft_all_ok ? "ok" : "")}">
+      <div class="k">Вердикт месяца · табло 90/10 → 30/70</div>
+      <div class="v">${esc(stage.title || ("Ступень " + (plan.step == null ? "—" : plan.step)))}</div>
+      <div class="s">${esc(stage.rule || "")}<br>Распределение: ОФЗ ${esc(stage.ofz_pct != null ? stage.ofz_pct : "—")}% / Акции ${esc(stage.equity_pct != null ? stage.equity_pct : "—")}% · фокус: ${esc((stage.focus || []).join(", ") || "—")}</div>
+    </div>`;
+}
+
+function renderAlmanacCompareTable() {
+  const pack = almanacIssuePack();
+  const compare = (pack && pack.compare) || {};
+  const modes = compare.modes || {};
+  const mode = modes[almanacCompareMode] ? almanacCompareMode : (compare.default_mode || "since_issue");
+  almanacCompareMode = mode;
+  document.querySelectorAll("#almanacCompareModes button").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-almanac-mode") === mode);
+  });
+  const rows = (modes[mode] && modes[mode].rows)
+    || (DATA.almanac_compare && DATA.almanac_compare.rows)
+    || (DATA.almanac_diff && DATA.almanac_diff.rows)
+    || [];
   const hint = document.getElementById("diffHint");
   if (hint) {
-    hint.textContent = `Срез ${pack.asof || "—"} · lookback ${pack.lookback_sessions || 20} сессий · источник ${pack.file || "data/"}`;
+    const label = (modes[mode] && modes[mode].label) || `lookback ${(DATA.almanac_compare || {}).lookback_sessions || 20}`;
+    hint.textContent = `Выпуск №1: ${compare.issue1_date || "2026-11-20"} · окно: ${label} · срез ${(compare.asof || (DATA.almanac_compare || {}).asof || "—")}`;
   }
-  const head = `<tr><th>Показатель / Актив</th><th>БЫЛО (прошлый срез + дата)</th><th>СТАЛО (текущий срез + дата)</th><th>Изменение (Δ и %)</th><th>Что это значит (сигнал)</th></tr>`;
-  const body = (pack.rows || []).map((row) => {
+  const head = `<tr><th>Показатель / Актив</th><th>БЫЛО</th><th>СТАЛО</th><th>Изменение (Δ и %)</th><th>Сигнал</th></tr>`;
+  const body = rows.map((row) => {
+    const ticker = row.ticker || "";
+    const metric = ticker
+      ? `<button type="button" class="almanac-ticker-link" data-open-ticker="${esc(ticker)}" title="Открыть свечи ${esc(ticker)}">${esc(row.metric)}</button>`
+      : esc(row.metric);
     const was = `${esc(row.was || row.was_value || "—")}${row.was_date ? ` · <span class="meta">${esc(row.was_date)}</span>` : ""}`;
     const now = `${esc(row.now || row.became || "—")}${row.now_date ? ` · <span class="meta">${esc(row.now_date)}</span>` : ""}`;
     const pct = row.delta_pct == null ? "" : ` (${fmt(row.delta_pct, 2)}%)`;
     const chg = `${esc(row.delta || "—")}${pct}`;
     const cls = row.delta_pct == null ? "flat" : (row.delta_pct >= 0 ? "up" : "down");
-    return `<tr><td>${esc(row.metric)}</td><td>${was}</td><td>${now}</td><td class="${cls}">${chg}</td><td>${esc(row.signal || "")}</td></tr>`;
+    return `<tr><td>${metric}</td><td>${was}</td><td>${now}</td><td class="${cls}">${chg}</td><td>${esc(row.signal || "")}</td></tr>`;
   }).join("");
-  document.getElementById("diffTable").innerHTML = head + (body || `<tr><td colspan="5">Нет строк сравнения</td></tr>`);
+  const table = document.getElementById("diffTable");
+  if (table) {
+    table.innerHTML = head + (body || `<tr><td colspan="5">Нет строк сравнения</td></tr>`);
+    if (!table.dataset.almanacWired) {
+      table.dataset.almanacWired = "1";
+      table.addEventListener("click", (event) => {
+        const hit = event.target.closest("[data-open-ticker]");
+        if (!hit || !table.contains(hit)) return;
+        event.preventDefault();
+        if (typeof openCandlesTicker === "function") openCandlesTicker(hit.getAttribute("data-open-ticker"), "equities");
+      });
+    }
+  }
 }
+
+function renderAlmanacTablesABC() {
+  const pack = almanacIssuePack() || {};
+  const a = pack.table_a || [];
+  const aHead = `<tr><th>Месяц</th><th class="num">NSI</th><th class="num">Накопл. NSI</th><th class="num">IMOEX</th><th class="num">IMOEX %</th><th class="num">Норма сезона %</th><th class="num">Δ к норме</th></tr>`;
+  const aBody = a.map((row) => {
+    const cls = row.imoex_ret_pct == null ? "flat" : (row.imoex_ret_pct >= 0 ? "up" : "down");
+    return `<tr>
+      <td>${esc(row.month)}</td>
+      <td class="num">${row.nsi == null ? "—" : (Number(row.nsi) >= 0 ? "+" : "") + fmt(row.nsi, 0)}</td>
+      <td class="num">${fmt(row.nsi_cum, 0)}</td>
+      <td class="num">${fmt(row.imoex_close, 2)}</td>
+      <td class="num ${cls}">${fmt(row.imoex_ret_pct, 2)}</td>
+      <td class="num">${fmt(row.season_norm_pct, 2)}</td>
+      <td class="num">${fmt(row.vs_season, 2)}</td>
+    </tr>`;
+  }).join("");
+  const aEl = document.getElementById("almanacTableA");
+  if (aEl) aEl.innerHTML = aHead + (aBody || `<tr><td colspan="7">Нет месяцев NSI</td></tr>`);
+
+  const b = pack.table_b || [];
+  const bHead = `<tr><th>Пик</th><th>Дно</th><th>Восст.</th><th class="num">Глубина %</th><th class="num">Отскок %</th><th class="num">Дни ↓</th><th class="num">Дни ↑</th><th class="num">asym</th><th>Статус</th></tr>`;
+  const bBody = b.map((row) => `<tr>
+    <td>${esc(row.peak_date || "")}</td>
+    <td>${esc(row.trough_date || "")}</td>
+    <td>${esc(row.recovered_date || "—")}</td>
+    <td class="num down">${fmt(row.depth_pct, 2)}</td>
+    <td class="num up">${fmt(row.rebound_pct, 2)}</td>
+    <td class="num">${esc(row.fall_days == null ? "—" : row.fall_days)}</td>
+    <td class="num">${esc(row.rec_days == null ? "—" : row.rec_days)}</td>
+    <td class="num">${fmt(row.asym, 3)}</td>
+    <td>${esc(row.status || "")}</td>
+  </tr>`).join("");
+  const bEl = document.getElementById("almanacTableB");
+  if (bEl) bEl.innerHTML = bHead + (bBody || `<tr><td colspan="9">Нет эпизодов ≥5% с ноября 2026</td></tr>`);
+
+  const bonds = ((pack.table_c || {}).bonds) || [];
+  const divs = ((pack.table_c || {}).dividends) || [];
+  const cbHead = `<tr><th>#</th><th>Выпуск</th><th>Тип</th><th class="num">YTM %</th><th class="num">G-spread</th><th class="num">Dur</th></tr>`;
+  const cbBody = bonds.map((row, i) => `<tr>
+    <td>${i + 1}</td>
+    <td>${esc(row.shortname || row.secid || "")}</td>
+    <td>${esc(row.bucket || "")}</td>
+    <td class="num">${fmt(row.ytm, 2)}</td>
+    <td class="num">${row.g_spread_bp == null ? "—" : fmt(row.g_spread_bp, 0)}</td>
+    <td class="num">${fmt(row.duration_years, 2)}</td>
+  </tr>`).join("");
+  const cbEl = document.getElementById("almanacTableCBonds");
+  if (cbEl) cbEl.innerHTML = cbHead + (cbBody || `<tr><td colspan="6">Нет облигаций</td></tr>`);
+
+  const cdHead = `<tr><th>#</th><th>Тикер</th><th class="num">Див. %</th><th class="num">DPS</th><th>Источник</th></tr>`;
+  const cdBody = divs.map((row, i) => `<tr>
+    <td>${i + 1}</td>
+    <td><button type="button" class="almanac-ticker-link" data-open-ticker="${esc(row.ticker)}">${esc(row.ticker)}</button></td>
+    <td class="num">${fmt(row.div_yield_pct, 1)}</td>
+    <td class="num">${fmt(row.forecast_dps_rub, 1)}</td>
+    <td>${esc(row.source || "")}</td>
+  </tr>`).join("");
+  const cdEl = document.getElementById("almanacTableCDivs");
+  if (cdEl) {
+    cdEl.innerHTML = cdHead + (cdBody || `<tr><td colspan="5">Нет дивидендных идей</td></tr>`);
+    if (!cdEl.dataset.almanacWired) {
+      cdEl.dataset.almanacWired = "1";
+      cdEl.addEventListener("click", (event) => {
+        const hit = event.target.closest("[data-open-ticker]");
+        if (!hit || !cdEl.contains(hit)) return;
+        event.preventDefault();
+        if (typeof openCandlesTicker === "function") openCandlesTicker(hit.getAttribute("data-open-ticker"), "equities");
+      });
+    }
+  }
+}
+
+function exportAlmanacMarkdown() {
+  const pack = almanacIssuePack() || {};
+  const nsi = pack.nsi || {};
+  const plan = pack.plan || {};
+  const stage = plan.stage || {};
+  const c = plan.conditions || {};
+  const month = (nsi.month || new Date().toISOString().slice(0, 7));
+  const lines = [];
+  lines.push(`# Альманах · выпуск ${month}`);
+  lines.push("");
+  lines.push(`Дата среза: ${pack.compare && pack.compare.asof ? pack.compare.asof : (DATA.built_at_label || "")}`);
+  lines.push(`Выпуск №1 зафиксирован: ${pack.issue1_date || "2026-11-20"}`);
+  lines.push("");
+  lines.push("## Новостной барометр NSI");
+  lines.push("");
+  lines.push(`- NSI месяца (${nsi.month || month}): **${nsi.nsi == null ? "н/д" : nsi.nsi}** (${nsi.n_events || 0} событий)`);
+  lines.push(`- Методика: ${pack.nsi_tooltip || ""}`);
+  lines.push("");
+  lines.push("## Табло торгового плана 2026–2032");
+  lines.push("");
+  lines.push(`- Вердикт: **${stage.title || plan.step || "—"}**`);
+  lines.push(`- Правило: ${stage.rule || ""}`);
+  lines.push(`- Распределение взносов/купонов: ОФЗ ${stage.ofz_pct != null ? stage.ofz_pct : "—"}% / Акции ${stage.equity_pct != null ? stage.equity_pct : "—"}%`);
+  lines.push(`- Фокус: ${(stage.focus || []).join(", ") || "—"}`);
+  const c1 = c.c1_monetary || {};
+  const c2 = c.c2_rai || {};
+  const c3 = c.c3_nsi || {};
+  lines.push(`- Условие 1 (КС ≤ 13.5%): ${c1.ok ? "да" : "нет"} · КС ${c1.key_rate != null ? c1.key_rate : "—"}% · КБД10Y ${c1.ofz10_ytm != null ? c1.ofz10_ytm : "—"}%`);
+  lines.push(`- Условие 2 (RAI < 1): ${c2.ok ? "да" : "нет"} · RAI ${c2.rai != null ? c2.rai : "—"} · месяцев RAI>1: ${c2.months_above_1 != null ? c2.months_above_1 : "—"}`);
+  lines.push(`- Условие 3 (NSI ≥ 0): ${c3.ok ? "да" : "нет"}`);
+  lines.push("");
+  lines.push("## Было / Стало (с прошлого выпуска)");
+  lines.push("");
+  lines.push("| Показатель | Было | Стало | Δ% | Сигнал |");
+  lines.push("|---|---|---|---|---|");
+  const rows = ((((pack.compare || {}).modes || {}).since_issue || {}).rows) || [];
+  rows.forEach((row) => {
+    const pct = row.delta_pct == null ? "" : Number(row.delta_pct).toFixed(2);
+    lines.push(`| ${row.metric || ""} | ${row.was || ""} ${row.was_date || ""} | ${row.now || ""} ${row.now_date || ""} | ${pct} | ${row.signal || ""} |`);
+  });
+  lines.push("");
+  lines.push("## Таблица А · Помесячный NSI и IMOEX");
+  lines.push("");
+  lines.push("| Месяц | NSI | Накопл. | IMOEX | IMOEX % | Норма % | Δ к норме |");
+  lines.push("|---|---:|---:|---:|---:|---:|---:|");
+  (pack.table_a || []).forEach((row) => {
+    lines.push(`| ${row.month} | ${row.nsi} | ${row.nsi_cum} | ${row.imoex_close != null ? Number(row.imoex_close).toFixed(2) : ""} | ${row.imoex_ret_pct != null ? Number(row.imoex_ret_pct).toFixed(2) : ""} | ${row.season_norm_pct != null ? Number(row.season_norm_pct).toFixed(2) : ""} | ${row.vs_season != null ? Number(row.vs_season).toFixed(2) : ""} |`);
+  });
+  lines.push("");
+  lines.push("## Таблица Б · Зигзаг-эпизоды RAI ≥ 5%");
+  lines.push("");
+  lines.push("| Пик | Дно | Восст. | Глубина % | Отскок % | Дни↓ | Дни↑ | asym | Статус |");
+  lines.push("|---|---|---|---:|---:|---:|---:|---:|---|");
+  (pack.table_b || []).forEach((row) => {
+    lines.push(`| ${row.peak_date || ""} | ${row.trough_date || ""} | ${row.recovered_date || ""} | ${row.depth_pct != null ? Number(row.depth_pct).toFixed(2) : ""} | ${row.rebound_pct != null ? Number(row.rebound_pct).toFixed(2) : ""} | ${row.fall_days != null ? row.fall_days : ""} | ${row.rec_days != null ? row.rec_days : ""} | ${row.asym != null ? Number(row.asym).toFixed(3) : ""} | ${row.status || ""} |`);
+  });
+  lines.push("");
+  lines.push("## Таблица В · Облигации и дивиденды");
+  lines.push("");
+  lines.push("### Топ облигаций");
+  lines.push("");
+  lines.push("| Выпуск | YTM % | G-spread | Dur |");
+  lines.push("|---|---:|---:|---:|");
+  (((pack.table_c || {}).bonds) || []).forEach((row) => {
+    lines.push(`| ${row.shortname || row.secid || ""} | ${row.ytm != null ? Number(row.ytm).toFixed(2) : ""} | ${row.g_spread_bp != null ? row.g_spread_bp : ""} | ${row.duration_years != null ? Number(row.duration_years).toFixed(2) : ""} |`);
+  });
+  lines.push("");
+  lines.push("### Топ дивидендных акций");
+  lines.push("");
+  lines.push("| Тикер | Див. % | DPS |");
+  lines.push("|---|---:|---:|");
+  (((pack.table_c || {}).dividends) || []).forEach((row) => {
+    lines.push(`| ${row.ticker || ""} | ${row.div_yield_pct != null ? Number(row.div_yield_pct).toFixed(1) : ""} | ${row.forecast_dps_rub != null ? row.forecast_dps_rub : ""} |`);
+  });
+  lines.push("");
+  lines.push("## Главные новости месяца");
+  lines.push("");
+  (pack.month_news || []).forEach((ev) => {
+    lines.push(`- **${ev.date || ""}** [${ev.nsi_score >= 0 ? "+" : ""}${ev.nsi_score}] ${ev.short_label || ev.ticker || ""} — ${ev.thesis || ""}`);
+  });
+  lines.push("");
+  lines.push("Материал не является индивидуальной инвестиционной рекомендацией.");
+  lines.push("");
+  const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `almanac_issue_${month}.md`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function renderDiff() {
+  paintNsiBadges();
+  renderAlmanacPlan();
+  renderAlmanacCompareTable();
+  renderAlmanacTablesABC();
+}
+
+const almanacModesEl = document.getElementById("almanacCompareModes");
+if (almanacModesEl) almanacModesEl.addEventListener("click", (event) => {
+  const btn = event.target.closest("button[data-almanac-mode]");
+  if (!btn) return;
+  almanacCompareMode = btn.getAttribute("data-almanac-mode") || "since_issue";
+  safeRun("renderAlmanacCompareTable", renderAlmanacCompareTable);
+});
+const almanacExportBtn = document.getElementById("almanacExportMd");
+if (almanacExportBtn) almanacExportBtn.addEventListener("click", () => {
+  safeRun("exportAlmanacMarkdown", exportAlmanacMarkdown);
+});
 
 safeRun("renderKpi", renderKpi);
 safeRun("renderBonds", renderBonds);
