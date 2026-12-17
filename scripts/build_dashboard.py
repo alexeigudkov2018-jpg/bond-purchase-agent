@@ -4143,6 +4143,9 @@ tr.radar-focus { outline: 2px solid #c45c26; outline-offset: -2px; background: r
 .almanac-sub { margin: 18px 0 6px; font-size: 15px; }
 .almanac-split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 900px) { .almanac-split { grid-template-columns: 1fr; } }
+#almanacBpiTable tr.almanac-bpi-row { cursor: pointer; }
+#almanacBpiTable tr.almanac-bpi-row:hover,
+#almanacBpiTable tr.almanac-bpi-row:focus { background: rgba(139, 105, 20, 0.1); outline: none; }
 .plan-board {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
   margin: 8px 0 14px;
@@ -4954,6 +4957,10 @@ __SVG_LUPA_CSS__
       <div class="scroll"><table class="grid" id="almanacTableCBonds"></table></div>
       <div class="scroll"><table class="grid" id="almanacTableCDivs"></table></div>
     </div>
+
+    <h3 class="almanac-sub">Ширина рынка · Бычий процент (BPI) по рынку и секторам</h3>
+    <p class="hint" id="almanacBpiHint">P&amp;F Buy% · MOEX / эшелоны / 9 секторов. Клик по строке — вкладка 12, фокус BPI.</p>
+    <div class="scroll"><table class="grid" id="almanacBpiTable"></table></div>
   </div>
 </section>
 
@@ -5095,6 +5102,11 @@ __SVG_LUPA_CSS__
         <div class="mh-brief-k">NSI · Новостной барометр</div>
         <div class="mh-brief-v" id="mhBriefNsi">—</div>
         <div class="mh-brief-s" id="mhBriefNsiSub">radar_events · месяц</div>
+      </article>
+      <article class="mh-brief-card mh-brief-card--link" data-brief="bpi" id="mhBriefBpiCard" title="Открыть BPI на вкладке 12" role="button" tabindex="0">
+        <div class="mh-brief-k">Ширина рынка · BPI MOEX</div>
+        <div class="mh-brief-v" id="mhBriefBpi">—</div>
+        <div class="mh-brief-s" id="mhBriefBpiSub">P&amp;F · вкладка 12</div>
       </article>
     </div>
 
@@ -11545,6 +11557,63 @@ function renderAlmanacTablesABC() {
   }
 }
 
+function almanacBpiRows() {
+  const bp = (DATA && DATA.bullishPercent) || {};
+  const rows = [];
+  if (bp.market && bp.market.id) rows.push(bp.market);
+  (bp.tiers || []).forEach((r) => rows.push(r));
+  (bp.sectors || []).forEach((r) => rows.push(r));
+  return { asOf: bp.as_of || "", verdict: bp.verdict || {}, rows };
+}
+
+function renderAlmanacBpiTable() {
+  const host = document.getElementById("almanacBpiTable");
+  if (!host) return;
+  const pack = almanacBpiRows();
+  const hint = document.getElementById("almanacBpiHint");
+  if (hint) {
+    const v = pack.verdict || {};
+    hint.textContent = v.title
+      ? `Срез ${pack.asOf || "—"} · ${v.title}. Клик по строке — вкладка 12, фокус BPI.`
+      : "P&F Buy% · MOEX / эшелоны / 9 секторов. Клик по строке — вкладка 12, фокус BPI.";
+  }
+  const head = `<tr><th>Группа</th><th class="num">BPI %</th><th class="num">Buy/N</th><th>Режим P&amp;F</th></tr>`;
+  if (!pack.rows.length) {
+    host.innerHTML = head + `<tr><td colspan="4">Нет данных BPI. Пересоберите дашборд.</td></tr>`;
+    return;
+  }
+  const body = pack.rows.map((r) => {
+    const id = r.id || "";
+    const bpi = r.bpi == null ? "—" : Number(r.bpi).toFixed(1);
+    const buyN = `${r.n_buy != null ? r.n_buy : "—"}/${r.n_used != null ? r.n_used : "—"}`;
+    return `<tr class="almanac-bpi-row" data-bp-focus="${esc(id)}" tabindex="0" title="Фокус BPI · ${esc(id)}">
+      <td><strong>${esc(id)}</strong> · ${esc(r.title || "")}</td>
+      <td class="num">${esc(bpi)}</td>
+      <td class="num">${esc(buyN)}</td>
+      <td>${esc(r.regime_title || "—")}</td>
+    </tr>`;
+  }).join("");
+  host.innerHTML = head + body;
+  if (!host._bpiWired) {
+    host._bpiWired = true;
+    const open = (ev) => {
+      const row = ev.target && ev.target.closest ? ev.target.closest("[data-bp-focus]") : null;
+      if (!row || !host.contains(row)) return;
+      const id = row.getAttribute("data-bp-focus");
+      if (typeof openIndicesBpi === "function") openIndicesBpi(id);
+      else if (window.MacroHome && typeof window.MacroHome.openIndicesBpi === "function") {
+        window.MacroHome.openIndicesBpi(id);
+      }
+    };
+    host.addEventListener("click", open);
+    host.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" && ev.key !== " ") return;
+      open(ev);
+      ev.preventDefault();
+    });
+  }
+}
+
 function exportAlmanacMarkdown() {
   const pack = almanacIssuePack() || {};
   const nsi = pack.nsi || {};
@@ -11620,6 +11689,30 @@ function exportAlmanacMarkdown() {
     lines.push(`| ${row.ticker || ""} | ${row.div_yield_pct != null ? Number(row.div_yield_pct).toFixed(1) : ""} | ${row.forecast_dps_rub != null ? row.forecast_dps_rub : ""} |`);
   });
   lines.push("");
+  const bpiPack = almanacBpiRows();
+  lines.push("## Ширина рынка · Бычий процент (BPI)");
+  lines.push("");
+  if (bpiPack.verdict && bpiPack.verdict.title) {
+    lines.push(`**Вывод:** ${bpiPack.verdict.title}`);
+    if (bpiPack.verdict.text) lines.push("");
+    if (bpiPack.verdict.text) lines.push(bpiPack.verdict.text);
+    if (bpiPack.verdict.now_do) {
+      lines.push("");
+      lines.push(`Сейчас: ${bpiPack.verdict.now_do}`);
+    }
+    lines.push("");
+  }
+  lines.push(`Срез: ${bpiPack.asOf || "—"}`);
+  lines.push("");
+  lines.push("| Группа | BPI % | Buy/N | Режим P&F |");
+  lines.push("|---|---:|---:|---|");
+  (bpiPack.rows || []).forEach((row) => {
+    const bpi = row.bpi == null ? "" : Number(row.bpi).toFixed(1);
+    const buyN = `${row.n_buy != null ? row.n_buy : "—"}/${row.n_used != null ? row.n_used : "—"}`;
+    const label = `${row.id || ""}${row.title ? " · " + row.title : ""}`;
+    lines.push(`| ${label} | ${bpi} | ${buyN} | ${row.regime_title || ""} |`);
+  });
+  lines.push("");
   lines.push("## Главные новости месяца");
   lines.push("");
   (pack.month_news || []).forEach((ev) => {
@@ -11644,6 +11737,7 @@ function renderDiff() {
   renderAlmanacPlan();
   renderAlmanacCompareTable();
   renderAlmanacTablesABC();
+  renderAlmanacBpiTable();
 }
 
 const almanacModesEl = document.getElementById("almanacCompareModes");
