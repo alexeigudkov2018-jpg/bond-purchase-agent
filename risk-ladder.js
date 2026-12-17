@@ -26,8 +26,18 @@
     const body = (rows || [])
       .map(function (r) {
         const cls = vsClass(r.vs_sma);
+        const chartId = r.id ? String(r.id) : "";
+        const rowAttrs = chartId
+          ? ' class="rl-snap-row" data-rl-chart="' +
+            escapeHtml(chartId) +
+            '" tabindex="0" title="К графику ' +
+            escapeHtml(r.label || chartId) +
+            '"'
+          : "";
         return (
-          "<tr>" +
+          "<tr" +
+          rowAttrs +
+          ">" +
           "<td>" +
           escapeHtml(r.label) +
           "</td>" +
@@ -108,9 +118,27 @@
     );
   }
 
+  function renderMemo(c) {
+    if (!c.plain && !c.look && !c.bias && !c.avoid) return "";
+    return (
+      '<details class="rl-howto">' +
+      "<summary>? Памятка</summary>" +
+      (c.plain
+        ? '<p class="rl-plain"><strong>Простыми словами.</strong> ' +
+          escapeHtml(c.plain) +
+          "</p>"
+        : "") +
+      renderGuide(c) +
+      "</details>"
+    );
+  }
+
   function renderCharts(charts) {
     return (charts || [])
       .map(function (c) {
+        const verdict =
+          c.verdict ||
+          (c.plain ? String(c.plain).split(". ").slice(0, 1).join(". ") : "");
         return (
           '<article class="rl-chart-block" id="rl-chart-' +
           escapeHtml(c.id) +
@@ -122,14 +150,18 @@
           '<div class="rl-chart-host">' +
           (c.svg || "") +
           "</div>" +
-          '<p class="rl-plain"><strong>Простыми словами.</strong> ' +
-          escapeHtml(c.plain || "") +
-          "</p>" +
-          renderGuide(c) +
+          (verdict ? '<p class="rl-verdict">' + escapeHtml(verdict) + "</p>" : "") +
+          renderMemo(c) +
           "</article>"
         );
       })
       .join("");
+  }
+
+  function scrollToChart(chartId) {
+    if (!chartId) return;
+    const el = document.getElementById("rl-chart-" + chartId);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function mount() {
@@ -197,16 +229,32 @@
       " " +
       escapeHtml(data.note || "") +
       "</p>";
-    if (!root._openTickerWired) {
-      root._openTickerWired = true;
+    if (!root._rlNavWired) {
+      root._rlNavWired = true;
       root.addEventListener("click", function (ev) {
-        const hit = ev.target && ev.target.closest ? ev.target.closest("[data-open-ticker]") : null;
-        if (!hit || !root.contains(hit)) return;
-        const tk = hit.getAttribute("data-open-ticker");
-        if (tk && typeof window.openCandlesTicker === "function") {
-          window.openCandlesTicker(tk);
-          ev.preventDefault();
+        const hitTk =
+          ev.target && ev.target.closest ? ev.target.closest("[data-open-ticker]") : null;
+        if (hitTk && root.contains(hitTk)) {
+          const tk = hitTk.getAttribute("data-open-ticker");
+          if (tk && typeof window.openCandlesTicker === "function") {
+            window.openCandlesTicker(tk);
+            ev.preventDefault();
+          }
+          return;
         }
+        const hitRow =
+          ev.target && ev.target.closest ? ev.target.closest("[data-rl-chart]") : null;
+        if (hitRow && root.contains(hitRow)) {
+          scrollToChart(hitRow.getAttribute("data-rl-chart"));
+        }
+      });
+      root.addEventListener("keydown", function (ev) {
+        if (ev.key !== "Enter" && ev.key !== " ") return;
+        const hitRow =
+          ev.target && ev.target.closest ? ev.target.closest("[data-rl-chart]") : null;
+        if (!hitRow || !root.contains(hitRow)) return;
+        ev.preventDefault();
+        scrollToChart(hitRow.getAttribute("data-rl-chart"));
       });
     }
     if (window.SvgLupa && typeof window.SvgLupa.scan === "function") {

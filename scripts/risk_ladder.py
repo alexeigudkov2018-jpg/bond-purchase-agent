@@ -461,6 +461,32 @@ def plain_ratio(
     )
 
 
+def verdict_ratio(
+    last: float | None,
+    sma_v: float | None,
+    *,
+    above_tip: str,
+    below_tip: str,
+) -> str:
+    """Одна короткая строка под графиком; полная памятка — в JS под «? Памятка»."""
+    if last is None or sma_v is None:
+        return "Текущая фаза: н/д — нет last/SMA40"
+    vs = "выше SMA40" if last >= sma_v else "ниже SMA40"
+    tip = above_tip if last >= sma_v else below_tip
+    return f"Текущая фаза: {vs} — {tip}"
+
+
+def verdict_perf(snapshot_perf: dict[str, float]) -> str:
+    if not snapshot_perf:
+        return "Perf ladder: нет данных"
+    order = sorted(snapshot_perf.items(), key=lambda kv: kv[1], reverse=True)
+    top, bot = order[0], order[-1]
+    return (
+        f"Лидер: {top[0]} ({top[1]:+.1f}%), аутсайдер: {bot[0]} ({bot[1]:+.1f}%) "
+        f"— относительно 2024-08-01"
+    )
+
+
 def build_risk_ladder_payload(
     *,
     tickers: tuple[str, ...] = DEFAULT_TICKERS,
@@ -719,6 +745,7 @@ def build_risk_ladder_payload(
             "id": "perf",
             "title": "1) Perf ladder",
             "svg": svg_perf,
+            "verdict": verdict_perf(snap_perf),
             "plain": plain_perf(snap_perf, as_of),
             "legend": [
                 {"ticker": t, "color": PERF_COLORS[t], "last_pct": snap_perf.get(t)}
@@ -732,6 +759,12 @@ def build_risk_ladder_payload(
             "id": "ydex_sber",
             "title": "2) Ratio YDEX/SBER",
             "svg": svg_ys,
+            "verdict": verdict_ratio(
+                ys_last,
+                ys_sma,
+                above_tip="платформа YDEX сильнее якоря SBER",
+                below_tip="якорь SBER сильнее YDEX",
+            ),
             "plain": plain_ratio(
                 "YDEX/SBER",
                 ys_last,
@@ -746,6 +779,12 @@ def build_risk_ladder_payload(
             "id": "ozon_ydex",
             "title": "3) Ratio OZON/YDEX",
             "svg": svg_oy,
+            "verdict": verdict_ratio(
+                oy_last,
+                oy_sma,
+                above_tip="OZON обгоняет платформу YDEX",
+                below_tip="платформа YDEX сильнее OZON",
+            ),
             "plain": plain_ratio(
                 "OZON/YDEX",
                 oy_last,
@@ -760,6 +799,12 @@ def build_risk_ladder_payload(
             "id": "vkco_sber",
             "title": "4) Ratio VKCO/SBER (+ цена VKCO)",
             "svg": svg_vs,
+            "verdict": verdict_ratio(
+                vs_last,
+                vs_sma,
+                above_tip="спекулятивный слой VKCO сильнее якоря SBER",
+                below_tip="якорь SBER сильнее VKCO",
+            ),
             "plain": plain_ratio(
                 "VKCO/SBER",
                 vs_last,
@@ -850,6 +895,7 @@ def write_risk_ladder_json(payload: dict[str, Any] | None = None) -> Path:
             {
                 "id": c.get("id"),
                 "title": c.get("title"),
+                "verdict": c.get("verdict"),
                 "plain": c.get("plain"),
                 "legend": c.get("legend"),
                 "look": c.get("look"),
