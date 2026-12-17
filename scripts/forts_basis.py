@@ -10,7 +10,7 @@ import json
 import math
 import subprocess
 import urllib.parse
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -276,6 +276,28 @@ def _parse_day(raw: str | None) -> date | None:
         return None
 
 
+def trading_days_until(expiry: date, today: date) -> int:
+    """Сколько торговых (будних) дней осталось до LASTTRADEDATE, не считая сегодня.
+
+    Биржевой календарь праздников в задании не задан — считаем пн–пт.
+    В день экспирации и после → 0.
+    """
+    if expiry <= today:
+        return 0
+    n = 0
+    day = today + timedelta(days=1)
+    while day <= expiry:
+        if day.weekday() < 5:
+            n += 1
+        day += timedelta(days=1)
+    return n
+
+
+# Ролл ближнего квартального: если до LASTTRADEDATE осталось < 3 торговых дней —
+# берём следующий контракт по ASSETCODE (тикеры месяцев не зашиваем).
+QUARTERLY_ROLL_TRADING_DAYS = 3
+
+
 def nearest_quarterly(
     securities: list[dict[str, Any]],
     marketdata: dict[str, dict[str, Any]],
@@ -283,33 +305,58 @@ def nearest_quarterly(
     *,
     today: date,
 ) -> dict[str, Any] | None:
+    """Ближайший квартальный по ASSETCODE (MIX/Si/CNY/GOLD) и LASTTRADEDATE.
+
+    Тикеры конкретных месяцев (SiH7 и т.п.) не хардкодятся: берём актуальный
+    front из снимка FORTS; при <3 торговых днях до экспирации — следующий.
+    """
     cands: list[tuple[date, str]] = []
     for row in securities:
         if (row.get("ASSETCODE") or "") != asset:
             continue
-        sid = row.get("SECID") or ""
-        if sid.endswith("F") and str(row.get("LASTTRADEDATE") or "").startswith("2100"):
+        sid = str(row.get("SECID") or "")
+        ltd_raw = str(row.get("LASTTRADEDATE") or "")
+        # Вечные (*F, LASTTRADEDATE≈2100) — не квартальные.
+        if ltd_raw.startswith("2100"):
             continue
-        d = _parse_day(row.get("LASTTRADEDATE") or row.get("LASTDELDATE"))
+        if sid.endswith("F") and not any(ch.isdigit() for ch in sid):
+            continue
+        d = _parse_day(ltd_raw or row.get("LASTDELDATE"))
         if d is None:
             continue
         cands.append((d, sid))
     if not cands:
         return None
-    # Берём ближайший с запасом ≥5 дней — иначе annualize «взрывается» в день экспирации.
-    future = sorted([(d, s) for d, s in cands if (d - today).days >= 5])
-    if not future:
-        future = sorted([(d, s) for d, s in cands if d >= today])
-    pick = future[0] if future else sorted(cands)[-1]
+
+    # Все ещё торгуемые (expiry >= today), по возрастанию LASTTRADEDATE.
+    live = sorted([(d, s) for d, s in cands if d >= today])
+    if not live:
+        # Все истекли — последний известный (редко; soft-fail на метриках).
+        pick = sorted(cands)[-1]
+        rolled = False
+    else:
+        front = live[0]
+        td_left = trading_days_until(front[0], today)
+        if td_left < QUARTERLY_ROLL_TRADING_DAYS and len(live) >= 2:
+            pick = live[1]
+            rolled = True
+        else:
+            pick = front
+            rolled = False
+
     expiry, secid = pick
     px, src = _px_md(marketdata.get(secid))
     days = max((expiry - today).days, 1)
+    td_left = trading_days_until(expiry, today)
     return {
         "secid": secid,
         "expiry": expiry.isoformat(),
         "days": days,
+        "trading_days_left": td_left,
+        "rolled": rolled,
         "px": px,
         "px_src": src,
+        "asset": asset,
     }
 
 
@@ -688,8 +735,10 @@ def build_forts_basis_payload(*, today: date | None = None) -> dict[str, Any]:
             "spread_hot": THRESH_SPREAD_HOT,
         },
         "note": (
-            "Базис % = (фьючерс − спот) / спот. Вменённая ставка квартального — "
-            "annualized к экспирации; спред к RUSFAR. Вечный: funding_ann ≈ базис% × 365. Не ИИР."
+            "Базис % = (фьючерс − спот) / спот. Квартальный front — динамически по ASSETCODE "
+            "(MIX/Si/CNY/GOLD) и LASTTRADEDATE; при <3 торговых днях до экспирации — следующий. "
+            "Вменённая ставка annualized к экспирации; спред к RUSFAR. "
+            "Вечный: funding_ann ≈ базис% × 365. Не ИИР."
         ),
         "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией (не ИИР).",
     }
