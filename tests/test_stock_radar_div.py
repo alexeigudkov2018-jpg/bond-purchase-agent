@@ -7,6 +7,7 @@ from pathlib import Path
 
 from scripts.stock_radar_div import (
     build_stock_radar_div,
+    compute_rrg_radar_metrics,
     parse_iss_dividends_payload,
     ticker_sector_map,
     trailing_12m_sum,
@@ -83,6 +84,12 @@ class StockRadarDivTests(unittest.TestCase):
         self.assertEqual(mapping["X5"], "MOEXCN")
         self.assertEqual(mapping["SNGSP"], "MOEXOG")
         self.assertEqual(mapping["TATNP"], "MOEXOG")
+
+    def test_radar_metrics_soft_fail_without_js(self):
+        missing = ROOT / "no-such-rrg-agent.js"
+        pack = compute_rrg_radar_metrics({"sectors": []}, missing)
+        self.assertEqual(pack["sector_phases"], {})
+        self.assertEqual(pack["sctr"]["tickers"], {})
 
 
 if __name__ == "__main__":

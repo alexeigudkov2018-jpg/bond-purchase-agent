@@ -313,19 +313,22 @@ def ticker_sector_map(sector_stocks: dict[str, tuple]) -> dict[str, str]:
     return out
 
 
-def compute_rrg_sector_phases(rrg_payload: dict, rrg_js: Path | None = None) -> dict[str, str]:
-    """Фазы секторов (недельный квадрант) через rrg-agent.js. Soft-fail → {}."""
+def compute_rrg_radar_metrics(rrg_payload: dict, rrg_js: Path | None = None) -> dict:
+    """Фазы RRG + SCTR (tactical) для радара акций. Soft-fail → пустые карты."""
     import subprocess
     import tempfile
 
+    empty = {"sector_phases": {}, "sctr": {"mode": "tactical", "sectors": {}, "tickers": {}}}
     js_path = rrg_js or (ROOT / "rrg-agent.js")
     if not js_path.exists():
-        return {}
+        return empty
     try:
         with tempfile.TemporaryDirectory() as tmp:
             pack_path = Path(tmp) / "rrg.json"
-            out_path = Path(tmp) / "phases.json"
-            pack_path.write_text(json.dumps(rrg_payload, ensure_ascii=False), encoding="utf-8")
+            out_path = Path(tmp) / "radar_metrics.json"
+            # Не сериализуем уже посчитанные метрики обратно в node.
+            pack = {k: v for k, v in (rrg_payload or {}).items() if k not in ("sector_phases", "sctr")}
+            pack_path.write_text(json.dumps(pack, ensure_ascii=False), encoding="utf-8")
             script = f"""
 const fs = require("fs");
 const vm = require("vm");
@@ -344,18 +347,52 @@ sandbox.document = {{
 }};
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync({json.dumps(str(js_path))}, "utf8"), sandbox);
-const scan = sandbox.RrgAgent.scanUniverse(pack) || {{}};
+const RRG = sandbox.RrgAgent;
+const scan = RRG.scanUniverse(pack) || {{}};
 const phases = {{}};
 for (const r of scan.rows || []) {{
   if (!r || !r.code) continue;
   const phase = r.qW || r.qD || r.qM || null;
   if (phase) phases[r.code] = phase;
 }}
-fs.writeFileSync({json.dumps(str(out_path))}, JSON.stringify(phases));
+function slim(row, extra) {{
+  if (!row) return null;
+  const o = {{
+    sctr: row.sctr == null ? null : Number(row.sctr),
+    delta: row.delta == null ? null : Number(row.delta),
+    verdict: row.verdict || null,
+    trend: row.trend || null,
+  }};
+  if (extra) Object.assign(o, extra);
+  return o;
+}}
+const secSctr = RRG.computeSctr(pack, "tactical") || {{}};
+const sectors = {{}};
+for (const r of secSctr.rows || []) {{
+  if (!r || !r.code) continue;
+  sectors[r.code] = slim(r);
+}}
+const tickers = {{}};
+for (const [code, drill] of Object.entries(pack.drilldowns || {{}})) {{
+  const res = RRG.computeSctr(drill, "tactical") || {{}};
+  for (const r of res.rows || []) {{
+    if (!r || !r.code) continue;
+    tickers[r.code] = slim(r, {{ sector: code }});
+  }}
+}}
+fs.writeFileSync(
+  {json.dumps(str(out_path))},
+  JSON.stringify({{ sector_phases: phases, sctr: {{ mode: "tactical", sectors, tickers }} }})
+);
 """
             script_path = Path(tmp) / "scan.js"
             script_path.write_text(script, encoding="utf-8")
-            subprocess.run(["node", str(script_path)], check=True, capture_output=True, timeout=60)
+            subprocess.run(["node", str(script_path)], check=True, capture_output=True, timeout=90)
             return json.loads(out_path.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
-        return {}
+        return empty
+
+
+def compute_rrg_sector_phases(rrg_payload: dict, rrg_js: Path | None = None) -> dict[str, str]:
+    """Обратная совместимость: только фазы секторов."""
+    return compute_rrg_radar_metrics(rrg_payload, rrg_js).get("sector_phases") or {}
