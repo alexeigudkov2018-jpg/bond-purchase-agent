@@ -52,11 +52,24 @@ jobs:
           # Equities / indices (RVI) / futures (CNYRUBF) + official OFZ curve (КБД 10Y).
           python -m scripts.refresh_moex_daily --days 45
 
+      - name: Fetch Smart-Lab fundamentals (soft-fail cache)
+        run: |
+          export PYTHONPATH=.
+          # Soft-fail: при недоступности сайта остаётся прежний data/fundamentals.csv.
+          python -m scripts.fetch_fundamentals || echo "fundamentals soft-fail — using cached CSV"
+          if [ -f data/fundamentals.csv ]; then
+            echo "fundamentals.csv lines=$(wc -l < data/fundamentals.csv)"
+            head -3 data/fundamentals.csv
+          else
+            echo "warning: data/fundamentals.csv missing"
+          fi
+
       - name: Build dashboard HTML
         run: |
           export PYTHONPATH=.
           # Quotes already refreshed above — skip a second full ISS crawl.
-          SKIP_ISS_CANDLES=1 SKIP_PAGES_PUBLISH=1 python -m scripts.build_dashboard
+          # Fundamentals CSV already refreshed; skip a second Smart-Lab hit in build.
+          SKIP_ISS_CANDLES=1 SKIP_FUNDAMENTALS_FETCH=1 SKIP_PAGES_PUBLISH=1 python -m scripts.build_dashboard
           cp -f dashboard.html index.html
           python - <<'PY'
           import csv
@@ -72,12 +85,14 @@ jobs:
                       if d > latest:
                           latest = d
               return latest
+          fund = Path("data/fundamentals.csv")
           print(
               "post-build max dates:",
               "prices=", mx("data/clean/prices_daily.csv"),
               "candles=", mx("data/clean/candles_extra_daily.csv"),
               "indices=", mx("data/clean/indices_daily.csv"),
               "ofz_curve=", mx("data/clean/ofz_curve_daily.csv"),
+              "fundamentals=", "yes" if fund.exists() else "no",
           )
           PY
 
