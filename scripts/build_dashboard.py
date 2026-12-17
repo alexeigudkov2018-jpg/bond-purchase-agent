@@ -5206,7 +5206,7 @@ __SVG_LUPA_CSS__
           <h2 id="rrgTitle">RRG Multi-TF · Сектора МОЕХ</h2>
           <button type="button" class="help-q" data-help="rrgHowTo" title="Как читать эту вкладку" aria-expanded="false">?</button>
         </div>
-        <p class="hint" id="rrgHint">Четыре слоя. Сверху вниз: ① макро → ② RRG → ③ Мёрфи → ④ SCTR. Клик по сектору — подвал: SCTR/RRG/Мёрфи по акциям. Не совет.</p>
+        <p class="hint" id="rrgHint">Три слоя. Сверху вниз: ① RRG M+W+D → ② Мёрфи → ③ SCTR. Макро SR MOEX — на вкладке «5. SR MOEX · Сектора». Клик по сектору — подвал по акциям. Не совет.</p>
         <div class="rrg-breadcrumb" id="rrgBreadcrumb" hidden></div>
       </div>
       <div class="rrg-controls">
@@ -5239,56 +5239,16 @@ __SVG_LUPA_CSS__
     <div class="help-panel rrg-howto" id="rrgHowTo" hidden>
       <h3 class="rrg-howto-title">Как читать эту вкладку</h3>
       <ol class="rrg-howto-steps">
-        <li><strong>① SR MOEX</strong> — куда смотреть сначала: фаза ставки RUSFAR и score «кому сейчас весит макро». Согласие топа с фазой = сильный консенсус.</li>
-        <li><strong>② RRG M+W+D</strong> — подтверждение вращения: LEAD/IMPR/WEAK/LAG на месяце, неделе и дне. BULL 3/3 = все ТФ за покупку; расхождение с ① = осторожнее.</li>
-        <li><strong>③ Мёрфи</strong> — кто реально обгоняет IMOEX (ratio↑) и какие акции внутри сектора сильнее индекса. Live-тикеры в ① берутся отсюда.</li>
-        <li><strong>④ SCTR</strong> — технический ранг сектора (StockCharts). Клик по строке — провал в акции: там же SCTR + RRG + Мёрфи по бумагам.</li>
+        <li><strong>① RRG M+W+D</strong> — вращение относительной силы: LEAD/IMPR/WEAK/LAG на месяце, неделе и дне. BULL 3/3 = все ТФ за покупку.</li>
+        <li><strong>② Мёрфи</strong> — кто реально обгоняет IMOEX (ratio↑) и какие акции внутри сектора сильнее индекса. Клик по тикеру — свечи.</li>
+        <li><strong>③ SCTR</strong> — технический ранг сектора (StockCharts). Клик по строке — провал в акции: там же SCTR + RRG + Мёрфи по бумагам.</li>
       </ol>
-      <p class="rrg-howto-note">Если блоки спорят — это нормально: разные окна и вопросы. Ищем пересечение. Провал в сектор показывает те же линзы уже по акциям.</p>
-    </div>
-
-    <div class="sr-handy" id="srHandyBlock">
-      <div class="sr-handy-head">
-        <div>
-          <h3 class="sr-handy-title"><span class="rrg-step">①</span> SR MOEX · макро + score</h3>
-          <p class="sr-handy-sub" id="srHandySub">Сначала: фаза денежного цикла и кто лидирует по Z(RS/Mom) с бонусом ставки</p>
-          <p class="rrg-readas">Что понимаем: «кому весит макро сейчас». BUY+/BUY без согласия фазы — только сила цены, не макро-тезис.</p>
-        </div>
-        <div class="sr-handy-controls">
-          <label for="srHandyHorizon">Горизонт
-            <select id="srHandyHorizon">
-              <option value="tactical">Тактика (20/10)</option>
-              <option value="cycle" selected>Цикл (60/30)</option>
-              <option value="long">Долгосрок (120/60)</option>
-              <option value="invest">Инвест (252/126)</option>
-            </select>
-          </label>
-          <button type="button" id="srHandyOpenTab" title="Полный блок во вкладке 4">Открыть вкладку 4</button>
-        </div>
-      </div>
-      <div class="sr-handy-verdict" id="srHandyVerdict"></div>
-      <div class="sr-handy-cycle" id="srHandyCycle"></div>
-      <div class="sr-handy-table-wrap">
-        <table class="sr-handy-table" id="srHandyTable">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Сектор</th>
-              <th>Тикер</th>
-              <th>Score</th>
-              <th>Сигнал</th>
-              <th>Акции (live / список)</th>
-            </tr>
-          </thead>
-          <tbody id="srHandyBody"></tbody>
-        </table>
-      </div>
-      <p class="rrg-meta" id="srHandyNote">Score = Z(RS)+Z(MOM)+0.5·Z(ACC)+бонус ставки+бонус фазы. Сигнал по рангу (не по знаку score). Полная диагностика — вкладка 4.</p>
+      <p class="rrg-howto-note">Макро-фаза RUSFAR и score секторов — вкладка «5. SR MOEX · Сектора». Если блоки спорят — это нормально: разные окна. Ищем пересечение.</p>
     </div>
 
     <div class="rrg-layer" id="rrgLayerBlock">
       <div class="rrg-layer-head">
-        <h3 class="rrg-layer-title"><span class="rrg-step">②</span> RRG · куда крутится относительная сила</h3>
+        <h3 class="rrg-layer-title"><span class="rrg-step">①</span> RRG · куда крутится относительная сила</h3>
         <p class="rrg-readas">Что понимаем: «в какой фазе вращения сектор на M / W / D». BULL 3/3 = согласие ТФ. Клик по строке — акции сектора.</p>
       </div>
     <div class="rrg-grid">
@@ -5318,13 +5278,13 @@ __SVG_LUPA_CSS__
         <tbody id="rrgTableBody"></tbody>
       </table>
     </div>
-    <p class="rrg-meta" id="rrgMeta">LEAD / IMPROVE / WEAKEN / LAG — квадранты RRG. Нет MERETR (девелопмент есть только в ①). Источник: DATA.rrg.</p>
+    <p class="rrg-meta" id="rrgMeta">LEAD / IMPROVE / WEAKEN / LAG — квадранты RRG. MERETR (девелопмент) — во вкладке SR MOEX. Источник: DATA.rrg.</p>
     </div>
 
     <div class="murphy-block" id="murphyBlock">
       <div class="murphy-head">
         <div>
-          <h3 class="murphy-title"><span class="rrg-step">③</span> Мёрфи · кто обгоняет рынок</h3>
+          <h3 class="murphy-title"><span class="rrg-step">②</span> Мёрфи · кто обгоняет рынок</h3>
           <p class="murphy-sub" id="murphyModeLabel">ТАКТИКА (день)  ·  Перевес на 1–3 мес</p>
           <p class="rrg-readas">Что понимаем: «сектор/IMOEX растёт или падает» + лучшие бумаги внутри. БЫЧИЙ OUT = ratio↑ и цена↑.</p>
         </div>
@@ -5366,7 +5326,7 @@ __SVG_LUPA_CSS__
     <div class="sctr-block" id="sctrBlock">
       <div class="murphy-head">
         <div>
-          <h3 class="murphy-title"><span class="rrg-step">④</span> SCTR · технический ранг</h3>
+          <h3 class="murphy-title"><span class="rrg-step">③</span> SCTR · технический ранг</h3>
           <p class="murphy-sub" id="sctrModeLabel">ТАКТИКА (день)  ·  Входы 1–3 мес</p>
           <p class="rrg-readas">Что понимаем: «насколько технически силён сектор/бумага» (EMA, ROC, PPO, RSI + RS к бенчмарку). Клик по сектору — SCTR акций в подвале вместе с RRG и Мёрфи.</p>
         </div>
@@ -5600,7 +5560,7 @@ __SVG_LUPA_CSS__
 <div id="mrDock" aria-live="polite">
   <div id="mrDockPanel">
     <div class="mr-dock-h">
-      <strong>Макро-Радар</strong>
+      <strong>Макро-Радар · LEI</strong>
       <div class="mr-dock-actions">
         <button type="button" id="mrDockOpenTab">Вкладка</button>
         <button type="button" id="mrDockClose">✕</button>
@@ -5608,9 +5568,10 @@ __SVG_LUPA_CSS__
     </div>
     <div id="mrDockSpark"></div>
     <div id="mrDockMeta">LEI —</div>
+    <div id="mrDockStats"></div>
     <div id="mrDockWarn"></div>
   </div>
-  <button type="button" id="mrDockFab" title="Открыть Макро-Радар на любом графике">Макро-Радар</button>
+  <button type="button" id="mrDockFab" title="Открыть сводку LEI / ставка / КБД">Макро-Радар</button>
 </div>
 
 <script>
