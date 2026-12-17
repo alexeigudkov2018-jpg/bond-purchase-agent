@@ -86,5 +86,5 @@
     "YDEX": {"name": "Яндекс", "tickers": "YDEX", "ticker": "YDEX", "report": "2025-МСФО, выручка", "window": "смотреть месяц"}
   },
   "extra_tickers": ["SBERP", "TATNP"],
-  "prev_clearing": {"date": "2026-12-16", "ps": 0.58589}
+  "prev_clearing": {"date": "2026-12-17", "ps": 0.57660}
 }
