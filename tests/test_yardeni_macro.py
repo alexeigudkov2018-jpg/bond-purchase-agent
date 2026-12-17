@@ -20,6 +20,28 @@ class YardeniThresholdTests(unittest.TestCase):
         self.assertEqual(yd.indicator_money_fountain(8.0, 5.0)["zone"], "neutral")
         self.assertEqual(yd.indicator_money_fountain(3.0, 5.0)["zone"], "bear")
 
+    def test_chart_payloads(self):
+        # boom-bust with synthetic 80 sessions
+        basket = [(f"2025-{(i // 28) + 1:02d}-{(i % 28) + 1:02d}", 100 + i * 0.2) for i in range(80)]
+        cpi = [(d, 100.0) for d, _ in basket]
+        bb = yd.indicator_boom_bust(basket, cpi)
+        self.assertEqual(bb["chart"]["kind"], "line_sma")
+        self.assertGreaterEqual(len(bb["chart"]["series"]), 55)
+
+        m2_hist = [{"month": f"2024-{(i % 12) + 1:02d}", "m2_yoy": 10.0 + i * 0.1} for i in range(24)]
+        # fix months to sortable YYYY-MM
+        m2_hist = [{"month": f"2024-{m:02d}" if m <= 12 else f"2025-{m - 12:02d}", "m2_yoy": 8.0 + i}
+                   for i, m in enumerate(range(1, 25))]
+        cpi_hist = [{"month": h["month"], "cpi_yoy": 5.0} for h in m2_hist]
+        mf = yd.indicator_money_fountain(12.0, 5.0, m2_hist=m2_hist, cpi_hist=cpi_hist)
+        self.assertEqual(mf["chart"]["kind"], "bars")
+        self.assertGreaterEqual(len(mf["chart"]["bars"]), 12)
+        self.assertEqual(mf["chart"]["bars"][-1]["tone"], "bull")
+
+        fed = yd.indicator_fed_model(pe=5.0, kbd10=10.0)
+        self.assertIn("chart", fed)
+        self.assertEqual(fed["zone"], "bull")
+
     def test_summary_counts(self):
         inds = [
             {"ok": True, "zone": "bull"},

@@ -129,11 +129,7 @@ def fetch_main_info() -> dict[str, Any]:
 
 
 def fetch_cpi_history_html() -> list[dict[str, Any]]:
-    """Таблица «Инфляция и ключевая ставка» на cbr.ru/hd_base/infl/."""
-    try:
-        raw = _curl(INFL_PAGE, timeout_s=30).decode("utf-8", errors="ignore")
-    except Exception:
-        return []
+    """Таблица «Инфляция и ключевая ставка» на cbr.ru/hd_base/infl/ (запрос ≥24 мес.)."""
     import re
     from html.parser import HTMLParser
 
@@ -163,26 +159,53 @@ def fetch_cpi_history_html() -> list[dict[str, Any]]:
             if self._cell is not None:
                 self._cell += data
 
-    p = TableParser()
-    p.feed(raw)
-    out: list[dict[str, Any]] = []
-    for row in p.rows:
-        if len(row) < 3 or row[0].lower().startswith("дата"):
+    def _parse(raw: str) -> list[dict[str, Any]]:
+        p = TableParser()
+        p.feed(raw)
+        out: list[dict[str, Any]] = []
+        for row in p.rows:
+            if len(row) < 3 or row[0].lower().startswith("дата"):
+                continue
+            m = re.match(r"(\d{2})\.(\d{4})", row[0].strip())
+            if not m:
+                continue
+            month = f"{m.group(2)}-{m.group(1)}"
+            out.append(
+                {
+                    "month": month,
+                    "key_rate": _num(row[1]),
+                    "cpi_yoy": _num(row[2]),
+                }
+            )
+        out.sort(key=lambda r: r["month"])
+        return out
+
+    today = date.today()
+    # ~30 календарных месяцев назад, чтобы закрыть 24 торговых месяца ИПЦ
+    y, m = today.year, today.month - 30
+    while m <= 0:
+        m += 12
+        y -= 1
+    from_s = f"01.{m:02d}.{y}"
+    to_s = today.strftime("%d.%m.%Y")
+    urls = [
+        (
+            f"{INFL_PAGE}?UniDbQuery.Posted=True"
+            f"&UniDbQuery.From={urllib.parse.quote(from_s)}"
+            f"&UniDbQuery.To={urllib.parse.quote(to_s)}"
+        ),
+        INFL_PAGE,
+    ]
+    best: list[dict[str, Any]] = []
+    for url in urls:
+        try:
+            raw = _curl(url, timeout_s=35).decode("utf-8", errors="ignore")
+        except Exception:
             continue
-        # MM.YYYY
-        m = re.match(r"(\d{2})\.(\d{4})", row[0].strip())
-        if not m:
-            continue
-        month = f"{m.group(2)}-{m.group(1)}"
-        out.append(
-            {
-                "month": month,
-                "key_rate": _num(row[1]),
-                "cpi_yoy": _num(row[2]),
-            }
-        )
-    out.sort(key=lambda r: r["month"])
-    return out
+        rows = _parse(raw)
+        if len(rows) > len(best):
+            best = rows
+    return best
 
 
 def fetch_m2_yoy_xlsx() -> list[dict[str, Any]]:
@@ -361,16 +384,55 @@ def brent_rub_series() -> list[tuple[str, float]]:
     return out
 
 
-def kbd_10y_latest() -> tuple[float | None, str]:
+def kbd_10y_from_ofz_bonds() -> list[tuple[str, float]]:
+    """Прокси КБД 10Y: медиана YTM ОФЗ с остаточным сроком 8.5–11.5 лет."""
+    path = CLEAN / "ofz_daily.csv"
+    if not path.exists():
+        return []
+    by_date: dict[str, list[float]] = {}
+    with path.open(encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh):
+            d = (row.get("date") or "")[:10]
+            mat = (row.get("maturity") or "")[:10]
+            y = _num(row.get("ytm"))
+            if not d or not mat or y is None or y <= 0:
+                continue
+            try:
+                t0 = date.fromisoformat(d)
+                t1 = date.fromisoformat(mat)
+            except ValueError:
+                continue
+            years = (t1 - t0).days / 365.25
+            if 8.5 <= years <= 11.5:
+                by_date.setdefault(d, []).append(y)
+    out = [(d, float(statistics.median(vs))) for d, vs in by_date.items() if vs]
+    out.sort()
+    return out
+
+
+def kbd_10y_series() -> list[tuple[str, float]]:
+    """Кривая ofz_curve_daily (t_10y) + длинный прокси из ofz_daily."""
+    curve: dict[str, float] = {}
     path = CLEAN / "ofz_curve_daily.csv"
-    last = None
     if path.exists():
         with path.open(encoding="utf-8", newline="") as fh:
             for row in csv.DictReader(fh):
-                last = row
-    if not last:
+                d = (row.get("date") or "")[:10]
+                v = _num(row.get("t_10y"))
+                if d and v is not None:
+                    curve[d] = v
+    proxy = dict(kbd_10y_from_ofz_bonds())
+    # curve имеет приоритет в дни пересечения
+    merged = dict(proxy)
+    merged.update(curve)
+    return sorted(merged.items())
+
+
+def kbd_10y_latest() -> tuple[float | None, str]:
+    series = kbd_10y_series()
+    if not series:
         return None, ""
-    return _num(last.get("t_10y")), str(last.get("date") or "")
+    return series[-1][1], series[-1][0]
 
 
 def median_pe_market() -> tuple[float | None, int]:
@@ -423,6 +485,33 @@ def sma(series: list[tuple[str, float]], window: int) -> float | None:
         return None
     vals = [v for _, v in series[-window:]]
     return sum(vals) / window
+
+
+def sma_series(series: list[tuple[str, float]], window: int) -> list[tuple[str, float]]:
+    if len(series) < window:
+        return []
+    out: list[tuple[str, float]] = []
+    vals = [v for _, v in series]
+    for i in range(window - 1, len(series)):
+        chunk = vals[i - window + 1 : i + 1]
+        out.append((series[i][0], sum(chunk) / window))
+    return out
+
+
+def tail_n(series: list[tuple[str, float]], n: int) -> list[tuple[str, float]]:
+    if n <= 0:
+        return []
+    return series[-n:] if len(series) > n else list(series)
+
+
+def pack_xy(series: list[tuple[str, float]], *, digits: int = 4) -> list[dict[str, Any]]:
+    """Компактный ряд для SVG: [{d,v}, …]."""
+    out = []
+    for d, v in series:
+        if v is None:
+            continue
+        out.append({"d": d, "v": round(float(v), digits)})
+    return out
 
 
 def pct_change(series: list[tuple[str, float]], sessions: int) -> float | None:
@@ -494,16 +583,18 @@ def indicator_boom_bust(
             "tone": "na",
             "value": None,
             "action": "Недостаточно истории сырьевой корзины / ИПЦ.",
+            "chart": {"kind": "line_sma", "series": [], "sma50": []},
         }
     cpi_map = dict(cpi_idx)
-    # Real commodity = basket / cpi_index * 100
     real = []
     for d, v in basket:
         c = cpi_map.get(d)
         if c and c > 0:
             real.append((d, 100.0 * v / c))
     if len(real) < 55:
-        real = basket  # soft fallback
+        real = basket
+    real = tail_n(real, 250)
+    s50_full = sma_series(real, 50)
     chg20 = pct_change(real, 20)
     chg60 = pct_change(real, 60)
     last = real[-1][1]
@@ -519,7 +610,7 @@ def indicator_boom_bust(
         )
     elif bear:
         tone, zone = "bear", "bear"
-        action = "Охлаждение спроса: давление на маржу сырьевого сектора — корзина слабее инфляции/SMA50."
+        action = "Охлаждение спроса: давление на сырьевой сектор — корзина слабее инфляции/SMA50."
     else:
         tone, zone = "neutral", "neutral"
         action = "Смешанный сырьевой фон: нет чистого бума или спада — смотрите другие индикаторы Ярдени."
@@ -536,11 +627,55 @@ def indicator_boom_bust(
         "vs_sma50": None if s50 is None else round(last - s50, 2),
         "above_sma50": above,
         "action": action,
-        "detail": "Корзина 0.5·MOEXMM + 0.5·Brent₽, нормированная; деление на индекс ИПЦ.",
+        "detail": "Корзина 0.5·MOEXMM + 0.5·Brent₽ / индекс ИПЦ · 250 сессий + SMA50.",
+        "chart": {
+            "kind": "line_sma",
+            "label": "Реальное сырьё / ИПЦ",
+            "series": pack_xy(real, digits=2),
+            "sma50": pack_xy(s50_full, digits=2),
+        },
     }
 
 
-def indicator_fed_model(pe: float | None, kbd10: float | None) -> dict[str, Any]:
+def ep_kbd_history(
+    pe_now: float,
+    imoex: list[tuple[str, float]],
+    kbd: list[tuple[str, float]],
+) -> tuple[list[tuple[str, float]], list[tuple[str, float]], list[tuple[str, float]]]:
+    """E/P путь: pe_t ≈ pe_now × IMOEX_now / IMOEX_t; спред к КБД 10Y."""
+    if pe_now <= 0 or not imoex or not kbd:
+        return [], [], []
+    imoex = tail_n(imoex, 260)
+    im_now = imoex[-1][1]
+    if not im_now:
+        return [], [], []
+    kmap = dict(kbd)
+    ep_s: list[tuple[str, float]] = []
+    kbd_s: list[tuple[str, float]] = []
+    spread_s: list[tuple[str, float]] = []
+    last_k = None
+    for d, px in imoex:
+        if d in kmap:
+            last_k = kmap[d]
+        if last_k is None:
+            continue
+        pe_t = pe_now * (im_now / px) if px else None
+        if not pe_t or pe_t <= 0:
+            continue
+        ep = 100.0 / pe_t
+        ep_s.append((d, ep))
+        kbd_s.append((d, last_k))
+        spread_s.append((d, ep - last_k))
+    return tail_n(ep_s, 250), tail_n(kbd_s, 250), tail_n(spread_s, 250)
+
+
+def indicator_fed_model(
+    pe: float | None,
+    kbd10: float | None,
+    *,
+    imoex: list[tuple[str, float]] | None = None,
+    kbd_series: list[tuple[str, float]] | None = None,
+) -> dict[str, Any]:
     if pe is None or pe <= 0 or kbd10 is None:
         return {
             "id": "fed_model",
@@ -549,18 +684,20 @@ def indicator_fed_model(pe: float | None, kbd10: float | None) -> dict[str, Any]
             "tone": "na",
             "value": None,
             "action": "Нет медианы P/E или КБД 10Y.",
+            "chart": {"kind": "spread", "spread": [], "zero": 0},
         }
     ep = 100.0 / pe
     spread = ep - kbd10
     if spread > 3.5:
         tone, zone = "bull", "bull"
-        action = f"Акции фундаментально дёшевы относительно ОФЗ (спред E/P−КБД {spread:+.1f} п.п.)."
+        action = f"Акции дёшевы против ОФЗ (покупать акции) — спред E/P−КБД {spread:+.1f} п.п."
     elif spread >= 0:
         tone, zone = "neutral", "neutral"
-        action = f"Справедливая оценка (паритет): спред E/P−КБД {spread:+.1f} п.п. (0…+3.5)."
+        action = f"Паритет: спред E/P−КБД {spread:+.1f} п.п. (0…+3.5)."
     else:
         tone, zone = "bear", "bear"
-        action = f"Длинные ОФЗ математически выгоднее акций (спред E/P−КБД {spread:+.1f} п.п.)."
+        action = f"ОФЗ математически выгоднее акций (спред E/P−КБД {spread:+.1f} п.п.)."
+    ep_s, kbd_s, spread_s = ep_kbd_history(pe, imoex or [], kbd_series or [])
     return {
         "id": "fed_model",
         "title": "Модель ФРС / Ярдени (E/P vs КБД 10Y)",
@@ -573,11 +710,56 @@ def indicator_fed_model(pe: float | None, kbd10: float | None) -> dict[str, Any]
         "pe_median": pe,
         "kbd_10y": kbd10,
         "action": action,
-        "detail": "E/P = 1/P/E×100%; сравнение с доходностью КБД 10Y.",
+        "detail": "E/P≈1/P/E по медиане fundamentals, масштабированной IMOEX; vs КБД 10Y.",
+        "chart": {
+            "kind": "dual_line",
+            "ep": pack_xy(ep_s, digits=2),
+            "kbd": pack_xy(kbd_s, digits=2),
+            "spread": pack_xy(spread_s, digits=2),
+            "zero": 0,
+            "band_hi": 3.5,
+        },
     }
 
 
-def indicator_money_fountain(m2_yoy: float | None, cpi_yoy: float | None) -> dict[str, Any]:
+def money_fountain_bars(
+    m2_hist: list[dict[str, Any]],
+    cpi_hist: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    cpi_map = {h["month"]: h.get("cpi_yoy") for h in cpi_hist if h.get("cpi_yoy") is not None}
+    bars: list[dict[str, Any]] = []
+    for row in m2_hist:
+        m = row.get("month")
+        m2 = row.get("m2_yoy")
+        cpi = cpi_map.get(m)
+        if m is None or m2 is None or cpi is None:
+            continue
+        excess = float(m2) - float(cpi)
+        if excess > 5:
+            tone = "bull"
+        elif excess >= 0:
+            tone = "neutral"
+        else:
+            tone = "bear"
+        bars.append(
+            {
+                "d": m,
+                "v": round(excess, 2),
+                "m2": round(float(m2), 2),
+                "cpi": round(float(cpi), 2),
+                "tone": tone,
+            }
+        )
+    return bars[-24:]
+
+
+def indicator_money_fountain(
+    m2_yoy: float | None,
+    cpi_yoy: float | None,
+    *,
+    m2_hist: list[dict[str, Any]] | None = None,
+    cpi_hist: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     if m2_yoy is None or cpi_yoy is None:
         return {
             "id": "money_fountain",
@@ -586,13 +768,14 @@ def indicator_money_fountain(m2_yoy: float | None, cpi_yoy: float | None) -> dic
             "tone": "na",
             "value": None,
             "action": "Нет М2 г/г или ИПЦ г/г от ЦБ.",
+            "chart": {"kind": "bars", "bars": []},
         }
     excess = m2_yoy - cpi_yoy
     if excess > 5:
         tone, zone = "bull", "bull"
         action = (
-            f"Денежный фонтан открыт: избыток рублей сверх инфляции ({excess:+.1f} п.п.) — "
-            "топливо для акций и золота."
+            f"Денежный фонтан открыт: избыток рублей сверх инфляции ({excess:+.1f} п.п.) "
+            "толкает активы вверх."
         )
     elif excess >= 0:
         tone, zone = "neutral", "neutral"
@@ -600,6 +783,7 @@ def indicator_money_fountain(m2_yoy: float | None, cpi_yoy: float | None) -> dic
     else:
         tone, zone = "bear", "bear"
         action = f"Денежный голод: жёсткость ЦБ сжимает ликвидность (Excess {excess:+.1f} п.п.)."
+    bars = money_fountain_bars(m2_hist or [], cpi_hist or [])
     return {
         "id": "money_fountain",
         "title": "Денежный фонтан Ярдени (М2 − ИПЦ)",
@@ -611,7 +795,8 @@ def indicator_money_fountain(m2_yoy: float | None, cpi_yoy: float | None) -> dic
         "m2_yoy": m2_yoy,
         "cpi_yoy": cpi_yoy,
         "action": action,
-        "detail": "Excess Liquidity = М2 г/г − ИПЦ г/г.",
+        "detail": "Excess Liquidity = М2 г/г − ИПЦ г/г · 24 месяца.",
+        "chart": {"kind": "bars", "bars": bars, "hi": 5.0, "zero": 0.0},
     }
 
 
@@ -624,7 +809,10 @@ def indicator_breadth(ratio: list[tuple[str, float]]) -> dict[str, Any]:
             "tone": "na",
             "value": None,
             "action": "Недостаточно истории MCXSM/MOEXBC.",
+            "chart": {"kind": "line_sma", "series": [], "sma50": []},
         }
+    ratio = tail_n(ratio, 250)
+    s50_full = sma_series(ratio, 50)
     chg20 = pct_change(ratio, 20)
     chg60 = pct_change(ratio, 60)
     last = ratio[-1][1]
@@ -638,8 +826,8 @@ def indicator_breadth(ratio: list[tuple[str, float]]) -> dict[str, Any]:
     elif falling:
         tone, zone = "bear", "bear"
         action = (
-            "Узкий рынок: второй эшелон отстаёт от голубых фишек — "
-            "если IMOEX растёт, индекс тянут тяжеловесы, высокий риск коррекции."
+            "Узкий рынок: индекс держат 2–3 гиганта, риск коррекции "
+            "(второй эшелон отстаёт от голубых фишек)."
         )
     else:
         tone, zone = "neutral", "neutral"
@@ -657,7 +845,13 @@ def indicator_breadth(ratio: list[tuple[str, float]]) -> dict[str, Any]:
         "vs_sma50": None if s50 is None else round(last - s50, 4),
         "above_sma50": above,
         "action": action,
-        "detail": "Отношение MCXSM к MOEXBC, 20/60 сессий и SMA50.",
+        "detail": "MCXSM/MOEXBC · 250 сессий + SMA50.",
+        "chart": {
+            "kind": "line_sma",
+            "label": "MCXSM / MOEXBC",
+            "series": pack_xy(ratio, digits=4),
+            "sma50": pack_xy(s50_full, digits=4),
+        },
     }
 
 
@@ -739,9 +933,11 @@ def build_yardeni_payload() -> dict[str, Any]:
     moexmm = series_for("MOEXMM")
     mcxsm = series_for("MCXSM")
     moexbc = series_for("MOEXBC")
+    imoex = series_for("IMOEX")
     br_rub = brent_rub_series()
     sources["moex"] = "indices_daily / candles_extra / ISS soft-fill"
 
+    kbd_series = kbd_10y_series()
     kbd10, kbd_asof = kbd_10y_latest()
     pe, pe_n = median_pe_market()
     sources["kbd"] = f"ofz_curve_daily:{kbd_asof}"
@@ -754,8 +950,8 @@ def build_yardeni_payload() -> dict[str, Any]:
 
     indicators = [
         indicator_boom_bust(basket, cpi_idx),
-        indicator_fed_model(pe, kbd10),
-        indicator_money_fountain(m2_yoy, cpi_yoy),
+        indicator_fed_model(pe, kbd10, imoex=imoex, kbd_series=kbd_series),
+        indicator_money_fountain(m2_yoy, cpi_yoy, m2_hist=m2_hist, cpi_hist=cpi_hist),
         indicator_breadth(ratio),
     ]
     verdict = summary_verdict(indicators)
@@ -778,7 +974,15 @@ def build_yardeni_payload() -> dict[str, Any]:
             "moexmm_n": len(moexmm),
             "mcxsm_n": len(mcxsm),
             "moexbc_n": len(moexbc),
+            "imoex_n": len(imoex),
             "brent_rub_n": len(br_rub),
+            "kbd_n": len(kbd_series),
+            "m2_hist_n": len(m2_hist),
+            "cpi_hist_n": len(cpi_hist),
+        },
+        "history": {
+            "m2": m2_hist[-24:] if m2_hist else [],
+            "cpi": cpi_hist[-24:] if cpi_hist else [],
         },
         "indicators": indicators,
         "verdict": verdict,
@@ -787,7 +991,8 @@ def build_yardeni_payload() -> dict[str, Any]:
         "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией (не ИИР).",
         "note": (
             "Адаптация Yardeni Research под РФ: Boom-Bust (MOEXMM+Brent₽ vs ИПЦ), "
-            "Fed Model (E/P vs КБД 10Y), Excess Liquidity (М2−ИПЦ), Breadth (MCXSM/MOEXBC)."
+            "Fed Model (E/P vs КБД 10Y), Excess Liquidity (М2−ИПЦ), Breadth (MCXSM/MOEXBC). "
+            "В карточках — ряды ~250 сессий / 24 мес."
         ),
     }
 
