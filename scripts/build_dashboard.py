@@ -2870,7 +2870,16 @@ def _inline_indices_stocks_assets() -> tuple[str, str]:
 
 
 def build_zweig_rf_for_dashboard() -> dict:
-    from scripts.zweig_rf import build_zweig_payload, write_zweig_json
+    try:
+        from scripts.zweig_rf import build_zweig_payload, write_zweig_json
+    except ImportError as exc:
+        print(f"zweig_rf unavailable: {exc}")
+        return {
+            "ok": False,
+            "note": "Нет scripts/zweig_rf.py — модуль не найден при сборке",
+            "asOf": None,
+            "verdict": "нет данных",
+        }
 
     payload = build_zweig_payload()
     try:
@@ -2895,7 +2904,16 @@ def _inline_zweig_rf_assets() -> tuple[str, str]:
 
 
 def build_bullish_percent_for_dashboard() -> dict:
-    from scripts.bullish_percent import build_bpi_payload, write_bpi_json
+    try:
+        from scripts.bullish_percent import build_bpi_payload, write_bpi_json
+    except ImportError as exc:
+        print(f"bullish_percent unavailable: {exc}")
+        return {
+            "ok": False,
+            "note": "Нет scripts/bullish_percent.py — модуль не найден при сборке",
+            "asOf": None,
+            "verdict": "нет данных",
+        }
 
     payload = build_bpi_payload()
     try:
