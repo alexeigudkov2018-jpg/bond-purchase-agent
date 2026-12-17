@@ -16,11 +16,22 @@ class BondAgentTests(unittest.TestCase):
         self.assertIn('id="baChart"', html)
         self.assertIn('id="baPrice"', html)
         self.assertIn('id="baYield"', html)
+        self.assertIn('id="baCbdShift"', html)
+        self.assertIn('id="baScatterPlot"', html)
+        self.assertIn('id="baTaxMode"', html)
+        self.assertIn('id="baBasket"', html)
+        self.assertIn("Чистая YTM", html)
         js = (ROOT / "bond-agent.js").read_text(encoding="utf-8")
         self.assertIn("paintBondSeries", js)
         self.assertIn("YIELDCLOSE", js)
+        self.assertIn("totalReturn12m", js)
+        self.assertIn("netYtm", js)
+        self.assertIn("renderScatterPlot", js)
+        self.assertIn("renderBasketPanel", js)
         css = (ROOT / "bond-agent.css").read_text(encoding="utf-8")
         self.assertIn(".ba-row--active", css)
+        self.assertIn(".ba-scenario", css)
+        self.assertIn(".ba-basket", css)
 
     def test_run_tests_via_node(self):
         path = ROOT / "bond-agent.js"

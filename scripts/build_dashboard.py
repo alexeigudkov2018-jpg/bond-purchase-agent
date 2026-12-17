@@ -5028,6 +5028,15 @@ __SVG_LUPA_CSS__
           <button type="button" data-ba-mode="ofz" class="active">Только ОФЗ</button>
           <button type="button" data-ba-mode="corp">Только корпораты</button>
         </div>
+        <label class="ba-dur-label" for="baTaxMode">
+          Налог
+          <select id="baTaxMode">
+            <option value="none" selected>Без налога</option>
+            <option value="ndfl13">НДФЛ 13%</option>
+            <option value="ndfl15">НДФЛ 15%</option>
+            <option value="iis3">ИИС-3 (ЛДВ)</option>
+          </select>
+        </label>
         <label class="ba-debug-label" for="baHideNearOffer">
           <input type="checkbox" id="baHideNearOffer" />
           Скрыть оферты &lt; 6 мес
@@ -5051,15 +5060,31 @@ __SVG_LUPA_CSS__
     <div class="ba-warning" id="baRatingWarning"></div>
     <div class="ba-double" id="baDoubleSignal" hidden></div>
     <p class="ba-empty" id="baBondEmpty" hidden></p>
+    <details class="ba-scatter" id="baScatterBlock">
+      <summary>Карта «КБД + облако облигаций» · дюрация × YTM</summary>
+      <div class="ba-scatter-body">
+        <div class="ba-scatter-legend" id="baScatterLegend">
+          <span class="ba-dot ba-dot--ofz"></span> ОФЗ
+          <span class="ba-dot ba-dot--aaa"></span> AAA/AA
+          <span class="ba-dot ba-dot--a"></span> A
+          <span class="ba-dot ba-dot--bbb"></span> BBB/прочие
+          <span class="ba-scatter-line"></span> КБД
+        </div>
+        <div class="ba-scatter-plot" id="baScatterPlot" aria-label="Scatter дюрация vs YTM"></div>
+        <p class="hint ba-scatter-hint">Точки — бумаги текущей таблицы. Линия — бескупонная КБД ОФЗ из терминала. Наведите на точку для названия.</p>
+      </div>
+    </details>
     <div class="ba-table-wrap">
       <table class="ba-table" id="baBondTable">
         <thead>
           <tr>
+            <th class="ba-check-col" title="В корзину"><span class="sr-only">Корзина</span></th>
             <th>SECID</th>
             <th>SHORTNAME</th>
             <th>Грейд</th>
             <th>Тип</th>
             <th class="num">YTM</th>
+            <th class="num">Чистая YTM</th>
             <th class="num">DURATION</th>
             <th class="num">ZSPREADBP</th>
             <th class="num">YSPREAD</th>
@@ -5073,12 +5098,30 @@ __SVG_LUPA_CSS__
         <tbody id="baBondBody"></tbody>
       </table>
     </div>
+    <div class="ba-basket" id="baBasket" hidden>
+      <div class="ba-basket-head">
+        <strong>Моя корзина · купонная зарплата</strong>
+        <span id="baBasketMeta">—</span>
+        <button type="button" id="baBasketClear">Очистить</button>
+      </div>
+      <div class="ba-basket-stats" id="baBasketStats"></div>
+      <div class="ba-basket-bars" id="baBasketBars" aria-label="Купоны по месяцам"></div>
+      <p class="hint">Условно по 100 000 ₽ на каждую отмеченную бумагу. Гистограмма — ожидаемые купонные выплаты на 12 мес.</p>
+    </div>
     <div class="ba-chart" id="baChart" hidden>
       <div class="ba-chart-head">
         <div>
           <h3 id="baChartTitle">График</h3>
           <p class="ba-chart-params" id="baChartParams"></p>
           <p class="ba-chart-note" id="baChartNote"></p>
+          <div class="ba-scenario" id="baScenario">
+            <label class="ba-scenario-label" for="baCbdShift">
+              Сдвиг КБД через 1 год
+              <input type="range" id="baCbdShift" min="-4" max="2" step="0.5" value="0" />
+              <span id="baCbdShiftVal">0.0%</span>
+            </label>
+            <div class="ba-scenario-tr" id="baScenarioTr">TR 12м: —</div>
+          </div>
         </div>
         <div class="ba-chart-ranges" id="baChartRanges">
           <button type="button" data-ba-range="6m">6м</button>
@@ -5091,7 +5134,7 @@ __SVG_LUPA_CSS__
       <div id="baYield"></div>
       <p class="ba-chart-status" id="baChartStatus"></p>
     </div>
-    <p class="ba-meta">Ликвидность: средний VALUE за торговые дни с оборотом &gt; 0 (ISS history, кеш 24ч). Корп.: LISTLEVEL 1|2 + объём ≥ 3 млрд ₽. Пресет «Только флоатеры» отключает жёсткую полосу YTM. Рейтинг — белый список (не ACRA API). G-спред — % (Z/GSPREADBP / 100); ⚠ при &gt;700 б.п. на 1–2 уровне или резком расширении ~20д.</p>
+    <p class="ba-meta">Ликвидность: средний VALUE за торговые дни с оборотом &gt; 0 (ISS history, кеш 24ч). Корп.: LISTLEVEL 1|2 + объём ≥ 3 млрд ₽. Пресет «Только флоатеры» отключает жёсткую полосу YTM. Рейтинг — белый список (не ACRA API). Чистая YTM — налог на купон (+дисконт к номиналу, кроме ИИС-3/ЛДВ). TR 12м ≈ купон − ModDur×ΔКБД. Не совет.</p>
   </div>
 </section>
 
