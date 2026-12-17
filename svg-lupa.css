@@ -1,0 +1,60 @@
+/* Общая лупа для SVG-графиков (BPI, индексы, риск, кредит, RRG…) */
+.svg-lupa-host,
+.svg-lupa-wrap[data-svg-lupa] {
+  position: relative;
+}
+
+.svg-lupa-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+
+.svg-lupa-bar button {
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 8px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: #fffef8;
+  cursor: pointer;
+  color: inherit;
+}
+
+.svg-lupa-bar button:hover {
+  background: rgba(184, 152, 86, 0.15);
+}
+
+.svg-lupa-bar button.active,
+.svg-lupa-host.svg-lupa-on .svg-lupa-toggle {
+  background: #1c1915;
+  color: #f7f1d5;
+  border-color: #1c1915;
+}
+
+.svg-lupa-hint {
+  opacity: 0.65;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+}
+
+.svg-lupa-host.svg-lupa-on svg,
+.svg-lupa-wrap.svg-lupa-on svg {
+  cursor: zoom-in;
+  touch-action: none;
+}
+
+.svg-lupa-host.svg-lupa-dragging svg,
+.svg-lupa-wrap.svg-lupa-dragging svg {
+  cursor: grabbing;
+}
+
+.svg-lupa-host svg,
+.svg-lupa-wrap svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 480px;
+}
