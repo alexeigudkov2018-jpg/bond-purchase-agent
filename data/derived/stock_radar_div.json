@@ -1,6 +1,6 @@
 {
   "as_of": "2026-12-17",
-  "fetched_at": "2026-12-17T18:08:53Z",
+  "fetched_at": "2026-12-17T18:40:33Z",
   "stats": {
     "ok": 0,
     "empty": 0,
@@ -32,6 +32,18 @@
       "source": "forecast",
       "iss_status": "none",
       "note": "прогноз DPS / рыночная цена"
+    },
+    "SBER+SBERP": {
+      "ticker": "SBER+SBERP",
+      "price": null,
+      "trailing_dps": null,
+      "trailing_yield_pct": null,
+      "forecast_yield_pct": null,
+      "forecast_dps_rub": null,
+      "div_yield_pct": null,
+      "source": "none",
+      "iss_status": "none",
+      "note": ""
     },
     "GAZP": {
       "ticker": "GAZP",
@@ -81,6 +93,18 @@
       "iss_status": "none",
       "note": "Татнефть ао"
     },
+    "TATN+TATNP": {
+      "ticker": "TATN+TATNP",
+      "price": null,
+      "trailing_dps": null,
+      "trailing_yield_pct": null,
+      "forecast_yield_pct": null,
+      "forecast_dps_rub": null,
+      "div_yield_pct": null,
+      "source": "none",
+      "iss_status": "none",
+      "note": ""
+    },
     "NVTK": {
       "ticker": "NVTK",
       "price": 914.9,
@@ -119,7 +143,7 @@
     },
     "X5": {
       "ticker": "X5",
-      "price": 2220.5,
+      "price": 2803.0,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 8.5,
@@ -480,30 +504,6 @@
     "RENI": {
       "ticker": "RENI",
       "price": 65.0,
-      "trailing_dps": null,
-      "trailing_yield_pct": null,
-      "forecast_yield_pct": null,
-      "forecast_dps_rub": null,
-      "div_yield_pct": null,
-      "source": "none",
-      "iss_status": "none",
-      "note": ""
-    },
-    "SBER+SBERP": {
-      "ticker": "SBER+SBERP",
-      "price": null,
-      "trailing_dps": null,
-      "trailing_yield_pct": null,
-      "forecast_yield_pct": null,
-      "forecast_dps_rub": null,
-      "div_yield_pct": null,
-      "source": "none",
-      "iss_status": "none",
-      "note": ""
-    },
-    "TATN+TATNP": {
-      "ticker": "TATN+TATNP",
-      "price": null,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": null,
