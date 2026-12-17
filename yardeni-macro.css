@@ -89,6 +89,108 @@
   margin: 0 0 6px;
 }
 
+.yd-chart-wrap {
+  margin: 4px 0 8px;
+}
+
+.yd-chart {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.yd-chart-empty {
+  font-size: 11px;
+  opacity: 0.65;
+  margin: 6px 0 8px;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+}
+
+.yd-axis,
+.yd-zero {
+  stroke: rgba(0, 0, 0, 0.28);
+  stroke-width: 1;
+  fill: none;
+}
+
+.yd-band {
+  stroke: rgba(46, 125, 50, 0.35);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  fill: none;
+}
+
+.yd-line {
+  fill: none;
+  stroke: #1565c0;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.yd-sma {
+  fill: none;
+  stroke: #ef6c00;
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+}
+
+.yd-line-ep { stroke: #1565c0; }
+.yd-line-kbd { stroke: #6a1b9a; stroke-width: 1.4; }
+
+.yd-dot {
+  fill: #1565c0;
+  stroke: none;
+}
+
+.yd-bar-bull { fill: #2e7d32; }
+.yd-bar-neutral { fill: #f9a825; }
+.yd-bar-bear { fill: #c62828; }
+
+.yd-xlab {
+  font-size: 9px;
+  fill: rgba(0, 0, 0, 0.55);
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+.yd-xlab-r { text-anchor: end; }
+
+.yd-chart-leg {
+  font-size: 10px;
+  opacity: 0.8;
+  margin-top: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: center;
+}
+
+.yd-leg-line::before,
+.yd-leg-sma::before,
+.yd-leg-ep::before,
+.yd-leg-kbd::before,
+.yd-leg-bull::before,
+.yd-leg-neu::before,
+.yd-leg-bear::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 2px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+.yd-leg-line::before { background: #1565c0; }
+.yd-leg-sma::before { background: #ef6c00; height: 0; border-top: 2px dashed #ef6c00; }
+.yd-leg-ep::before { background: #1565c0; }
+.yd-leg-kbd::before { background: #6a1b9a; }
+.yd-leg-bull::before { background: #2e7d32; height: 8px; width: 8px; }
+.yd-leg-neu::before { background: #f9a825; height: 8px; width: 8px; }
+.yd-leg-bear::before { background: #c62828; height: 8px; width: 8px; }
+
 .yd-ind-act {
   font-size: 12.5px;
   line-height: 1.35;
