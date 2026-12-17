@@ -3108,7 +3108,7 @@ def build_rrg_payload(
             ),
         }
 
-    from scripts.stock_radar_div import compute_rrg_sector_phases, ticker_sector_map
+    from scripts.stock_radar_div import compute_rrg_radar_metrics, ticker_sector_map
 
     payload = {
         "universe": "moex_sectors_iss",
@@ -3135,13 +3135,17 @@ def build_rrg_payload(
             "Клик по сектору — RRG акций внутри сектора. Не совет."
         ),
     }
-    # Фазы для радара акций: считаем на сборке, чтобы не зависеть от порядка <script>.
-    phases = compute_rrg_sector_phases(payload, RRG_AGENT_JS)
+    # Фазы RRG + SCTR для радара: на сборке, без зависимости от порядка <script>.
+    metrics = compute_rrg_radar_metrics(payload, RRG_AGENT_JS)
+    phases = metrics.get("sector_phases") or {}
+    sctr = metrics.get("sctr") or {"mode": "tactical", "sectors": {}, "tickers": {}}
     payload["sector_phases"] = phases
-    if phases:
-        print(f"rrg sector_phases n={len(phases)} {phases}")
-    else:
-        print("rrg sector_phases soft-fail (empty)")
+    payload["sctr"] = sctr
+    print(
+        f"rrg sector_phases n={len(phases)} "
+        f"sctr_tickers={len(sctr.get('tickers') or {})} "
+        f"sctr_sectors={len(sctr.get('sectors') or {})}"
+    )
     return payload
 
 
@@ -3939,6 +3943,24 @@ tr.radar-idea { box-shadow: inset 3px 0 0 #c45c26; background: rgba(196, 92, 38,
 .radar-phase.Weaken { background: #b8860b; color: #fff; }
 .radar-phase.Lag { background: #8b1e12; color: #fff; }
 .radar-phase.na { background: rgba(0,0,0,0.08); color: var(--muted); }
+.radar-sctr {
+  display: inline-flex; flex-direction: column; gap: 2px; align-items: flex-start;
+  font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; line-height: 1.2;
+}
+.radar-sctr .sctr-score { font-weight: 600; }
+.radar-sctr .sctr-verdict {
+  display: inline-block; padding: 1px 5px; border-radius: 3px; color: #fff; font-size: 10px;
+}
+.radar-sctr .sctr-verdict.leader { background: #0e7c3a; }
+.radar-sctr .sctr-verdict.strong { background: #2ecc71; color: #123; }
+.radar-sctr .sctr-verdict.above { background: #16a085; }
+.radar-sctr .sctr-verdict.neutral { background: #7f8c8d; }
+.radar-sctr .sctr-verdict.below { background: #e67e22; }
+.radar-sctr .sctr-verdict.weak { background: #e74c3c; }
+.radar-sctr .sctr-verdict.loser { background: #8b0000; }
+.radar-sctr .sctr-verdict.na { background: rgba(0,0,0,0.12); color: var(--muted); }
+.radar-sctr .sctr-delta.up { color: #1b6b3a; }
+.radar-sctr .sctr-delta.down { color: #8b1e12; }
 .radar-sig.idea { background: #c45c26; color: #fff; }
 .radar-sig.hold { background: rgba(0,0,0,0.06); color: var(--muted); }
 .radar-gann.support { background: rgba(27,107,58,0.18); color: #1b6b3a; }
@@ -4542,11 +4564,12 @@ __SVG_LUPA_CSS__
   </div>
   <div class="board" id="stockRadarBoard">
     <h2>Радар акций · P/S скринер</h2>
-    <p class="hint">Сводная панель: див.%, фаза сектора (RRG), SMA200 / Jurik RSX, близость к уровням Ганна, сигнал и ★ watchlist. Клик по строке — свечи. Див.%: ISS 12м или справочник; soft-fail при пустом API.</p>
+    <p class="hint">Сводная панель: див.%, фаза сектора (RRG), SCTR, SMA200 / Jurik RSX, близость к уровням Ганна, сигнал и ★ watchlist. Клик по строке — свечи. Див.%: ISS 12м или справочник; soft-fail при пустом API. SCTR — тактический ранг (день) vs индекс сектора.</p>
     <div class="modes" id="stockRadarModes">
       <button type="button" data-radar-mode="all" class="active">Все акции</button>
       <button type="button" data-radar-mode="watch">★ Мои акции</button>
       <button type="button" data-radar-mode="div">Дивидендные ≥8%</button>
+      <button type="button" data-radar-mode="sctr">SCTR ≥65</button>
     </div>
     <p class="hint" id="stockRadarNote"></p>
     <div class="scroll"><table class="grid" id="psTable"></table></div>
@@ -10278,6 +10301,7 @@ function bindPsFloor() {
 let stockRadarMode = "all";
 const STOCK_RADAR_WATCH_KEY = "stockRadarWatch";
 const STOCK_RADAR_DIV_MIN = 8;
+const STOCK_RADAR_SCTR_MIN = 65;
 const RRG_PHASE_RU = { Lead: "Leading", Improve: "Improving", Weaken: "Weakening", Lag: "Lagging" };
 
 function stockRadarWatch() {
@@ -10405,12 +10429,60 @@ function stockRadarGann(bars) {
   }
 }
 
+function stockRadarSctr(ticker) {
+  const pack = (DATA.rrg && DATA.rrg.sctr && DATA.rrg.sctr.tickers) || {};
+  const t = String(ticker || "").toUpperCase();
+  return pack[t] || pack[t === "X5" ? "FIVE" : t] || null;
+}
+
+function stockRadarSctrSector(sectorCode) {
+  const pack = (DATA.rrg && DATA.rrg.sctr && DATA.rrg.sctr.sectors) || {};
+  return sectorCode ? pack[sectorCode] || null : null;
+}
+
+function sctrVerdictClass(verdict) {
+  const v = String(verdict || "");
+  if (v === "ЛИДЕР") return "leader";
+  if (v === "СИЛЬНЫЙ") return "strong";
+  if (v === "ВЫШЕ СРЕДН") return "above";
+  if (v === "НЕЙТР") return "neutral";
+  if (v === "НИЖЕ СРЕДН") return "below";
+  if (v === "СЛАБЫЙ") return "weak";
+  if (v === "АУТСАЙДЕР") return "loser";
+  return "na";
+}
+
+function formatRadarSctr(row, sectorRow) {
+  if (!row || row.sctr == null) {
+    return `<span class="radar-sctr"><span class="sctr-verdict na">SCTR —</span></span>`;
+  }
+  const delta = row.delta;
+  const deltaCls = delta == null ? "" : delta >= 0.5 ? "up" : delta <= -0.5 ? "down" : "";
+  const deltaTxt = delta == null ? "" : ` · Δ${delta >= 0 ? "+" : ""}${fmt(delta, 1)}`;
+  const trend = row.trend && row.trend !== "—" ? ` ${esc(row.trend)}` : "";
+  const secBit = sectorRow && sectorRow.sctr != null
+    ? ` · сек. ${fmt(sectorRow.sctr, 0)}`
+    : "";
+  return `<span class="radar-sctr" title="SCTR бумаги vs индекс сектора; сек. — SCTR сектора vs IMOEX">
+    <span class="sctr-score">${fmt(row.sctr, 1)}</span>
+    <span class="sctr-verdict ${sctrVerdictClass(row.verdict)}">${esc(row.verdict || "—")}</span>
+    <span class="sctr-delta ${deltaCls}">${esc(deltaTxt)}${trend}${esc(secBit)}</span>
+  </span>`;
+}
+
 function stockRadarSignal(opts) {
   const nearFloor = opts.verdict === "best";
   const hiDiv = opts.divYield != null && opts.divYield >= STOCK_RADAR_DIV_MIN;
   const gannSup = opts.gannKind === "support";
   const rsxOversold = opts.rsx != null && opts.rsx < 25;
-  if ((nearFloor || hiDiv) && (gannSup || rsxOversold)) {
+  const sctrStrong = opts.sctr != null && opts.sctr >= STOCK_RADAR_SCTR_MIN;
+  const sctrRising = opts.sctrDelta != null && opts.sctrDelta >= 2;
+  const setup = nearFloor || hiDiv || sctrStrong;
+  const trigger = gannSup || rsxOversold || sctrRising;
+  if (setup && trigger) {
+    return { key: "idea", label: "🔥 Идея в лонг" };
+  }
+  if (sctrStrong && (nearFloor || hiDiv)) {
     return { key: "idea", label: "🔥 Идея в лонг" };
   }
   return { key: "hold", label: "—" };
@@ -10484,7 +10556,15 @@ function renderPsTable() {
       const d = stockRadarDivRow(t);
       return d && d.div_yield_pct != null && d.div_yield_pct >= STOCK_RADAR_DIV_MIN;
     }).length;
-    note.textContent = `Режим: ${stockRadarMode === "watch" ? "★ Мои" : stockRadarMode === "div" ? "Дивидендные ≥8%" : "Все"} · в watchlist ${nWatch} · див. фишек ${nDiv}` +
+    const nSctr = rows.filter((r) => {
+      const t = normalizeOpenTicker(r.tickers || r.ticker || "");
+      const s = stockRadarSctr(t);
+      return s && s.sctr != null && s.sctr >= STOCK_RADAR_SCTR_MIN;
+    }).length;
+    const modeLbl = stockRadarMode === "watch" ? "★ Мои"
+      : stockRadarMode === "div" ? "Дивидендные ≥8%"
+      : stockRadarMode === "sctr" ? "SCTR ≥65" : "Все";
+    note.textContent = `Режим: ${modeLbl} · в watchlist ${nWatch} · див. фишек ${nDiv} · SCTR≥65: ${nSctr}` +
       (divStats.soft_fail ? ` · ISS soft-fail ${divStats.soft_fail}` : "") +
       (divStats.forecast ? ` · прогноз ${divStats.forecast}` : "");
   }
@@ -10497,6 +10577,7 @@ function renderPsTable() {
     <th>Эмитент</th><th>Тикер</th>
     <th class="num">Див. %</th>
     <th>Фаза сектора</th>
+    <th>SCTR</th>
     <th>Техника</th>
     <th>Ганн</th>
     <th>Сигнал</th>
@@ -10510,8 +10591,10 @@ function renderPsTable() {
     const ticker = openTicker || String(row.ticker || "").toUpperCase();
     const div = stockRadarDivRow(ticker);
     const divYield = div && div.div_yield_pct != null ? Number(div.div_yield_pct) : null;
+    const sctrRow = stockRadarSctr(ticker);
     if (stockRadarMode === "watch" && !watch.has(ticker)) return "";
     if (stockRadarMode === "div" && !(divYield != null && divYield >= STOCK_RADAR_DIV_MIN)) return "";
+    if (stockRadarMode === "sctr" && !(sctrRow && sctrRow.sctr != null && sctrRow.sctr >= STOCK_RADAR_SCTR_MIN)) return "";
 
     const spike = row.volume_spike != null && row.volume_spike >= 1.8;
     const strong = row.rs_imoex_20 != null && row.rs_imoex_20 > 0;
@@ -10523,11 +10606,14 @@ function renderPsTable() {
     const tech = stockRadarTech(ticker);
     const bars = ((DATA.candles && DATA.candles.bars) || {})[ticker] || [];
     const gann = stockRadarGann(bars);
+    const sectorSctr = stockRadarSctrSector(sector);
     const signal = stockRadarSignal({
       verdict,
       divYield,
       gannKind: gann.kind,
       rsx: tech.rsx,
+      sctr: sctrRow && sctrRow.sctr,
+      sctrDelta: sctrRow && sctrRow.delta,
     });
 
     const cls = [
@@ -10565,6 +10651,7 @@ function renderPsTable() {
       <td>${tickerCell}</td>
       <td class="num ${divCls}" title="${esc(divTitle)}">${divYield != null ? fmt(divYield, 2) : "—"}</td>
       <td><span class="${phaseCls}" title="${esc(sector || "")}">${esc(phaseRu)}</span></td>
+      <td>${formatRadarSctr(sctrRow, sectorSctr)}</td>
       <td>${techHtml}</td>
       <td><span class="radar-gann ${esc(gann.kind)}">${esc(gann.label)}</span></td>
       <td><span class="radar-sig ${esc(signal.key)}">${esc(signal.label)}</span></td>
@@ -10579,7 +10666,7 @@ function renderPsTable() {
 
   const table = document.getElementById("psTable");
   if (!table) return;
-  table.innerHTML = head + (body || `<tr><td colspan="14">Нет строк радара</td></tr>`);
+  table.innerHTML = head + (body || `<tr><td colspan="15">Нет строк радара</td></tr>`);
   if (!table.dataset.radarWired) {
     table.dataset.radarWired = "1";
     table.addEventListener("click", (event) => {
