@@ -168,6 +168,10 @@ CODE_PATHS=(
   scripts/sync_pages_market_data.py
   scripts/refresh_moex_daily.py
   scripts/build_dashboard.py
+  scripts/stock_radar_div.py
+  data/reference/dividend_forecast.csv
+  data/derived/stock_radar_div.json
+  tests/test_stock_radar_div.py
   .github/workflows/update-dashboard.yml
   data/clean/ofz_curve_daily.csv
   bond-agent.js
