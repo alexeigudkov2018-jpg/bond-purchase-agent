@@ -6,7 +6,7 @@
   "use strict";
 
   const BA = {
-    version: "1.10.0",
+    version: "1.11.0",
     lastScan: null,
     scanning: false,
     debugMode: false,
@@ -14,7 +14,15 @@
     tenorPreset: "strict",
     /** all | ofz | corp */
     universeMode: "ofz",
+    /** none | ndfl13 | ndfl15 | iis3 */
+    taxMode: "none",
+    /** Сдвиг КБД через 1 год, п.п. (для TR-симулятора). */
+    cbdShiftPct: 0,
+    /** SECID → true в корзине. */
+    basket: {},
   };
+  const BASKET_NOTIONAL = 100_000;
+  const TAX_RATES = { none: 0, ndfl13: 0.13, ndfl15: 0.15, iis3: 0 };
   /** Порог ⚠ спреда для 1–2 эшелона, б.п. */
   const SPREAD_WARN_BP = 700;
   /** Резкое расширение спреда за ~20 сессий, б.п. */
@@ -261,7 +269,7 @@
         `/engines/stock/markets/bonds/boards/${board}/securities.json` +
         `?iss.meta=off&iss.only=securities,marketdata` +
         `&securities.columns=SECID,BOARDID,SHORTNAME,SECNAME,NAME,COUPONPERIOD,COUPONPERCENT,COUPONVALUE,NEXTCOUPON,BONDTYPE,BONDSUBTYPE,COUPON_DETAILS,FACEVALUE,ISIN,LISTLEVEL,ISSUESIZEPLACED,ISSUESIZE,OFFERDATE,MATDATE` +
-        `&marketdata.columns=SECID,BOARDID,VALTODAY,VALTODAY_RUR,YIELD,DURATION,ZSPREAD,NUMTRADES` +
+        `&marketdata.columns=SECID,BOARDID,VALTODAY,VALTODAY_RUR,YIELD,DURATION,ZSPREAD,NUMTRADES,LAST,LCURRENTPRICE,WAPRICE` +
         `&start=${start}`;
       const raw = await issFetch(q);
       const secs = rowsToObjects(raw.securities);
@@ -275,6 +283,12 @@
         const val = normalizeValtoday(md.VALTODAY_RUR != null ? md.VALTODAY_RUR : md.VALTODAY, sec.FACEVALUE);
         const ytm = num(md.YIELD);
         const isQuoteBoard = QUOTE_BOARDS.has(board);
+        const pricePct =
+          num(md.LAST) != null
+            ? num(md.LAST)
+            : num(md.LCURRENTPRICE) != null
+              ? num(md.LCURRENTPRICE)
+              : num(md.WAPRICE);
         const merged = {
           SECID: md.SECID,
           BOARDID: (prev && QUOTE_BOARDS.has(prev.BOARDID) ? prev.BOARDID : null) || (isQuoteBoard ? board : null) || (prev && prev.BOARDID) || board,
@@ -295,6 +309,7 @@
           OFFERDATE: sec.OFFERDATE || (prev && prev.OFFERDATE) || null,
           MATDATE: sec.MATDATE || (prev && prev.MATDATE) || null,
           VALTODAY: (prev ? prev.VALTODAY : 0) + (val || 0),
+          PRICEPCT: isQuoteBoard && pricePct != null ? pricePct : prev && prev.PRICEPCT,
           YIELD: isQuoteBoard && ytm != null ? ytm : prev && prev.YIELD,
           DURATION: isQuoteBoard && num(md.DURATION) != null ? num(md.DURATION) : prev && prev.DURATION,
           ZSPREAD: isQuoteBoard && num(md.ZSPREAD) != null ? num(md.ZSPREAD) : prev && prev.ZSPREAD,
@@ -824,6 +839,7 @@
         LISTLEVEL: num(row.LISTLEVEL),
         ISSUESIZEPLACED: num(row.ISSUESIZEPLACED),
         FACEVALUE: num(row.FACEVALUE),
+        PRICEPCT: num(row.PRICEPCT),
         ISSUE_OUTSTANDING_RUB: outstanding,
         ISSUE_OUTSTANDING_BLN: outstanding == null ? null : outstanding / 1e9,
         OFFERDATE: row.OFFERDATE || null,
@@ -1384,6 +1400,314 @@
       .replace(/"/g, "&quot;");
   }
 
+  function getTaxMode() {
+    if (typeof document !== "undefined") {
+      const el = document.getElementById("baTaxMode");
+      if (el && el.value) BA.taxMode = el.value;
+    }
+    return BA.taxMode || "none";
+  }
+
+  function taxRateForMode(mode) {
+    const m = mode || getTaxMode();
+    if (m === "iis3" || m === "none") return 0;
+    return TAX_RATES[m] != null ? TAX_RATES[m] : 0;
+  }
+
+  /** Купон % годовых; для флоатера/дыры — YTM как прокси. */
+  function annualCouponPct(bond) {
+    const c = num(bond && bond.COUPONPERCENT);
+    if (c != null) return c;
+    return num(bond && (bond.EFFECTIVEYIELD != null ? bond.EFFECTIVEYIELD : bond.YIELD));
+  }
+
+  /**
+   * Чистая YTM на руки.
+   * Налог на купон; налог на дисконт к номиналу (если цена &lt; 100), кроме ИИС-3/ЛДВ и «Без налога».
+   */
+  function netYtm(bond, mode) {
+    const ytm = num(bond && (bond.EFFECTIVEYIELD != null ? bond.EFFECTIVEYIELD : bond.YIELD));
+    if (ytm == null) return null;
+    const m = mode || getTaxMode();
+    if (m === "none" || m === "iis3") return ytm;
+    const tax = taxRateForMode(m);
+    if (!(tax > 0)) return ytm;
+    const coupon = annualCouponPct(bond);
+    const couponTax = (coupon != null ? coupon : ytm) * tax;
+    let discountTax = 0;
+    if (m !== "iis3") {
+      const price = num(bond && bond.PRICEPCT);
+      const years = durationYears(bond && bond.DURATION);
+      if (price != null && price < 100 && years != null && years > 0) {
+        const pull = (100 - price) / years;
+        discountTax = Math.max(0, pull) * tax;
+      }
+    }
+    return ytm - couponTax - discountTax;
+  }
+
+  /** Модифицированная дюрация ≈ MacDur / (1 + YTM/freq). */
+  function modifiedDurationYears(bond) {
+    const mac = durationYears(bond && bond.DURATION);
+    if (mac == null) return null;
+    const ytm = num(bond && (bond.EFFECTIVEYIELD != null ? bond.EFFECTIVEYIELD : bond.YIELD)) || 0;
+    const period = num(bond && bond.COUPONPERIOD);
+    const freq = period && period > 0 ? Math.max(1, 365.25 / period) : 2;
+    return mac / (1 + ytm / 100 / freq);
+  }
+
+  /**
+   * Полная доходность за 12м при параллельном сдвиге КБД на deltaYtm п.п.:
+   * купон − ModDur × ΔYTM.
+   */
+  function totalReturn12m(bond, deltaYtmPct) {
+    const coupon = annualCouponPct(bond);
+    const mod = modifiedDurationYears(bond);
+    const dy = num(deltaYtmPct);
+    if (coupon == null || mod == null || dy == null) {
+      return { ok: false, coupon, modDur: mod, priceChg: null, total: null };
+    }
+    const priceChg = -mod * dy;
+    return { ok: true, coupon, modDur: mod, priceChg, total: coupon + priceChg, deltaYtm: dy };
+  }
+
+  function renderScenarioTr(bond) {
+    const valEl = document.getElementById("baCbdShiftVal");
+    const trEl = document.getElementById("baScenarioTr");
+    const slider = document.getElementById("baCbdShift");
+    const dy = slider ? num(slider.value) : BA.cbdShiftPct;
+    BA.cbdShiftPct = dy != null ? dy : 0;
+    if (valEl) {
+      const v = BA.cbdShiftPct;
+      valEl.textContent = `${v > 0 ? "+" : ""}${v.toFixed(1)}%`;
+    }
+    if (!trEl) return;
+    if (!bond) {
+      trEl.textContent = "TR 12м: —";
+      trEl.dataset.tone = "";
+      return;
+    }
+    const pack = totalReturn12m(bond, BA.cbdShiftPct);
+    if (!pack.ok) {
+      trEl.textContent = "TR 12м: нет данных";
+      trEl.dataset.tone = "";
+      return;
+    }
+    const sign = pack.total > 0 ? "+" : "";
+    trEl.textContent =
+      `TR 12м: ${sign}${pack.total.toFixed(2)}% ` +
+      `(купон ${pack.coupon.toFixed(2)} · цена ${pack.priceChg >= 0 ? "+" : ""}${pack.priceChg.toFixed(2)} · ModDur ${pack.modDur.toFixed(2)})`;
+    trEl.dataset.tone = pack.total > 0.05 ? "up" : pack.total < -0.05 ? "down" : "";
+  }
+
+  function gradeColorKey(bond) {
+    const g = (bond && bond.grade) || gradeFromBucket(bond && bond.bucket);
+    return (g && g.key) || "bbb";
+  }
+
+  function renderScatterPlot(bonds) {
+    const host = document.getElementById("baScatterPlot");
+    if (!host) return;
+    const rows = (Array.isArray(bonds) ? bonds : []).filter((b) => {
+      const x = durationYears(b.DURATION);
+      const y = num(b.EFFECTIVEYIELD != null ? b.EFFECTIVEYIELD : b.YIELD);
+      return x != null && y != null && x >= 0;
+    });
+    const curve = pageCurvePoints();
+    const w = Math.max(320, host.clientWidth || 640);
+    const h = 280;
+    const pad = { l: 44, r: 16, t: 14, b: 32 };
+    const xs = rows.map((b) => durationYears(b.DURATION)).concat(curve.map((p) => p.years));
+    const ys = rows.map((b) => num(b.EFFECTIVEYIELD)).concat(curve.map((p) => p.ytm));
+    let xMin = 0;
+    let xMax = Math.max(1, ...(xs.length ? xs : [10]));
+    let yMin = Math.min(...(ys.length ? ys : [10]), 0);
+    let yMax = Math.max(...(ys.length ? ys : [20]), yMin + 1);
+    xMax = xMax * 1.05;
+    const yPad = (yMax - yMin) * 0.08 || 0.5;
+    yMin -= yPad;
+    yMax += yPad;
+    const xScale = (x) => pad.l + ((x - xMin) / (xMax - xMin || 1)) * (w - pad.l - pad.r);
+    const yScale = (y) => pad.t + (1 - (y - yMin) / (yMax - yMin || 1)) * (h - pad.t - pad.b);
+    const color = { ofz: "#1f4b99", aaa: "#1b6b3a", a: "#b8860b", bbb: "#7a6a52" };
+    const curvePath = curve
+      .map((p, i) => `${i ? "L" : "M"}${xScale(p.years).toFixed(1)},${yScale(p.ytm).toFixed(1)}`)
+      .join(" ");
+    const dots = rows
+      .map((b) => {
+        const x = durationYears(b.DURATION);
+        const y = num(b.EFFECTIVEYIELD);
+        const key = gradeColorKey(b);
+        const label = `${b.SECID || ""} · ${b.SHORTNAME || ""} · ${y.toFixed(2)}% · ${x.toFixed(2)}г`;
+        return (
+          `<circle class="ba-sc-pt" data-tip="${escapeHtml(label)}" cx="${xScale(x).toFixed(1)}" cy="${yScale(y).toFixed(1)}" ` +
+          `r="4.5" fill="${color[key] || color.bbb}" stroke="rgba(0,0,0,0.25)" stroke-width="0.6"></circle>`
+        );
+      })
+      .join("");
+    const xTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => {
+      const xv = xMin + t * (xMax - xMin);
+      return (
+        `<text x="${xScale(xv).toFixed(1)}" y="${h - 8}" text-anchor="middle" font-size="10" fill="currentColor">${xv.toFixed(1)}</text>`
+      );
+    });
+    const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => {
+      const yv = yMin + t * (yMax - yMin);
+      return (
+        `<text x="${pad.l - 6}" y="${(yScale(yv) + 3).toFixed(1)}" text-anchor="end" font-size="10" fill="currentColor">${yv.toFixed(1)}</text>`
+      );
+    });
+    host.innerHTML =
+      `<svg viewBox="0 0 ${w} ${h}" role="img">` +
+      `<text x="8" y="12" font-size="10" fill="currentColor">YTM %</text>` +
+      `<text x="${(w / 2).toFixed(0)}" y="${h - 2}" text-anchor="middle" font-size="10" fill="currentColor">Дюрация, лет</text>` +
+      yTicks.join("") +
+      xTicks.join("") +
+      (curvePath
+        ? `<path d="${curvePath}" fill="none" stroke="#8a6a2f" stroke-width="2"></path>`
+        : "") +
+      dots +
+      `</svg><div class="ba-scatter-tip" id="baScatterTip" hidden></div>`;
+    if (!host._baScatterWired) {
+      host._baScatterWired = true;
+      host.addEventListener("pointermove", (ev) => {
+        const pt = ev.target && ev.target.closest ? ev.target.closest(".ba-sc-pt") : null;
+        const tip = document.getElementById("baScatterTip");
+        if (!tip) return;
+        if (!pt) {
+          tip.hidden = true;
+          return;
+        }
+        tip.hidden = false;
+        tip.textContent = pt.getAttribute("data-tip") || "";
+        const rect = host.getBoundingClientRect();
+        tip.style.left = Math.min(rect.width - 180, Math.max(4, ev.clientX - rect.left + 10)) + "px";
+        tip.style.top = Math.max(4, ev.clientY - rect.top - 28) + "px";
+      });
+      host.addEventListener("pointerleave", () => {
+        const tip = document.getElementById("baScatterTip");
+        if (tip) tip.hidden = true;
+      });
+    }
+  }
+
+  function basketBonds() {
+    const scan = BA.lastScan;
+    const pool = scan && Array.isArray(scan.bonds) ? scan.bonds : [];
+    const ids = Object.keys(BA.basket || {}).filter((id) => BA.basket[id]);
+    return ids
+      .map((id) => pool.find((b) => b.SECID === id))
+      .filter(Boolean)
+      .slice(0, 6);
+  }
+
+  function couponCashflowMonths(bond, notional) {
+    const months = new Array(12).fill(0);
+    const period = num(bond && bond.COUPONPERIOD);
+    const face = num(bond && bond.FACEVALUE) || 1000;
+    const pricePct = num(bond && bond.PRICEPCT) || 100;
+    const dirty = (pricePct / 100) * face;
+    if (!(dirty > 0)) return months;
+    const qty = (notional || BASKET_NOTIONAL) / dirty;
+    let couponRub = num(bond && bond.COUPONVALUE);
+    if (couponRub == null) {
+      const pct = annualCouponPct(bond);
+      const freq = period && period > 0 ? 365.25 / period : 2;
+      couponRub = pct != null ? (pct / 100) * face / Math.max(1, freq) : null;
+    }
+    if (couponRub == null || !(couponRub > 0)) return months;
+    const pay = couponRub * qty;
+    let start = parseIssDate(bond && bond.NEXTCOUPON);
+    if (!start) {
+      // без даты — равномерно по частоте, начиная с текущего месяца
+      const now = new Date();
+      start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 15));
+    }
+    const step = period && period > 0 ? period : 182;
+    const horizon = new Date(start.getTime());
+    horizon.setUTCFullYear(horizon.getUTCFullYear() + 1);
+    let cursor = new Date(start.getTime());
+    let guard = 0;
+    while (cursor < horizon && guard < 24) {
+      months[cursor.getUTCMonth()] += pay;
+      cursor = new Date(cursor.getTime() + step * 86400000);
+      guard += 1;
+    }
+    return months;
+  }
+
+  function renderBasketPanel() {
+    const panel = document.getElementById("baBasket");
+    if (!panel) return;
+    const bonds = basketBonds();
+    if (!bonds.length) {
+      panel.hidden = true;
+      return;
+    }
+    panel.hidden = false;
+    const meta = document.getElementById("baBasketMeta");
+    const stats = document.getElementById("baBasketStats");
+    const bars = document.getElementById("baBasketBars");
+    if (meta) meta.textContent = `${bonds.length} бумаг · по ${BASKET_NOTIONAL.toLocaleString("ru-RU")} ₽`;
+    let wYtm = 0;
+    let wDur = 0;
+    let wNet = 0;
+    let wSum = 0;
+    const monthSum = new Array(12).fill(0);
+    bonds.forEach((b) => {
+      const ytm = num(b.EFFECTIVEYIELD);
+      const dur = durationYears(b.DURATION);
+      const net = netYtm(b);
+      const w = 1;
+      if (ytm != null) {
+        wYtm += ytm * w;
+        wSum += w;
+      }
+      if (dur != null) wDur += dur * w;
+      if (net != null) wNet += net * w;
+      const cf = couponCashflowMonths(b, BASKET_NOTIONAL);
+      for (let i = 0; i < 12; i++) monthSum[i] += cf[i];
+    });
+    const n = bonds.length || 1;
+    if (stats) {
+      stats.textContent =
+        `YTM ср.взв. ${wSum ? (wYtm / wSum).toFixed(2) : "—"}% · ` +
+        `чистая ${(wSum ? wNet / wSum : 0).toFixed(2)}% · ` +
+        `дюрация ${(wDur / n).toFixed(2)} г`;
+    }
+    const maxV = Math.max(...monthSum, 1);
+    const labels = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+    if (bars) {
+      bars.innerHTML = monthSum
+        .map((v, i) => {
+          const h = Math.max(2, Math.round((v / maxV) * 64));
+          const rub = v >= 1000 ? `${(v / 1000).toFixed(1)}к` : `${Math.round(v)}`;
+          return (
+            `<div class="ba-basket-bar" title="${labels[i]}: ${Math.round(v).toLocaleString("ru-RU")} ₽">` +
+            `<div class="ba-bar-v">${v > 0 ? rub : "—"}</div>` +
+            `<div class="ba-bar-fill" style="height:${h}px"></div>` +
+            `<div class="ba-bar-m">${labels[i]}</div>` +
+            `</div>`
+          );
+        })
+        .join("");
+    }
+  }
+
+  function setBasket(secid, on) {
+    if (!secid) return;
+    if (!BA.basket) BA.basket = {};
+    if (on) {
+      const n = Object.keys(BA.basket).filter((k) => BA.basket[k]).length;
+      if (n >= 6 && !BA.basket[secid]) return false;
+      BA.basket[secid] = true;
+    } else {
+      delete BA.basket[secid];
+    }
+    renderBasketPanel();
+    return true;
+  }
+
   function renderBondTable(bonds, opts) {
     const body = document.getElementById("baBondBody");
     const empty = document.getElementById("baBondEmpty");
@@ -1400,9 +1724,12 @@
           ? "DEBUG: ISS не вернул строк с YTM/оборотом."
           : "Нет бумаг после фильтров (YTM / G-спред / оборот / дюрация / ОФЗ или корп. LISTLEVEL+объём). Попробуйте пресет «Короткие ≤2г».";
       }
+      renderScatterPlot([]);
+      renderBasketPanel();
       return;
     }
     if (empty) empty.hidden = true;
+    const taxMode = getTaxMode();
     body.innerHTML = rows
       .map((b) => {
         const typeCls =
@@ -1413,13 +1740,17 @@
         const warn = b.spreadWarn
           ? `<span class="ba-spread-warn" title="${escapeHtml(b.spreadWarn.detail || "")}">${escapeHtml(b.spreadWarn.label || "⚠ Спред")}</span>`
           : "";
+        const checked = BA.basket && BA.basket[b.SECID] ? " checked" : "";
+        const net = netYtm(b, taxMode);
         return (
           `<tr data-secid="${escapeHtml(b.SECID)}">` +
+          `<td class="ba-check-col"><input type="checkbox" class="ba-pick" data-secid="${escapeHtml(b.SECID)}"${checked} aria-label="В корзину ${escapeHtml(b.SECID)}" /></td>` +
           `<td class="mono">${escapeHtml(b.SECID)}</td>` +
           `<td>${escapeHtml(b.SHORTNAME)}${warn}</td>` +
           `<td><span class="${gradeCls}">${escapeHtml(grade.label || "—")}</span></td>` +
           `<td><span class="ba-type ${typeCls}">${escapeHtml(b.type)}</span></td>` +
           `<td class="num">${fmtYtm(b.EFFECTIVEYIELD)}</td>` +
+          `<td class="num">${fmtYtm(net)}</td>` +
           `<td class="num">${fmtDur(b.DURATION)}</td>` +
           `<td class="num">${fmtGSpreadPct(b.GSPREADBP != null ? b.GSPREADBP : b.ZSPREADBP)}${b.zSpreadApprox ? "*" : ""}</td>` +
           `<td class="num">${b.YSPREAD == null ? "—" : fmtGSpreadPct(b.YSPREAD)}</td>` +
@@ -1433,6 +1764,8 @@
       })
       .join("");
     markActiveBondRow();
+    renderScatterPlot(rows);
+    renderBasketPanel();
   }
 
   const BOND_CHART_BOARDS = ["TQOB", "TQCB", "TQOD", "TQOE", "TQIR"];
@@ -1778,6 +2111,7 @@
       const note = document.getElementById("baChartNote");
       if (title) title.textContent = `${bond.SECID || ""}${bond.SHORTNAME ? " · " + bond.SHORTNAME : ""}`;
       renderBondChartParams(bond);
+      renderScenarioTr(bond);
       if (note) note.textContent = bondSpreadNote(bond);
     }
     if (!ensureBondCharts()) {
@@ -1909,6 +2243,7 @@
     const note = document.getElementById("baChartNote");
     if (title) title.textContent = `${bond.SECID}${bond.SHORTNAME ? " · " + bond.SHORTNAME : ""}`;
     renderBondChartParams(bond);
+    renderScenarioTr(bond);
     if (note) note.textContent = bondSpreadNote(bond);
     document.querySelectorAll("#baChartRanges button").forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-ba-range") === bondChartRange);
@@ -1919,6 +2254,7 @@
       await enrichBondCouponDetails(bond);
       if (token !== bondChartToken) return;
       renderBondChartParams(bond);
+      renderScenarioTr(bond);
       const rows = await fetchBondHistory(bond.SECID, windowRange.from, windowRange.till);
       if (token !== bondChartToken) return;
       paintBondSeries(bondSeries(rows), bond);
@@ -1939,6 +2275,7 @@
     if (body && !body._baChartWired) {
       body._baChartWired = true;
       body.addEventListener("click", (event) => {
+        if (event.target && event.target.classList && event.target.classList.contains("ba-pick")) return;
         const tr = event.target && event.target.closest ? event.target.closest("tr") : null;
         if (!tr) return;
         const secid = tr.getAttribute("data-secid");
@@ -1947,6 +2284,17 @@
         const pool = scan ? (scan.debug ? scan.bonds : scan.bonds) : [];
         const bond = (pool || []).find((row) => row.SECID === secid) || { SECID: secid };
         showBondChart(bond);
+      });
+      body.addEventListener("change", (event) => {
+        const el = event.target;
+        if (!el || !el.classList || !el.classList.contains("ba-pick")) return;
+        const tr = el.closest ? el.closest("tr") : null;
+        const secid = el.getAttribute("data-secid") || (tr && tr.getAttribute("data-secid"));
+        const ok = setBasket(secid, !!el.checked);
+        if (!ok) {
+          el.checked = false;
+          setStatus("В корзине максимум 6 бумаг.");
+        }
       });
     }
     const ranges = document.getElementById("baChartRanges");
@@ -1959,6 +2307,14 @@
         bondChartRange = id;
         showBondChart(bondChartBond);
       });
+    }
+    const slider = document.getElementById("baCbdShift");
+    if (slider && !slider._baWired) {
+      slider._baWired = true;
+      const sync = () => renderScenarioTr(bondChartBond);
+      slider.addEventListener("input", sync);
+      slider.addEventListener("change", sync);
+      sync();
     }
   }
 
@@ -2090,6 +2446,40 @@
       if (hideOffer && !hideOffer._baWired) {
         hideOffer._baWired = true;
         hideOffer.addEventListener("change", rescanIfNeeded);
+      }
+      const tax = document.getElementById("baTaxMode");
+      if (tax && !tax._baWired) {
+        tax._baWired = true;
+        tax.addEventListener("change", () => {
+          BA.taxMode = tax.value || "none";
+          const scan = BA.lastScan;
+          if (scan && Array.isArray(scan.bonds)) {
+            renderBondTable(scan.bonds, { debug: !!scan.debug });
+          }
+          renderScenarioTr(bondChartBond);
+        });
+      }
+      const clearBtn = document.getElementById("baBasketClear");
+      if (clearBtn && !clearBtn._baWired) {
+        clearBtn._baWired = true;
+        clearBtn.addEventListener("click", () => {
+          BA.basket = {};
+          const scan = BA.lastScan;
+          if (scan && Array.isArray(scan.bonds)) {
+            renderBondTable(scan.bonds, { debug: !!scan.debug });
+          } else {
+            renderBasketPanel();
+          }
+        });
+      }
+      const scatter = document.getElementById("baScatterBlock");
+      if (scatter && !scatter._baWired) {
+        scatter._baWired = true;
+        scatter.addEventListener("toggle", () => {
+          if (scatter.open && BA.lastScan && Array.isArray(BA.lastScan.bonds)) {
+            renderScatterPlot(BA.lastScan.bonds);
+          }
+        });
       }
     }
     const dur = typeof document !== "undefined" ? document.getElementById("baMaxDuration") : null;
@@ -2458,6 +2848,38 @@
     assert("amort_token", looksAmortizing({ SHORTNAME: "Выпуск амортиз." }) === true);
     assert("tenor_preset_floater", !!TENOR_PRESETS.floater && TENOR_PRESETS.floater.skipYtmBand === true);
 
+    const sampleBond = {
+      SECID: "SU26238RMFS4",
+      SHORTNAME: "ОФЗ 26238",
+      COUPONPERIOD: 182,
+      COUPONPERCENT: 16.0,
+      EFFECTIVEYIELD: 16.5,
+      DURATION: 5 * 365.25,
+      PRICEPCT: 95,
+      FACEVALUE: 1000,
+      NEXTCOUPON: "2026-06-15",
+    };
+    const trCut = totalReturn12m(sampleBond, -2);
+    assert(
+      "tr_cut_positive",
+      trCut.ok && trCut.total > trCut.coupon,
+      JSON.stringify(trCut)
+    );
+    const trHike = totalReturn12m(sampleBond, 2);
+    assert("tr_hike_below_coupon", trHike.ok && trHike.total < trHike.coupon, JSON.stringify(trHike));
+    const net13 = netYtm(sampleBond, "ndfl13");
+    assert("net_ytm_ndfl13_below", net13 != null && net13 < sampleBond.EFFECTIVEYIELD, String(net13));
+    const netIis = netYtm(sampleBond, "iis3");
+    assert("net_ytm_iis3_equal", netIis === sampleBond.EFFECTIVEYIELD, String(netIis));
+    const mod = modifiedDurationYears(sampleBond);
+    assert("mod_dur_positive", mod != null && mod > 0 && mod < durationYears(sampleBond.DURATION), String(mod));
+    const cf = couponCashflowMonths(sampleBond, 100000);
+    assert(
+      "coupon_cf_12m",
+      Array.isArray(cf) && cf.length === 12 && cf.some((v) => v > 0),
+      JSON.stringify(cf)
+    );
+
     const passed = results.filter((r) => r.ok).length;
     return { passed, failed: results.length - passed, total: results.length, results };
   }
@@ -2498,6 +2920,13 @@
   BA.spreadWarnInfo = spreadWarnInfo;
   BA.looksAmortizing = looksAmortizing;
   BA.renderBondChartParams = renderBondChartParams;
+  BA.netYtm = netYtm;
+  BA.totalReturn12m = totalReturn12m;
+  BA.modifiedDurationYears = modifiedDurationYears;
+  BA.renderScatterPlot = renderScatterPlot;
+  BA.renderBasketPanel = renderBasketPanel;
+  BA.couponCashflowMonths = couponCashflowMonths;
+  BA.setBasket = setBasket;
   BA.runTests = runTests;
   BA.init = init;
   BA.MIN_VALTODAY = MIN_VALTODAY;
@@ -2505,6 +2934,7 @@
   BA.DEFAULT_MAX_DURATION_YEARS = DEFAULT_MAX_DURATION_YEARS;
   BA.YTM_MIN = YTM_MIN;
   BA.YTM_MAX = YTM_MAX;
+  BA.BASKET_NOTIONAL = BASKET_NOTIONAL;
 
   global.BondAgent = BA;
   global.scanBonds = scanBonds;
