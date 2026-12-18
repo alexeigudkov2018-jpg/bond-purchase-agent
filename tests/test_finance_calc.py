@@ -20,6 +20,8 @@ class FinanceCalcTests(unittest.TestCase):
         self.assertIn("finance-calc.js", html)
         js = (ROOT / "finance-calc.js").read_text(encoding="utf-8")
         self.assertIn("Боковик (только дивиденды)", js)
+        self.assertIn("Режим флоатера", js)
+        self.assertIn("мало данных", js)
         self.assertIn("ЛДВ 3 года", js)
         self.assertIn("Как пользоваться и простой пример в рублях", js)
 
@@ -70,6 +72,87 @@ class FinanceCalcTests(unittest.TestCase):
         raw = subprocess.check_output(["node", "-e", script], cwd=ROOT, text=True)
         side = json.loads(raw)
         self.assertGreater(side["endRe"], side["endNo"])
+
+    def test_base_growth_compounds_and_reinvest_cagr_holds(self):
+        script = """
+        global.DATA = {
+          candles: { bars: { SBER: [{ close: 250 }] } },
+          stock_div: { items: { SBER: { forecast_dps_rub: 30, div_yield_pct: 12 } } },
+        };
+        const calc = require('./finance-calc.js');
+        const rows = [1, 3, 5].map((years) => {
+          const out = calc.stockInvestment('SBER', 100000, years, 'ndfl13', 8);
+          const base = out.scenarios.find((s) => s.id === 'base');
+          return { years, endPx: base.endPx, cagrRe: base.cagrRe, cagrNo: base.cagrNo };
+        });
+        const taxed = calc.stockInvestment('SBER', 100000, 1, 'ndfl13', 8).scenarios.find((s) => s.id === 'base');
+        const free = calc.stockInvestment('SBER', 100000, 3, 'ndfl13', 8).scenarios.find((s) => s.id === 'base');
+        console.log(JSON.stringify({ rows, taxedEnd: taxed.endNo, freeEnd: free.endNo, expectPx: 250 * Math.pow(1.08, 5) }));
+        """
+        raw = subprocess.check_output(["node", "-e", script], cwd=ROOT, text=True)
+        out = json.loads(raw)
+        self.assertAlmostEqual(out["rows"][2]["endPx"], out["expectPx"], places=6)
+        self.assertGreaterEqual(out["rows"][1]["cagrRe"] + 1e-6, out["rows"][0]["cagrRe"] - 0.4)
+        self.assertGreaterEqual(out["rows"][2]["cagrRe"] + 1e-6, out["rows"][1]["cagrRe"] - 0.4)
+        # На 3 годах ЛДВ снимает налог с роста цены, итог выше одного только сложного роста без дивиденда не проверяем здесь.
+        self.assertGreater(out["freeEnd"], 100000)
+
+    def test_fair_price_cascade(self):
+        script = """
+        global.DATA = {
+          candles: { bars: { SBER: [{ close: 250 }], AFKS: [{ close: 10 }], GHOST: [{ close: 5 }] } },
+          stock_div: { items: {} },
+          stock_fund: { items: {
+            SBER: { net_income_ltm_bn: 500, roe_pct: 22, pe: 5, pe_median_ratio: 1.2, pe_hist_n: 800 },
+            AFKS: { net_income_ltm_bn: -10, roe_pct: 4, pe: null },
+          } },
+          rrg: { ticker_sector: { SBER: 'MOEXFN', AFKS: 'MOEXFN', VTBR: 'MOEXFN', T: 'MOEXFN', MOEX: 'MOEXFN' } },
+          ps_screener: [
+            { ticker: 'AFKS', ps: 0.4 },
+            { ticker: 'SBER', ps: 1.2 },
+            { ticker: 'VTBR', ps: 0.8 },
+            { ticker: 'T', ps: 1.0 },
+            { ticker: 'MOEX', ps: 1.6 },
+          ],
+        };
+        const calc = require('./finance-calc.js');
+        const sber = calc.stockInvestment('SBER', 100000, 3, 'none', 8);
+        const afks = calc.stockInvestment('AFKS', 100000, 3, 'none', 8);
+        const ghost = calc.stockInvestment('GHOST', 100000, 3, 'none', 8);
+        console.log(JSON.stringify({
+          sber: sber.fairPrice, sberMethod: sber.fairMethod,
+          afks: afks.fairPrice, afksMethod: afks.fairMethod,
+          ghost: ghost.fairPrice, ghostNa: ghost.scenarios.find((s) => s.id === 'fair').na,
+        }));
+        """
+        raw = subprocess.check_output(["node", "-e", script], cwd=ROOT, text=True)
+        out = json.loads(raw)
+        self.assertAlmostEqual(out["sber"], 300)
+        self.assertEqual(out["sberMethod"], "по ROE/PE")
+        self.assertAlmostEqual(out["afks"], 10 * (1.0 / 0.4), places=6)
+        self.assertEqual(out["afksMethod"], "по P/S сектора")
+        self.assertIsNone(out["ghost"])
+        self.assertTrue(out["ghostNa"])
+
+    def test_floater_uses_current_rate_instead_of_zero_coupon(self):
+        script = """
+        global.DATA = { fortsBasis: { rusfar: 14.0 }, yardeniMacro: { inputs: { key_rate: 14 } } };
+        const calc = require('./finance-calc.js');
+        const bond = {
+          SECID: 'SU29009RMFS6', SHORTNAME: 'ОФЗ 29009',
+          FACEVALUE: 1000, PRICEPCT: 102.5, ACCRUEDINT: 5, LOTSIZE: 1,
+          COUPONVALUE: 0, COUPONPERCENT: 0, COUPONPERIOD: 91, MATDATE: '2032-05-05',
+        };
+        const out = calc.bondInvestment(bond, 100000, 'none');
+        console.log(JSON.stringify(out));
+        """
+        raw = subprocess.check_output(["node", "-e", script], cwd=ROOT, text=True)
+        out = json.loads(raw)
+        self.assertTrue(out["floater"])
+        self.assertAlmostEqual(out["floaterRate"], 14.0)
+        self.assertGreater(out["couponsNet"], 1000)
+        self.assertGreater(out["annual"], 0)
+        self.assertGreater(out["endRe"], out["endPlain"] - 1)
 
 
 if __name__ == "__main__":

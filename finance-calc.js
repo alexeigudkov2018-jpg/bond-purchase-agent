@@ -57,7 +57,8 @@
   }
   function gainTaxRate(mode, years) {
     if (mode === "none" || mode === "iis3") return 0;
-    if (mode === "ldv" && years >= 3) return 0;
+    // ЛДВ: 0% НДФЛ на рост цены при удержании от 3 лет.
+    if (years >= 3 && (mode === "ldv" || mode === "ndfl13" || mode === "ndfl15")) return 0;
     if (mode === "ndfl15") return 0.15;
     return 0.13;
   }
@@ -89,7 +90,15 @@
   }
   function fundRow(ticker) {
     const items = ((data().stock_fund || {}).items) || {};
-    return items[ticker] || null;
+    if (items[ticker]) return items[ticker];
+    if (ticker === "SBERP" && items.SBER) return items.SBER;
+    return null;
+  }
+  function median(values) {
+    const xs = (values || []).filter((v) => v != null && Number.isFinite(v)).slice().sort((a, b) => a - b);
+    if (!xs.length) return null;
+    const mid = Math.floor(xs.length / 2);
+    return xs.length % 2 ? xs[mid] : (xs[mid - 1] + xs[mid]) / 2;
   }
   function floorPaper(ticker) {
     const papers = ((data().ps_floor || {}).papers) || [];
@@ -105,9 +114,84 @@
     const inputs = pack.inputs || {};
     return num(inputs.key_rate) || 14;
   }
-  function fairPe() {
-    const pack = data().yardeniMacro || {};
-    return num((pack.inputs || {}).pe_median) || 6;
+  function rusfarRate() {
+    const pack = data().fortsBasis || {};
+    const rusfar = num(pack.rusfar);
+    if (rusfar != null && rusfar > 1) return rusfar;
+    return keyRate();
+  }
+  function canonTicker(raw) {
+    const text = String(raw || "").trim().toUpperCase();
+    if (!text) return "";
+    return text.split(/[\s,/;|→+\-–—]+/).map((part) => part.trim()).filter(Boolean)[0] || "";
+  }
+  function sectorOf(ticker) {
+    const map = ((data().rrg || {}).ticker_sector) || {};
+    return map[ticker] || null;
+  }
+  function stockPs(ticker) {
+    const rows = data().ps_screener || [];
+    for (let i = 0; i < rows.length; i++) {
+      if (String(rows[i].ticker || "").toUpperCase() === ticker && num(rows[i].ps) > 0) return num(rows[i].ps);
+    }
+    const paper = floorPaper(ticker);
+    const ps = paper && num(paper.ps);
+    return ps > 0 ? ps : null;
+  }
+  function sectorMedianPs(sector) {
+    if (!sector) return null;
+    const map = ((data().rrg || {}).ticker_sector) || {};
+    const vals = [];
+    const seen = {};
+    (data().ps_screener || []).forEach((row) => {
+      const t = String(row.ticker || "").toUpperCase();
+      const ps = num(row.ps);
+      if (t && ps > 0 && map[t] === sector) {
+        vals.push(ps);
+        seen[t] = true;
+      }
+    });
+    if (vals.length < 3) {
+      (((data().ps_floor || {}).papers) || []).forEach((paper) => {
+        const t = String(paper.t || "").toUpperCase();
+        const ps = num(paper.ps);
+        if (t && !seen[t] && ps > 0 && map[t] === sector) vals.push(ps);
+      });
+    }
+    return vals.length >= 3 ? median(vals) : null;
+  }
+  function fairQuote(ticker, price) {
+    const fund = fundRow(ticker) || {};
+    const profit = num(fund.net_income_ltm_bn);
+    const roe = num(fund.roe_pct);
+    const pe = num(fund.pe);
+    const ratio = num(fund.pe_median_ratio);
+    const histN = num(fund.pe_hist_n) || 0;
+    const financial = sectorOf(ticker) === "MOEXFN" || ticker === "SBERP";
+    if (price > 0 && profit > 0 && roe != null && pe > 0 && ratio > 0 && histN >= 200) {
+      return {
+        price: price * ratio,
+        method: financial ? "по ROE/PE" : "по медиане P/E",
+        step: 1,
+      };
+    }
+    if (price > 0 && financial && profit > 0 && roe > 0 && pe > 0) {
+      const eps = price / pe;
+      const bvps = eps / (roe / 100);
+      const fairPb = roe / Math.max(keyRate(), 1);
+      if (bvps > 0 && fairPb > 0) {
+        return { price: bvps * fairPb, method: "по ROE/PE", step: 1 };
+      }
+    }
+    const thinOrLoss = !(profit > 0) || roe == null || !(histN >= 200 && ratio > 0);
+    if (thinOrLoss) {
+      const ps = stockPs(ticker);
+      const med = sectorMedianPs(sectorOf(ticker));
+      if (price > 0 && ps > 0 && med > 0) {
+        return { price: price * (med / ps), method: "по P/S сектора", step: 2 };
+      }
+    }
+    return { price: null, method: "мало данных", step: 3 };
   }
 
   function bondDirty(bond) {
@@ -118,16 +202,56 @@
     const lot = num(bond && bond.LOTSIZE) || 1;
     return { face, clean, nkd, lot, dirty: clean + nkd };
   }
+  function bondBlob(bond) {
+    return [bond && bond.SECID, bond && bond.SHORTNAME, bond && bond.NAME, bond && bond.SECNAME, bond && bond.BONDTYPE, bond && bond.COUPON_DETAILS]
+      .map((part) => String(part || "").toLowerCase())
+      .join(" ");
+  }
+  function isFloaterBond(bond) {
+    if (!bond) return false;
+    const period = num(bond.COUPONPERIOD);
+    const blob = bondBlob(bond);
+    const secid = String(bond.SECID || "").toUpperCase();
+    const named = blob.includes("флоат") || blob.includes("переменн") || blob.includes("плавающ") ||
+      blob.includes("float") || blob.includes(" офз-пк") || blob.includes("офз пк") || /^SU290/.test(secid);
+    if (period === -1 || named) return true;
+    const coupon = num(bond.COUPONVALUE);
+    const pctYear = num(bond.COUPONPERCENT);
+    const unfixed = (coupon == null || coupon === 0) && (pctYear == null || pctYear === 0);
+    return unfixed && named;
+  }
+  function floaterPremium(bond) {
+    const blob = bondBlob(bond).replace(",", ".");
+    const hit = blob.match(/(?:кс|ключев\w*|ruonia|rusfar|ставк\w*)\s*\+\s*(\d+(?:\.\d+)?)/);
+    if (hit) return num(hit[1]);
+    const spread = num(bond && (bond.FLOAT_SPREAD != null ? bond.FLOAT_SPREAD : bond.SPREAD));
+    return spread;
+  }
+  function floaterAnnualPct(bond) {
+    const last = num(bond && bond.COUPONPERCENT);
+    if (last != null && last > 0) return last;
+    const base = rusfarRate();
+    const premium = floaterPremium(bond);
+    if (premium != null) return base + premium;
+    return base;
+  }
   function couponPerBond(bond) {
     const face = num(bond && bond.FACEVALUE) || 1000;
+    let period = num(bond && bond.COUPONPERIOD);
+    if (isFloaterBond(bond)) {
+      if (!(period > 0)) period = 91;
+      const rate = floaterAnnualPct(bond);
+      const coupon = rate != null ? (rate / 100) * face * period / 365.25 : 0;
+      return { coupon: coupon || 0, period, floater: true, rate };
+    }
     let coupon = num(bond && bond.COUPONVALUE);
-    const period = num(bond && bond.COUPONPERIOD) || 182;
-    if (coupon == null) {
+    if (!(period > 0)) period = 182;
+    if (coupon == null || coupon === 0) {
       const pctYear = num(bond && bond.COUPONPERCENT);
       const freq = period > 0 ? 365.25 / period : 2;
-      coupon = pctYear != null ? (pctYear / 100) * face / Math.max(1, freq) : 0;
+      coupon = pctYear != null && pctYear > 0 ? (pctYear / 100) * face / Math.max(1, freq) : 0;
     }
-    return { coupon: coupon || 0, period };
+    return { coupon: coupon || 0, period, floater: false, rate: null };
   }
   function bondInvestment(bond, amount, taxMode) {
     const px = bondDirty(bond);
@@ -163,6 +287,7 @@
     return {
       qty, lots, spent, cash, years, body, bodyNet, couponsGross, couponsNet,
       endPlain, annual, endRe, eff, dirty: px.dirty, clean: px.clean, nkd: px.nkd, face: px.face,
+      floater: !!cp.floater, floaterRate: cp.rate,
     };
   }
   function cagrPct(end, amount, years) {
@@ -180,57 +305,60 @@
     const cash = amount - spent;
     const div = divRow(ticker) || {};
     const dps = num(div.forecast_dps_rub) != null ? num(div.forecast_dps_rub) : (price && num(div.div_yield_pct) != null ? price * num(div.div_yield_pct) / 100 : 0);
-    const paper = floorPaper(ticker);
-    const fund = fundRow(ticker) || {};
-    const ps = paper && num(paper.ps);
-    const floor = paper && num(paper.floor != null ? paper.floor : paper.ps_floor);
-    const pe = num(fund.pe);
-    const fairPsPrice = price && ps && floor && ps > 0 ? price * (floor / ps) : null;
-    const fairPePrice = price && pe && pe > 0 ? price * (fairPe() / pe) : null;
-    let fairPrice = price;
-    if (fairPsPrice && fairPePrice) fairPrice = (fairPsPrice + fairPePrice) / 2;
-    else if (fairPsPrice) fairPrice = fairPsPrice;
-    else if (fairPePrice) fairPrice = fairPePrice;
-    const fairGrowth = price && fairPrice ? Math.pow(fairPrice / price, 1 / years) - 1 : 0;
+    const fair = fairQuote(ticker, price);
+    const fairPrice = fair.price;
+    const fairGrowth = price && fairPrice ? Math.pow(fairPrice / price, 1 / years) - 1 : null;
     const scenarios = [
       { id: "side", title: "Боковик (только дивиденды)", growth: 0 },
       { id: "base", title: "Базовый рост", growth: growthPct / 100 },
-      { id: "fair", title: "Возврат к справедливому P/S и P/E", growth: fairGrowth },
+      {
+        id: "fair",
+        title: fairPrice == null ? "Возврат к справедливой цене" : "Возврат к справедливой цене",
+        growth: fairGrowth,
+      },
     ].map((sc) => scenarioResult(sc, { price, shares, cash, amount, years, taxMode, dps }));
-    return { price, lot, lots, shares, spent, cash, dps, fairPrice, fairPsPrice, fairPePrice, scenarios };
+    return {
+      price, lot, lots, shares, spent, cash, dps, fairPrice,
+      fairMethod: fair.method, fairStep: fair.step, scenarios,
+    };
   }
   function scenarioResult(sc, ctx) {
+    if (sc.growth == null || !Number.isFinite(sc.growth)) {
+      return {
+        id: sc.id, title: sc.title, growth: null, endPx: null,
+        endNo: null, cagrNo: null, endRe: null, cagrRe: null, divCash: null, na: true,
+      };
+    }
     const g = sc.growth;
     const dTax = divTaxRate(ctx.taxMode);
     const gTax = gainTaxRate(ctx.taxMode, ctx.years);
-    let shares = ctx.shares;
+    const price0 = ctx.price || 0;
+    const endPx = price0 * Math.pow(1 + g, ctx.years);
     let divCash = 0;
-    let px = ctx.price || 0;
     for (let y = 1; y <= ctx.years; y++) {
-      const div = shares * (ctx.dps || 0) * (1 - dTax);
-      divCash += div;
-      px = px * (1 + g);
+      const px = price0 * Math.pow(1 + g, y);
+      const dpsY = price0 > 0 ? (ctx.dps || 0) * (px / price0) : (ctx.dps || 0);
+      divCash += ctx.shares * dpsY * (1 - dTax);
     }
-    const endPx = (ctx.price || 0) * Math.pow(1 + g, ctx.years);
-    const gain = shares * (endPx - (ctx.price || 0));
+    const gain = ctx.shares * (endPx - price0);
     const gainTax = gain > 0 ? gain * gTax : 0;
-    const endNo = ctx.cash + shares * endPx + divCash - gainTax;
-    const cagrNo = ctx.amount > 0 && ctx.years > 0 ? (Math.pow(Math.max(endNo, 1) / ctx.amount, 1 / ctx.years) - 1) * 100 : null;
+    const endNo = ctx.cash + ctx.shares * endPx + divCash - gainTax;
+    const cagrNo = cagrPct(endNo, ctx.amount, ctx.years);
 
     let sh = ctx.shares;
-    let px2 = ctx.price || 0;
-    let basis = ctx.shares * (ctx.price || 0);
+    let basis = ctx.shares * price0;
     for (let y = 1; y <= ctx.years; y++) {
-      const div = sh * (ctx.dps || 0) * (1 - dTax);
-      px2 = px2 * (1 + g);
-      if (px2 > 0) {
-        sh += div / px2;
+      const px = price0 * Math.pow(1 + g, y);
+      const dpsY = price0 > 0 ? (ctx.dps || 0) * (px / price0) : (ctx.dps || 0);
+      const div = sh * dpsY * (1 - dTax);
+      if (px > 0) {
+        sh += div / px;
         basis += div;
       }
     }
-    const gain2 = sh * px2 - basis;
-    const endRe = ctx.cash + sh * px2 - (gain2 > 0 ? gain2 * gTax : 0);
-    const cagrRe = ctx.amount > 0 && ctx.years > 0 ? (Math.pow(Math.max(endRe, 1) / ctx.amount, 1 / ctx.years) - 1) * 100 : null;
+    const gain2 = sh * endPx - basis;
+    const endRe = ctx.cash + sh * endPx - (gain2 > 0 ? gain2 * gTax : 0);
+    const cagrRe = cagrPct(endRe, ctx.amount, ctx.years);
     return {
       id: sc.id, title: sc.title, growth: g, endPx,
       endNo, cagrNo, endRe, cagrRe, divCash,
@@ -292,7 +420,7 @@
     try {
       const url = "https://iss.moex.com/iss/engines/stock/markets/bonds/securities/" +
         encodeURIComponent(bond.SECID) + ".json?iss.meta=off&iss.only=securities,marketdata" +
-        "&securities.columns=SECID,LOTSIZE,FACEVALUE,ACCRUEDINT,PREVPRICE" +
+        "&securities.columns=SECID,SHORTNAME,LOTSIZE,FACEVALUE,ACCRUEDINT,PREVPRICE,COUPONVALUE,COUPONPERCENT,COUPONPERIOD" +
         "&marketdata.columns=SECID,LAST,LCLOSEPRICE";
       const raw = await fetch(url).then((r) => r.json());
       const sec = ((raw.securities || {}).data || [])[0] || [];
@@ -301,6 +429,10 @@
       if (idx("ACCRUEDINT") >= 0 && sec[idx("ACCRUEDINT")] != null) bond.ACCRUEDINT = num(sec[idx("ACCRUEDINT")]);
       if (idx("LOTSIZE") >= 0 && sec[idx("LOTSIZE")] != null) bond.LOTSIZE = num(sec[idx("LOTSIZE")]) || 1;
       if (bond.PRICEPCT == null && idx("PREVPRICE") >= 0) bond.PRICEPCT = num(sec[idx("PREVPRICE")]);
+      if (idx("SHORTNAME") >= 0 && sec[idx("SHORTNAME")]) bond.SHORTNAME = sec[idx("SHORTNAME")];
+      if (idx("COUPONVALUE") >= 0 && sec[idx("COUPONVALUE")] != null) bond.COUPONVALUE = num(sec[idx("COUPONVALUE")]);
+      if (idx("COUPONPERCENT") >= 0 && sec[idx("COUPONPERCENT")] != null) bond.COUPONPERCENT = num(sec[idx("COUPONPERCENT")]);
+      if (idx("COUPONPERIOD") >= 0 && sec[idx("COUPONPERIOD")] != null) bond.COUPONPERIOD = num(sec[idx("COUPONPERIOD")]);
       bond._fcQuoted = true;
     } catch (e) {
       bond._fcQuoted = true;
@@ -332,7 +464,7 @@
       EFFECTIVEYIELD: num(row.ytm != null ? row.ytm : row.EFFECTIVEYIELD),
       COUPONPERCENT: num(row.coupon_percent),
       COUPONVALUE: num(row.coupon_value),
-      COUPONPERIOD: num(row.coupon_period) || 182,
+      COUPONPERIOD: num(row.coupon_period) != null ? num(row.coupon_period) : 182,
       MATDATE: row.matdate || row.MATDATE || null,
       OFFERDATE: row.offerdate || row.OFFERDATE || null,
       ACCRUEDINT: num(row.accruedint) || 0,
@@ -379,6 +511,7 @@
     host.innerHTML = `<div class="fc-card" id="fcBondCard">
       <h3>Калькулятор вложения · ${esc(bond.SECID)} ${esc(bond.SHORTNAME || "")}</h3>
       <p class="fc-hint">Цена покупки = чистая цена + НКД. Лот облигации обычно 1 бумага. Горизонт — до оферты или погашения. Список ниже берётся из таблицы терминала, клик по строке сканера тоже подставляет выпуск.</p>
+      ${calc.floater ? `<p class="fc-note">Режим флоатера (по текущей ставке ~${calc.floaterRate != null ? calc.floaterRate.toFixed(1).replace(".", ",") : "—"}% год.)</p>` : ""}
       <div class="fc-form">
         <label>Выпуск
           <select id="fcBondPick">${choices.map((row) => `<option value="${esc(row.SECID)}"${row.SECID === bond.SECID ? " selected" : ""}>${esc(row.SECID)} · ${esc(row.SHORTNAME || "")}</option>`).join("")}</select>
@@ -399,7 +532,7 @@
         ${metric("Цена с НКД", rub(calc.dirty) + " · НКД " + rub(calc.nkd))}
         ${metric("Остаток кэша", rub(calc.cash))}
         ${metric("Прирост тела к номиналу", rub(calc.body))}
-        ${metric("Купоны чистыми, без реинвеста", rub(calc.couponsNet) + " · итог " + rub(calc.endPlain))}
+        ${metric(calc.floater ? "Купоны флоатера чистыми, без реинвеста" : "Купоны чистыми, без реинвеста", rub(calc.couponsNet) + " · итог " + rub(calc.endPlain))}
         ${metric("Без реинвеста, % годовых", pct(calc.annual))}
         ${metric("С реинвестом купонов", rub(calc.endRe))}
         ${metric("Эффективные % годовых", pct(calc.eff))}
@@ -431,14 +564,17 @@
     const calc = stockInvestment(ticker, state.stockAmount, state.stockYears, state.stockTax, state.stockGrowth);
     const rows = calc.scenarios.map((sc) => `<tr>
       <td>${esc(sc.title)}</td>
-      <td class="num">${rub(sc.endNo)}</td>
-      <td class="num">${pct(sc.cagrNo)}</td>
-      <td class="num">${rub(sc.endRe)}</td>
-      <td class="num">${pct(sc.cagrRe)}</td>
+      <td class="num">${sc.na ? "н/д" : rub(sc.endNo)}</td>
+      <td class="num">${sc.na ? "н/д" : pct(sc.cagrNo)}</td>
+      <td class="num">${sc.na ? "н/д" : rub(sc.endRe)}</td>
+      <td class="num">${sc.na ? "н/д" : pct(sc.cagrRe)}</td>
     </tr>`).join("");
+    const fairText = calc.fairPrice != null
+      ? rub(calc.fairPrice) + " (" + calc.fairMethod + ")"
+      : "— (мало данных)";
     host.innerHTML = `<div class="fc-card" id="fcStockCard">
       <h3>Калькулятор вложения · ${esc(ticker)}</h3>
-      <p class="fc-hint">Полные лоты по LOTSIZE ${calc.lot}. Цена ${calc.price != null ? calc.price.toFixed(2) + " ₽" : "нет в свечах"}. Дивиденд на акцию ${calc.dps ? calc.dps.toFixed(2) + " ₽" : "нет данных"}.</p>
+      <p class="fc-hint">Полные лоты по LOTSIZE ${calc.lot}. Цена ${calc.price != null ? calc.price.toFixed(2) + " ₽" : "нет в свечах"}. Дивиденд на акцию ${calc.dps ? calc.dps.toFixed(2) + " ₽" : "нет данных"}. Рост цены — сложный процент, в столбце «% год.» — CAGR. С 3 лет рост цены считается с льготой ЛДВ. Дивиденд растёт вместе с ценой сценария.</p>
       <div class="fc-form">
         <label>Сумма, ₽<input id="fcStockAmount" type="number" min="1000" step="1000" value="${state.stockAmount}"></label>
         <label>Горизонт
@@ -464,7 +600,7 @@
         ${metric("Полных лотов", String(calc.lots))}
         ${metric("Акций", String(calc.shares))}
         ${metric("Остаток кэша", rub(calc.cash))}
-        ${metric("Справедливая цена", calc.fairPrice != null ? rub(calc.fairPrice) : "—")}
+        ${metric("Справедливая цена", fairText)}
       </div>
       <table class="grid"><thead><tr><th>Сценарий</th><th>Без реинвеста</th><th>% год.</th><th>С реинвестом</th><th>% год.</th></tr></thead><tbody>${rows}</tbody></table>
       ${example("100 000 ₽ и Сбер по 250 ₽ при лоте 10: один лот стоит 2 500 ₽, покупается 40 лотов, остатка нет. Если дивиденд 30 ₽, за год без роста цены приходит около 12 000 ₽ до налога.")}
@@ -504,7 +640,7 @@
     });
   }
   function showStock(ticker) {
-    const t = String(ticker || "").toUpperCase();
+    const t = canonTicker(ticker);
     if (!t) return;
     state.stockTicker = t;
     renderStockCard();
