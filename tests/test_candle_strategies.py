@@ -1,0 +1,51 @@
+"""Candle tab: seven strategy presets, Plummer lab, collapsed notes, fresh loops."""
+
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class CandleStrategyTests(unittest.TestCase):
+    def setUp(self):
+        self.src = (ROOT / "scripts" / "build_dashboard.py").read_text(encoding="utf-8")
+
+    def test_seven_presets_and_plummer_name(self):
+        self.assertIn('data-strategy="plummer"', self.src)
+        self.assertIn("Стратегия Тони Пламмера (Циклы, Вибрация и 3-фазный импульс)", self.src)
+        self.assertIn("Цели движения", self.src)
+        self.assertNotIn("Планнер", self.src)
+        self.assertIn('name === "kennedy"', self.src)
+        self.assertIn("elliottOn = true; kennedyOn = true; haOn = true; rsxOn = true; pctROn = true; rsiStochOn = true;", self.src)
+        self.assertNotIn("elliottOn = true; plummerOn = true; kennedyOn = true", self.src)
+        self.assertIn("gannSwingOn = true; gannFanOn = true; gann9On = true; gann18On = true;", self.src)
+        self.assertNotIn("gannBoxOn = true;", self.src)
+        self.assertIn("donchOn = true; hillOn = true;", self.src)
+        self.assertIn("plummerOn = true; rsiStochOn = true;", self.src)
+
+    def test_plummer_bands_and_trade_plan(self):
+        self.assertIn("band(1.618)", self.src)
+        self.assertIn("Ф1", self.src)
+        self.assertIn("Торговый план по активной стратегии", self.src)
+        self.assertIn("(hi - lo) * 0.08", self.src)
+        self.assertIn('id="btnPlummer618"', self.src)
+
+    def test_explanations_collapsed_and_stale_loops_hidden(self):
+        self.assertIn('<summary id="explainTitle">Пояснения · индикаторы</summary>', self.src)
+        self.assertNotIn("<details open>", self.src)
+        self.assertIn("timedelta(days=14)", self.src)
+        from scripts.build_dashboard import parse_soros_loops
+        self.assertEqual(parse_soros_loops(), [])
+
+    def test_volume_basement_has_no_second_candles(self):
+        js = (ROOT / "vol-terrain.js").read_text(encoding="utf-8")
+        self.assertNotIn("// Candles", js)
+        self.assertIn("подвал: 3D объём", js)
+        basement = js.split("function drawBasementCandles3D", 1)[1]
+        self.assertNotIn("VWAP \" + lastPt.v.toFixed(2)", basement)
+
+
+if __name__ == "__main__":
+    unittest.main()

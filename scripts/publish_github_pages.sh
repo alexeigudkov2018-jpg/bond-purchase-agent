@@ -183,6 +183,7 @@ CODE_PATHS=(
   finance-calc.js
   finance-calc.css
   tests/test_finance_calc.py
+  tests/test_candle_strategies.py
   larry-williams.js
   larry-williams.css
   macro-radar.js

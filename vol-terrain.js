@@ -2,7 +2,7 @@
  * Vol Profile 3D — Market Terminal volume + VWAP helpers.
  *
  * Price overlay: VWAP only (no volume planks — keeps candles readable).
- * Basement: candlesticks + 3D volume bars + ROC / VWAP ribbons.
+ * Basement: ROC and 3D volume bars. VWAP stays on the main price chart.
  *
  * Classic VP math (buckets / POC / VA) is public-domain TA.
  * Visuals are original canvas (not a port of any TradingView CC BY-NC-SA script).
@@ -629,7 +629,7 @@
     const gap = 8;
     const usableH = cssH - padT - padB;
     if (usableH < 100) return;
-    const candleH = Math.floor(usableH * 0.62);
+    const candleH = Math.floor(usableH * 0.28);
     const volH = usableH - candleH - gap;
     const candleTop = padT;
     const volTop = padT + candleH + gap;
@@ -653,61 +653,19 @@
     const slot = gapCount ? gapSum / gapCount : Math.max(4, cssW / Math.max(1, n));
     const bodyW = Math.max(2, Math.min(10, slot * 0.55));
 
-    let pMin = Infinity;
-    let pMax = -Infinity;
     let vMax = 0;
     for (let i = 0; i < n; i++) {
-      const hi = Number(bars[i].high);
-      const lo = Number(bars[i].low);
       const v = Number(bars[i].volume);
-      if (Number.isFinite(hi)) pMax = Math.max(pMax, hi);
-      if (Number.isFinite(lo)) pMin = Math.min(pMin, lo);
       if (Number.isFinite(v) && v > vMax) vMax = v;
     }
-    if (!(pMax > pMin)) {
-      pMin = 0;
-      pMax = 1;
-    }
-    const pPad = (pMax - pMin) * 0.06 || 0.01;
-    pMin -= pPad;
-    pMax += pPad;
     vMax = vMax || 1;
-
-    const yPrice = (p) => candleTop + ((pMax - p) / (pMax - pMin)) * candleH;
     const xAt = (i) => xs[i];
 
     ctx.fillStyle = muted;
     ctx.font = '10px "JetBrains Mono", Consolas, monospace';
     ctx.textAlign = "left";
-    ctx.fillText("свечи · ROC · VWAP · sync X", 8, candleTop + 12);
+    ctx.fillText("ROC · sync X", 8, candleTop + 12);
     ctx.fillText("3D объём", 8, volTop + 12);
-
-    // Candles
-    for (let i = 0; i < n; i++) {
-      const x = xAt(i);
-      if (x == null) continue;
-      const o = Number(bars[i].open);
-      const h = Number(bars[i].high);
-      const l = Number(bars[i].low);
-      const c = Number(bars[i].close);
-      if (![o, h, l, c].every(Number.isFinite)) continue;
-      const bull = c >= o;
-      const col = bull ? up : down;
-      const yH = yPrice(h);
-      const yL = yPrice(l);
-      const yO = yPrice(o);
-      const yC = yPrice(c);
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(x, yH);
-      ctx.lineTo(x, yL);
-      ctx.stroke();
-      const top = Math.min(yO, yC);
-      const bot = Math.max(yO, yC);
-      ctx.fillStyle = col;
-      ctx.fillRect(x - bodyW / 2, top, bodyW, Math.max(1, bot - top));
-    }
 
     // ROC
     const closes = bars.map((b) => (b && b.close != null ? Number(b.close) : null));
@@ -755,40 +713,7 @@
       );
     }
 
-    // VWAP
-    if (VT.showVwap) {
-      const vw = vwapSeries(bars);
-      ctx.beginPath();
-      let started = false;
-      let lastPt = null;
-      for (let i = 0; i < n; i++) {
-        if (vw[i] == null || xAt(i) == null) continue;
-        const x = xAt(i);
-        const y = yPrice(vw[i]);
-        if (!started) {
-          ctx.moveTo(x, y);
-          started = true;
-        } else ctx.lineTo(x, y);
-        lastPt = { x: x, y: y, v: vw[i] };
-      }
-      if (started) {
-        ctx.strokeStyle = hexAlpha(warn, 0.95);
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-      if (lastPt) {
-        ctx.fillStyle = warn;
-        ctx.font = '11px "JetBrains Mono", Consolas, monospace';
-        ctx.textAlign = "left";
-        ctx.fillText(
-          "VWAP " + lastPt.v.toFixed(2),
-          Math.min(lastPt.x + 4, cssW - 90),
-          Math.max(candleTop + 28, lastPt.y - 4)
-        );
-      }
-    }
-
-    // 3D volume — same X columns as candles / main chart
+    // 3D volume — same X columns as the ROC pane and the main chart
     const tilt = clamp(Number(VT.tilt), -1.5, 1.5);
     const depth = Math.max(4, Math.min(14, slot * 0.35));
     for (let i = 0; i < n; i++) {
@@ -861,7 +786,7 @@
     ctx.font = '11px "JetBrains Mono", Consolas, monospace';
     ctx.textAlign = "left";
     ctx.fillText(
-      (poc != null ? "POC " + poc.toFixed(2) + " · " : "") + "подвал: свечи + 3D объём",
+      (poc != null ? "POC " + poc.toFixed(2) + " · " : "") + "подвал: 3D объём",
       8,
       12
     );
@@ -889,11 +814,8 @@
         if (crossBar) {
           const c = Number(crossBar.close);
           if (Number.isFinite(c)) {
-            const y = yPrice(c);
-            ctx.beginPath();
-            ctx.moveTo(0, y);
-            ctx.lineTo(cssW, y);
-            ctx.stroke();
+            ctx.fillStyle = ink;
+            ctx.fillText(c.toFixed(2), Math.min(xLine + 4, cssW - 48), candleTop + 24);
           }
         }
         ctx.setLineDash([]);
