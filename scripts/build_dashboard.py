@@ -6573,7 +6573,146 @@ let cciLo = null;
 let priceScalePoints = [];
 const VIEW_BARS = 160;
 const RIGHT_PAD = 6;
-const borodenSeries = { clusters: [], swings: [], timeMarks: [] };
+const FUTURE_SESSIONS = 30;
+const MOEX_CLOSED = new Set([
+  "2026-12-31", "2027-01-01", "2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08",
+  "2027-02-23", "2027-03-08", "2027-05-03", "2027-05-10", "2027-06-14", "2027-11-04", "2027-12-31",
+]);
+const borodenSeries = { clusters: [], swings: [], timeMarks: [], targets: [] };
+const plummerProjSeries = { lines: [] };
+let priceFutureSeries = null;
+let lastFutureWindows = [];
+let lastBorodenTargets = [];
+let lastPlummerBand = null;
+function projectionPadOn() {
+  return !!(gannSwingOn || gannFanOn || gannBoxOn || gann9On || gann18On || borodenOn || plummerOn);
+}
+function futurePadCount() {
+  return projectionPadOn() ? FUTURE_SESSIONS : 0;
+}
+function futureSessions(lastIso, count) {
+  const out = [];
+  if (!lastIso || count <= 0) return out;
+  const d = new Date(String(lastIso) + "T12:00:00Z");
+  if (Number.isNaN(d.getTime())) return out;
+  while (out.length < count) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    const iso = d.toISOString().slice(0, 10);
+    const wd = d.getUTCDay();
+    if (wd === 0 || wd === 6 || MOEX_CLOSED.has(iso)) continue;
+    out.push(iso);
+  }
+  return out;
+}
+function chartTimes(bars) {
+  const times = (bars || []).map((bar) => bar.time);
+  if (!bars || !bars.length) return times;
+  return times.concat(futureSessions(bars[bars.length - 1].time, futurePadCount()));
+}
+function sessionDateAt(bars, index, future) {
+  if (index == null || index < 0) return null;
+  if (index < bars.length) return bars[index].time;
+  const off = index - bars.length;
+  return future && off < future.length ? future[off] : null;
+}
+function drawTimeWindow(bars, date, lo, hi, color, label) {
+  const times = chartTimes(bars);
+  const idx = times.indexOf(date);
+  if (idx < 0 || !Number.isFinite(lo) || !Number.isFinite(hi)) return null;
+  const left = times[Math.max(0, idx - 1)];
+  const right = times[Math.min(times.length - 1, idx + 1)];
+  const series = priceChart.addLineSeries({
+    color, lineWidth: 1, lineStyle: 2,
+    lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false,
+    title: label || "",
+  });
+  const pts = [];
+  if (left !== date) pts.push({ time: left, value: lo });
+  pts.push({ time: date, value: hi });
+  if (right !== date && right !== left) pts.push({ time: right, value: hi });
+  series.setData(pts);
+  notePricePoint(date, hi);
+  notePricePoint(date, lo);
+  return series;
+}
+function rememberWindow(date, price, label) {
+  if (!date || price == null || !Number.isFinite(Number(price)) || Number(price) <= 0) return;
+  lastFutureWindows.push({ date, price: Number(price), label: label || "" });
+}
+function windowBand(bars) {
+  const slice = (bars || []).slice(-30);
+  let lo = Infinity, hi = -Infinity;
+  slice.forEach((bar) => {
+    if (bar.low < lo) lo = bar.low;
+    if (bar.high > hi) hi = bar.high;
+  });
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return { lo: 0, hi: 1 };
+  return { lo, hi };
+}
+function borodenSwingSet(bars) {
+  const major = pickMajorSwings(bars, 3);
+  if (major.length >= 3) return major;
+  const alt = [];
+  swing2(bars).forEach((swing) => {
+    if (!alt.length || alt[alt.length - 1].kind !== swing.kind) alt.push(swing);
+    else alt[alt.length - 1] = swing;
+  });
+  if (alt.length >= 2) return alt.slice(-3);
+  return major;
+}
+function futureBorodenDates(bars, swings, future, visibleFuture) {
+  const found = [];
+  const seen = new Set();
+  const push = (date, label) => {
+    if (!date || visibleFuture.indexOf(date) < 0 || seen.has(date)) return;
+    seen.add(date);
+    found.push({ date, label });
+  };
+  if (swings.length >= 3) {
+    const a = swings[swings.length - 3];
+    const b = swings[swings.length - 2];
+    const c = swings[swings.length - 1];
+    const cycle = Math.max(5, Math.round(((b.index - a.index) + (c.index - b.index)) * 0.5));
+    [0.382, 0.5, 0.618, 1.0, 1.618].forEach((f) => {
+      let idx = Math.round(c.index + cycle * f);
+      let guard = 0;
+      while (idx < bars.length && guard < 48) {
+        idx += cycle;
+        guard += 1;
+      }
+      push(sessionDateAt(bars, idx, future), "T" + f);
+    });
+  }
+  const anchor = swings.length ? swings[swings.length - 1].index : Math.max(0, bars.length - 1);
+  [8, 13, 21, 34].forEach((n) => {
+    push(sessionDateAt(bars, anchor + n, future), n + "д");
+  });
+  found.sort((left, right) => String(left.date).localeCompare(String(right.date)));
+  return found.slice(0, 3);
+}
+function syncFutureWhitespace(bars) {
+  const future = bars && bars.length ? futureSessions(bars[bars.length - 1].time, futurePadCount()) : [];
+  const data = future.map((time) => ({ time }));
+  if (!priceFutureSeries) {
+    priceFutureSeries = priceChart.addLineSeries({
+      visible: false, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false,
+    });
+  }
+  try { priceFutureSeries.applyOptions({ autoscaleInfoProvider: () => null }); } catch (e) {}
+  try { priceFutureSeries.setData(data); } catch (e) {}
+  paneCharts().forEach((chart) => {
+    if (!chart || chart === priceChart) return;
+    try {
+      if (!chart.__futureSeries) {
+        chart.__futureSeries = chart.addLineSeries({
+          visible: false, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false,
+        });
+        if (typeof bindRangeSync === "function") bindRangeSync(chart);
+      }
+      chart.__futureSeries.setData(data);
+    } catch (e) {}
+  });
+}
 const elliottSeries = { lines: [], labels: [] };
 const explainBoard = document.getElementById("explainBoard");
 const explainTitle = document.getElementById("explainTitle");
@@ -8180,6 +8319,50 @@ function applyPlummer(bars, eventMarkers) {
   [pack.basis, pack.upperIn, pack.lowerIn, pack.upperEx, pack.lowerEx].forEach((arr) => {
     (arr || []).forEach((value, idx) => { if (bars[idx]) notePricePoint(bars[idx].time, value); });
   });
+    const future = futureSessions(bars[bars.length - 1].time, Math.max(futurePadCount(), 90));
+  const visibleFuture = future.slice(0, futurePadCount());
+  const last = bars.length - 1;
+  lastPlummerBand = null;
+  if (visibleFuture.length && pack.status.basis != null && pack.status.vibUnit != null) {
+    lastPlummerBand = {
+      lo: pack.status.basis - pack.status.vibUnit * 1.618,
+      hi: pack.status.basis + pack.status.vibUnit * 1.618,
+    };
+    const slope = last > 0 && pack.basis[last - 1] != null ? (pack.basis[last] - pack.basis[last - 1]) : 0;
+    const ratios = [
+      { name: "Ось 0", mult: 0, color: navy, width: 2 },
+      { name: "+0.618", mult: 0.618, color: blue, width: 1 },
+      { name: "−0.618", mult: -0.618, color: blue, width: 1 },
+      { name: "+1.00", mult: 1, color: navy, width: 1 },
+      { name: "−1.00", mult: -1, color: navy, width: 1 },
+      { name: "+1.618", mult: 1.618, color: red, width: 1 },
+      { name: "−1.618", mult: -1.618, color: green, width: 1 },
+    ];
+    ratios.forEach((row) => {
+      const data = [{ time: bars[last].time, value: pack.status.basis + pack.status.vibUnit * row.mult }];
+      visibleFuture.forEach((time, step) => {
+        const value = pack.status.basis + slope * (step + 1) + pack.status.vibUnit * row.mult;
+        data.push({ time, value });
+        notePricePoint(time, value);
+      });
+      const series = priceChart.addLineSeries({
+        color: row.color, lineWidth: Math.max(2, row.width), lineStyle: 2,
+        lastValueVisible: true, priceLineVisible: false, title: row.name,
+      });
+      series.setData(data);
+      plummerProjSeries.lines.push(series);
+    });
+    const swings = swing2(bars);
+    const anchor = swings.length ? swings[swings.length - 1].index : Math.max(0, last - 21);
+    [13, 21, 34, 55, 89].forEach((n) => {
+      const date = sessionDateAt(bars, anchor + n, future);
+      if (!date || date <= bars[last].time || visibleFuture.indexOf(date) < 0) return;
+      const band = windowBand(bars);
+      const mark = drawTimeWindow(bars, date, band.lo, band.hi, "rgba(29,62,110,0.7)", n + "д " + date.slice(5));
+      if (mark) plummerProjSeries.lines.push(mark);
+      rememberWindow(date, pack.status.basis, "Пламмер " + n + "д");
+    });
+  }
   const markers = pack.signals.map((sig) => ({
     time: sig.time,
     position: sig.side === "P+" ? "belowBar" : "aboveBar",
@@ -8258,9 +8441,16 @@ function clearIndicatorOverlays() {
   (borodenSeries.clusters || []).forEach((series) => { try { priceChart.removeSeries(series); } catch (e) {} });
   (borodenSeries.swings || []).forEach((series) => { try { priceChart.removeSeries(series); } catch (e) {} });
   (borodenSeries.timeMarks || []).forEach((series) => { try { priceChart.removeSeries(series); } catch (e) {} });
+  (borodenSeries.targets || []).forEach((series) => { try { priceChart.removeSeries(series); } catch (e) {} });
+  (plummerProjSeries.lines || []).forEach((series) => { try { priceChart.removeSeries(series); } catch (e) {} });
   borodenSeries.clusters = [];
   borodenSeries.swings = [];
   borodenSeries.timeMarks = [];
+  borodenSeries.targets = [];
+  plummerProjSeries.lines = [];
+  lastFutureWindows = [];
+  lastBorodenTargets = [];
+  lastPlummerBand = null;
   (elliottSeries.lines || []).forEach((series) => { try { priceChart.removeSeries(series); } catch (e) {} });
   elliottSeries.lines = [];
   elliottSeries.labels = [];
@@ -9773,6 +9963,8 @@ function applyGannSwingFanBox(bars) {
       gannSwingSeries.lines.push(stop);
     }
   }
+  const future = futureSessions(bars[bars.length - 1].time, Math.max(futurePadCount(), 90));
+  const visibleFuture = future.slice(0, futurePadCount());
   if (gannFanOn) {
     const atr = atr14(bars);
     const unit = atr[bars.length - 1] || atr[start.index] || (bars[bars.length - 1].high - bars[bars.length - 1].low) || 1;
@@ -9786,15 +9978,28 @@ function applyGannSwingFanBox(bars) {
       const data = [];
       for (let i = start.index; i < bars.length; i++) {
         const value = start.price + sign * fan.mult * unit * (i - start.index);
+        if (!(value > 0)) continue;
         data.push({ time: bars[i].time, value });
         notePricePoint(bars[i].time, value);
       }
+      let lastPositive = null;
+      visibleFuture.forEach((time, step) => {
+        const value = start.price + sign * fan.mult * unit * (bars.length + step - start.index);
+        if (!(value > 0)) return;
+        data.push({ time, value });
+        notePricePoint(time, value);
+        lastPositive = { time, value };
+      });
+      const positive = data.filter((pt) => pt.value > 0);
       const series = priceChart.addLineSeries({
         color: fan.mult === 1 ? blue : ink, lineWidth: fan.mult === 1 ? 2 : 1,
         lastValueVisible: true, priceLineVisible: false, title: fan.name,
       });
-      series.setData(data);
+      series.setData(positive.length ? positive : data.slice(0, 1));
       gannFanSeries.lines.push(series);
+      if (fan.mult === 1 && lastPositive && lastPositive.time > bars[bars.length - 1].time) {
+        rememberWindow(lastPositive.time, lastPositive.value, "Ганн 1×1");
+      }
     });
   }
   if (gannBoxOn) {
@@ -9803,10 +10008,34 @@ function applyGannSwingFanBox(bars) {
       hi = Math.max(hi, bars[i].high);
       lo = Math.min(lo, bars[i].low);
     }
-    const times = bars.slice(start.index).map((b) => b.time);
-    gannBoxSeries.lines.push(levelLine(times, hi, ink, 1, 0));
-    gannBoxSeries.lines.push(levelLine(times, lo, ink, 1, 0));
-    gannBoxSeries.lines.push(levelLine(times, (hi + lo) / 2, gold, 1, 2));
+    const elapsed = Math.max(8, bars.length - 1 - start.index);
+    const endIndex = Math.min(bars.length - 1 + futurePadCount(), bars.length - 1 + Math.min(futurePadCount() || 0, Math.max(8, Math.round(elapsed * 0.25))));
+    const endTime = sessionDateAt(bars, endIndex, future) || bars[bars.length - 1].time;
+    const boxTimes = chartTimes(bars).filter((time) => time >= start.time && time <= endTime);
+    gannBoxSeries.lines.push(levelLine(boxTimes, hi, ink, 1, 0));
+    gannBoxSeries.lines.push(levelLine(boxTimes, lo, ink, 1, 0));
+    gannBoxSeries.lines.push(levelLine(boxTimes, (hi + lo) / 2, gold, 1, 2));
+    const diagUp = priceChart.addLineSeries({ color: gold, lineWidth: 1, lineStyle: 2, lastValueVisible: false, priceLineVisible: false, title: "Цикл" });
+    const diagDn = priceChart.addLineSeries({ color: ink, lineWidth: 1, lineStyle: 2, lastValueVisible: false, priceLineVisible: false });
+    diagUp.setData([{ time: start.time, value: lo }, { time: endTime, value: hi }]);
+    diagDn.setData([{ time: start.time, value: hi }, { time: endTime, value: lo }]);
+    gannBoxSeries.lines.push(diagUp, diagDn);
+    const edge = drawTimeWindow(bars, endTime, lo, hi, gold, "Цикл");
+    if (edge) gannBoxSeries.lines.push(edge);
+    rememberWindow(endTime, (hi + lo) / 2, "Коробка Ганна");
+  }
+  if (gannSwingOn || gannFanOn || gannBoxOn) {
+    const swings = swing2(bars);
+    const anchor = swings.length ? swings[swings.length - 1].index : start.index;
+    [13, 21, 34, 55, 89].forEach((n) => {
+      const date = sessionDateAt(bars, anchor + n, future);
+      if (!date || date <= bars[bars.length - 1].time) return;
+      if (visibleFuture.indexOf(date) < 0) return;
+      const band = windowBand(bars);
+      const mark = drawTimeWindow(bars, date, band.lo, band.hi, "rgba(138,90,18,0.7)", String(n) + " " + date.slice(5));
+      if (mark) gannBoxSeries.lines.push(mark);
+      rememberWindow(date, bars[bars.length - 1].close, "Ганн " + n + "д");
+    });
   }
   if (gann9On) {
     const rootPx = Math.sqrt(Math.max(start.price, 1e-9));
@@ -9942,9 +10171,29 @@ function renderStrategyCard(bars) {
   card.innerHTML = "<h3>Описание и правила активной стратегии · " + esc(book.title) + "</h3>"
     + "<p><strong>Вход.</strong> " + esc(book.setup) + "</p>"
     + "<p><strong>Стоп и цели.</strong> " + esc(book.risk) + "</p>"
-    + "<p><strong>Сейчас · " + esc(currentTicker) + ".</strong> " + esc(book.live) + "</p>";
+    + "<p><strong>Сейчас · " + esc(currentTicker) + ".</strong> " + esc(book.live) + "</p>"
+    + futureWindowsHtml(bars);
 }
-
+function futureWindowsHtml(bars) {
+  if (!bars.length || (activeStrategy !== "gann" && activeStrategy !== "boroden" && activeStrategy !== "kennedy")) return "";
+  const last = bars[bars.length - 1].time;
+  const seen = new Set();
+  const rows = lastFutureWindows
+    .filter((row) => row.date > last && row.price > 0)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+    .filter((row) => {
+      const key = row.date + "|" + row.label;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  const targets = rows.filter((row) => row.label === "Target 1" || row.label === "Target 2");
+  const windows = rows.filter((row) => row.label !== "Target 1" && row.label !== "Target 2").slice(0, 3);
+  const shown = windows.concat(activeStrategy === "boroden" ? targets : []);
+  if (!shown.length) return "<p><strong>Ближайшие окна разворота в будущем:</strong> в ближайшие 30 сессий отдельных дат нет.</p>";
+  const text = shown.map((row) => row.date + " · " + row.label + " · " + fmt(row.price, 2)).join("; ");
+  return "<p><strong>Ближайшие окна разворота в будущем:</strong> " + esc(text) + "</p>";
+}
 function setFlagButton(id, on) {
   const el = document.getElementById(id);
   if (el) el.classList.toggle("active", !!on);
@@ -9954,7 +10203,7 @@ function applyStrategy(name) {
   clearAllIndicators();
   activeStrategy = name;
   if (name === "gann") {
-    gannSwingOn = true; gannFanOn = true; gann9On = true; gann18On = true;
+    gannSwingOn = true; gannFanOn = true; gann9On = true; gann18On = true; gannBoxOn = true;
   } else if (name === "boroden") {
     borodenOn = true; borodenEmaOn = true; cciOn = true;
   } else if (name === "kennedy") {
@@ -9975,6 +10224,7 @@ function applyStrategy(name) {
   setFlagButton("btnGannFan", gannFanOn);
   setFlagButton("btnGann9", gann9On);
   setFlagButton("btnGann18", gann18On);
+  setFlagButton("btnGannBox", gannBoxOn);
   setFlagButton("btnBoroden", borodenOn);
   setFlagButton("btnBorodenEma", borodenEmaOn);
   setFlagButton("btnCci", cciOn);
@@ -10087,7 +10337,7 @@ function applyGannGrid18(bars) {
     if (b.high >= hi) { hi = b.high; hiT = b.time; }
     if (b.low <= lo) { lo = b.low; loT = b.time; }
   });
-  const times = bars.map((b) => b.time);
+  const times = chartTimes(bars);
   const span = hi - lo || 1;
   const fracs = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1];
   fracs.forEach((f) => {
@@ -10105,9 +10355,12 @@ function applyGannGrid18(bars) {
 function applyBoroden(bars, eventMarkers) {
   if (borodenStatusEl) borodenStatusEl.innerHTML = "";
   if (!borodenOn || bars.length < 30) return eventMarkers;
-  const swings = pickMajorSwings(bars, 3);
+  const swings = borodenSwingSet(bars);
   if (swings.length < 2) return eventMarkers;
-  const times = bars.map((b) => b.time);
+  const times = chartTimes(bars);
+  const future = futureSessions(bars[bars.length - 1].time, Math.max(futurePadCount(), 90));
+  const visibleFuture = future.slice(0, futurePadCount());
+  lastBorodenTargets = [];
   const fibs = [0.382, 0.5, 0.618, 0.786, 1.0, 1.272, 1.618];
   const allLevels = [];
   for (let i = 1; i < swings.length; i++) {
@@ -10143,34 +10396,50 @@ function applyBoroden(bars, eventMarkers) {
       borodenSeries.clusters.push(levelLine(times, mid, "#A62626", 2, 0));
     }
   }
-  // time clusters from swing durations
+  // time clusters from swing durations; past cycles roll forward into the 30-session field
   const markers = [];
   if (swings.length >= 3) {
-    const d1 = swings[1].index - swings[0].index;
-    const d2 = swings[2].index - swings[1].index;
-    const base = swings[2].index;
+    const a = swings[swings.length - 3];
+    const b = swings[swings.length - 2];
+    const c = swings[swings.length - 1];
+    const d1 = b.index - a.index;
+    const d2 = c.index - b.index;
     [0.382, 0.5, 0.618, 1.0, 1.618].forEach((f) => {
-      const idx = Math.round(base + (d1 + d2) * 0.5 * f);
-      if (idx >= 0 && idx < bars.length) {
-        markers.push({
-          time: bars[idx].time,
-          position: "aboveBar",
-          color: "#8A5A12",
-          shape: "square",
-          text: "T" + f,
-        });
-        const mark = priceChart.addLineSeries({
-          color: "rgba(138,90,18,0.55)", lineWidth: 1, lineStyle: 3,
-          lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false,
-        });
-        // vertical proxy: tiny segment at mid price — LWC has no vline; use markers primarily
-        mark.setData([
-          { time: bars[idx].time, value: bars[idx].low },
-          { time: bars[idx].time, value: bars[idx].high },
-        ]);
-        borodenSeries.timeMarks.push(mark);
-      }
+      const idx = Math.round(c.index + (d1 + d2) * 0.5 * f);
+      const date = sessionDateAt(bars, idx, future);
+      if (!date || date > bars[bars.length - 1].time) return;
+      markers.push({
+        time: date,
+        position: "aboveBar",
+        color: "#8A5A12",
+        shape: "square",
+        text: "T" + f,
+      });
     });
+  }
+  if (visibleFuture.length) {
+    const band = windowBand(bars);
+    futureBorodenDates(bars, swings, future, visibleFuture).forEach((row) => {
+      const mark = drawTimeWindow(bars, row.date, band.lo, band.hi, "rgba(138,90,18,0.85)", "TIME " + row.label + " " + row.date.slice(5));
+      if (mark) borodenSeries.timeMarks.push(mark);
+      rememberWindow(row.date, bars[bars.length - 1].close, "Бороден " + row.label);
+    });
+  }
+  if (swings.length >= 2 && visibleFuture.length) {
+    const a = swings[swings.length - 2];
+    const b = swings[swings.length - 1];
+    const t1 = a.price + (b.price - a.price) * 1.272;
+    const t2 = a.price + (b.price - a.price) * 1.618;
+    const targetTimes = [bars[bars.length - 1].time].concat(visibleFuture);
+    const line1 = levelLine(targetTimes, t1, "#A62626", 2, 0);
+    const line2 = levelLine(targetTimes, t2, "#1D3E6E", 2, 2);
+    line1.applyOptions({ title: "Target 1 · 1.272", lastValueVisible: true });
+    line2.applyOptions({ title: "Target 2 · 1.618", lastValueVisible: true });
+    borodenSeries.targets.push(line1, line2);
+    if (t1 > 0) lastBorodenTargets.push(t1);
+    if (t2 > 0) lastBorodenTargets.push(t2);
+    rememberWindow(visibleFuture[Math.min(12, visibleFuture.length - 1)], t1, "Target 1");
+    rememberWindow(visibleFuture[Math.min(20, visibleFuture.length - 1)], t2, "Target 2");
   }
   if (borodenStatusEl) {
     borodenStatusEl.innerHTML = `
@@ -10451,7 +10720,7 @@ function muteSeriesScale(series) {
   try { series.applyOptions({ autoscaleInfoProvider: () => null }); } catch (e) {}
 }
 function mutePriceOverlayScales() {
-  const bags = [kennedySeries, donchSeries, fairSeries, hillSeries, plummerSeries, gann9Series, gann18Series, gannSwingSeries, gannFanSeries, gannBoxSeries, borodenSeries, elliottSeries, borodenEmaSeries];
+  const bags = [kennedySeries, donchSeries, fairSeries, hillSeries, plummerSeries, plummerProjSeries, gann9Series, gann18Series, gannSwingSeries, gannFanSeries, gannBoxSeries, borodenSeries, elliottSeries, borodenEmaSeries];
   bags.forEach((bag) => {
     if (!bag) return;
     Object.keys(bag).forEach((key) => {
@@ -10481,14 +10750,26 @@ function fitVisiblePriceScale(bars) {
   const candleLo = lo;
   const candleHi = hi;
   const candleSpan = (candleHi - candleLo) || Math.abs(candleHi) * 0.02 || 1;
+  const slack = projectionPadOn() ? 0.16 : 0.35;
   priceScalePoints.forEach((pt) => {
     if (t0 && pt.time < t0) return;
-    if (t1 && pt.time > t1) return;
+    if (t1 && pt.time > t1 && !projectionPadOn()) return;
     // Дальние лучи веера не должны сжимать свечи в линию.
-    if (pt.value < candleLo - candleSpan * 0.35 || pt.value > candleHi + candleSpan * 0.35) return;
+    if (pt.value < candleLo - candleSpan * slack || pt.value > candleHi + candleSpan * slack) return;
     if (pt.value < lo) lo = pt.value;
     if (pt.value > hi) hi = pt.value;
   });
+  if (borodenOn) {
+    lastBorodenTargets.forEach((value) => {
+      if (!(value > 0)) return;
+      if (value < lo) lo = value;
+      if (value > hi) hi = value;
+    });
+  }
+  if (plummerOn && lastPlummerBand) {
+    if (lastPlummerBand.lo > 0 && lastPlummerBand.lo < lo) lo = lastPlummerBand.lo;
+    if (lastPlummerBand.hi > hi) hi = lastPlummerBand.hi;
+  }
   if (!Number.isFinite(lo) || !Number.isFinite(hi)) return;
   const pad = (hi - lo) * 0.05 || Math.abs(hi) * 0.05 || 1;
   try {
@@ -10580,12 +10861,13 @@ function showTicker(ticker) {
   // Общая временная ось на всех панелях — полный массив time свечей.
   const axisTimes = bars.length ? bars.map((bar) => bar.time) : ["2026-11-01","2026-11-25"];
   axis.setData(axisTimes.map((time) => ({ time, value: 0 })));
+  syncFutureWhitespace(bars);
   const focus = () => {
     syncingRange = true;
     if (bars.length) {
       const logical = study
         ? { from: 0, to: bars.length + 2 }
-        : { from: Math.max(0, bars.length - VIEW_BARS), to: bars.length - 1 + RIGHT_PAD };
+        : { from: Math.max(0, bars.length - VIEW_BARS), to: bars.length - 1 + (futurePadCount() || RIGHT_PAD) };
       const span = Math.max(8, logical.to - logical.from);
       const width = priceEl.clientWidth || 0;
       if (!width) {
@@ -10595,7 +10877,7 @@ function showTicker(ticker) {
       const spacing = Math.max(2, Math.min(14, width / span));
       paneCharts().forEach((chart) => {
         try {
-          chart.timeScale().applyOptions({ barSpacing: spacing, rightOffset: RIGHT_PAD, fixLeftEdge: false, fixRightEdge: false });
+          chart.timeScale().applyOptions({ barSpacing: spacing, rightOffset: futurePadCount() ? 2 : RIGHT_PAD, fixLeftEdge: false, fixRightEdge: false });
           chart.timeScale().setVisibleLogicalRange(logical);
         } catch (e) {
           try { chart.timeScale().fitContent(); } catch (e2) {}
@@ -10609,6 +10891,7 @@ function showTicker(ticker) {
   };
   focus();
   requestAnimationFrame(() => {
+    syncFutureWhitespace(bars);
     focus();
     if (window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn() && MacroRadar.syncCandleOverlay) {
       MacroRadar.syncCandleOverlay(true);
