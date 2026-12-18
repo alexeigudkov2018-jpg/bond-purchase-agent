@@ -247,10 +247,11 @@
         series = chart.addLineSeries({
           color,
           lineWidth: width,
-          lastValueVisible: isTop || isNear,
+          lastValueVisible: false,
           priceLineVisible: false,
           crosshairMarkerVisible: false,
-          title: isTop ? "Полка" : isNear ? "Рядом" : "",
+          title: "",
+          autoscaleInfoProvider: () => null,
         });
         series.setData(times.map((t) => ({ time: t, value: c.price })));
       } catch (_) {
@@ -455,6 +456,7 @@
     toggle,
     isOn,
     runTests,
+    getSeries: () => ZC.series.slice(),
     getState: () => ({
       on: ZC.on,
       pivotLength: ZC.pivotLength,

@@ -22,6 +22,8 @@ class CandleStrategyTests(unittest.TestCase):
         self.assertNotIn("elliottOn = true; plummerOn = true; kennedyOn = true", self.src)
         self.assertIn("gannSwingOn = true; gannFanOn = true; gann9On = true; gann18On = true;", self.src)
         self.assertNotIn("gannBoxOn = true;", self.src)
+        self.assertIn("ближайшего уровня сетки 1/8 и квадрата 9", self.src)
+        self.assertNotIn("barSpacing: 18, rightOffset: 6", self.src)
         self.assertIn("donchOn = true; hillOn = true;", self.src)
         self.assertIn("plummerOn = true; rsiStochOn = true;", self.src)
 
@@ -45,6 +47,9 @@ class CandleStrategyTests(unittest.TestCase):
         self.assertIn("подвал: 3D объём", js)
         basement = js.split("function drawBasementCandles3D", 1)[1]
         self.assertNotIn("VWAP \" + lastPt.v.toFixed(2)", basement)
+        clusters = (ROOT / "zone-clusters.js").read_text(encoding="utf-8")
+        self.assertIn("autoscaleInfoProvider: () => null", clusters)
+        self.assertIn("lastValueVisible: false", clusters)
 
 
 if __name__ == "__main__":

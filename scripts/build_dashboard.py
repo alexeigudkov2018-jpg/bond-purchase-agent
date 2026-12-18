@@ -8930,7 +8930,6 @@ function applyRsiStochPanel(bars) {
         <tr><td>Диагностика</td><td>${esc(note)}</td></tr>
       </table></div>`;
   }
-  rsiStochChart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
   try {
     const range = priceChart.timeScale().getVisibleLogicalRange();
     if (range) rsiStochChart.timeScale().setVisibleLogicalRange(range);
@@ -8984,7 +8983,6 @@ function applyHaPanel(bars) {
   })));
   haEmaCloseLine.setData(linePoints(ha, emaClose));
   haEmaOpenLine.setData(linePoints(ha, emaOpen));
-  haChart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
   try {
     const range = priceChart.timeScale().getVisibleLogicalRange();
     if (range) haChart.timeScale().setVisibleLogicalRange(range);
@@ -9145,7 +9143,6 @@ function applyRsxPanel(bars, eventMarkers) {
     });
   }
   rsxBreakHist.setData(hist);
-  rsxChart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
   try {
     const range = priceChart.timeScale().getVisibleLogicalRange();
     if (range) rsxChart.timeScale().setVisibleLogicalRange(range);
@@ -9546,8 +9543,6 @@ function applyPctRPanel(bars) {
   pctRLevel80b.setData(lvlAll(80));
   pctRLevel50b.setData(lvlAll(50));
   pctRLevel20b.setData(lvlAll(20));
-  pctRChart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
-  pctRChart20.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
   try {
     const range = priceChart.timeScale().getVisibleLogicalRange();
     if (range) {
@@ -9696,7 +9691,6 @@ function applyVolRocPanel(bars) {
     if (volSmaSeries) volSmaSeries.setData(smaPts);
     if (rocLineSeries) rocLineSeries.setData(rocPts);
     if (rocZeroSeries) rocZeroSeries.setData(zeroPts);
-    volRocChart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
     try {
       const range = priceChart.timeScale().getVisibleLogicalRange();
       if (range) {
@@ -9805,6 +9799,35 @@ function applyVolRocPanel(bars) {
         <tr><td>Считывание</td><td>${esc(note)}</td></tr>
       </table></div>`;
   }
+}
+function refreshVolRocStatus() {
+  if (!volRocOn || !volRocStatusEl) return;
+  const meta = window.VolTerrain && VolTerrain.getMeta ? VolTerrain.getMeta() : null;
+  if (!meta) return;
+  const pocPrice = meta.pocPrice;
+  const lastRoc = meta.lastRoc;
+  const lastVol = meta.lastVol;
+  const lastAvg = meta.lastAvg;
+  const lastVwap = meta.lastVwap;
+  const bits = [];
+  if (lastRoc != null) bits.push("ROC(" + volRocPeriod + ") " + fmt(lastRoc, 2) + "%");
+  if (lastVol != null && lastAvg != null) bits.push(lastVol >= lastAvg ? "объём выше SMA(" + volSmaPeriod + ")" : "объём ниже SMA(" + volSmaPeriod + ")");
+  if (pocPrice != null) bits.push("POC " + fmt(pocPrice, 2));
+  if (meta.valPrice != null && meta.vahPrice != null) bits.push("VA " + fmt(meta.valPrice, 2) + "–" + fmt(meta.vahPrice, 2));
+  if (volVwapOn && lastVwap != null) bits.push("VWAP " + fmt(lastVwap, 2));
+  volRocStatusEl.innerHTML = `
+      <h3 style="font-size:13px;margin:12px 0 6px">VP 3D + ROC/Vol SMA + VWAP</h3>
+      <p class="hint">На цене только VWAP. В подвале — ROC(12) + Vol SMA(20), 3D объём и полки POC. Не совет.</p>
+      <div class="scroll"><table class="grid">
+        <tr><th>Параметр</th><th>Значение</th></tr>
+        <tr><td>ROC(${volRocPeriod})</td><td class="mono">${fmt(lastRoc, 2)}${lastRoc == null ? "" : "%"}</td></tr>
+        <tr><td>VWAP</td><td class="mono">${volVwapOn ? fmt(lastVwap, 2) : "выкл"}</td></tr>
+        <tr><td>Объём / SMA(${volSmaPeriod})</td><td class="mono">${fmt(lastVol, 0)} / ${fmt(lastAvg, 0)}</td></tr>
+        <tr><td>POC</td><td class="mono">${fmt(pocPrice, 2)}</td></tr>
+        <tr><td>Value Area</td><td class="mono">${fmt(meta.valPrice, 2)} – ${fmt(meta.vahPrice, 2)}</td></tr>
+        <tr><td>Tilt / Width</td><td class="mono">${fmt(volTilt, 2)} / ${fmt(volWidth, 2)}</td></tr>
+        <tr><td>Считывание</td><td>${esc(bits.join(" · ") || "Нет данных")}</td></tr>
+      </table></div>`;
 }
 
 function computeKennedy(bars) {
@@ -10417,15 +10440,40 @@ function buildTradePlan(bars) {
   let t2 = price * (up ? 1.06 : 0.94);
   if (activeStrategy === "gann") {
     const start = gannStartOf(bars);
-    const range = Math.max(start.price, price) - Math.min(start.price, price) || price * 0.08;
-    const grid = [];
-    for (let k = 1; k <= 8; k++) grid.push(start.price + (up ? 1 : -1) * range * k / 8);
-    const near = nearestLevels(grid, price, dir, 2);
+    const gannUp = start.kind === "L";
+    const gannDir = gannUp ? 1 : -1;
+    const windowBars = bars.slice(-120);
+    let gridHi = -Infinity;
+    let gridLo = Infinity;
+    windowBars.forEach((bar) => {
+      if (bar.high > gridHi) gridHi = bar.high;
+      if (bar.low < gridLo) gridLo = bar.low;
+    });
+    const gridSpan = gridHi - gridLo || price * 0.08;
+    const levels = [];
+    for (let k = 0; k <= 8; k++) levels.push(gridLo + gridSpan * k / 8);
+    const pivot = pickMajorSwings(bars, 1)[0] || start;
+    const rootPx = Math.sqrt(Math.max(pivot.price, 1e-9));
+    [0.125, 0.25, 0.5, 0.75, 1].forEach((step) => {
+      levels.push(Math.pow(rootPx + step, 2));
+      levels.push(Math.pow(Math.max(rootPx - step, 0), 2));
+    });
+    const collectGann = (minPct) => {
+      const picked = [];
+      nearestLevels(levels, price, gannDir, 16).forEach((level) => {
+        const farEnough = gannUp ? level >= price * (1 + minPct) : level <= price * (1 - minPct);
+        const separated = !picked.length || Math.abs(level - picked[picked.length - 1]) / price >= minPct;
+        if (farEnough && separated) picked.push(level);
+      });
+      return picked;
+    };
+    const spaced = collectGann(0.012).length >= 2 ? collectGann(0.012) : collectGann(0.004);
     entry = price;
-    entryText = "Отбой от 1×1 или уровня 1/8 по направлению свинга от GANN START " + fmt(start.price, 2) + ".";
-    stop = lastSwing ? lastSwing.price : start.price;
-    t1 = near[0] || t1;
-    t2 = near[1] || t2;
+    entryText = (gannUp ? "Лонг" : "Шорт") + " от GANN START " + fmt(start.price, 2) + ": отбой от 1×1 или ближайшего уровня сетки 1/8 и квадрата 9.";
+    const protective = swing2(bars).filter((point) => gannUp ? point.kind === "L" && point.price < price : point.kind === "H" && point.price > price);
+    stop = protective.length ? protective[protective.length - 1].price : (gannUp ? price * 0.985 : price * 1.015);
+    t1 = spaced[0] || (gannUp ? price * 1.02 : price * 0.98);
+    t2 = spaced[1] || (gannUp ? t1 * 1.02 : t1 * 0.98);
   } else if (activeStrategy === "boroden") {
     const a = swings.length >= 2 ? swings[swings.length - 2] : null;
     const b = lastSwing;
@@ -10514,8 +10562,9 @@ function buildTradePlan(bars) {
       : "Для этой бумаги опционной книги нет. Ориентир — Макро LEI и удержание ближайшего свинга.";
     stop = lastSwing ? lastSwing.price : stop;
   } else if (activeStrategy === "volume") {
+    const meta = window.VolTerrain && VolTerrain.getMeta && VolTerrain.getMeta();
     const profile = window.VolTerrain && VolTerrain.getProfile && VolTerrain.getProfile();
-    const poc = profile && profile.pocPrice;
+    const poc = (meta && meta.pocPrice) || (profile && profile.pocPrice);
     const shelves = [];
     try {
       const state = window.ZoneClusters && ZoneClusters.getState && ZoneClusters.getState();
@@ -10578,8 +10627,8 @@ function paintPlanLines(plan) {
     let yPrice = null;
     try { y = priceSeries.priceToCoordinate(row.price); } catch (e) {}
     try { yPrice = priceSeries.priceToCoordinate(plan.price); } catch (e) {}
-    const nearPrice = y != null && yPrice != null ? Math.abs(y - yPrice) < 20 : (plan.price > 0 && Math.abs(row.price - plan.price) / plan.price < 0.008);
-    const nearOther = labeled.some((prev) => Math.abs(prev - (y == null ? row.price : y)) < 20);
+    const nearPrice = y != null && yPrice != null ? Math.abs(y - yPrice) < 34 : (plan.price > 0 && Math.abs(row.price - plan.price) / plan.price < 0.012);
+    const nearOther = labeled.some((prev) => Math.abs(prev - (y == null ? row.price : y)) < 34);
     const showLabel = !nearPrice && !nearOther && labeled.length < 3;
     if (showLabel) labeled.push(y == null ? row.price : y);
     trackPriceLine(priceSeries, priceSeries.createPriceLine({
@@ -11048,7 +11097,6 @@ function applyOptPanel(bars) {
   optPutHist.setData(put);
   optPcrLine.setData(pcr);
   optLevel1.setData(bars.map((b) => ({ time: b.time, value: 1 })));
-  optChart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
   try {
     const range = priceChart.timeScale().getVisibleLogicalRange();
     if (range) optChart.timeScale().setVisibleLogicalRange(range);
@@ -11154,6 +11202,35 @@ function mutePriceOverlayScales() {
       else muteSeriesScale(value);
     });
   });
+  const clusterSeries = window.ZoneClusters && ZoneClusters.getSeries ? ZoneClusters.getSeries() : [];
+  (clusterSeries || []).forEach(muteSeriesScale);
+}
+function candleLogicalRange(bars) {
+  return {
+    from: Math.max(0, bars.length - VIEW_BARS),
+    to: bars.length - 1 + (futurePadCount() || RIGHT_PAD),
+  };
+}
+function applyCandleViewport(bars) {
+  if (!bars || !bars.length || !priceChart) return;
+  const logical = candleLogicalRange(bars);
+  const width = priceEl && priceEl.clientWidth ? priceEl.clientWidth : 0;
+  const span = Math.max(8, logical.to - logical.from);
+  const spacing = width ? Math.max(2, Math.min(14, width / span)) : 6;
+  syncingRange = true;
+  try {
+    priceChart.timeScale().applyOptions({ barSpacing: spacing, rightOffset: futurePadCount() ? 2 : RIGHT_PAD, fixLeftEdge: false, fixRightEdge: false });
+    priceChart.timeScale().setVisibleLogicalRange(logical);
+    paneCharts().forEach((chart) => {
+      if (!chart || chart === priceChart) return;
+      try {
+        chart.timeScale().applyOptions({ barSpacing: spacing, rightOffset: futurePadCount() ? 2 : RIGHT_PAD, fixLeftEdge: false, fixRightEdge: false });
+        chart.timeScale().setVisibleLogicalRange(logical);
+      } catch (e) {}
+    });
+  } catch (e) {}
+  syncingRange = false;
+  fitVisiblePriceScale(bars);
 }
 function fitVisiblePriceScale(bars) {
   if (!bars || !bars.length || !priceSeries) return;
@@ -11324,6 +11401,15 @@ function showTicker(ticker) {
     if (window.RangeOscillator && RangeOscillator.isOn && RangeOscillator.isOn() && RangeOscillator.render) {
       RangeOscillator.render(bars);
     }
+    try { applyCandleViewport(bars); } catch (e) {}
+    try {
+      if (volRocOn && window.VolTerrain && VolTerrain.render) {
+        VolTerrain.render(bars, { useVisible: true });
+        refreshVolRocStatus();
+      }
+    } catch (e) {}
+    try { fitVisiblePriceScale(bars); } catch (e) {}
+    try { if (activeStrategy && bars.length) renderStrategyCard(bars); } catch (e) {}
   });
   listEl.innerHTML = `<h2 style="font-size:14px;margin:12px 0 6px">${esc(ticker)}</h2>`
     + eventsLagNote(ticker, bars, rows)
