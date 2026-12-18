@@ -3579,6 +3579,44 @@ def build_rrg_payload(
     return payload
 
 
+def five_year_price_anchors() -> dict[str, dict]:
+    """Своя 5-летняя медиана цены без окна 2022 — якорь медианы P/E при текущей прибыли."""
+    path = CLEAN / "prices_daily.csv"
+    series: dict[str, list[tuple[str, float]]] = defaultdict(list)
+    if not path.exists():
+        return {}
+    with path.open(encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            ticker = str(row.get("ticker") or "").upper()
+            stamp = str(row.get("date") or "")[:10]
+            close = _num(row.get("close_adj"))
+            if close is None:
+                close = _num(row.get("close"))
+            if ticker and stamp and close is not None and close > 0:
+                series[ticker].append((stamp, float(close)))
+    out: dict[str, dict] = {}
+    for ticker, rows in series.items():
+        rows.sort()
+        last_stamp, last_px = rows[-1]
+        try:
+            start = (date.fromisoformat(last_stamp) - timedelta(days=365 * 5 + 2)).isoformat()
+        except ValueError:
+            continue
+        vals = sorted(px for stamp, px in rows if stamp >= start and not stamp.startswith("2022-"))
+        if len(vals) < 200 or last_px <= 0:
+            continue
+        mid = len(vals) // 2
+        med = vals[mid] if len(vals) % 2 else (vals[mid - 1] + vals[mid]) / 2.0
+        out[ticker] = {
+            "pe_median_ratio": med / last_px,
+            "pe_hist_n": len(vals),
+            "pe_anchor_asof": last_stamp,
+        }
+    if "SBER" in out and "SBERP" not in out:
+        out["SBERP"] = dict(out["SBER"])
+    return out
+
+
 def build_stock_fund_for_dashboard(ps_rows: list[dict]) -> dict:
     """Фундаментал + дневные P/E, ND/EBITDA, грейд качества для радара акций."""
     from scripts.fetch_fundamentals import (
@@ -3617,6 +3655,11 @@ def build_stock_fund_for_dashboard(ps_rows: list[dict]) -> dict:
 
     enriched = enrich_with_mcap(list(raw.values()), mcap)
     items = {row["ticker"]: row for row in enriched if row.get("ticker")}
+    anchors = five_year_price_anchors()
+    for ticker, row in items.items():
+        anchor = anchors.get(ticker)
+        if anchor:
+            row.update(anchor)
     grades = {"A": 0, "B": 0, "C": 0, "D": 0}
     for row in items.values():
         g = row.get("grade") or "C"
@@ -6168,7 +6211,7 @@ function openTabByName(name) {
 function normalizeOpenTicker(raw) {
   const text = String(raw || "").trim().toUpperCase();
   if (!text) return "";
-  return text.split(/[\s,/;|→\-–—]+/).map((p) => p.trim()).filter(Boolean)[0] || "";
+  return text.split(/[\s,/;|→+\-–—]+/).map((p) => p.trim()).filter(Boolean)[0] || "";
 }
 function groupForTicker(ticker) {
   const groups = (candleData && candleData.groups) || {};

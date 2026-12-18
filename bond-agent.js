@@ -1902,6 +1902,7 @@
   let bondPriceKind = "";
   let bondYieldSeries = null;
   let bondCbdPriceLine = null;
+  let bondCbdSeries = null;
   let bondChartSyncing = false;
 
   function pageCurvePoints() {
@@ -1958,8 +1959,9 @@
     bondCbdPriceLine = null;
   }
 
-  function applyCbdPriceLine(bond) {
+  function applyCbdPriceLine(bond, bars) {
     clearCbdPriceLine();
+    if (bondCbdSeries) bondCbdSeries.setData([]);
     if (!bondYieldSeries || typeof bondYieldSeries.createPriceLine !== "function") return null;
     const years = durationYears(bond && bond.DURATION);
     const ytm = ofzYieldAtDuration(years);
@@ -1973,7 +1975,23 @@
       axisLabelVisible: true,
       title,
     });
+    const list = bars || [];
+    if (bondCbdSeries && list.length) {
+      bondCbdSeries.setData(list.map((bar) => ({ time: bar.time, value: ytm })));
+    }
     return { years, ytm, title };
+  }
+  function syncBondVisibleRange(range) {
+    if (!range || !bondPriceChart || !bondYieldChart) return;
+    bondChartSyncing = true;
+    try {
+      bondPriceChart.timeScale().setVisibleRange(range);
+      bondYieldChart.timeScale().setVisibleRange(range);
+    } catch (err) {
+      bondPriceChart.timeScale().fitContent();
+      bondYieldChart.timeScale().fitContent();
+    }
+    bondChartSyncing = false;
   }
 
   function fmtIssDateRu(v) {
@@ -2011,19 +2029,28 @@
       return;
     }
     const face = num(bond.FACEVALUE) || 1000;
-    const couponPct = num(bond.COUPONPERCENT);
+    let couponPct = num(bond.COUPONPERCENT);
     let couponRub = num(bond.COUPONVALUE);
-    if (couponRub == null && couponPct != null) {
+    const floatLike = couponType(bond) === "float" || /^SU290/.test(String(bond.SECID || ""));
+    if (floatLike && !(couponPct > 0) && !(couponRub > 0)) {
+      const pack = (typeof DATA !== "undefined" && DATA && DATA.fortsBasis) || {};
+      const rusfar = num(pack.rusfar);
+      couponPct = rusfar != null && rusfar > 1 ? rusfar : 14;
+    }
+    if ((couponRub == null || couponRub === 0) && couponPct != null && couponPct > 0) {
       // приближение: % годовых × номинал / частота; без частоты — просто % от номинала / 2
       const period = num(bond.COUPONPERIOD);
-      const freq = period && period > 0 ? 365.25 / period : 2;
+      const freq = period && period > 0 ? 365.25 / period : (floatLike ? 4 : 2);
       couponRub = (couponPct / 100) * face / Math.max(1, freq);
     }
     const rubLbl = couponRub == null ? "—" : `${couponRub.toFixed(2)} ₽`;
     const pctLbl = couponPct == null ? "—" : `${couponPct.toFixed(2)}% год.`;
     const pay = bond.NEXTCOUPON ? fmtIssDateRu(bond.NEXTCOUPON) : "—";
+    const couponHead = floatLike && !(num(bond.COUPONPERCENT) > 0)
+      ? `Купон флоатера ~${couponRub == null ? "—" : couponRub.toFixed(2) + " ₽"} · ~${couponPct == null ? "—" : couponPct.toFixed(1)}% год.`
+      : `Купон ${rubLbl} · ${pctLbl}`;
     el.textContent =
-      `Купон ${rubLbl} · ${pctLbl} · выплата ${pay} · ${couponTypeLabel(bond)} · ${nextEventLabel(bond)}` +
+      `${couponHead} · выплата ${pay} · ${couponTypeLabel(bond)} · ${nextEventLabel(bond)}` +
       (bond.amortizing ? " · Аморт." : "");
   }
 
@@ -2198,15 +2225,22 @@
       lineWidth: 2,
       priceFormat: { type: "price", precision: 2, minMove: 0.01 },
     });
+    bondCbdSeries = bondYieldChart.addLineSeries({
+      color: cssColor("--muted", "#5C4F38"),
+      lineWidth: 1,
+      lineStyle: 2,
+      priceLineVisible: false,
+      lastValueVisible: true,
+      crosshairMarkerVisible: false,
+      priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+    });
     bondPriceChart.timeScale().subscribeVisibleTimeRangeChange((range) => {
       if (bondChartSyncing || !range || !bondYieldChart) return;
-      bondChartSyncing = true;
-      try {
-        bondYieldChart.timeScale().setVisibleRange(range);
-      } catch (err) {
-        bondYieldChart.timeScale().fitContent();
-      }
-      bondChartSyncing = false;
+      syncBondVisibleRange(range);
+    });
+    bondYieldChart.timeScale().subscribeVisibleTimeRangeChange((range) => {
+      if (bondChartSyncing || !range || !bondPriceChart) return;
+      syncBondVisibleRange(range);
     });
     if (!ensureBondCharts._resizeWired) {
       ensureBondCharts._resizeWired = true;
@@ -2218,6 +2252,7 @@
           bondPriceChart.applyOptions(bondChartOptions(320));
           bondYieldChart.applyOptions(bondChartOptions(150));
           if (bondYieldSeries) bondYieldSeries.applyOptions({ color: bondYieldColor() });
+          if (bondCbdSeries) bondCbdSeries.applyOptions({ color: cssColor("--muted", "#5C4F38") });
           if (bondPriceKind === "candle" && bondPriceSeries) bondPriceSeries.applyOptions(bondCandleColors());
         });
       }
@@ -2268,18 +2303,17 @@
     } else {
       bondPriceSeries.setData(list.map((bar) => ({ time: bar.time, value: bar.close })));
     }
-    bondYieldSeries.setData(list.filter((bar) => bar.yield != null).map((bar) => ({
-      time: bar.time,
-      value: bar.yield,
-    })));
-    const cbd = bond ? applyCbdPriceLine(bond) : null;
+    bondYieldSeries.setData(list.map((bar) => (
+      bar.yield == null ? { time: bar.time } : { time: bar.time, value: bar.yield }
+    )));
+    const cbd = bond ? applyCbdPriceLine(bond, list) : null;
     if (bond && list.length) {
       const widen = estimateSpreadWiden(list, bond);
       if (widen != null) bond.SPREAD_WIDEN_BP = widen;
       bond.spreadWarn = spreadWarnInfo(bond);
     }
     if (list.length) {
-      bondPriceChart.timeScale().fitContent();
+      syncBondVisibleRange({ from: list[0].time, to: list[list.length - 1].time });
       const last = list[list.length - 1];
       const yld = last.yield == null ? "—" : `${last.yield.toFixed(2)}%`;
       const cbdLbl = cbd && cbd.ytm != null ? `, КБД ${cbd.ytm.toFixed(2)}%` : "";
