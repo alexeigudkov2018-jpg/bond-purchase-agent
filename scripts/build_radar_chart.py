@@ -289,8 +289,17 @@ function show(ticker) {
   const bars = DATA.bars[ticker] || [];
   const rows = eventsOf(ticker);
   const barDays = new Set(bars.map((bar) => bar.time));
-  const markers = rows.filter((row) => barDays.has(row.date)).map((row) => ({
-    time: row.date,
+  const barDayFor = (date) => {
+    if (barDays.has(date)) return date;
+    const limit = Date.parse(date) - 4 * 86400000;
+    let found = null;
+    bars.forEach((bar) => {
+      if (bar.time < date && Date.parse(bar.time) >= limit && (!found || bar.time > found)) found = bar.time;
+    });
+    return found;
+  };
+  const markers = rows.map((row) => ({ row, day: barDayFor(row.date) })).filter((item) => item.day).map(({ row, day }) => ({
+    time: day,
     position: row.tone < 0 ? "aboveBar" : "belowBar",
     color: markerColor(row.tone),
     shape: row.tone < 0 ? "arrowDown" : "circle",
@@ -308,6 +317,7 @@ function show(ticker) {
   priceSeries.setData(kind === "candle"
     ? bars
     : bars.map((bar) => ({ time: bar.time, value: bar.close })));
+  markers.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
   priceSeries.setMarkers(markers);
   const panel = dayPanel(rows);
   heat.setData(panel.map((row) => ({
