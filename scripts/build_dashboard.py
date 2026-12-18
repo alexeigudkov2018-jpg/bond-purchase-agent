@@ -3881,6 +3881,7 @@ header.app .note { margin: 6px 0 0; font-size: 12px; color: var(--muted); max-wi
 #lower .gudkoff-mark,
 #optChart .gudkoff-mark,
 #pctRChart .gudkoff-mark,
+#pctRChart20 .gudkoff-mark,
 #rsiStochChart .gudkoff-mark,
 #rsxChart .gudkoff-mark,
 #haChart .gudkoff-mark {
@@ -4009,6 +4010,7 @@ a[href*="tradingview.com"] { display: none !important; }
 .chart-workspace.is-fullscreen .chart { height: min(52vh, 560px); }
 .chart-workspace.is-fullscreen #haChart { height: 240px; }
 .chart-workspace.is-fullscreen #pctRChart,
+.chart-workspace.is-fullscreen #pctRChart20 { height: 210px; }
 .chart-workspace.is-fullscreen #rsiStochChart,
 .chart-workspace.is-fullscreen #rsxChart,
 .chart-workspace.is-fullscreen #leiChart,
@@ -4016,6 +4018,7 @@ a[href*="tradingview.com"] { display: none !important; }
 .chart-workspace.mode-magnifier .chart,
 .chart-workspace.mode-magnifier #optChart,
 .chart-workspace.mode-magnifier #pctRChart,
+.chart-workspace.mode-magnifier #pctRChart20,
 .chart-workspace.mode-magnifier #rsiStochChart,
 .chart-workspace.mode-magnifier #rsxChart,
 .chart-workspace.mode-magnifier #haChart,
@@ -4208,7 +4211,7 @@ tr[data-open-ticker]:hover { filter: brightness(0.97); }
 .chart-workspace.study-rgb10y.is-empty .study-empty { display: flex; }
 .chart.small { height: 260px; }
 #lower { position: relative; height: 150px; margin-top: 8px; border: 1px solid var(--rule); background: var(--chart-bg); }
-#optChart, #pctRChart, #rsiStochChart, #rsxChart, #haChart { position: relative; }
+#optChart, #pctRChart, #pctRChart20, #rsiStochChart, #rsxChart, #haChart { position: relative; }
 #optBox, #pctRBox, #rsiStochBox, #haBox, #rsxBox, #leiBox, #volRocBox,
 #orBox, #ptBox, #zcBox, #roBox { display: none; margin-top: 8px; border: 1px solid var(--rule); background: var(--card); padding: 8px; }
 #optBox .pct-head, #pctRBox .pct-head, #rsiStochBox .pct-head, #haBox .pct-head, #rsxBox .pct-head, #leiBox .pct-head, #volRocBox .pct-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
@@ -4217,11 +4220,23 @@ tr[data-open-ticker]:hover { filter: brightness(0.97); }
 #volRocBox .volroc-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
 #volRocBox .volroc-controls label { display: inline-flex; gap: 4px; align-items: center; }
 #volRocBox .volroc-controls input { width: 56px; font-family: "JetBrains Mono", Consolas, monospace; }
-#pctRSpeed, #rsiStochMode { display: flex; gap: 4px; }
+#rsiStochMode { display: flex; gap: 4px; }
 #fairMode { display: none; gap: 4px; flex-wrap: wrap; align-items: center; margin: 6px 0 0; }
-#pctRSpeed button, #rsiStochMode button, #fairMode button { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; padding: 4px 8px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); cursor: pointer; }
-#pctRSpeed button.active, #rsiStochMode button.active, #fairMode button.active { background: var(--ink); color: var(--paper); }
-#pctRChart, #rsiStochChart, #rsxChart, #optChart, #leiChart { height: 160px; border: 1px solid var(--rule); background: var(--chart-bg); }
+#rsiStochMode button, #fairMode button { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; padding: 4px 8px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); cursor: pointer; }
+#rsiStochMode button.active, #fairMode button.active { background: var(--ink); color: var(--paper); }
+#pctRLegend { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; color: var(--ink); }
+#pctRLegend span { display: inline-flex; align-items: center; gap: 4px; }
+#pctRLegend i { display: inline-block; width: 14px; height: 3px; }
+#pctRLegend .lg-pr5 i { background: var(--up); }
+#pctRLegend .lg-sma5 i { background: var(--ink); }
+#pctRLegend20 { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; color: var(--ink); }
+#pctRLegend20 span { display: inline-flex; align-items: center; gap: 4px; }
+#pctRLegend20 i { display: inline-block; width: 14px; height: 3px; }
+#pctRLegend .lg-pr20 i, #pctRLegend20 .lg-pr20 i { background: var(--blue); }
+#pctRLegend .lg-sma20 i, #pctRLegend20 .lg-sma20 i { background: var(--ink); }
+#rsiStochChart, #rsxChart, #optChart, #leiChart { height: 160px; border: 1px solid var(--rule); background: var(--chart-bg); }
+#pctRChart, #pctRChart20 { height: 190px; border: 1px solid var(--rule); background: var(--chart-bg); }
+#pctRSlowHead { margin-top: 8px; }
 #leiChart { position: relative; }
 #haChart { height: 220px; border: 1px solid var(--rule); background: var(--chart-bg); }
 #haBox.ha-bull { box-shadow: inset 0 0 0 9999px rgba(27, 107, 58, 0.06); }
@@ -4679,12 +4694,12 @@ __SVG_LUPA_CSS__
         <div class="mode-block">
           <div class="mode-label">Строка 2 · Трендовые наложения и Нижние подвалы</div>
           <div class="modes" id="modeRowTrend">
-            <button type="button" data-mode="kennedy" id="btnKennedy">Kennedy Trend (MA+HA)</button>
-            <button type="button" data-mode="donch" id="btnDonch">Donchian 20 + Поглощения</button>
+            <button type="button" data-mode="kennedy" id="btnKennedy">Kennedy Trend (MA+HA · Donchian · %R5/%R20)</button>
+            <button type="button" data-mode="donch" id="btnDonch">Donchian 20 + %R</button>
             <button type="button" data-mode="hill" id="btnHill">5 vs 200 (Arthur Hill)</button>
             <button type="button" data-mode="fair" id="btnFair">Средний High/Low</button>
             <button type="button" data-mode="opt" id="btnOpt">Подвал: Опционы Put/Call</button>
-            <button type="button" data-mode="pctr" id="btnPctR">Подвал: %R (5/20)</button>
+            <button type="button" data-mode="pctr" id="btnPctR">Подвал: %R (5 и 20)</button>
             <button type="button" data-mode="rsistoch" id="btnRsiStoch">Подвал: RSI + Stoch</button>
             <button type="button" data-mode="rsx" id="btnRsx">Подвал: Jurik RSX</button>
             <button type="button" data-mode="ha" id="btnHa">Подвал: Heikin-Ashi</button>
@@ -4837,13 +4852,21 @@ __SVG_LUPA_CSS__
       </div>
       <div id="pctRBox">
         <div class="pct-head">
-          <h3 id="pctRTitle">Панель %R · быстрый (5)</h3>
-          <div id="pctRSpeed">
-            <button type="button" data-speed="5" class="active">Быстрый %R(5)</button>
-            <button type="button" data-speed="20">Медленный %R(20)</button>
+          <h3 id="pctRTitle">Быстрый %R(5)</h3>
+          <div id="pctRLegend">
+            <span class="lg-pr5"><i></i>%R(5)</span>
+            <span class="lg-sma5"><i></i>SMA10(%R5)</span>
           </div>
         </div>
         <div id="pctRChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
+        <div class="pct-head" id="pctRSlowHead">
+          <h3 id="pctRTitle20">Медленный %R(20)</h3>
+          <div id="pctRLegend20">
+            <span class="lg-pr20"><i></i>%R(20)</span>
+            <span class="lg-sma20"><i></i>SMA10(%R20)</span>
+          </div>
+        </div>
+        <div id="pctRChart20" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
       </div>
       <div id="volRocBox">
         <div class="pct-head">
@@ -6170,13 +6193,14 @@ function paneCharts() {
   const leiCh = window.MacroRadar && MacroRadar.getLeiPaneChart ? MacroRadar.getLeiPaneChart() : null;
   const orCh = window.OnlineRecursion && OnlineRecursion.getPaneChart ? OnlineRecursion.getPaneChart() : null;
   const roCh = window.RangeOscillator && RangeOscillator.getPaneChart ? RangeOscillator.getPaneChart() : null;
-  return [priceChart, lowerChart, optChart, pctRChart, volRocChart, rsiStochChart, rsxChart, haChart, leiCh, orCh, roCh].filter(Boolean);
+  return [priceChart, lowerChart, optChart, pctRChart, pctRChart20, volRocChart, rsiStochChart, rsxChart, haChart, leiCh, orCh, roCh].filter(Boolean);
 }
 function paneSeriesOf(chart) {
   if (chart === priceChart) return priceSeries;
   if (chart === lowerChart) return heat;
   if (chart === optChart) return optPcrLine || optCallHist;
   if (chart === pctRChart) return pctRHist || pctRSmaLine;
+  if (chart === pctRChart20) return pctRHist20 || pctRSma20;
   if (chart === volRocChart) return rocLineSeries || volSmaSeries || volHistSeries;
   if (chart === rsiStochChart) return rsiStochMain;
   if (chart === rsxChart) return rsxLine;
@@ -6420,7 +6444,6 @@ function markerColor(toneValue) {
 let kennedyOn = false;
 let donchOn = false;
 let pctROn = false;
-let pctRPeriod = 5;
 let volRocOn = false;
 let volRocPeriod = 12;
 let volSmaPeriod = 20;
@@ -7374,6 +7397,7 @@ function bindStudyDockOnce() {
       donchOn = on;
       const btn = document.getElementById("btnDonch");
       if (btn) btn.classList.toggle("active", on);
+      if (on) enablePctRPane();
     } else if (key === "hill") {
       hillOn = on;
       const btn = document.getElementById("btnHill");
@@ -7516,6 +7540,7 @@ const plummerStatusEl = document.getElementById("plummerStatus");
 const fairModeEl = document.getElementById("fairMode");
 const pctRBox = document.getElementById("pctRBox");
 const pctRChartEl = document.getElementById("pctRChart");
+const pctRChart20El = document.getElementById("pctRChart20");
 const rsiStochBox = document.getElementById("rsiStochBox");
 const rsiStochChartEl = document.getElementById("rsiStochChart");
 const rsxBox = document.getElementById("rsxBox");
@@ -7536,6 +7561,23 @@ let pctRSmaLine = null;
 let pctRLevel80 = null;
 let pctRLevel50 = null;
 let pctRLevel20 = null;
+let pctRChart20 = null;
+let pctRHist20 = null;
+let pctRSma20 = null;
+let pctRLevel80b = null;
+let pctRLevel50b = null;
+let pctRLevel20b = null;
+function enablePctRPane() {
+  pctROn = true;
+  const btn = document.getElementById("btnPctR");
+  if (btn) btn.classList.add("active");
+}
+function enableDonchianChannel() {
+  donchOn = true;
+  const btn = document.getElementById("btnDonch");
+  if (btn) btn.classList.add("active");
+  enablePctRPane();
+}
 let rsiStochChart = null;
 let rsiStochMain = null;
 let rsiStochSec = null;
@@ -7550,12 +7592,14 @@ let rsiZoneBearLo = null;
 document.getElementById("btnKennedy").addEventListener("click", () => {
   kennedyOn = !kennedyOn;
   document.getElementById("btnKennedy").classList.toggle("active", kennedyOn);
+  if (kennedyOn) enableDonchianChannel();
   syncStudyDockFromFlags();
   if (currentTicker) showTicker(currentTicker);
 });
 document.getElementById("btnDonch").addEventListener("click", () => {
   donchOn = !donchOn;
   document.getElementById("btnDonch").classList.toggle("active", donchOn);
+  if (donchOn) enablePctRPane();
   syncStudyDockFromFlags();
   if (currentTicker) showTicker(currentTicker);
 });
@@ -7671,16 +7715,6 @@ document.getElementById("fairMode").addEventListener("click", (event) => {
   fairMode = btn.getAttribute("data-fair") === "sma20" ? "sma20" : "cum";
   document.querySelectorAll("#fairMode button").forEach((el) => el.classList.toggle("active", el === btn));
   if (fairOn && currentTicker) showTicker(currentTicker);
-});
-document.getElementById("pctRSpeed").addEventListener("click", (event) => {
-  const btn = event.target.closest("button[data-speed]");
-  if (!btn) return;
-  pctRPeriod = Number(btn.getAttribute("data-speed")) || 5;
-  document.querySelectorAll("#pctRSpeed button").forEach((el) => el.classList.toggle("active", el === btn));
-  document.getElementById("pctRTitle").textContent = pctRPeriod === 5
-    ? "Панель %R · быстрый (5)"
-    : "Панель %R · медленный (20)";
-  if (pctROn && currentTicker) applyPctRPanel(candleData.bars[currentTicker] || []);
 });
 document.getElementById("rsiStochMode").addEventListener("click", (event) => {
   const btn = event.target.closest("button[data-pane]");
@@ -8208,8 +8242,7 @@ function renderKennedySummary(bars) {
       <tr><th>Параметр</th><th>Значение</th></tr>
       <tr><td>Тренд МА</td><td class="${maTrend === "Бычий" ? "up" : (maTrend === "Медвежий" ? "down" : "flat")}">${esc(maTrend)}</td></tr>
       <tr><td>Позиция в Donchian %</td><td class="mono">${fmt(posPct, 1)}% · ${esc(zone)}</td></tr>
-      <tr><td>%R(5)</td><td class="mono">${fmt(pr5[last], 2)}</td></tr>
-      <tr><td>%R(20)</td><td class="mono">${fmt(pr20[last], 2)}</td></tr>
+      <tr><td>%R(5) / %R(20)</td><td class="mono">${fmt(pr5[last], 2)} / ${fmt(pr20[last], 2)}</td></tr>
       <tr><td>Активный сигнал</td><td><strong>${esc(active)}</strong></td></tr>
     </table></div>`;
 }
@@ -8832,10 +8865,54 @@ function applyFairRange(bars) {
     </table></div>`;
 }
 
+function pctRPaneHeight() {
+  return (pctRChartEl && pctRChartEl.clientHeight) || 190;
+}
+
+function lastPctRIndex(values) {
+  let i = values.length - 1;
+  while (i >= 0 && values[i] == null) i -= 1;
+  return i;
+}
+
+function pctRZoneNote(period, value) {
+  if (value == null) return `%R(${period}) нет данных`;
+  if (value > 80) return `%R(${period}) ${fmt(value, 1)} · зона силы`;
+  if (value < 20) return `%R(${period}) ${fmt(value, 1)} · зона слабости`;
+  if (value >= 50) return `%R(${period}) ${fmt(value, 1)} · выше середины`;
+  return `%R(${period}) ${fmt(value, 1)} · ниже середины`;
+}
+
+function pctRCrossNote(values, avg, index) {
+  if (index <= 0) return "";
+  const v = values[index];
+  const s = avg[index];
+  const prevV = values[index - 1];
+  const prevS = avg[index - 1];
+  if (v == null || s == null || prevV == null || prevS == null) return "";
+  if (prevV <= prevS && v > s) return " · SMA10 снизу вверх";
+  if (prevV >= prevS && v < s) return " · SMA10 сверху вниз";
+  if (v > s) return " · выше SMA10";
+  if (v < s) return " · ниже SMA10";
+  return "";
+}
+
+function pctRLevelSeries(chart) {
+  return chart.addLineSeries({
+    color: getComputedStyle(root).getPropertyValue("--muted").trim() || "#5C4F38",
+    lineWidth: 1,
+    lineStyle: 2,
+    lastValueVisible: false,
+    priceLineVisible: false,
+    crosshairMarkerVisible: false,
+  });
+}
+
 function ensurePctRChart() {
   if (pctRChart) return;
-  pctRChart = LightweightCharts.createChart(pctRChartEl, Object.assign(chartBase(160), {
-    height: 160,
+  const paneH = pctRPaneHeight();
+  pctRChart = LightweightCharts.createChart(pctRChartEl, Object.assign(chartBase(paneH), {
+    height: paneH,
     rightPriceScale: {
       borderColor: getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856",
       scaleMargins: { top: 0.08, bottom: 0.08 },
@@ -8851,19 +8928,38 @@ function ensurePctRChart() {
     lineWidth: 2,
     priceLineVisible: false,
   });
-  const dash = (value) => pctRChart.addLineSeries({
-    color: getComputedStyle(root).getPropertyValue("--muted").trim() || "#5C4F38",
-    lineWidth: 1,
-    lineStyle: 2,
-    lastValueVisible: false,
-    priceLineVisible: false,
-    crosshairMarkerVisible: false,
-  });
-  pctRLevel80 = dash(80);
-  pctRLevel50 = dash(50);
-  pctRLevel20 = dash(20);
+  pctRLevel80 = pctRLevelSeries(pctRChart);
+  pctRLevel50 = pctRLevelSeries(pctRChart);
+  pctRLevel20 = pctRLevelSeries(pctRChart);
   bindRangeSync(pctRChart); bindCrosshairSync(pctRChart);
   try { pctRChart.applyOptions(interactionOptions(interactMode === "magnifier")); } catch (e) {}
+}
+
+function ensurePctRSlowChart() {
+  if (pctRChart20 || !pctRChart20El) return;
+  const paneH = (pctRChart20El && pctRChart20El.clientHeight) || 190;
+  pctRChart20 = LightweightCharts.createChart(pctRChart20El, Object.assign(chartBase(paneH), {
+    height: paneH,
+    rightPriceScale: {
+      borderColor: getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856",
+      scaleMargins: { top: 0.08, bottom: 0.08 },
+    },
+  }));
+  pctRHist20 = pctRChart20.addHistogramSeries({
+    priceFormat: { type: "price", precision: 1, minMove: 0.1 },
+    base: 50,
+    autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }),
+  });
+  pctRSma20 = pctRChart20.addLineSeries({
+    color: "#1C1915",
+    lineWidth: 2,
+    priceLineVisible: false,
+  });
+  pctRLevel80b = pctRLevelSeries(pctRChart20);
+  pctRLevel50b = pctRLevelSeries(pctRChart20);
+  pctRLevel20b = pctRLevelSeries(pctRChart20);
+  bindRangeSync(pctRChart20); bindCrosshairSync(pctRChart20);
+  try { pctRChart20.applyOptions(interactionOptions(interactMode === "magnifier")); } catch (e) {}
 }
 
 function applyPctRPanel(bars) {
@@ -8874,60 +8970,74 @@ function applyPctRPanel(bars) {
   }
   pctRBox.style.display = "block";
   ensurePctRChart();
+  ensurePctRSlowChart();
   const up = getComputedStyle(root).getPropertyValue("--up").trim() || "#1B6B3A";
   const down = getComputedStyle(root).getPropertyValue("--down").trim() || "#A62626";
   const ink = getComputedStyle(root).getPropertyValue("--ink").trim() || "#1C1915";
   const muted = getComputedStyle(root).getPropertyValue("--muted").trim() || "#5C4F38";
-  pctRChart.applyOptions(Object.assign(chartBase(160), { height: 160 }));
+  const paneH = pctRPaneHeight();
+  const paneH20 = (pctRChart20El && pctRChart20El.clientHeight) || 190;
+  pctRChart.applyOptions(Object.assign(chartBase(paneH), { height: paneH }));
+  pctRChart20.applyOptions(Object.assign(chartBase(paneH20), { height: paneH20 }));
   pctRSmaLine.applyOptions({ color: ink });
-  [pctRLevel80, pctRLevel50, pctRLevel20].forEach((series) => series.applyOptions({ color: muted, lineStyle: 2 }));
-  const values = percentR(bars, pctRPeriod);
-  const avg = sma(values, 10);
+  pctRSma20.applyOptions({ color: ink });
+  [pctRLevel80, pctRLevel50, pctRLevel20, pctRLevel80b, pctRLevel50b, pctRLevel20b].forEach((series) => series.applyOptions({ color: muted, lineStyle: 2 }));
+  const pr5 = percentR(bars, 5);
+  const pr20 = percentR(bars, 20);
+  const sma5 = sma(pr5, 10);
+  const sma20v = sma(pr20, 10);
   const hist = [];
-  const smaPts = [];
-  const lvl = (level) => bars.map((b, i) => (values[i] == null ? null : { time: b.time, value: level })).filter(Boolean);
+  const sma5Pts = [];
+  const hist20 = [];
+  const sma20Pts = [];
+  const lvlAll = (level) => bars.map((b) => ({ time: b.time, value: level }));
   for (let i = 0; i < bars.length; i++) {
-    if (values[i] == null) continue;
-    hist.push({ time: bars[i].time, value: values[i], color: values[i] >= 50 ? up : down });
-    if (avg[i] != null) smaPts.push({ time: bars[i].time, value: avg[i] });
-  }
-  pctRHist.setData(hist);
-  pctRSmaLine.setData(smaPts);
-  pctRLevel80.setData(lvl(80));
-  pctRLevel50.setData(lvl(50));
-  pctRLevel20.setData(lvl(20));
-  pctRChart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
-  try {
-    const range = priceChart.timeScale().getVisibleLogicalRange();
-    if (range) pctRChart.timeScale().setVisibleLogicalRange(range);
-  } catch (e) {}
-  const last = bars.length - 1;
-  let i = last;
-  while (i >= 0 && values[i] == null) i -= 1;
-  const v = i >= 0 ? values[i] : null;
-  const s = i >= 0 ? avg[i] : null;
-  const prevV = i > 0 ? values[i - 1] : null;
-  const prevS = i > 0 ? avg[i - 1] : null;
-  let note = "данных %R пока мало";
-  if (v != null) {
-    if (v > 80) note = `зона силы (> 80): %R(${pctRPeriod}) = ${fmt(v, 1)}`;
-    else if (v < 20) note = `зона слабости (< 20): %R(${pctRPeriod}) = ${fmt(v, 1)}`;
-    else if (v >= 50) note = `выше середины (50–80): %R(${pctRPeriod}) = ${fmt(v, 1)}`;
-    else note = `ниже середины (20–50): %R(${pctRPeriod}) = ${fmt(v, 1)}`;
-    if (prevV != null && prevS != null && s != null) {
-      if (prevV <= prevS && v > s) note += ` · пересечение SMA10 снизу вверх`;
-      else if (prevV >= prevS && v < s) note += ` · пересечение SMA10 сверху вниз`;
-      else if (v > s) note += ` · %R выше своей SMA10`;
-      else if (v < s) note += ` · %R ниже своей SMA10`;
+    if (pr5[i] != null) {
+      hist.push({ time: bars[i].time, value: pr5[i], color: pr5[i] >= 50 ? up : down });
+      if (sma5[i] != null) sma5Pts.push({ time: bars[i].time, value: sma5[i] });
+    }
+    if (pr20[i] != null) {
+      hist20.push({ time: bars[i].time, value: pr20[i], color: pr20[i] >= 50 ? up : down });
+      if (sma20v[i] != null) sma20Pts.push({ time: bars[i].time, value: sma20v[i] });
     }
   }
+  pctRHist.setData(hist);
+  pctRSmaLine.setData(sma5Pts);
+  pctRHist20.setData(hist20);
+  pctRSma20.setData(sma20Pts);
+  pctRLevel80.setData(lvlAll(80));
+  pctRLevel50.setData(lvlAll(50));
+  pctRLevel20.setData(lvlAll(20));
+  pctRLevel80b.setData(lvlAll(80));
+  pctRLevel50b.setData(lvlAll(50));
+  pctRLevel20b.setData(lvlAll(20));
+  pctRChart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
+  pctRChart20.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
+  try {
+    const range = priceChart.timeScale().getVisibleLogicalRange();
+    if (range) {
+      pctRChart.timeScale().setVisibleLogicalRange(range);
+      pctRChart20.timeScale().setVisibleLogicalRange(range);
+    }
+  } catch (e) {}
+  const i5 = lastPctRIndex(pr5);
+  const i20 = lastPctRIndex(pr20);
+  const v5 = i5 >= 0 ? pr5[i5] : null;
+  const s5 = i5 >= 0 ? sma5[i5] : null;
+  const v20 = i20 >= 0 ? pr20[i20] : null;
+  const s20 = i20 >= 0 ? sma20v[i20] : null;
+  let note = "данных %R пока мало";
+  if (v5 != null || v20 != null) {
+    note = `${pctRZoneNote(5, v5)}${pctRCrossNote(pr5, sma5, i5)} · ${pctRZoneNote(20, v20)}${pctRCrossNote(pr20, sma20v, i20)}`;
+  }
   pctRStatusEl.innerHTML = `
-    <h3 style="font-size:13px;margin:12px 0 6px">Панель %R (${pctRPeriod})</h3>
-    <p class="hint">Формула Kennedy PercentR: <span class="mono">100 * (Close − LL(N)) / (HH(N) − LL(N))</span>, линия — SMA(10).</p>
+    <h3 style="font-size:13px;margin:12px 0 6px">Панель %R · быстрый (5) и медленный (20)</h3>
+    <p class="hint">Формула Kennedy PercentR: <span class="mono">100 * (Close − LL(N)) / (HH(N) − LL(N))</span>. Верхняя панель — быстрый %R(5) с SMA(10), нижняя — медленный %R(20) с SMA(10).</p>
     <div class="scroll"><table class="grid">
       <tr><th>Параметр</th><th>Статус</th></tr>
-      <tr><td>Режим</td><td>${pctRPeriod === 5 ? "Быстрый %R(5)" : "Медленный %R(20)"}</td></tr>
-      <tr><td>%R / SMA10</td><td class="mono">${fmt(v, 2)} / ${fmt(s, 2)}</td></tr>
+      <tr><td>Режим</td><td>Быстрый %R(5) и медленный %R(20)</td></tr>
+      <tr><td>%R(5) / SMA10</td><td class="mono">${fmt(v5, 2)} / ${fmt(s5, 2)}</td></tr>
+      <tr><td>%R(20) / SMA10</td><td class="mono">${fmt(v20, 2)} / ${fmt(s20, 2)}</td></tr>
       <tr><td>Интерпретация</td><td>${esc(note)}</td></tr>
     </table></div>`;
 }
@@ -9255,7 +9365,7 @@ function applyKennedy(bars, eventMarkers) {
   const toneCls = st.signal === "LONG" ? "up" : (st.signal === "SHORT" ? "down" : "flat");
   kennedyStatusEl.innerHTML = `
     <h3 style="font-size:13px;margin:0 0 6px">Kennedy Trend</h3>
-    <p class="hint">Тикер <span class="mono">${esc(currentTicker)}</span> · бар ${esc(st.time)} · close ${fmt(st.close, 4)}. EMA5 / SMA10 / SMA30 + лента EMA(9) Heikin-Ashi, RSI(14)+SMA9/EMA45, Stochastic(8,5,3).</p>
+    <p class="hint">Тикер <span class="mono">${esc(currentTicker)}</span> · бар ${esc(st.time)} · close ${fmt(st.close, 4)}. EMA5 / SMA10 / SMA30 + лента EMA(9) Heikin-Ashi, RSI(14)+SMA9/EMA45, Stochastic(8,5,3). Вместе с трендом подключены канал Donchian 20 и подвал %R(5) + %R(20).</p>
     <div class="scroll"><table class="grid">
       <tr><th>Параметр</th><th>Статус</th></tr>
       <tr><td>Тренд МА</td><td class="${st.maTrend === "Бычий" ? "up" : (st.maTrend === "Медвежий" ? "down" : "flat")}">${esc(st.maTrend)}</td></tr>
@@ -9820,6 +9930,7 @@ function resizeAllCharts() {
     ? Math.min(window.innerHeight * 0.52, 560)
     : (study ? Math.min(window.innerHeight * 0.62, 560) : 420);
   const paneH = fullscreenOn ? 170 : 160;
+  const pctRH = fullscreenOn ? 210 : 190;
   const haH = fullscreenOn ? 240 : 220;
   if (priceEl) {
     const base = Object.assign(chartBase(mainH), {
@@ -9840,7 +9951,8 @@ function resizeAllCharts() {
   }
   if (lowerEl) lowerChart.applyOptions(Object.assign(chartBase(150), { width: lowerEl.clientWidth, height: lowerEl.clientHeight || 150 }));
   if (optChart && optChartEl) optChart.applyOptions(Object.assign(chartBase(paneH), { width: optChartEl.clientWidth, height: optChartEl.clientHeight || paneH }));
-  if (pctRChart && pctRChartEl) pctRChart.applyOptions(Object.assign(chartBase(paneH), { width: pctRChartEl.clientWidth, height: pctRChartEl.clientHeight || paneH }));
+  if (pctRChart && pctRChartEl) pctRChart.applyOptions(Object.assign(chartBase(pctRH), { width: pctRChartEl.clientWidth, height: pctRChartEl.clientHeight || pctRH }));
+  if (pctRChart20 && pctRChart20El) pctRChart20.applyOptions(Object.assign(chartBase(pctRH), { width: pctRChart20El.clientWidth, height: pctRChart20El.clientHeight || pctRH }));
   if (volRocChart && volRocChartEl) volRocChart.applyOptions(Object.assign(chartBase(fullscreenOn ? 190 : 180), {
     width: volRocChartEl.clientWidth,
     height: volRocChartEl.clientHeight || (fullscreenOn ? 190 : 180),
