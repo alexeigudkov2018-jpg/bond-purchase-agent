@@ -12,7 +12,7 @@ const script = path.join(root, "scripts", "build_dashboard.py");
 const result = spawnSync("python3", [script, ...process.argv.slice(2)], {
   cwd: root,
   stdio: "inherit",
-  env: process.env,
+  env: { ...process.env, PYTHONPATH: root },
 });
 
 if (result.error) {
