@@ -45,6 +45,8 @@ VOL_TERRAIN_CSS = ROOT / "vol-terrain.css"
 PUBLISH_SCRIPT = ROOT / "scripts" / "publish_github_pages.sh"
 BOND_AGENT_JS = ROOT / "bond-agent.js"
 BOND_AGENT_CSS = ROOT / "bond-agent.css"
+FINANCE_CALC_JS = ROOT / "finance-calc.js"
+FINANCE_CALC_CSS = ROOT / "finance-calc.css"
 RRG_AGENT_JS = ROOT / "rrg-agent.js"
 RRG_AGENT_CSS = ROOT / "rrg-agent.css"
 RISK_LADDER_JS = ROOT / "risk-ladder.js"
@@ -2513,6 +2515,92 @@ def build_macro_radar_payload(
     }
 
 
+def enrich_bonds_for_calculator(rows: list[dict]) -> list[dict]:
+    """Добавляет купон, номинал, НКД и дату погашения для калькулятора вложения."""
+    import ssl
+    import time
+    import urllib.request
+
+    ctx = ssl.create_default_context()
+    loose = ssl._create_unverified_context()
+
+    def load(url: str) -> dict:
+        try:
+            raw = urllib.request.urlopen(url, timeout=6, context=ctx).read()
+        except Exception:
+            raw = urllib.request.urlopen(url, timeout=6, context=loose).read()
+        return json.loads(raw.decode("utf-8"))
+
+    out = []
+    ok = 0
+    for row in rows:
+        item = dict(row)
+        secid = str(item.get("secid") or "").strip()
+        if not secid:
+            out.append(item)
+            continue
+        filled = False
+        for _attempt in range(3):
+            try:
+                desc = load(
+                    "https://iss.moex.com/iss/securities/"
+                    + urllib.request.quote(secid)
+                    + ".json?iss.meta=off&iss.only=description"
+                )
+                cols = (desc.get("description") or {}).get("columns") or []
+                by_name = {}
+                for rec in (desc.get("description") or {}).get("data") or []:
+                    mapped = dict(zip(cols, rec))
+                    by_name[str(mapped.get("name") or "").upper()] = mapped.get("value")
+                item["facevalue"] = _num(by_name.get("FACEVALUE")) or 1000
+                item["coupon_percent"] = _num(by_name.get("COUPONPERCENT"))
+                item["coupon_value"] = _num(by_name.get("COUPONVALUE"))
+                item["coupon_period"] = _num(by_name.get("COUPONPERIOD"))
+                freq = _num(by_name.get("COUPONFREQUENCY"))
+                if item.get("coupon_period") in (None, 0) and freq and freq > 0:
+                    item["coupon_period"] = round(365.0 / freq)
+                item["matdate"] = by_name.get("MATDATE") or ""
+                item["offerdate"] = by_name.get("OFFERDATE") or ""
+                md = load(
+                    "https://iss.moex.com/iss/engines/stock/markets/bonds/securities/"
+                    + urllib.request.quote(secid)
+                    + ".json?iss.meta=off&iss.only=securities&securities.columns=SECID,COUPONPERIOD,COUPONVALUE,COUPONPERCENT,ACCRUEDINT,LOTSIZE,PREVPRICE,MATDATE,FACEVALUE"
+                )
+                scols = (md.get("securities") or {}).get("columns") or []
+                sdata = (md.get("securities") or {}).get("data") or []
+                if sdata:
+                    mapped = dict(zip(scols, sdata[0]))
+                    if item.get("coupon_period") in (None, 0) and mapped.get("COUPONPERIOD") is not None:
+                        item["coupon_period"] = _num(mapped.get("COUPONPERIOD"))
+                    if item.get("coupon_value") is None and mapped.get("COUPONVALUE") is not None:
+                        item["coupon_value"] = _num(mapped.get("COUPONVALUE"))
+                    if item.get("coupon_percent") is None and mapped.get("COUPONPERCENT") is not None:
+                        item["coupon_percent"] = _num(mapped.get("COUPONPERCENT"))
+                    if not item.get("matdate") and mapped.get("MATDATE"):
+                        item["matdate"] = mapped.get("MATDATE")
+                    if mapped.get("FACEVALUE") is not None:
+                        item["facevalue"] = _num(mapped.get("FACEVALUE")) or item.get("facevalue") or 1000
+                    item["accruedint"] = _num(mapped.get("ACCRUEDINT"))
+                    item["lotsize"] = _num(mapped.get("LOTSIZE")) or 1
+                    if item.get("price_pct") in (None, "") and mapped.get("PREVPRICE") is not None:
+                        item["price_pct"] = _num(mapped.get("PREVPRICE"))
+                if item.get("coupon_value") is None:
+                    raise RuntimeError("coupon missing")
+                filled = True
+                break
+            except Exception:
+                time.sleep(0.4 * (_attempt + 1))
+                continue
+        if filled:
+            ok += 1
+        else:
+            item.setdefault("facevalue", 1000)
+            item.setdefault("lotsize", 1)
+        out.append(item)
+    print(f"bond calc fields {ok}/{len(rows)}")
+    return out
+
+
 def build_payload() -> dict:
     series = load_index_series()
     curve = load_curve()
@@ -2531,7 +2619,7 @@ def build_payload() -> dict:
     print(f"ps charts {len(ps_names) - len(ps_missing)}/{len(ps_names)}" + (f" missing={','.join(ps_missing)}" if ps_missing else ""))
     # Порядок кнопок: вселенная TICKER_ORDER, у которых есть свечи.
     tickers = [name for name in TICKER_ORDER if name in bars] or ticker_list(events, bars)
-    bonds = ensure_bonds_tuesday()
+    bonds = enrich_bonds_for_calculator(ensure_bonds_tuesday())
     ps_rows = ensure_ps_screener()
     ensure_macro_md(series, curve)
     kpi = build_kpi(series, curve, ps_history, extras, bars)
@@ -2602,6 +2690,14 @@ def build_payload() -> dict:
                 "duration_years": _num(row.get("duration_years")),
                 "g_spread_bp": _num(row.get("g_spread_bp")),
                 "price_pct": _num(row.get("price_pct")),
+                "facevalue": _num(row.get("facevalue")) or 1000,
+                "coupon_percent": _num(row.get("coupon_percent")),
+                "coupon_value": _num(row.get("coupon_value")),
+                "coupon_period": _num(row.get("coupon_period")),
+                "matdate": row.get("matdate") or "",
+                "offerdate": row.get("offerdate") or "",
+                "accruedint": _num(row.get("accruedint")),
+                "lotsize": _num(row.get("lotsize")) or 1,
                 "qty": row.get("qty") or "",
                 "debit": _num(row.get("debit")),
                 "reason": row.get("reason") or "",
@@ -2892,6 +2988,18 @@ def _publish_github_pages_best_effort() -> None:
         return
     detail = err or out or f"exit {result.returncode}"
     print(f"pages: publish failed (non-fatal): {detail}")
+
+
+def _inline_finance_calc_assets() -> tuple[str, str]:
+    """CSS + JS финансовых калькуляторов."""
+    if not FINANCE_CALC_CSS.exists() or not FINANCE_CALC_JS.exists():
+        raise FileNotFoundError("нет finance-calc.css / finance-calc.js в корне репозитория")
+    css = FINANCE_CALC_CSS.read_text(encoding="utf-8")
+    js = FINANCE_CALC_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* FINANCE_CALC_CSS_BEGIN */\n{css}\n/* FINANCE_CALC_CSS_END */"
+    js_block = f"<!-- FINANCE_CALC_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- FINANCE_CALC_SCRIPT_END -->"
+    return css_block, js_block
 
 
 def _inline_bond_agent_assets() -> tuple[str, str]:
@@ -3571,6 +3679,7 @@ def build() -> None:
     payload["built_at"] = stamp.strftime("%Y-%m-%dT%H:%M:%S%z")
     payload["built_at_label"] = stamp.strftime("%d.%m.%Y %H:%M МСК")
     ba_css, ba_js = _inline_bond_agent_assets()
+    fc_css, fc_js = _inline_finance_calc_assets()
     lw_css, lw_js = _inline_larry_williams_assets()
     mr_css, mr_js = _inline_macro_radar_assets()
     mh_css, mh_js = _inline_macro_home_assets()
@@ -3595,6 +3704,8 @@ def build() -> None:
         .replace("__LWC_SCRIPT__", _inline_lwc_script())
         .replace("__BOND_AGENT_CSS__", ba_css)
         .replace("__BOND_AGENT_SCRIPT__", ba_js)
+        .replace("__FINANCE_CALC_CSS__", fc_css)
+        .replace("__FINANCE_CALC_SCRIPT__", fc_js)
         .replace("__LARRY_WILLIAMS_CSS__", lw_css)
         .replace("__LARRY_WILLIAMS_SCRIPT__", lw_js)
         .replace("__MACRO_RADAR_CSS__", mr_css)
@@ -4621,6 +4732,7 @@ footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
   header.app { flex-direction: column; }
 }
 __BOND_AGENT_CSS__
+__FINANCE_CALC_CSS__
 __RRG_AGENT_CSS__
 __RISK_LADDER_CSS__
 __CREDIT_EQUITY_CSS__
@@ -4657,6 +4769,7 @@ __SVG_LUPA_CSS__
   <button type="button" data-tab="risk">10. Лестница рисков</button>
   <button type="button" data-tab="credit">11. Кредит vs акции</button>
   <button type="button" data-tab="indices">12. Индексы и акции</button>
+  <button type="button" data-tab="calc">13. Калькуляторы</button>
 </nav>
 
 <section class="panel" id="tab-candles">
@@ -5138,6 +5251,7 @@ __SVG_LUPA_CSS__
     </div>
     <div class="ps-books" id="psFloorBooks"></div>
     <div class="scroll" id="psFloorTableWrap"></div>
+    <div id="fcStockHost"></div>
   </div>
   <div class="board">
     <h2>Накопленный P/S IMOEX</h2>
@@ -5865,7 +5979,22 @@ __SVG_LUPA_CSS__
       <div id="baYield"></div>
       <p class="ba-chart-status" id="baChartStatus"></p>
     </div>
+    <div id="fcBondHost"></div>
     <p class="ba-meta">Ликвидность: средний VALUE за торговые дни с оборотом &gt; 0 (ISS history, кеш 24ч). Корп.: LISTLEVEL 1|2 + объём ≥ 3 млрд ₽. Пресет «Только флоатеры» отключает жёсткую полосу YTM. Рейтинг — белый список (не ACRA API). Чистая YTM — налог на купон (+дисконт к номиналу, кроме ИИС-3/ЛДВ). TR 12м = YTM + (−ModDur×ΔКБД); при НДФЛ база — чистая YTM. Не совет.</p>
+  </div>
+</section>
+
+<section class="panel" id="tab-calc">
+  <div class="board">
+    <h2>Калькуляторы</h2>
+    <p class="hint">Четыре расчёта с суммами в рублях. Это учебный счёт, не индивидуальная рекомендация.</p>
+    <div class="fc-switch" id="fcTools">
+      <button type="button" data-fc-tool="average" class="active">Усреднение и выход в ноль</button>
+      <button type="button" data-fc-tool="switch">Перекладка</button>
+      <button type="button" data-fc-tool="tax">Налоги и ИИС-3</button>
+      <button type="button" data-fc-tool="goal">Пассивный доход</button>
+    </div>
+    <div id="fcToolBody"></div>
   </div>
 </section>
 
@@ -5923,6 +6052,7 @@ const DATA = Object.assign({
   built_at: "",
   built_at_label: "",
 }, __DATA__ || {});
+window.DATA = DATA;
 window.addEventListener("error", (event) => {
   console.error("[dashboard:window.error]", event.message, event.filename, event.lineno, event.colno, event.error);
 });
@@ -11564,7 +11694,8 @@ function drawPsScreen() {
     const issuer = paper.note ? ` ${paper.note}` : "";
     note.textContent = `${psVerdictWhy(paper, verdict)}${issuer}${extra}`;
   }
-  drawPsStudies();
+    drawPsStudies();
+  if (window.FinanceCalc && paper && paper.t) FinanceCalc.showStock(paper.t);
   try {
     syncDrawOverlaySize(drawSurface("ps"));
     renderDrawingsOn(drawSurface("ps"));
@@ -12123,9 +12254,9 @@ function renderPsTable() {
       ? `<button type="button" class="radar-star${starOn ? " on" : ""}" data-radar-star="${esc(ticker)}" title="Watchlist">★</button>`
       : "";
     const tickerCell = ticker
-      ? `<button type="button" class="ticker-link" data-open-ticker="${esc(ticker)}" title="Открыть свечи ${esc(ticker)}">${esc(raw)}</button>`
+      ? `<button type="button" class="ticker-link" data-open-ticker="${esc(ticker)}" title="Калькулятор вложения ${esc(ticker)}">${esc(raw)}</button>`
       : esc(raw);
-    const trAttr = ticker ? ` data-open-ticker="${esc(ticker)}" title="Открыть свечи ${esc(ticker)}"` : "";
+    const trAttr = ticker ? ` data-open-ticker="${esc(ticker)}" title="Калькулятор вложения ${esc(ticker)}"` : "";
 
     let techHtml = "—";
     if (tech.ok) {
@@ -12212,7 +12343,11 @@ function renderPsTable() {
       }
       const hit = event.target.closest("[data-open-ticker]");
       if (!hit || !table.contains(hit)) return;
-      openCandlesTicker(hit.getAttribute("data-open-ticker"), "equities");
+      const ticker = hit.getAttribute("data-open-ticker");
+      if (window.FinanceCalc) FinanceCalc.showStock(ticker);
+      if (typeof selectPs === "function") selectPs(ticker, false);
+      const host = document.getElementById("fcStockHost");
+      if (host) host.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   }
   const modes = document.getElementById("stockRadarModes");
@@ -12981,6 +13116,7 @@ __ZONE_CLUSTERS_SCRIPT__
 __RANGE_OSC_SCRIPT__
 __VOL_TERRAIN_SCRIPT__
 __BOND_AGENT_SCRIPT__
+__FINANCE_CALC_SCRIPT__
 __RRG_AGENT_SCRIPT__
 __RISK_LADDER_SCRIPT__
 __CREDIT_EQUITY_SCRIPT__

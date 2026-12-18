@@ -2368,6 +2368,7 @@
     if (title) title.textContent = `${bond.SECID}${bond.SHORTNAME ? " · " + bond.SHORTNAME : ""}`;
     renderBondChartParams(bond);
     renderScenarioTr(bond);
+    if (global.FinanceCalc && typeof FinanceCalc.showBond === "function") FinanceCalc.showBond(bond);
     if (note) note.textContent = bondSpreadNote(bond);
     document.querySelectorAll("#baChartRanges button").forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-ba-range") === bondChartRange);
@@ -2377,6 +2378,7 @@
     try {
       await enrichBondCouponDetails(bond);
       if (token !== bondChartToken) return;
+      if (global.FinanceCalc && typeof FinanceCalc.showBond === "function") FinanceCalc.showBond(bond);
       renderBondChartParams(bond);
       renderScenarioTr(bond);
       const rows = await fetchBondHistory(bond.SECID, windowRange.from, windowRange.till);

@@ -180,6 +180,9 @@ CODE_PATHS=(
   bond-agent.js
   bond-agent.css
   tests/test_bond_agent.py
+  finance-calc.js
+  finance-calc.css
+  tests/test_finance_calc.py
   larry-williams.js
   larry-williams.css
   macro-radar.js
