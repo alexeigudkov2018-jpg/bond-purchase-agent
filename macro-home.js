@@ -565,12 +565,18 @@
         nsiPack.nsi == null ? "н/д" : `${Number(nsiPack.nsi) >= 0 ? "+" : ""}${Number(nsiPack.nsi).toFixed(0)}`;
     }
     if (nsiSub) {
-      nsiSub.textContent = nsiPack.month
-        ? `${nsiPack.month} · ${nsiPack.n_events || 0} соб.`
-        : "radar_events · месяц";
+      const scale = "Сумма оценок новостей за месяц (−2…+2)";
+      if (nsiPack.nsi == null) nsiSub.textContent = scale;
+      else if (Number(nsiPack.nsi) < 0) {
+        nsiSub.textContent = `${scale} · Негативный фон (покупки акций по плану при NSI ≥ 0)`;
+      } else {
+        nsiSub.textContent = `${scale} · Фон не негативный (покупки акций по плану при NSI ≥ 0)`;
+      }
     }
     if (nsiCard) {
-      nsiCard.title = nsiPack.tooltip || "";
+      nsiCard.title =
+        nsiPack.tooltip ||
+        "Шкала балла события: −2 сильный шок, −1 негатив, 0 нейтрально, +1 позитив, +2 сильный позитив.";
       nsiCard.dataset.tone =
         nsiPack.nsi == null ? "" : Number(nsiPack.nsi) >= 0 ? "up" : "down";
     }

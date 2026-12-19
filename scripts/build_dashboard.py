@@ -23,6 +23,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CLEAN = ROOT / "data" / "clean"
 DERIVED = ROOT / "data" / "derived"
+LEGAL_DISCLAIMER = (
+    "Важное уведомление: Информация, графики и расчёты в терминале и выпусках Альманаха "
+    "носят исключительно информационно-аналитический и образовательный характер и не являются "
+    "индивидуальной инвестиционной рекомендацией (ИИР) в смысле ст. 6.1-1 Федерального закона "
+    "от 22.04.1996 № 39-ФЗ «О рынке ценных бумаг». Прошлые результаты моделей не гарантируют "
+    "доходности в будущем; все инвестиционные решения принимаются пользователем самостоятельно."
+)
 
 OUT = ROOT / "dashboard.html"
 OUT_INDEX = ROOT / "index.html"
@@ -2759,7 +2766,7 @@ def build_payload() -> dict:
         "almanac_issue": build_almanac_issue_for_dashboard(
             series, bars, kpi, stovall, sr_moex, bonds, stock_div
         ),
-        "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией.",
+        "disclaimer": LEGAL_DISCLAIMER,
     }
 
 
@@ -4834,7 +4841,24 @@ tr.anomaly { background: rgba(138, 90, 18, 0.12); }
 .modes button[data-mode="clear"] { border-style: dashed; }
 #explainBoard { margin-top: 10px; }
 #explainBoard table.grid td:first-child { color: var(--muted); width: 38%; }
-footer { padding: 0 18px 24px; font-size: 11px; color: var(--muted); }
+footer { padding: 8px 18px 28px; font-size: 11px; color: var(--muted); }
+.site-disclaimer {
+  margin: 8px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+  color: var(--muted);
+  line-height: 1.45;
+}
+.site-disclaimer-k {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.site-disclaimer p { margin: 0; }
 @media (max-width: 720px) {
   .chart { height: 400px; }
   header.app { flex-direction: column; }
@@ -5635,10 +5659,10 @@ __SVG_LUPA_CSS__
         <div class="mh-brief-v" id="mhBriefFresh">—</div>
         <div class="mh-brief-s" id="mhBriefFreshSub">KPI vs IMOEX</div>
       </article>
-      <article class="mh-brief-card" data-brief="nsi" id="mhBriefNsiCard" title="">
-        <div class="mh-brief-k">NSI · Новостной барометр</div>
+      <article class="mh-brief-card mh-brief-card--nsi" data-brief="nsi" id="mhBriefNsiCard" title="Шкала балла события: −2 сильный шок, −1 негатив, 0 нейтрально, +1 позитив, +2 сильный позитив. NSI месяца — сумма этих баллов. Покупки акций по плану — при NSI ≥ 0.">
+        <div class="mh-brief-k">NSI · Новостной барометр (Глава 3 Альманаха)</div>
         <div class="mh-brief-v" id="mhBriefNsi">—</div>
-        <div class="mh-brief-s" id="mhBriefNsiSub">radar_events · месяц</div>
+        <div class="mh-brief-s" id="mhBriefNsiSub">Сумма оценок новостей за месяц (−2…+2) · Негативный фон (покупки акций по плану при NSI ≥ 0)</div>
       </article>
       <article class="mh-brief-card mh-brief-card--link" data-brief="bpi" id="mhBriefBpiCard" title="Открыть BPI на вкладке 12" role="button" tabindex="0">
         <div class="mh-brief-k">Ширина рынка · BPI MOEX</div>
@@ -6160,7 +6184,12 @@ __SVG_LUPA_CSS__
   </div>
 </section>
 
-<footer id="foot"></footer>
+<footer id="foot">
+  <div class="site-disclaimer" id="siteDisclaimer">
+    <div class="site-disclaimer-k">Важное уведомление</div>
+    <p>Информация, графики и расчёты в терминале и выпусках Альманаха носят исключительно информационно-аналитический и образовательный характер и не являются индивидуальной инвестиционной рекомендацией (ИИР) в смысле ст. 6.1-1 Федерального закона от 22.04.1996 № 39-ФЗ «О рынке ценных бумаг». Прошлые результаты моделей не гарантируют доходности в будущем; все инвестиционные решения принимаются пользователем самостоятельно.</p>
+  </div>
+</footer>
 
 <div id="mrDock" aria-live="polite">
   <div id="mrDockPanel">
@@ -13622,14 +13651,18 @@ function paintNsiBadges() {
   apply(document.getElementById("badgeNsiCandles"), document.getElementById("badgeNsiCandlesVal"));
   apply(document.getElementById("badgeNsiEvents"), null);
   apply(document.getElementById("almanacNsiBadge"), null);
-  apply(document.getElementById("mhBriefNsiCard"), null);
   const mhV = document.getElementById("mhBriefNsi");
   const mhS = document.getElementById("mhBriefNsiSub");
   if (mhV) mhV.textContent = nsi.nsi == null ? "н/д" : `${Number(nsi.nsi) >= 0 ? "+" : ""}${fmt(nsi.nsi, 0)}`;
-  if (mhS) mhS.textContent = nsi.month ? `${nsi.month} · ${nsi.n_events || 0} соб.` : "radar_events";
+  if (mhS) {
+    const scale = "Сумма оценок новостей за месяц (−2…+2)";
+    if (nsi.nsi == null) mhS.textContent = scale;
+    else if (Number(nsi.nsi) < 0) mhS.textContent = `${scale} · Негативный фон (покупки акций по плану при NSI ≥ 0)`;
+    else mhS.textContent = `${scale} · Фон не негативный (покупки акций по плану при NSI ≥ 0)`;
+  }
   const mhCard = document.getElementById("mhBriefNsiCard");
   if (mhCard) {
-    mhCard.title = tip;
+    mhCard.title = tip || "Шкала балла события: −2 сильный шок, −1 негатив, 0 нейтрально, +1 позитив, +2 сильный позитив.";
     mhCard.dataset.tone = tone;
   }
 }
@@ -13854,7 +13887,10 @@ function exportAlmanacMarkdown() {
   const c = plan.conditions || {};
   const month = (nsi.month || new Date().toISOString().slice(0, 7));
   const lines = [];
+  const legal = (DATA && DATA.disclaimer) || "Важное уведомление: Информация, графики и расчёты в терминале и выпусках Альманаха носят исключительно информационно-аналитический и образовательный характер и не являются индивидуальной инвестиционной рекомендацией (ИИР) в смысле ст. 6.1-1 Федерального закона от 22.04.1996 № 39-ФЗ «О рынке ценных бумаг». Прошлые результаты моделей не гарантируют доходности в будущем; все инвестиционные решения принимаются пользователем самостоятельно.";
   lines.push(`# Альманах · выпуск ${month}`);
+  lines.push("");
+  lines.push(`> ${legal}`);
   lines.push("");
   lines.push(`Дата среза: ${pack.compare && pack.compare.asof ? pack.compare.asof : (DATA.built_at_label || "")}`);
   lines.push(`Выпуск №1 зафиксирован: ${pack.issue1_date || "2026-11-20"}`);
@@ -13986,7 +14022,7 @@ function exportAlmanacMarkdown() {
     lines.push(`- **${ev.date || ""}** [${ev.nsi_score >= 0 ? "+" : ""}${ev.nsi_score}] ${ev.short_label || ev.ticker || ""} — ${ev.thesis || ""}`);
   });
   lines.push("");
-  lines.push("Материал не является индивидуальной инвестиционной рекомендацией.");
+  lines.push(`> ${(DATA && DATA.disclaimer) || "Важное уведомление: Информация, графики и расчёты в терминале и выпусках Альманаха носят исключительно информационно-аналитический и образовательный характер и не являются индивидуальной инвестиционной рекомендацией (ИИР) в смысле ст. 6.1-1 Федерального закона от 22.04.1996 № 39-ФЗ «О рынке ценных бумаг». Прошлые результаты моделей не гарантируют доходности в будущем; все инвестиционные решения принимаются пользователем самостоятельно."}`);
   lines.push("");
   const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -14053,7 +14089,11 @@ safeRun("softRefreshStockDivFromIss", () => { softRefreshStockDivFromIss(); });
 safeRun("renderFractions", renderFractions);
 safeRun("renderDiff", renderDiff);
 const footEl = document.getElementById("foot");
-if (footEl) footEl.textContent = (DATA && DATA.disclaimer) || "";
+if (footEl) {
+  const legal = (DATA && DATA.disclaimer) || "";
+  const body = legal.replace(/^Важное уведомление:\s*/i, "");
+  footEl.innerHTML = `<div class="site-disclaimer" id="siteDisclaimer"><div class="site-disclaimer-k">Важное уведомление</div><p>${body.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]))}</p></div>`;
+}
 window.addEventListener("resize", () => {
   safeRun("resizeAllCharts", resizeAllCharts);
   const curveHost = document.getElementById("curveChart");

@@ -33,6 +33,8 @@ class AlmanacIssueTests(unittest.TestCase):
         self.assertIn("month", nsi)
         self.assertIn("nsi", nsi)
         self.assertTrue(nsi.get("tooltip"))
+        self.assertIn("−2 сильный шок", nsi["tooltip"])
+        self.assertIn("+2 сильный позитив", nsi["tooltip"])
 
     def test_build_pack_soft(self):
         pack = build_almanac_issue(series={}, bars={}, kpi={}, stovall={}, sr_moex={})
