@@ -271,7 +271,7 @@ def build_stock_radar_div(
         "items": items,
         "note": (
             "Див.% = сумма выплат ISS за 12м / цена; при soft-fail ISS — forecast из "
-            "data/reference/dividend_forecast.csv. Не совет."
+            "data/reference/dividend_forecast.csv."
         ),
     }
     DERIVED.parent.mkdir(parents=True, exist_ok=True)

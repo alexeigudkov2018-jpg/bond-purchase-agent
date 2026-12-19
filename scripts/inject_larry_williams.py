@@ -30,7 +30,7 @@ TAB_HTML = r'''<!-- LARRY_WILLIAMS_TAB_BEGIN -->
     <div class="lw-head">
       <div>
         <h2>Индикаторы Ларри Уильямса</h2>
-        <p class="hint">Сканер + панели по тикеру + MOEX A/D по вселенной акций терминала. Не совет.</p>
+        <p class="hint">Сканер + панели по тикеру + MOEX A/D по вселенной акций терминала.</p>
       </div>
       <div class="lw-controls">
         <label for="lwDynamicSelect">5-я панель</label>

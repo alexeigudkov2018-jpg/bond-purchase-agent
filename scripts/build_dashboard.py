@@ -3666,7 +3666,7 @@ def build_rrg_payload(
             "label": f"{title} · акции vs {short}",
             "note": (
                 f"RRG внутри сектора {title}: бумаги относительно индекса {code}. "
-                "Клик «← Сектора» возвращает на рынок. Не совет."
+                "Клик «← Сектора» возвращает на рынок."
             ),
         }
 
@@ -3694,7 +3694,7 @@ def build_rrg_payload(
         "note": (
             "RRG Multi-TF Confluence · порт Pine на ISS. "
             f"Бенчмарк {RRG_BENCHMARK} (аналог IRUS на TV). "
-            "Клик по сектору — RRG акций внутри сектора. Не совет."
+            "Клик по сектору — RRG акций внутри сектора."
         ),
     }
     # Фазы RRG + SCTR для радара: на сборке, без зависимости от порядка <script>.
@@ -3804,7 +3804,7 @@ def build_stock_fund_for_dashboard(ps_rows: list[dict]) -> dict:
         "grades": grades,
         "note": (
             "P/E и EV/EBITDA считаются от свежей капитализации / LTM из fundamentals.csv. "
-            "Грейд A: ND/EBITDA<1.5 + ROE>15% + P/E<8. D — убыток или ND/EBITDA≥3.5. Не совет."
+            "Грейд A: ND/EBITDA<1.5 + ROE>15% + P/E<8. D — убыток или ND/EBITDA≥3.5."
         ),
     }
 
@@ -4871,6 +4871,10 @@ tr.anomaly { background: rgba(138, 90, 18, 0.12); }
   cursor: pointer;
 }
 .modes button.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+/* JetBrains Mono рисует «S» как «5»; подпись Хилла должна читаться как S vs 200. */
+#btnHill, .study-ind-dock label[data-hill-label] {
+  font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+}
 .ps-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
 .ps-verdicts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .ps-verdict {
@@ -5014,7 +5018,7 @@ __SVG_LUPA_CSS__
 <header class="app">
   <div>
     <h1>Market Terminal · Millimeter Gann</h1>
-    <p class="note">Единый срез из <span class="mono">data/</span> и <span class="mono">reports/</span>. Свечи, КБД, P/S, дроби и альманах на одной миллиметровке. Не совет.</p>
+    <p class="note">Единый срез из <span class="mono">data/</span> и <span class="mono">reports/</span>. Свечи, КБД, P/S, дроби и альманах на одной миллиметровке.</p>
   </div>
   <button type="button" id="themeToggle" title="Переключить тему">Миллиметровка Ганна</button>
 </header>
@@ -5183,7 +5187,7 @@ __SVG_LUPA_CSS__
         <aside class="study-ind-dock" id="studyIndDock" aria-label="Индикаторы образца">
           <h4>Индикаторы</h4>
           <label><input type="checkbox" data-study-ind="donch" /> DC 20 · Donchian</label>
-          <label><input type="checkbox" data-study-ind="hill" /> S vs 200 close SMA</label>
+          <label data-hill-label><input type="checkbox" data-study-ind="hill" /> S vs 200 close SMA</label>
           <label><input type="checkbox" data-study-ind="fair" /> Средний High / Low (накопл.)</label>
           <p class="meta" style="margin:8px 0 0;font-size:11px;color:#666">Kennedy Ch 3 3 5 в коде — это MA+HA Trend, не каналы с образца; не включаем.</p>
         </aside>
@@ -5690,7 +5694,7 @@ __SVG_LUPA_CSS__
           <h2>Индикаторы Ларри Уильямса</h2>
           <button type="button" class="help-q" data-help="lwGuide" title="Как читать индикаторы" aria-expanded="false">?</button>
         </div>
-        <p class="hint">Сканер + панели по тикеру + MOEX A/D по вселенной акций терминала. Не совет.</p>
+        <p class="hint">Сканер + панели по тикеру + MOEX A/D по вселенной акций терминала.</p>
       </div>
       <div class="lw-controls">
         <label for="lwDynamicSelect">5-я панель</label>
@@ -5786,7 +5790,7 @@ __SVG_LUPA_CSS__
     <div class="mh-home-head">
       <div>
         <h2>Макро-Радар · Главный дашборд</h2>
-        <p class="hint">Межрыночная матрица Мерфи, светофоры акций (Larry Williams) и облигаций, Risk Gauge и текстовый вывод. Данные из уже загруженного терминала (без новых запросов, пока не нажмёте «Обновить»). Не совет.</p>
+        <p class="hint">Межрыночная матрица Мерфи, светофоры акций (Larry Williams) и облигаций, Risk Gauge и текстовый вывод. Данные из уже загруженного терминала (без новых запросов, пока не нажмёте «Обновить»).</p>
       </div>
       <div class="mh-actions">
         <button type="button" id="mhRefreshBtn">Обновить</button>
@@ -5843,7 +5847,7 @@ __SVG_LUPA_CSS__
             <button type="button" class="help-q" data-help="ciGuide" title="Как читать композитный индекс" aria-expanded="false">?</button>
             <button type="button" class="png-btn" data-png="ciChart" data-png-name="composite-imoex">📷 PNG</button>
           </div>
-          <p class="hint">Одна опережающая кривая из ликвидности, оценки, ширины рынка, сырья и фандинга. Зоны: выше 65 — бычий макро-режим, 35–65 — нейтральный, ниже 35 — защитный. Не совет.</p>
+          <p class="hint">Одна опережающая кривая из ликвидности, оценки, ширины рынка, сырья и фандинга. Зоны: выше 65 — бычий макро-режим, 35–65 — нейтральный, ниже 35 — защитный.</p>
         </div>
         <div class="ci-actions">
           <button type="button" id="ciWeightsBtn">⚙ Настроить веса</button>
@@ -5884,7 +5888,7 @@ __SVG_LUPA_CSS__
             <h3>Матрица 4 режимов Рэя Далио · Поворот ликвидности Дракенмиллера</h3>
             <button type="button" class="help-q" data-help="dmGuide" title="Как читать матрицу Далио и сигнал Дракенмиллера" aria-expanded="false">?</button>
           </div>
-          <p class="hint">Рост — кредитный импульс РФ и Бум-Спад Ярдени. Инфляция — breakeven ОФЗ-ПД−ОФЗ-ИН и ИПЦ г/г. Ликвидность — вторая производная М2−ИПЦ, КБД1Y−RUSFAR и композитного индекса. Не совет.</p>
+          <p class="hint">Рост — кредитный импульс РФ и Бум-Спад Ярдени. Инфляция — breakeven ОФЗ-ПД−ОФЗ-ИН и ИПЦ г/г. Ликвидность — вторая производная М2−ИПЦ, КБД1Y−RUSFAR и композитного индекса.</p>
         </div>
       </div>
       <div class="help-panel" id="dmGuide" hidden>
@@ -5942,11 +5946,6 @@ __SVG_LUPA_CSS__
     <div class="mh-section-title">Аналитический вывод</div>
     <div id="narrative-output" data-tone="none">Нет данных</div>
 
-    <div class="mh-section-title" id="mhEconomyTitle">Панель индикаторов РФ · economy_rf</div>
-    <div id="mhEconomyPanel" class="mh-economy mh-economy-shell" data-ok="0" data-hidden="1">
-      <p class="mh-economy-empty">Нет данных — запустите <span class="mono">python economy_rf.py</span></p>
-    </div>
-
     <div id="ydMacroHost" aria-label="Макро-барометр Ярдени"></div>
 
     <div id="mpMacroHost" aria-label="Макро-пульс РФ"></div>
@@ -5962,7 +5961,7 @@ __SVG_LUPA_CSS__
           <h2>Макро-Радар · Российский LEI</h2>
           <button type="button" class="help-q" data-help="mrGuide" title="Как читать Российский LEI" aria-expanded="false">?</button>
         </div>
-        <p class="hint">Межрыночный анализ по Джону Мерфи: ставка ЦБ, наклон КБД, RGBI, IMOEX, USD/RUB. Опережающий композит для раннего сигнала замедления. Не совет.</p>
+        <p class="hint">Межрыночный анализ по Джону Мерфи: ставка ЦБ, наклон КБД, RGBI, IMOEX, USD/RUB. Опережающий композит для раннего сигнала замедления.</p>
       </div>
     </div>
     <div id="mrWarn" class="mr-warn" role="alert"></div>
@@ -6016,7 +6015,7 @@ __SVG_LUPA_CSS__
           <h2 id="rrgTitle">RRG Multi-TF · Сектора МОЕХ</h2>
           <button type="button" class="help-q" data-help="rrgHowTo" title="Как читать эту вкладку" aria-expanded="false">?</button>
         </div>
-        <p class="hint" id="rrgHint">Три слоя. Сверху вниз: ① RRG M+W+D → ② Мёрфи → ③ SCTR. Макро SR MOEX — на вкладке «5. SR MOEX · Сектора». Клик по сектору — подвал по акциям. Не совет.</p>
+        <p class="hint" id="rrgHint">Три слоя. Сверху вниз: ① RRG M+W+D → ② Мёрфи → ③ SCTR. Макро SR MOEX — на вкладке «5. SR MOEX · Сектора». Клик по сектору — подвал по акциям.</p>
         <div class="rrg-breadcrumb" id="rrgBreadcrumb" hidden></div>
       </div>
       <div class="rrg-controls">
@@ -6130,7 +6129,7 @@ __SVG_LUPA_CSS__
         <div class="murphy-foot-worst" id="murphyWorst">СЛАБЕЕ РЫНКА: —</div>
       </div>
       <div class="murphy-leaders" id="murphyLeaders" hidden></div>
-      <p class="rrg-meta">Ratio = сектор/бенчмарк, нормировано к 100 на старте окна. Растёт → OUTPERFORM. Квадранты Мёрфи: Ratio↑+Цена↑ БЫЧИЙ OUT · Ratio↑+Цена↓ ЗАЩИТНЫЙ · Ratio↓+Цена↑ ОТСТАЁТ · Ratio↓+Цена↓ МЕДВ UNDER. Лучшие акции — top-3 vs индекс сектора. Не совет.</p>
+      <p class="rrg-meta">Ratio = сектор/бенчмарк, нормировано к 100 на старте окна. Растёт → OUTPERFORM. Квадранты Мёрфи: Ratio↑+Цена↑ БЫЧИЙ OUT · Ratio↑+Цена↓ ЗАЩИТНЫЙ · Ratio↓+Цена↑ ОТСТАЁТ · Ratio↓+Цена↓ МЕДВ UNDER. Лучшие акции — top-3 vs индекс сектора.</p>
     </div>
 
     <div class="sctr-block" id="sctrBlock">
@@ -6169,7 +6168,7 @@ __SVG_LUPA_CSS__
         <div class="murphy-foot-best" id="sctrMoneyIn">ВХОДЯТ ДЕНЬГИ: —</div>
         <div class="murphy-foot-worst" id="sctrMoneyOut">ВЫХОДЯТ ДЕНЬГИ: —</div>
       </div>
-      <p class="rrg-meta">SCTR = 30% длинная EMA-дистанция + 15% длинный ROC + 15% средняя EMA + 15% средний ROC + 5% PPO + 5% RSI + 15% RS к бенчмарку. ЛИДЕР ≥80 · АУТСАЙДЕР &lt;20. Не совет.</p>
+      <p class="rrg-meta">SCTR = 30% длинная EMA-дистанция + 15% длинный ROC + 15% средняя EMA + 15% средний ROC + 5% PPO + 5% RSI + 15% RS к бенчмарку. ЛИДЕР ≥80 · АУТСАЙДЕР &lt;20.</p>
     </div>
   </div>
 </section>
@@ -6183,7 +6182,7 @@ __SVG_LUPA_CSS__
       <p class="hint">
         Ротация капитала по ступеням риска (не «цена выросла/упала»):
         SBER (якорь) → YDEX (ex-YNDX, платформа) → OZON (крупный risk-growth) → VKCO (розничная спекуляция / высокая бета).
-        Недельные Close TQBR, SMA 40 недель. Не совет.
+        Недельные Close TQBR, SMA 40 недель.
       </p>
     </div>
     <div id="rlRoot"></div>
@@ -6199,7 +6198,7 @@ __SVG_LUPA_CSS__
       <p class="hint">
         Три панели с общим смыслом образца SPY + junk OAS + BBB OAS, но на индексах МОЕХ:
         IMOEX + SMA200 сверху; прокси спредов ВДО и корп. IG снизу (RGBITR / RUCB*).
-        Вердикт и пояснения — сразу на вкладке. Не совет.
+        Вердикт и пояснения — сразу на вкладке.
       </p>
     </div>
     <div id="ceRoot"></div>
@@ -6214,7 +6213,7 @@ __SVG_LUPA_CSS__
       <h2>Индексы и акции · скан + BPI</h2>
       <p class="hint">
         Сетка 3×3: Close + MA50/MA200 + ROC(37) + P/S. Focus — Dist from SMA(200).
-        Внизу — BPI (бычий % по секторам, P&amp;F). Галерея акций по эшелонам + Au/Ag. Не совет.
+        Внизу — BPI (бычий % по секторам, P&amp;F). Галерея акций по эшелонам + Au/Ag.
       </p>
     </div>
     <div id="isRoot"></div>
@@ -6227,7 +6226,7 @@ __SVG_LUPA_CSS__
     <div class="ba-head">
       <div>
         <h2>Агент по облигациям</h2>
-        <p class="hint">Фильтры MOEX ISS + пресеты тенора; корп. — LISTLEVEL 1|2 и объём ≥ 3 млрд (без рейтинга из API). Клик по строке — график цены и доходности. Не совет.</p>
+        <p class="hint">Фильтры MOEX ISS + пресеты тенора; корп. — LISTLEVEL 1|2 и объём ≥ 3 млрд (без рейтинга из API). Клик по строке — график цены и доходности.</p>
       </div>
       <div class="ba-controls">
         <button type="button" id="baScanBtn">Сканировать облигации</button>
@@ -6363,7 +6362,7 @@ __SVG_LUPA_CSS__
       <p class="ba-chart-status" id="baChartStatus"></p>
     </div>
     <div id="fcBondHost"></div>
-    <p class="ba-meta">Ликвидность: средний VALUE за торговые дни с оборотом &gt; 0 (ISS history, кеш 24ч). Корп.: LISTLEVEL 1|2 + объём ≥ 3 млрд ₽. Пресет «Только флоатеры» отключает жёсткую полосу YTM. Рейтинг — белый список (не ACRA API). Чистая YTM — налог на купон (+дисконт к номиналу, кроме ИИС-3/ЛДВ). TR 12м = YTM + (−ModDur×ΔКБД); при НДФЛ база — чистая YTM. Не совет.</p>
+    <p class="ba-meta">Ликвидность: средний VALUE за торговые дни с оборотом &gt; 0 (ISS history, кеш 24ч). Корп.: LISTLEVEL 1|2 + объём ≥ 3 млрд ₽. Пресет «Только флоатеры» отключает жёсткую полосу YTM. Рейтинг — белый список (не ACRA API). Чистая YTM — налог на купон (+дисконт к номиналу, кроме ИИС-3/ЛДВ). TR 12м = YTM + (−ModDur×ΔКБД); при НДФЛ база — чистая YTM.</p>
   </div>
 </section>
 
@@ -6658,10 +6657,16 @@ document.getElementById("tabs").addEventListener("click", (event) => {
     safeRun("drawPs:tab", drawPs);
     requestAnimationFrame(() => safeRun("drawPsScreen:tab", drawPsScreen));
   }
-  if (id === "candles" && currentTicker) {
+  if (id === "candles") {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        safeRun("showTicker:candles-tab", () => showTicker(currentTicker));
+        safeRun("showTicker:candles-tab", () => {
+          const bars = (ticker) => !!(candleData.bars && candleData.bars[ticker] && candleData.bars[ticker].length);
+          if (!currentTicker || !bars(currentTicker)) {
+            currentTicker = bars("SBER") ? "SBER" : (bars("IMOEX") ? "IMOEX" : (candleData.tickers || []).find(bars) || currentTicker);
+          }
+          if (currentTicker) showTicker(currentTicker);
+        });
       });
     });
   }
@@ -6669,10 +6674,15 @@ document.getElementById("tabs").addEventListener("click", (event) => {
     requestAnimationFrame(() => {
       LarryWilliams.ensureCharts();
       LarryWilliams.renderTicker(LarryWilliams.currentTicker || currentTicker || "SBER");
+      const scanned = Object.keys(LarryWilliams.scanResults || {}).length;
+      if (!scanned && !LarryWilliams.scanning && typeof LarryWilliams.scanAllTickers === "function") {
+        LarryWilliams.scanAllTickers();
+      }
     });
   }
   if (id === "bonds" && window.BondAgent) {
-    BondAgent.init();
+    if (typeof BondAgent.startDefaultScan === "function") BondAgent.startDefaultScan();
+    else BondAgent.init();
   }
   if (id === "rrg" && window.RrgAgent) {
     requestAnimationFrame(() => {
@@ -7015,7 +7025,19 @@ bindCrosshairSync(priceChart);
 bindCrosshairSync(lowerChart);
 
 const candleData = DATA.candles || { tickers: [], bars: {}, events: [], groups: {} };
-let currentTicker = candleData.tickers[0] || "";
+function candleTickerHasBars(ticker) {
+  return !!(ticker && candleData.bars && candleData.bars[ticker] && candleData.bars[ticker].length);
+}
+function defaultCandleTicker() {
+  if (candleTickerHasBars("SBER")) return "SBER";
+  if (candleTickerHasBars("IMOEX")) return "IMOEX";
+  const list = candleData.tickers || [];
+  for (let i = 0; i < list.length; i++) {
+    if (candleTickerHasBars(list[i])) return list[i];
+  }
+  return list[0] || "";
+}
+let currentTicker = defaultCandleTicker();
 const buttons = {};
 const tickerCatsEl = document.getElementById("tickerCats");
 let activeTickerGroup = (candleData.default_group || "equities");
@@ -10598,7 +10620,7 @@ function applyVolRocPanel(bars) {
   if (volRocStatusEl) {
     volRocStatusEl.innerHTML = `
       <h3 style="font-size:13px;margin:12px 0 6px">VP 3D + ROC/Vol SMA + VWAP</h3>
-      <p class="hint">На цене только VWAP. В подвале — ROC(12) + Vol SMA(20), 3D объём и полки POC. Не совет.</p>
+      <p class="hint">На цене только VWAP. В подвале — ROC(12) + Vol SMA(20), 3D объём и полки POC.</p>
       <div class="scroll"><table class="grid">
         <tr><th>Параметр</th><th>Значение</th></tr>
         <tr><td>ROC(${volRocPeriod})</td><td class="mono">${fmt(lastRoc, 2)}${lastRoc == null ? "" : "%"}</td></tr>
@@ -10628,7 +10650,7 @@ function refreshVolRocStatus() {
   if (volVwapOn && lastVwap != null) bits.push("VWAP " + fmt(lastVwap, 2));
   volRocStatusEl.innerHTML = `
       <h3 style="font-size:13px;margin:12px 0 6px">VP 3D + ROC/Vol SMA + VWAP</h3>
-      <p class="hint">На цене только VWAP. В подвале — ROC(12) + Vol SMA(20), 3D объём и полки POC. Не совет.</p>
+      <p class="hint">На цене только VWAP. В подвале — ROC(12) + Vol SMA(20), 3D объём и полки POC.</p>
       <div class="scroll"><table class="grid">
         <tr><th>Параметр</th><th>Значение</th></tr>
         <tr><td>ROC(${volRocPeriod})</td><td class="mono">${fmt(lastRoc, 2)}${lastRoc == null ? "" : "%"}</td></tr>

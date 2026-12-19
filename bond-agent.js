@@ -2681,6 +2681,13 @@
     wireUi();
   }
 
+  function startDefaultScan() {
+    wireUi();
+    if (BA.scanning) return Promise.resolve(BA.lastScan);
+    if (BA.lastScan && BA.lastScan.ok) return Promise.resolve(BA.lastScan);
+    return scanBonds(collectScanOpts()).catch(() => null);
+  }
+
   // --- lightweight self-tests (no network) ---
   function runTests() {
     const results = [];
@@ -3159,6 +3166,7 @@
   BA.setBasket = setBasket;
   BA.runTests = runTests;
   BA.init = init;
+  BA.startDefaultScan = startDefaultScan;
   BA.MIN_VALTODAY = MIN_VALTODAY;
   BA.MIN_AVG_VOLUME_20D = MIN_AVG_VOLUME_20D;
   BA.DEFAULT_MAX_DURATION_YEARS = DEFAULT_MAX_DURATION_YEARS;

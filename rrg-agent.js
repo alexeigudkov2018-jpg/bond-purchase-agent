@@ -1730,7 +1730,7 @@
       if (title) title.textContent = `RRG · ${p.title || p.short || RRG.viewSector} · акции`;
       if (hint)
         hint.textContent =
-          `Провал в сектор: RRG и Мёрфи по бумагам vs индекс ${p.benchmark || RRG.viewSector}. Не совет.`;
+          `Провал в сектор: RRG и Мёрфи по бумагам vs индекс ${p.benchmark || RRG.viewSector}.`;
       if (howto) {
         howto.setAttribute("hidden", "");
         const helpBtn = document.querySelector('button.help-q[data-help="rrgHowTo"]');
@@ -1756,7 +1756,7 @@
       if (title) title.textContent = "RRG Multi-TF · Сектора МОЕХ";
       if (hint)
         hint.textContent =
-          "Четыре слоя. Сверху вниз: ① макро → ② RRG → ③ Мёрфи → ④ SCTR. Клик по сектору — подвал: SCTR/RRG/Мёрфи по акциям. Не совет.";
+          "Четыре слоя. Сверху вниз: ① макро → ② RRG → ③ Мёрфи → ④ SCTR. Клик по сектору — подвал: SCTR/RRG/Мёрфи по акциям.";
       // howto stays collapsed under "?" — do not auto-expand on market view
       if (howto) howto.setAttribute("hidden", "");
       if (layer) {
