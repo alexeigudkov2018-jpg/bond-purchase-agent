@@ -42,11 +42,11 @@
   padding: 3px 6px;
 }
 #orChart {
-  height: 122px;
+  height: 152px;
   border: 1px solid var(--rule);
   background: var(--chart-bg);
   position: relative;
 }
 .chart-workspace.is-fullscreen #orChart {
-  height: 130px;
+  height: 160px;
 }

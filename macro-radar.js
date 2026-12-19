@@ -774,7 +774,7 @@
   function resizeLeiPane(height) {
     const el = document.getElementById("leiChart");
     if (!MR.leiPaneChart || !el) return;
-    const h = height || 122;
+    const h = height || 152;
     try {
       MR.leiPaneChart.applyOptions({
         width: el.clientWidth,
@@ -862,8 +862,8 @@
     if (MR.leiPaneChart) return MR.leiPaneChart;
     const ch = LC.createChart(
       el,
-      Object.assign(chartBase(122), {
-        height: 122,
+      Object.assign(chartBase(152), {
+        height: 152,
         timeScale: {
           borderColor: themeColor("--rule", "#B89856"),
           timeVisible: false,
@@ -911,7 +911,7 @@
   }
 
   function lockLeiPaneToPrice() {
-    resizeLeiPane(122);
+    resizeLeiPane(152);
     syncLeiPaneRange();
     // showTicker focus() often runs after us — re-lock a few frames later.
     requestAnimationFrame(() => {

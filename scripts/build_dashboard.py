@@ -4184,7 +4184,7 @@ a[href*="tradingview.com"] { display: none !important; }
 .chart-workspace.is-fullscreen #orChart,
 .chart-workspace.is-fullscreen #ptChart,
 .chart-workspace.is-fullscreen #roChart,
-.chart-workspace.is-fullscreen #volRocChart { height: 130px; }
+.chart-workspace.is-fullscreen #volRocChart { height: 160px; }
 .chart-workspace.mode-magnifier .chart,
 .chart-workspace.mode-magnifier #optChart,
 .chart-workspace.mode-magnifier #pctRChart,
@@ -4402,6 +4402,8 @@ tr[data-open-ticker]:hover { filter: brightness(0.97); }
 #explainBoard details { margin-top: 6px; }
 #explainBoard details > summary { cursor: pointer; font-size: 12px; color: var(--muted); }
 #optChart, #pctRChart, #pctRChart20, #rsiStochChart, #rsxChart, #haChart { position: relative; }
+/* Подвал шире своей рамки на padding 6px + border 1px, чтобы поле свечей совпало с основным графиком. */
+#chartWorkspace .chart-pane:not(.wrap) { margin-left: -7px; margin-right: -7px; width: calc(100% + 14px); box-sizing: border-box; }
 #optBox, #pctRBox, #rsiStochBox, #haBox, #rsxBox, #leiBox, #volRocBox,
 #orBox, #ptBox, #zcBox, #roBox, #cciBox { display: none; margin-top: 4px; border: 1px solid var(--rule); background: var(--card); padding: 4px 6px; }
 #optBox .pct-head, #pctRBox .pct-head, #rsiStochBox .pct-head, #haBox .pct-head, #rsxBox .pct-head, #leiBox .pct-head, #volRocBox .pct-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
@@ -4424,12 +4426,12 @@ tr[data-open-ticker]:hover { filter: brightness(0.97); }
 #pctRLegend20 i { display: inline-block; width: 14px; height: 3px; }
 #pctRLegend .lg-pr20 i, #pctRLegend20 .lg-pr20 i { background: var(--blue); }
 #pctRLegend .lg-sma20 i, #pctRLegend20 .lg-sma20 i { background: var(--ink); }
-#rsiStochChart, #rsxChart, #optChart, #leiChart, #cciChart { height: 122px; border: 1px solid var(--rule); background: var(--chart-bg); }
-#pctRChart, #pctRChart20 { height: 122px; border: 1px solid var(--rule); background: var(--chart-bg); }
+#rsiStochChart, #rsxChart, #optChart, #leiChart, #cciChart { height: 152px; border: 1px solid var(--rule); background: var(--chart-bg); }
+#pctRChart, #pctRChart20 { height: 152px; border: 1px solid var(--rule); background: var(--chart-bg); }
 #pctRSlowHead { margin-top: 4px; }
 #leiChart { position: relative; }
-#haChart { height: 122px; border: 1px solid var(--rule); background: var(--chart-bg); }
-#orChart, #ptChart, #roChart, #volRocChart { height: 122px; }
+#haChart { height: 152px; border: 1px solid var(--rule); background: var(--chart-bg); }
+#orChart, #ptChart, #roChart, #volRocChart { height: 152px; }
 #haBox.ha-bull { box-shadow: inset 0 0 0 9999px rgba(27, 107, 58, 0.06); }
 #haBox.ha-bear { box-shadow: inset 0 0 0 9999px rgba(166, 38, 38, 0.06); }
 .stovall-cycle {
@@ -4878,7 +4880,8 @@ __SVG_LUPA_CSS__
           <span class="mode-label">Стратегии в 1 клик</span>
           <button type="button" data-strategy="gann" id="btnStratGann">📐 Стратегия Ганна</button>
           <button type="button" data-strategy="boroden" id="btnStratBoroden">👑 Стратегия Кэролин Бороден</button>
-          <button type="button" data-strategy="kennedy" id="btnStratKennedy">🌊 Стратегия Кеннеди</button>
+          <button type="button" data-strategy="kennedy" id="btnStratKennedy">🌊 Стратегия Кеннеди (Волны + Дончиан + RSI/%R)</button>
+          <button type="button" data-strategy="hatrend" id="btnStratHaTrend">📈 Тренд без шума (Heikin-Ashi + Jurik RSX)</button>
           <button type="button" data-strategy="plummer" id="btnStratPlummer">🌀 Стратегия Тони Пламмера (Циклы, Вибрация и 3-фазный импульс)</button>
           <button type="button" data-strategy="trend" id="btnStratTrend">📊 Тренд и Диапазон</button>
           <button type="button" data-strategy="sentiment" id="btnStratSentiment">🧭 Сентимент и Макро</button>
@@ -6482,14 +6485,60 @@ function paneSeriesOf(chart) {
   }
   return null;
 }
+function matchPanePriceScales() {
+  const charts = paneCharts();
+  charts.forEach((chart) => {
+    try { chart.priceScale("right").applyOptions({ minimumWidth: 75 }); } catch (e) {}
+  });
+  let width = 75;
+  charts.forEach((chart) => {
+    try {
+      const w = chart.priceScale("right").width();
+      if (w > width) width = w;
+    } catch (e) {}
+  });
+  charts.forEach((chart) => {
+    try { chart.priceScale("right").applyOptions({ minimumWidth: width }); } catch (e) {}
+  });
+}
+function lockPaneToPriceAxis(chart) {
+  if (!chart || !priceChart || chart === priceChart) return;
+  try {
+    const ts = priceChart.timeScale();
+    const opts = ts.options ? ts.options() : null;
+    if (opts) {
+      chart.timeScale().applyOptions({
+        barSpacing: opts.barSpacing,
+        rightOffset: opts.rightOffset,
+        fixLeftEdge: false,
+        fixRightEdge: false,
+      });
+    }
+    const range = ts.getVisibleLogicalRange();
+    if (range) chart.timeScale().setVisibleLogicalRange(range);
+  } catch (e) {}
+}
 function syncLogicalRange(source, range) {
   if (syncingRange || !range) return;
   syncingRange = true;
+  let srcOpts = null;
+  try { srcOpts = source && source.timeScale && source.timeScale().options ? source.timeScale().options() : null; } catch (e) {}
   paneCharts().forEach((chart) => {
     if (chart === source) return;
-    try { chart.timeScale().setVisibleLogicalRange(range); } catch (e) {}
+    try {
+      if (srcOpts) {
+        chart.timeScale().applyOptions({
+          barSpacing: srcOpts.barSpacing,
+          rightOffset: srcOpts.rightOffset,
+          fixLeftEdge: false,
+          fixRightEdge: false,
+        });
+      }
+      chart.timeScale().setVisibleLogicalRange(range);
+    } catch (e) {}
   });
   syncingRange = false;
+  try { matchPanePriceScales(); } catch (e) {}
   try { fitVisiblePriceScale((candleData.bars && candleData.bars[currentTicker]) || []); } catch (e) {}
   try { paintDrawOverlay(); } catch (e) {}
 }
@@ -6711,6 +6760,7 @@ function markerColor(toneValue) {
 let kennedyOn = false;
 let donchOn = false;
 let pctROn = false;
+let pctRFastOn = true;
 let volRocOn = false;
 let volRocPeriod = 12;
 let volSmaPeriod = 20;
@@ -7997,6 +8047,7 @@ let pctRLevel50b = null;
 let pctRLevel20b = null;
 function enablePctRPane() {
   pctROn = true;
+  pctRFastOn = true;
   const btn = document.getElementById("btnPctR");
   if (btn) btn.classList.add("active");
 }
@@ -8032,6 +8083,7 @@ document.getElementById("btnDonch").addEventListener("click", () => {
 });
 document.getElementById("btnPctR").addEventListener("click", () => {
   pctROn = !pctROn;
+  pctRFastOn = true;
   document.getElementById("btnPctR").classList.toggle("active", pctROn);
   if (currentTicker) showTicker(currentTicker);
 });
@@ -8164,6 +8216,7 @@ function clearAllIndicators() {
   kennedyOn = false;
   donchOn = false;
   pctROn = false;
+  pctRFastOn = true;
   volRocOn = false;
   rsiStochOn = false;
   rsxOn = false;
@@ -8389,6 +8442,22 @@ function linePoints(bars, values) {
     out.push({ time: bars[i].time, value: values[i] });
   }
   return out;
+}
+function paneAxisPoints(bars, values) {
+  // Один слот на каждую свечу и на правое будущее поле: логический индекс = индекс свечи.
+  const out = [];
+  for (let i = 0; i < (bars || []).length; i++) {
+    const v = values ? values[i] : null;
+    if (v == null || Number.isNaN(v)) out.push({ time: bars[i].time });
+    else out.push({ time: bars[i].time, value: v });
+  }
+  if (bars && bars.length) {
+    futureSessions(bars[bars.length - 1].time, futurePadCount()).forEach((time) => out.push({ time }));
+  }
+  return out;
+}
+function basementPaneHeight() {
+  return fullscreenOn ? 160 : 152;
 }
 
 function trueRange(bars) {
@@ -8825,8 +8894,8 @@ function renderKennedySummary(bars) {
 
 function ensureRsiStochChart() {
   if (rsiStochChart) return;
-  rsiStochChart = LightweightCharts.createChart(rsiStochChartEl, Object.assign(chartBase(122), {
-    height: 122,
+  rsiStochChart = LightweightCharts.createChart(rsiStochChartEl, Object.assign(chartBase(basementPaneHeight()), {
+    height: basementPaneHeight(),
     rightPriceScale: {
       borderColor: getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856",
       scaleMargins: { top: 0.08, bottom: 0.08 },
@@ -8888,7 +8957,7 @@ function applyRsiStochPanel(bars) {
   const ink = getComputedStyle(root).getPropertyValue("--ink").trim() || "#1C1915";
   const muted = getComputedStyle(root).getPropertyValue("--muted").trim() || "#5C4F38";
   const paper = getComputedStyle(root).getPropertyValue("--chart-bg").trim() || getComputedStyle(root).getPropertyValue("--card").trim() || "#FCF8E3";
-  rsiStochChart.applyOptions(Object.assign(chartBase(122), { height: 122 }));
+  rsiStochChart.applyOptions(Object.assign(chartBase(basementPaneHeight()), { height: basementPaneHeight() }));
   rsiStochMain.applyOptions({ color: blue, lineWidth: 2 });
   rsiStochSec.applyOptions({ color: ink, lineWidth: 1 });
   rsiStochThird.applyOptions({ color: ink, lineWidth: 3 });
@@ -8981,7 +9050,7 @@ function applyRsiStochPanel(bars) {
 
 function ensureHaChart() {
   if (haChart) return;
-  haChart = LightweightCharts.createChart(haChartEl, Object.assign(chartBase(122), { height: 122 }));
+  haChart = LightweightCharts.createChart(haChartEl, Object.assign(chartBase(basementPaneHeight()), { height: basementPaneHeight() }));
   haCandleSeries = haChart.addCandlestickSeries(candleOptions());
   haEmaCloseLine = haChart.addLineSeries({
     color: getComputedStyle(root).getPropertyValue("--blue").trim() || "#1D3E6E",
@@ -9008,7 +9077,7 @@ function applyHaPanel(bars) {
   ensureHaChart();
   const blue = getComputedStyle(root).getPropertyValue("--blue").trim() || "#1D3E6E";
   const ink = getComputedStyle(root).getPropertyValue("--ink").trim() || "#1C1915";
-  haChart.applyOptions(Object.assign(chartBase(122), { height: 122 }));
+  haChart.applyOptions(Object.assign(chartBase(basementPaneHeight()), { height: basementPaneHeight() }));
   haCandleSeries.applyOptions(candleOptions());
   haEmaCloseLine.applyOptions({ color: blue, lineWidth: 2 });
   haEmaOpenLine.applyOptions({ color: ink, lineWidth: 2 });
@@ -9054,8 +9123,8 @@ function applyHaPanel(bars) {
 
 function ensureRsxChart() {
   if (rsxChart) return;
-  rsxChart = LightweightCharts.createChart(rsxChartEl, Object.assign(chartBase(122), {
-    height: 122,
+  rsxChart = LightweightCharts.createChart(rsxChartEl, Object.assign(chartBase(basementPaneHeight()), {
+    height: basementPaneHeight(),
     rightPriceScale: {
       borderColor: getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856",
       scaleMargins: { top: 0.08, bottom: 0.08 },
@@ -9079,6 +9148,7 @@ function ensureRsxChart() {
     priceLineVisible: false,
     crosshairMarkerVisible: false,
   });
+  window.rsxChart = rsxChart;
   bindRangeSync(rsxChart); bindCrosshairSync(rsxChart);
   try { rsxChart.applyOptions(interactionOptions(interactMode === "magnifier")); } catch (e) {}
 }
@@ -9170,12 +9240,13 @@ function applyRsxPanel(bars, eventMarkers) {
   const up = "#15803d";
   const down = "#b91c1c";
   const muted = getComputedStyle(root).getPropertyValue("--muted").trim() || "#5C4F38";
-  rsxChart.applyOptions(Object.assign(chartBase(122), { height: 122 }));
+  const rsxH = (rsxChartEl && rsxChartEl.clientHeight) || basementPaneHeight();
+  rsxChart.applyOptions(Object.assign(chartBase(rsxH), { height: rsxH }));
   rsxLine.applyOptions({ color: blue, lineWidth: 2 });
   rsxLevel50.applyOptions({ color: muted, lineStyle: 2 });
   const pack = computeRsxPack(bars, { length: 14, strongPts: 15, markBars: 5 });
-  rsxLine.setData(linePoints(bars, pack.rsx));
-  rsxLevel50.setData(bars.map((b, i) => (pack.rsx[i] == null ? null : { time: b.time, value: 50 })).filter(Boolean));
+  rsxLine.setData(paneAxisPoints(bars, pack.rsx));
+  rsxLevel50.setData(paneAxisPoints(bars, bars.map(() => 50)));
   const hist = [];
   for (let i = 0; i < bars.length; i++) {
     if (pack.rsx[i] == null || !pack.tint[i]) continue;
@@ -9186,10 +9257,8 @@ function applyRsxPanel(bars, eventMarkers) {
     });
   }
   rsxBreakHist.setData(hist);
-  try {
-    const range = priceChart.timeScale().getVisibleLogicalRange();
-    if (range) rsxChart.timeScale().setVisibleLogicalRange(range);
-  } catch (e) {}
+  try { lockPaneToPriceAxis(rsxChart); } catch (e) {}
+  try { matchPanePriceScales(); } catch (e) {}
   const st = pack.status;
   const hodCls = st.hod.indexOf("рост") >= 0 ? "up" : (st.hod.indexOf("падение") >= 0 ? "down" : "flat");
   const headBg = (st.value != null && st.value >= 50) ? "#1f7a4d" : "#9b2c2c";
@@ -9441,7 +9510,7 @@ function applyFairRange(bars) {
 }
 
 function pctRPaneHeight() {
-  return (pctRChartEl && pctRChartEl.clientHeight) || 122;
+  return (pctRChartEl && pctRChartEl.clientHeight) || basementPaneHeight();
 }
 
 function lastPctRIndex(values) {
@@ -9544,6 +9613,11 @@ function applyPctRPanel(bars) {
     return;
   }
   pctRBox.style.display = "block";
+  const showFast = pctRFastOn !== false;
+  ["pctRTitle", "pctRLegend", "pctRChart"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = showFast ? "" : "none";
+  });
   ensurePctRChart();
   ensurePctRSlowChart();
   const up = getComputedStyle(root).getPropertyValue("--up").trim() || "#1B6B3A";
@@ -9551,7 +9625,7 @@ function applyPctRPanel(bars) {
   const ink = getComputedStyle(root).getPropertyValue("--ink").trim() || "#1C1915";
   const muted = getComputedStyle(root).getPropertyValue("--muted").trim() || "#5C4F38";
   const paneH = pctRPaneHeight();
-  const paneH20 = (pctRChart20El && pctRChart20El.clientHeight) || 122;
+  const paneH20 = (pctRChart20El && pctRChart20El.clientHeight) || basementPaneHeight();
   pctRChart.applyOptions(Object.assign(chartBase(paneH), { height: paneH }));
   pctRChart20.applyOptions(Object.assign(chartBase(paneH20), { height: paneH20 }));
   pctRSmaLine.applyOptions({ color: ink });
@@ -9617,8 +9691,8 @@ function applyPctRPanel(bars) {
 
 function ensureVolRocChart() {
   if (volRocChart || !volRocChartEl) return;
-  volRocChart = LightweightCharts.createChart(volRocChartEl, Object.assign(chartBase(122), {
-    height: 122,
+  volRocChart = LightweightCharts.createChart(volRocChartEl, Object.assign(chartBase(basementPaneHeight()), {
+    height: basementPaneHeight(),
     rightPriceScale: {
       borderColor: getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856",
       scaleMargins: { top: 0.55, bottom: 0.02 },
@@ -9691,8 +9765,8 @@ function applyVolRocPanel(bars) {
   const muted = getComputedStyle(root).getPropertyValue("--muted").trim() || "#5C4F38";
   const blue = getComputedStyle(root).getPropertyValue("--blue").trim() || "#2563eb";
   if (volRocChart) {
-    volRocChart.applyOptions(Object.assign(chartBase(122), {
-      height: 122,
+    volRocChart.applyOptions(Object.assign(chartBase(basementPaneHeight()), {
+      height: basementPaneHeight(),
       rightPriceScale: {
         borderColor: getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856",
         scaleMargins: { top: 0.55, bottom: 0.02 },
@@ -9969,7 +10043,7 @@ function applyKennedy(bars, eventMarkers) {
   const toneCls = st.signal === "LONG" ? "up" : (st.signal === "SHORT" ? "down" : "flat");
   kennedyStatusEl.innerHTML = `
     <h3 style="font-size:13px;margin:0 0 6px">Kennedy Trend</h3>
-    <p class="hint">Тикер <span class="mono">${esc(currentTicker)}</span> · бар ${esc(st.time)} · close ${fmt(st.close, 4)}. EMA5 / SMA10 / SMA30 + лента EMA(9) Heikin-Ashi, RSI(14)+SMA9/EMA45, Stochastic(8,5,3). Вместе с трендом подключены канал Donchian 20 и подвал %R(5) + %R(20).</p>
+    <p class="hint">Тикер <span class="mono">${esc(currentTicker)}</span> · бар ${esc(st.time)} · close ${fmt(st.close, 4)}. EMA5 / SMA10 / SMA30 + лента EMA(9) Heikin-Ashi. Система «Тренд без шума» входит по смене цвета HA, закрытию выше EMA9 и развороту Jurik RSX.</p>
     <div class="scroll"><table class="grid">
       <tr><th>Параметр</th><th>Статус</th></tr>
       <tr><td>Тренд МА</td><td class="${st.maTrend === "Бычий" ? "up" : (st.maTrend === "Медвежий" ? "down" : "flat")}">${esc(st.maTrend)}</td></tr>
@@ -10381,7 +10455,7 @@ function cciSeries(bars, period) {
 function ensureCciChart() {
   const el = document.getElementById("cciChart");
   if (!el || cciChart) return;
-  cciChart = LightweightCharts.createChart(el, Object.assign(chartBase(122), { height: 122 }));
+  cciChart = LightweightCharts.createChart(el, Object.assign(chartBase(basementPaneHeight()), { height: basementPaneHeight() }));
   cciLine = cciChart.addLineSeries({ color: "#1D3E6E", lineWidth: 2, priceLineVisible: false });
   cciHi = cciChart.addLineSeries({ color: "#8A5A12", lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
   cciLo = cciChart.addLineSeries({ color: "#8A5A12", lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
@@ -10423,6 +10497,135 @@ function nearestLevels(levels, price, dir, count) {
   rows.sort((a, b) => dir > 0 ? a - b : b - a);
   return rows.slice(0, count);
 }
+function elliottFive(bars) {
+  if (!bars || bars.length < 40) return null;
+  const ranges = bars.map((b) => b.high - b.low);
+  const avg = ranges.slice(-40).reduce((s, v) => s + v, 0) / Math.min(40, ranges.length) || 1;
+  const thr = avg * 1.8;
+  const pivots = [];
+  let mode = null;
+  let extreme = bars[0];
+  let extremeIdx = 0;
+  for (let i = 1; i < bars.length; i++) {
+    const b = bars[i];
+    if (mode == null) {
+      if (b.high - extreme.low >= thr) { mode = "H"; extreme = b; extremeIdx = i; }
+      else if (extreme.high - b.low >= thr) { mode = "L"; extreme = b; extremeIdx = i; }
+      continue;
+    }
+    if (mode === "H") {
+      if (b.high >= extreme.high) { extreme = b; extremeIdx = i; }
+      else if (extreme.high - b.low >= thr) {
+        pivots.push({ index: extremeIdx, time: extreme.time, price: extreme.high, kind: "H" });
+        mode = "L"; extreme = b; extremeIdx = i;
+      }
+    } else {
+      if (b.low <= extreme.low) { extreme = b; extremeIdx = i; }
+      else if (b.high - extreme.low >= thr) {
+        pivots.push({ index: extremeIdx, time: extreme.time, price: extreme.low, kind: "L" });
+        mode = "H"; extreme = b; extremeIdx = i;
+      }
+    }
+  }
+  const wave = pivots.slice(-6);
+  if (wave.length < 5) return null;
+  return wave.slice(-5);
+}
+function lastSwingLow(bars) {
+  const lows = swing2(bars).filter((s) => s.kind === "L" && s.price < bars[bars.length - 1].close);
+  return lows.length ? lows[lows.length - 1] : null;
+}
+function kennedyWavePlan(bars) {
+  const i = bars.length - 1;
+  const price = bars[i].close;
+  const closes = bars.map((b) => b.close);
+  const rsi = rsiWilder(closes, 14);
+  const rsiSma9 = sma(rsi, 9);
+  const rsiEma45 = ema(rsi, 45);
+  const pr20 = percentR(bars, 20);
+  const donch = computeDonch(bars) || { hh: [], mid: [], ll: [] };
+  const engulf = i > 0 ? bodyEngulfing(bars[i - 1], bars[i]) : null;
+  const rsiCrossUp = i > 0 && rsi[i - 1] != null && rsiSma9[i - 1] != null && rsi[i] != null && rsiSma9[i] != null
+    && rsi[i - 1] <= rsiSma9[i - 1] && rsi[i] > rsiSma9[i];
+  const five = elliottFive(bars);
+  const lastPivot = five ? five[five.length - 1] : null;
+  const corrLowSwing = lastSwingLow(bars);
+  const corrLow = Math.min(
+    bars[i].low,
+    i > 0 ? bars[i - 1].low : bars[i].low,
+    corrLowSwing ? corrLowSwing.price : bars[i].low,
+    lastPivot && lastPivot.kind === "L" ? lastPivot.price : bars[i].low
+  );
+  let priorHH = null;
+  if (i >= 20) priorHH = highestLowest(bars, i - 1, 20).hi;
+  const scenarioA = engulf === "EB" && rsiCrossUp;
+  const scenarioB = priorHH != null && price > priorHH
+    && rsi[i] != null && rsiEma45[i] != null && rsi[i] > rsiEma45[i]
+    && pr20[i] != null && pr20[i] > 50;
+  const wave1 = five ? Math.abs(five[1].price - five[0].price) : Math.abs(price - corrLow) || price * 0.03;
+  const projBase = corrLow;
+  const tWave1 = projBase + wave1;
+  const tWave2 = projBase + wave1 * 1.618;
+  const mid = donch.mid[i];
+  const ll = donch.ll[i];
+  const stopB = mid != null && price > mid ? mid : (ll != null ? ll : price * 0.97);
+  let entryText = "Сценарий А (ранний разворот волны 2/4/C): бычья свеча поглощения на конце коррекции + пересечение RSI(14) снизу вверх своей SMA(9). "
+    + "Сценарий Б (трендовый пробой): закрытие свечи выше верхней границы Donchian 20 при удержании RSI(14) > EMA(45) и %R(20) > 50. "
+    + "Выход: фиксация по целевой проекции волны или при обратном пересечении RSI(14) ниже SMA(9).";
+  let stop = corrLow;
+  let t1 = tWave1 > price ? tWave1 : price + wave1;
+  let t2 = tWave2 > t1 ? tWave2 : t1 + wave1 * 0.618;
+  if (scenarioA) {
+    entryText = "Сейчас сценарий А: бычье поглощение и RSI(14) пересёк SMA(9) вверх. " + entryText;
+    stop = corrLow;
+  } else if (scenarioB) {
+    entryText = "Сейчас сценарий Б: закрытие выше Donchian 20, RSI(14) выше EMA(45), %R(20) выше 50. " + entryText;
+    stop = stopB;
+    const width = priorHH != null && ll != null ? Math.max(priorHH - ll, price * 0.01) : wave1;
+    t1 = price + width * 0.5;
+    t2 = price + width;
+  } else {
+    entryText = "Сигнала входа на текущем баре нет. " + entryText;
+  }
+  if (!(stop < price)) stop = Math.min(corrLow, price * 0.985);
+  return { entry: price, entryText, stop, t1, t2 };
+}
+function haNoisePlan(bars) {
+  const i = bars.length - 1;
+  const price = bars[i].close;
+  const ha = heikinAshi(bars);
+  const haClose = ha.map((b) => b.close);
+  const haOpen = ha.map((b) => b.open);
+  const emaClose = ema(haClose, 9);
+  const emaOpen = ema(haOpen, 9);
+  const rsx = jurikRsx(bars.map((b) => b.close), 14);
+  const cur = ha[i];
+  const prev = i > 0 ? ha[i - 1] : null;
+  const turnedGreen = !!(prev && prev.close <= prev.open && cur.close > cur.open);
+  const bodyBot = Math.min(cur.open, cur.close);
+  const span = Math.max(cur.high - cur.low, Math.abs(price) * 1e-6);
+  const noLowerWick = cur.close > cur.open && (bodyBot - cur.low) <= span * 0.02;
+  const aboveEma = emaClose[i] != null && cur.close > emaClose[i];
+  const bullRibbon = emaClose[i] != null && emaOpen[i] != null && emaClose[i] > emaOpen[i];
+  const rsxTurnUp = i >= 2 && rsx[i] != null && rsx[i - 1] != null && rsx[i - 2] != null
+    && rsx[i] > rsx[i - 1] && rsx[i - 1] <= rsx[i - 2];
+  const live = turnedGreen && noLowerWick && aboveEma && bullRibbon && rsxTurnUp;
+  const lows = swing2(bars).filter((s) => s.kind === "L").slice(-2);
+  const swingStop = lows.length ? Math.min.apply(null, lows.map((s) => s.price)) : bars[i].low;
+  const ribbonLow = emaOpen[i] != null ? emaOpen[i] : swingStop;
+  let stop = Math.min(swingStop, ribbonLow);
+  if (!(stop < price)) stop = price * 0.985;
+  const highs = swing2(bars).filter((s) => s.kind === "H" && s.price > price);
+  const t1 = highs.length ? highs[highs.length - 1].price : price + Math.abs(price - stop);
+  const t2 = t1 + Math.abs(price - stop);
+  const hold = emaClose[i] != null && cur.close >= emaClose[i];
+  let entryText = "Вход: смена цвета Heikin-Ashi на зелёный без нижней тени, закрытие выше EMA(9), бычья лента на графике и разворот Jurik RSX(14) вверх. "
+    + "Выход: удержание по тренду до первого закрытия свечи Heikin-Ashi обратно ниже EMA(9).";
+  if (live) entryText = "Условия входа выполнены на текущем баре. " + entryText;
+  else if (!hold) entryText = "HA уже закрылась ниже EMA(9) — позиция по системе не удерживается. " + entryText;
+  else entryText = "Полного входа на текущем баре нет, тренд HA ещё выше EMA(9). " + entryText;
+  return { entry: price, entryText, stop, t1, t2 };
+}
 function buildTradePlan(bars) {
   const last = bars[bars.length - 1];
   const price = last.close;
@@ -10444,10 +10647,16 @@ function buildTradePlan(bars) {
       avoid: "Не брать одиночный уровень Фибоначчи без кластера и без триггера EMA.",
     },
     kennedy: {
-      title: "Стратегия Кеннеди",
-      idea: "Кеннеди читает волну Эллиотта и требует согласия тренда: Kennedy MA+HA, лента Heikin-Ashi с EMA9, Jurik RSX, %R(5/20) и RSI+Stoch.",
-      signs: ["Волновая разметка не сломана.", "MA и лента HA смотрят в одну сторону.", "%R и RSI не спорят с направлением волны."],
-      avoid: "Не входить, если подвалы расходятся, даже когда волна выглядит красиво.",
+      title: "Стратегия Кеннеди (Волны + Дончиан + RSI/%R)",
+      idea: "Классика Джеффри Кеннеди: волна Эллиотта задаёт фазу, Donchian 20 и поглощение дают свечной триггер. Вход не запирается всеми индикаторами сразу — есть два альтернативных сценария. Сценарий А — ранний разворот волны 2/4/C: бычья свеча поглощения на конце коррекции и пересечение RSI(14) снизу вверх своей SMA(9). Сценарий Б — трендовый пробой: закрытие выше верхней границы Donchian 20, пока RSI(14) держится выше EMA(45) и %R(20) выше 50.",
+      signs: ["Сценарий А: поглощение EB на конце коррекции и RSI пересёк SMA9 вверх.", "Сценарий Б: закрытие над Donchian 20, RSI выше EMA45, %R(20) выше 50.", "Стоп стоит под минимумом коррекции или за средней/нижней границей Donchian — по выбранному сценарию."],
+      avoid: "Не требовать одновременного согласия всех подвалов и не входить в сценарий Б, если RSI уже ниже EMA45 или %R(20) не выше 50.",
+    },
+    hatrend: {
+      title: "Тренд без шума (Heikin-Ashi + Jurik RSX)",
+      idea: "Сглаженная трендовая система. На свечах — лента Kennedy MA+HA. В подвалах — Heikin-Ashi с EMA9 и Jurik RSX(14). Вход только когда HA сменила цвет на зелёный без нижней тени, закрылась выше EMA(9), лента на графике бычья и RSX развернулся вверх.",
+      signs: ["HA стала зелёной и без нижней тени.", "Закрытие HA выше EMA(9), лента EMA9 бычья.", "Jurik RSX(14) развернулся вверх."],
+      avoid: "Не держать позицию после первого закрытия HA обратно ниже EMA(9) и не входить, если у зелёной HA есть нижняя тень.",
     },
     plummer: {
       title: "Стратегия Тони Пламмера",
@@ -10531,10 +10740,19 @@ function buildTradePlan(bars) {
         : "Импульс вниз от " + fmt(a.price, 2) + ". Вход после касания кластера и пересечения EMA8 ниже EMA34. Стоп за началом импульса.";
     }
   } else if (activeStrategy === "kennedy") {
-    entryText = "Вход, когда волна Эллиотта и Kennedy MA+HA совпали, а %R, RSX и RSI не спорят.";
-    stop = lastSwing ? lastSwing.price : stop;
-    t1 = price + dir * Math.abs(price - stop);
-    t2 = price + dir * Math.abs(price - stop) * 1.618;
+    const planK = kennedyWavePlan(bars);
+    entry = planK.entry;
+    entryText = planK.entryText;
+    stop = planK.stop;
+    t1 = planK.t1;
+    t2 = planK.t2;
+  } else if (activeStrategy === "hatrend") {
+    const planH = haNoisePlan(bars);
+    entry = planH.entry;
+    entryText = planH.entryText;
+    stop = planH.stop;
+    t1 = planH.t1;
+    t2 = planH.t2;
   } else if (activeStrategy === "plummer") {
     const pack = computePlummer(bars, 34);
     const rev = plummerReversal(bars, pack);
@@ -10737,7 +10955,15 @@ function applyStrategy(name) {
   } else if (name === "boroden") {
     borodenOn = true; borodenEmaOn = true; cciOn = true;
   } else if (name === "kennedy") {
-    elliottOn = true; kennedyOn = true; haOn = true; rsxOn = true; pctROn = true; rsiStochOn = true;
+    elliottOn = true; donchOn = true; rsiStochOn = true; pctROn = true; pctRFastOn = false;
+    rsiStochMode = "rsi";
+    document.querySelectorAll("#rsiStochMode button").forEach((el) => {
+      el.classList.toggle("active", el.getAttribute("data-pane") === "rsi");
+    });
+    const rsiTitle = document.getElementById("rsiStochTitle");
+    if (rsiTitle) rsiTitle.textContent = "Панель RSI (14 / SMA9 / EMA45)";
+  } else if (name === "hatrend") {
+    kennedyOn = true; haOn = true; rsxOn = true;
   } else if (name === "plummer") {
     plummerOn = true; rsiStochOn = true;
   } else if (name === "trend") {
@@ -10988,41 +11214,11 @@ function applyBoroden(bars, eventMarkers) {
 function applyElliott(bars, eventMarkers) {
   if (elliottStatusEl) elliottStatusEl.innerHTML = "";
   if (!elliottOn || bars.length < 40) return eventMarkers;
-  // zigzag with ATR-like threshold
-  const ranges = bars.map((b) => b.high - b.low);
-  const avg = ranges.slice(-40).reduce((s, v) => s + v, 0) / Math.min(40, ranges.length) || 1;
-  const thr = avg * 1.8;
-  const pivots = [];
-  let mode = null; // H seeking high, L seeking low
-  let extreme = bars[0];
-  let extremeIdx = 0;
-  for (let i = 1; i < bars.length; i++) {
-    const b = bars[i];
-    if (mode == null) {
-      if (b.high - extreme.low >= thr) { mode = "H"; extreme = b; extremeIdx = i; }
-      else if (extreme.high - b.low >= thr) { mode = "L"; extreme = b; extremeIdx = i; }
-      continue;
-    }
-    if (mode === "H") {
-      if (b.high >= extreme.high) { extreme = b; extremeIdx = i; }
-      else if (extreme.high - b.low >= thr) {
-        pivots.push({ index: extremeIdx, time: extreme.time, price: extreme.high, kind: "H" });
-        mode = "L"; extreme = b; extremeIdx = i;
-      }
-    } else {
-      if (b.low <= extreme.low) { extreme = b; extremeIdx = i; }
-      else if (b.high - extreme.low >= thr) {
-        pivots.push({ index: extremeIdx, time: extreme.time, price: extreme.low, kind: "L" });
-        mode = "H"; extreme = b; extremeIdx = i;
-      }
-    }
-  }
-  const wave = pivots.slice(-6);
-  if (wave.length < 5) {
-    if (elliottStatusEl) elliottStatusEl.innerHTML = `<h3 style="font-size:13px;margin:12px 0 6px">Волны Эллиотта</h3><p class="hint">Недостаточно свингов для 1-2-3-4-5 (найдено ${wave.length}).</p>`;
+  const five = elliottFive(bars);
+  if (!five) {
+    if (elliottStatusEl) elliottStatusEl.innerHTML = `<h3 style="font-size:13px;margin:12px 0 6px">Волны Эллиотта</h3><p class="hint">Недостаточно свингов для 1-2-3-4-5.</p>`;
     return eventMarkers;
   }
-  const five = wave.slice(-5);
   const labels = ["1", "2", "3", "4", "5"];
   const markers = [];
   for (let i = 0; i < five.length; i++) {
@@ -11062,8 +11258,8 @@ function applyElliott(bars, eventMarkers) {
 
 function ensureOptChart() {
   if (optChart) return;
-  optChart = LightweightCharts.createChart(optChartEl, Object.assign(chartBase(122), {
-    height: 122,
+  optChart = LightweightCharts.createChart(optChartEl, Object.assign(chartBase(basementPaneHeight()), {
+    height: basementPaneHeight(),
     rightPriceScale: {
       borderColor: getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856",
       minimumWidth: 75,
@@ -11115,7 +11311,7 @@ function applyOptPanel(bars) {
   if (hintEl) hintEl.textContent = book.hint;
   ensureOptChart();
   const ink = getComputedStyle(root).getPropertyValue("--ink").trim() || "#1C1915";
-  optChart.applyOptions(Object.assign(chartBase(122), { height: 122 }));
+  optChart.applyOptions(Object.assign(chartBase(basementPaneHeight()), { height: basementPaneHeight() }));
   optPcrLine.applyOptions({ color: ink, title: "PCR · " + book.title });
   // proxy: up-day volume = Call, down-day = Put; PCR = SMA(Put)/SMA(Call)
   const call = [];
@@ -11170,9 +11366,9 @@ function resizeAllCharts() {
   const mainH = fullscreenOn
     ? Math.min(window.innerHeight * 0.52, 560)
     : (study ? Math.min(window.innerHeight * 0.62, 560) : (window.innerWidth <= 720 ? 400 : 520));
-  const paneH = fullscreenOn ? 130 : 122;
-  const pctRH = fullscreenOn ? 130 : 122;
-  const haH = fullscreenOn ? 130 : 122;
+  const paneH = fullscreenOn ? 160 : 152;
+  const pctRH = fullscreenOn ? 160 : 152;
+  const haH = fullscreenOn ? 160 : 152;
   if (priceEl) {
     const base = Object.assign(chartBase(mainH), {
       width: priceEl.clientWidth,
@@ -11202,6 +11398,8 @@ function resizeAllCharts() {
   }));
   if (rsiStochChart && rsiStochChartEl) rsiStochChart.applyOptions(Object.assign(chartBase(paneH), { width: rsiStochChartEl.clientWidth, height: rsiStochChartEl.clientHeight || paneH }));
   if (rsxChart && rsxChartEl) rsxChart.applyOptions(Object.assign(chartBase(paneH), { width: rsxChartEl.clientWidth, height: rsxChartEl.clientHeight || paneH }));
+  try { matchPanePriceScales(); } catch (e) {}
+  try { if (rsxChart) lockPaneToPriceAxis(rsxChart); } catch (e) {}
   if (haChart && haChartEl) haChart.applyOptions(Object.assign(chartBase(haH), { width: haChartEl.clientWidth, height: haChartEl.clientHeight || haH }));
   const cciChartEl = document.getElementById("cciChart");
   if (cciChart && cciChartEl) cciChart.applyOptions(Object.assign(chartBase(paneH), { width: cciChartEl.clientWidth, height: cciChartEl.clientHeight || paneH }));

@@ -311,7 +311,7 @@
     const el = document.getElementById("orChart");
     if (!LC || !el) return null;
     if (OR.paneChart) return OR.paneChart;
-    OR.paneChart = LC.createChart(el, Object.assign(chartBase(122), { height: 122 }));
+    OR.paneChart = LC.createChart(el, Object.assign(chartBase(152), { height: 152 }));
     OR.paneSeries = OR.paneChart.addHistogramSeries({
       priceFormat: { type: "price", precision: 4, minMove: 0.0001 },
       color: themeColor("--blue", "#1D3E6E"),
@@ -426,7 +426,7 @@
       const el = document.getElementById("orChart");
       if (OR.paneChart && el) {
         try {
-          OR.paneChart.applyOptions({ width: el.clientWidth, height: el.clientHeight || 122 });
+          OR.paneChart.applyOptions({ width: el.clientWidth, height: el.clientHeight || 152 });
         } catch (_) {}
       }
       syncPaneRange();
@@ -470,7 +470,7 @@
     const el = document.getElementById("orChart");
     if (!OR.paneChart || !el) return;
     try {
-      OR.paneChart.applyOptions({ width: el.clientWidth, height: el.clientHeight || height || 122 });
+      OR.paneChart.applyOptions({ width: el.clientWidth, height: el.clientHeight || height || 152 });
     } catch (_) {}
   }
 

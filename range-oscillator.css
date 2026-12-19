@@ -76,11 +76,11 @@
   line-height: 1.35;
 }
 #roChart {
-  height: 122px;
+  height: 152px;
   border: 1px solid var(--rule);
   background: var(--chart-bg);
   position: relative;
 }
 .chart-workspace.is-fullscreen #roChart {
-  height: 130px;
+  height: 160px;
 }

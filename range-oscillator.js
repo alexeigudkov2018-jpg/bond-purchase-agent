@@ -264,7 +264,7 @@
     RO.paneChart = LC.createChart(
       el,
       Object.assign(chartBase(160), {
-        height: 122,
+        height: 152,
         // Locked to price chart — no independent pan/zoom (that made the pane "run away").
         handleScroll: {
           mouseWheel: false,
@@ -392,7 +392,7 @@
       const el = document.getElementById("roChart");
       if (RO.paneChart && el) {
         try {
-          RO.paneChart.applyOptions({ width: el.clientWidth, height: el.clientHeight || 122 });
+          RO.paneChart.applyOptions({ width: el.clientWidth, height: el.clientHeight || 152 });
         } catch (_) {}
       }
       syncPaneRange();
@@ -434,7 +434,7 @@
     const el = document.getElementById("roChart");
     if (!RO.paneChart || !el) return;
     try {
-      RO.paneChart.applyOptions({ width: el.clientWidth, height: el.clientHeight || height || 122 });
+      RO.paneChart.applyOptions({ width: el.clientWidth, height: el.clientHeight || height || 152 });
     } catch (_) {}
   }
 

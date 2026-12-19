@@ -77,7 +77,7 @@
   line-height: 1.35;
 }
 #ptChart {
-  height: 122px;
+  height: 152px;
   border: 1px solid var(--rule);
   background: var(--chart-bg);
   position: relative;
@@ -89,5 +89,5 @@
   height: 100%;
 }
 .chart-workspace.is-fullscreen #ptChart {
-  height: 130px;
+  height: 160px;
 }
