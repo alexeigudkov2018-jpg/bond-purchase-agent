@@ -446,11 +446,30 @@ def metal_row(asset, c, spot_name, b, spot_px):
     }
 
 
+_LEG_PX_CACHE: dict[tuple[str, str], float | None] = {}
+
+
 def _leg_px(spec: dict, md: dict, secid: str, tradedate: str) -> float | None:
+    ck = (secid, tradedate)
+    if ck in _LEG_PX_CACHE:
+        return _LEG_PX_CACHE[ck]
     p, _ = px(md.get(secid, {}))
     if p:
+        _LEG_PX_CACHE[ck] = p
         return p
-    return hist_close(secid, tradedate) or hist_close(secid, "2026-12-01")
+    c = hist_close(secid, tradedate)
+    if c:
+        _LEG_PX_CACHE[ck] = c
+        return c
+    d0 = date.fromisoformat(tradedate)
+    for i in range(1, 22):
+        c = hist_close(secid, (d0 - __import__("datetime").timedelta(days=i)).isoformat())
+        if c:
+            _LEG_PX_CACHE[ck] = c
+            return c
+    c = hist_close(secid, "2026-12-01")
+    _LEG_PX_CACHE[ck] = c
+    return c
 
 
 def pair_basis(spec, md, spots, long_s, short_s, tradedate: str) -> tuple[float | None, str]:
@@ -479,6 +498,11 @@ def pair_basis(spec, md, spots, long_s, short_s, tradedate: str) -> tuple[float 
         else:
             near_p, far_p = spx, lp
         return round(cal_basis(near_p, far_p), 2), "[B]"
+    if lm and not sm:
+        # near leg выпал из spec (экспирация): LONG=дальняя, SHORT=ближняя в журнале
+        return round(cal_basis(spx, lp), 2), "[B]"
+    if sm and not lm:
+        return round(cal_basis(lp, spx), 2), "[B]"
     return round(cal_basis(lp, spx), 2), "[B]"
 
 

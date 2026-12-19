@@ -2707,8 +2707,10 @@ def _inline_macro_home_assets() -> tuple[str, str]:
 def _inline_online_recursion_assets() -> tuple[str, str]:
     """CSS + JS Online Recursion (XeL IIR + dispersion)."""
     if not ONLINE_RECURSION_CSS.exists() or not ONLINE_RECURSION_JS.exists():
-        raise FileNotFoundError(
-            "нет online-recursion.css / online-recursion.js в корне репозитория"
+        print("online-recursion: missing css/js — building without panel assets")
+        return (
+            "/* ONLINE_RECURSION_CSS_BEGIN */\n/* missing */\n/* ONLINE_RECURSION_CSS_END */",
+            "<!-- ONLINE_RECURSION_SCRIPT_BEGIN -->\n<script></script>\n<!-- ONLINE_RECURSION_SCRIPT_END -->",
         )
     css = ONLINE_RECURSION_CSS.read_text(encoding="utf-8")
     js = ONLINE_RECURSION_JS.read_text(encoding="utf-8")
@@ -2725,8 +2727,10 @@ def _inline_online_recursion_assets() -> tuple[str, str]:
 def _inline_phase_trail_assets() -> tuple[str, str]:
     """CSS + JS Phase Trail (Trail3D-inspired u,v cage)."""
     if not PHASE_TRAIL_CSS.exists() or not PHASE_TRAIL_JS.exists():
-        raise FileNotFoundError(
-            "нет phase-trail.css / phase-trail.js в корне репозитория"
+        print("phase-trail: missing css/js — building without panel assets")
+        return (
+            "/* PHASE_TRAIL_CSS_BEGIN */\n/* missing */\n/* PHASE_TRAIL_CSS_END */",
+            "<!-- PHASE_TRAIL_SCRIPT_BEGIN -->\n<script></script>\n<!-- PHASE_TRAIL_SCRIPT_END -->",
         )
     css = PHASE_TRAIL_CSS.read_text(encoding="utf-8")
     js = PHASE_TRAIL_JS.read_text(encoding="utf-8")
@@ -2743,8 +2747,10 @@ def _inline_phase_trail_assets() -> tuple[str, str]:
 def _inline_zone_clusters_assets() -> tuple[str, str]:
     """CSS + JS Zone Clusters (pivot price shelves)."""
     if not ZONE_CLUSTERS_CSS.exists() or not ZONE_CLUSTERS_JS.exists():
-        raise FileNotFoundError(
-            "нет zone-clusters.css / zone-clusters.js в корне репозитория"
+        print("zone-clusters: missing css/js — building without panel assets")
+        return (
+            "/* ZONE_CLUSTERS_CSS_BEGIN */\n/* missing */\n/* ZONE_CLUSTERS_CSS_END */",
+            "<!-- ZONE_CLUSTERS_SCRIPT_BEGIN -->\n<script></script>\n<!-- ZONE_CLUSTERS_SCRIPT_END -->",
         )
     css = ZONE_CLUSTERS_CSS.read_text(encoding="utf-8")
     js = ZONE_CLUSTERS_JS.read_text(encoding="utf-8")
@@ -2761,8 +2767,10 @@ def _inline_zone_clusters_assets() -> tuple[str, str]:
 def _inline_range_osc_assets() -> tuple[str, str]:
     """CSS + JS Range Oscillator (stripped Zeiierman core)."""
     if not RANGE_OSC_CSS.exists() or not RANGE_OSC_JS.exists():
-        raise FileNotFoundError(
-            "нет range-oscillator.css / range-oscillator.js в корне репозитория"
+        print("range-oscillator: missing css/js — building without panel assets")
+        return (
+            "/* RANGE_OSC_CSS_BEGIN */\n/* missing */\n/* RANGE_OSC_CSS_END */",
+            "<!-- RANGE_OSC_SCRIPT_BEGIN -->\n<script></script>\n<!-- RANGE_OSC_SCRIPT_END -->",
         )
     css = RANGE_OSC_CSS.read_text(encoding="utf-8")
     js = RANGE_OSC_JS.read_text(encoding="utf-8")
@@ -3523,11 +3531,11 @@ def build() -> None:
         f"larry_js={LARRY_JS.stat().st_size} "
         f"macro_js={MACRO_RADAR_JS.stat().st_size} "
         f"mh_js={MACRO_HOME_JS.stat().st_size} "
-        f"or_js={ONLINE_RECURSION_JS.stat().st_size} "
-        f"pt_js={PHASE_TRAIL_JS.stat().st_size} "
-        f"zc_js={ZONE_CLUSTERS_JS.stat().st_size} "
-        f"ro_js={RANGE_OSC_JS.stat().st_size} "
-        f"vt_js={VOL_TERRAIN_JS.stat().st_size} "
+        f"or_js={ONLINE_RECURSION_JS.stat().st_size if ONLINE_RECURSION_JS.exists() else 0} "
+        f"pt_js={PHASE_TRAIL_JS.stat().st_size if PHASE_TRAIL_JS.exists() else 0} "
+        f"zc_js={ZONE_CLUSTERS_JS.stat().st_size if ZONE_CLUSTERS_JS.exists() else 0} "
+        f"ro_js={RANGE_OSC_JS.stat().st_size if RANGE_OSC_JS.exists() else 0} "
+        f"vt_js={VOL_TERRAIN_JS.stat().st_size if VOL_TERRAIN_JS.exists() else 0} "
         f"rrg_js={RRG_AGENT_JS.stat().st_size} "
         f"risk_ladder_js={RISK_LADDER_JS.stat().st_size} "
         f"risk_as_of={(payload.get('riskLadder') or {}).get('as_of')} "
