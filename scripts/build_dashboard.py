@@ -76,6 +76,8 @@ YARDENI_JS = ROOT / "yardeni-macro.js"
 YARDENI_CSS = ROOT / "yardeni-macro.css"
 MACRO_PULSE_JS = ROOT / "macro-pulse.js"
 MACRO_PULSE_CSS = ROOT / "macro-pulse.css"
+DALIO_JS = ROOT / "dalio-matrix.js"
+DALIO_CSS = ROOT / "dalio-matrix.css"
 SVG_LUPA_JS = ROOT / "svg-lupa.js"
 SVG_LUPA_CSS = ROOT / "svg-lupa.css"
 
@@ -2765,6 +2767,7 @@ def build_payload() -> dict:
         "yardeniMacro": build_yardeni_macro_for_dashboard(),
         "macroPulse": build_macro_pulse_for_dashboard(),
         "compositeIndex": build_composite_index_for_dashboard(),
+        "dalioMatrix": build_dalio_matrix_for_dashboard(),
         "economyRf": build_economy_rf_for_dashboard(),
         "almanac_diff": parse_almanac_diff(),
         "almanac_compare": build_almanac_compare(series, bars, kpi, stovall, sr_moex),
@@ -3355,6 +3358,45 @@ def build_macro_pulse_for_dashboard() -> dict:
     return payload
 
 
+def build_dalio_matrix_for_dashboard() -> dict:
+    """Матрица Далио и поворот Дракенмиллера по уже собранным рядам."""
+    try:
+        from scripts.dalio_druckenmiller import build_dalio_druckenmiller, load_cached_payloads
+    except Exception as exc:  # noqa: BLE001
+        print(f"dalioMatrix: soft-fail import ({exc})")
+        return {"ok": False, "note": f"import: {exc}"}
+    try:
+        yardeni, pulse, composite = load_cached_payloads(DERIVED)
+        # Сборщики Ярдени и макро-пульса пишут свежий кэш в data/.
+        fresh_y, fresh_p, _ = load_cached_payloads(ROOT / "data")
+        if fresh_y.get("indicators"):
+            yardeni = fresh_y
+        if fresh_p.get("indicators"):
+            pulse = fresh_p
+        return build_dalio_druckenmiller(yardeni, pulse, composite)
+    except Exception as exc:  # noqa: BLE001
+        print(f"dalioMatrix: soft-fail build ({exc})")
+        return {"ok": False, "note": f"build: {exc}"}
+
+
+def _inline_dalio_assets() -> tuple[str, str]:
+    if not DALIO_CSS.exists() or not DALIO_JS.exists():
+        print("dalio unavailable: нет dalio-matrix.css / dalio-matrix.js")
+        return (
+            "/* DALIO_CSS_BEGIN */\n/* missing */\n/* DALIO_CSS_END */",
+            "<!-- DALIO_SCRIPT_BEGIN -->\n<!-- missing -->\n<!-- DALIO_SCRIPT_END -->",
+        )
+    css = DALIO_CSS.read_text(encoding="utf-8")
+    js = DALIO_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* DALIO_CSS_BEGIN */\n{css}\n/* DALIO_CSS_END */"
+    js_block = (
+        "<!-- DALIO_SCRIPT_BEGIN -->\n<script>\n"
+        f"{js}\n</script>\n<!-- DALIO_SCRIPT_END -->"
+    )
+    return css_block, js_block
+
+
 def _inline_macro_pulse_assets() -> tuple[str, str]:
     if not MACRO_PULSE_CSS.exists() or not MACRO_PULSE_JS.exists():
         print("macro-pulse unavailable: нет macro-pulse.css / macro-pulse.js")
@@ -3803,6 +3845,7 @@ def build() -> None:
     yd_css, yd_js = _inline_yardeni_assets()
     mp_css, mp_js = _inline_macro_pulse_assets()
     ci_css, ci_js = _inline_composite_assets()
+    dm_css, dm_js = _inline_dalio_assets()
     lupa_css, lupa_js = _inline_svg_lupa_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
@@ -3849,6 +3892,8 @@ def build() -> None:
         .replace("__MACRO_PULSE_SCRIPT__", mp_js)
         .replace("__COMPOSITE_CSS__", ci_css)
         .replace("__COMPOSITE_SCRIPT__", ci_js)
+        .replace("__DALIO_CSS__", dm_css)
+        .replace("__DALIO_SCRIPT__", dm_js)
         .replace("__SVG_LUPA_CSS__", lupa_css)
         .replace("__SVG_LUPA_SCRIPT__", lupa_js)
     )
@@ -4909,6 +4954,7 @@ __FORTS_BASIS_CSS__
 __YARDENI_CSS__
 __MACRO_PULSE_CSS__
 __COMPOSITE_CSS__
+__DALIO_CSS__
 __SVG_LUPA_CSS__
 </style>
 </head>
@@ -5521,6 +5567,7 @@ __SVG_LUPA_CSS__
     </div>
 
     <div id="almanacCompositeHost" aria-label="Композитный индекс РФ в Альманахе"></div>
+    <div id="almanacDalioHost" aria-label="Матрица Далио и поворот ликвидности в Альманахе"></div>
 
     <div class="plan-board" id="almanacPlanBoard" aria-label="Табло торгового плана 2026–2032"></div>
 
@@ -5755,6 +5802,31 @@ __SVG_LUPA_CSS__
         <div class="ci-weight-row"><span>Сентимент и фандинг</span><input type="range" min="0" max="100" value="10" data-block="sentiment"><span data-weight-label="sentiment">10%</span></div>
         <button type="button" id="ciWeightsReset">Вернуть веса 30/25/25/10/10</button>
       </div>
+    </div>
+
+    <div class="dm-panel" id="dalioMatrixHost" aria-label="Матрица режимов Рэя Далио">
+      <div class="dm-head">
+        <div>
+          <div class="sec-title-row">
+            <h3>Матрица 4 режимов Рэя Далио · Поворот ликвидности Дракенмиллера</h3>
+            <button type="button" class="help-q" data-help="dmGuide" title="Как читать матрицу Далио и сигнал Дракенмиллера" aria-expanded="false">?</button>
+          </div>
+          <p class="hint">Рост — кредитный импульс РФ и Бум-Спад Ярдени. Инфляция — breakeven ОФЗ-ПД−ОФЗ-ИН и ИПЦ г/г. Ликвидность — вторая производная М2−ИПЦ, КБД1Y−RUSFAR и композитного индекса. Не совет.</p>
+        </div>
+      </div>
+      <div class="help-panel" id="dmGuide" hidden>
+        <h3>Как читать режимы Далио и поворот Дракенмиллера</h3>
+        <ul>
+          <li><strong>Ось роста.</strong> Кредитный импульс РФ сравнивается с прошлым месяцем, индекс Бум-Спад Ярдени — со своей SMA50. Если оба ряда выше базы, рост ускоряется. Если оба ниже — замедляется. При расхождении ось следует за Бум-Спадом относительно значения около месяца назад.</li>
+          <li><strong>Ось инфляции.</strong> Рыночный breakeven (ОФЗ-ПД − ОФЗ-ИН) сравнивается с уровнем около месяца назад, годовой ИПЦ — с прошлым месяцем. Рост обоих рядов значит, что инфляция ускоряется.</li>
+          <li><strong>Квадрант 1, золотая середина:</strong> рост ↑ и инфляция ↓. Приоритет — акции роста и банки: SBER, T, YDEX, OZON.</li>
+          <li><strong>Квадрант 2, инфляционный бум:</strong> рост ↑ и инфляция ↑. Приоритет — сырьевые экспортёры LKOH, ROSN, PLZL, GMKN и линкеры ОФЗ-ИН.</li>
+          <li><strong>Квадрант 3, стагфляция:</strong> рост ↓ и инфляция ↑. Приоритет — фонд ликвидности LQDT, флоатеры ОФЗ-ПК, золото GLDRUBF и защитный потребсектор X5.</li>
+          <li><strong>Квадрант 4, дефляционное охлаждение:</strong> рост ↓ и инфляция ↓. Приоритет — длинные ОФЗ с фиксированным купоном 26238, 26243 и 26244.</li>
+          <li><strong>Дракенмиллер.</strong> Смотрим не только уровень ликвидности, но и ускорение: как изменились Δ(М2 − ИПЦ), Δ(КБД 1Y − RUSFAR) и Δ композитного индекса. Рост спреда КБД1Y−RUSFAR считается сжатием ликвидности. Если макро-фон ещё слабый, а скорость сжатия уже развернулась вверх, это ранний опережающий сигнал. Если ликвидность продолжает сжиматься — режим защиты.</li>
+        </ul>
+      </div>
+      <div data-dm-body></div>
     </div>
 
     <div id="mhRiskGauge" data-zone="none" aria-label="Risk Gauge">
@@ -14137,6 +14209,15 @@ function exportAlmanacMarkdown() {
     lines.push("Нет модуля композитного индекса.");
     lines.push("");
   }
+  if (window.DalioMatrix && typeof DalioMatrix.markdownBlock === "function") {
+    const dm = DalioMatrix.markdownBlock();
+    if (dm) lines.push(dm);
+  } else {
+    lines.push("## Матрица режимов Рэя Далио и поворот ликвидности Дракенмиллера");
+    lines.push("");
+    lines.push("Нет модуля матрицы Далио.");
+    lines.push("");
+  }
   lines.push("## Новостной барометр NSI");
   lines.push("");
   lines.push(`- NSI месяца (${nsi.month || month}): **${nsi.nsi == null ? "н/д" : nsi.nsi}** (${nsi.n_events || 0} событий)`);
@@ -14286,6 +14367,9 @@ function renderDiff() {
   if (window.CompositeIndex && typeof CompositeIndex.renderAlmanac === "function") {
     CompositeIndex.renderAlmanac("almanacCompositeHost");
   }
+  if (window.DalioMatrix && typeof DalioMatrix.renderAlmanac === "function") {
+    DalioMatrix.renderAlmanac("almanacDalioHost");
+  }
 }
 
 const almanacModesEl = document.getElementById("almanacCompareModes");
@@ -14379,6 +14463,7 @@ __FORTS_BASIS_SCRIPT__
 __YARDENI_SCRIPT__
 __MACRO_PULSE_SCRIPT__
 __COMPOSITE_SCRIPT__
+__DALIO_SCRIPT__
 </body>
 </html>
 """

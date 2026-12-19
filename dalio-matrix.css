@@ -1,0 +1,112 @@
+/* Матрица режимов Далио и поворот ликвидности Дракенмиллера */
+.dm-panel {
+  margin: 0 0 14px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+}
+.dm-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.dm-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.dm-head .hint {
+  margin: 4px 0 0;
+  max-width: 760px;
+}
+.dm-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(220px, 0.8fr);
+  gap: 12px;
+  margin-top: 10px;
+}
+.dm-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.dm-cell {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  padding: 8px 10px;
+  min-height: 92px;
+}
+.dm-cell .dm-k {
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.dm-cell .dm-title {
+  margin-top: 2px;
+  font-weight: 700;
+  font-size: 13px;
+}
+.dm-cell .dm-assets {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.dm-cell[data-q="1"] { box-shadow: inset 3px 0 0 #1f8a4c; }
+.dm-cell[data-q="2"] { box-shadow: inset 3px 0 0 #c49212; }
+.dm-cell[data-q="3"] { box-shadow: inset 3px 0 0 #c23b3b; }
+.dm-cell[data-q="4"] { box-shadow: inset 3px 0 0 #2b6cb0; }
+.dm-cell.is-active {
+  border-width: 3px;
+  padding: 6px 8px;
+}
+.dm-cell.is-active[data-q="1"] { border-color: #1f8a4c; background: #e7f6ee; }
+.dm-cell.is-active[data-q="2"] { border-color: #c49212; background: #fff6dd; }
+.dm-cell.is-active[data-q="3"] { border-color: #c23b3b; background: #fdecec; }
+.dm-cell.is-active[data-q="4"] { border-color: #2b6cb0; background: #e8f1fb; }
+.dm-side {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  padding: 10px;
+}
+.dm-side .dm-k {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+.dm-druck {
+  margin-top: 4px;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.dm-druck[data-code="turn_up"] { color: #1f8a4c; }
+.dm-druck[data-code="squeeze"] { color: #c23b3b; }
+.dm-druck[data-code="expand"] { color: #2b6cb0; }
+.dm-axes {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.dm-legs {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.dm-verdict {
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.dm-almanac {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+}
+@media (max-width: 820px) {
+  .dm-layout { grid-template-columns: 1fr; }
+}
