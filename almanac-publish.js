@@ -29,8 +29,27 @@
     const bars = (((data().candles || {}).bars) || {})[ticker] || [];
     return bars.length ? bars[bars.length - 1] : null;
   }
+  function siteMeta() {
+    return global.SITE_META || {
+      name: "Market Terminal · Millimeter Gann",
+      shortName: "MARKET TERMINAL · MILLIMETER GANN",
+      publication: "АЛЬМАНАХ",
+      copyrightYear: 2026,
+      contactLabel: "",
+    };
+  }
+  function legalPack() {
+    return global.SITE_LEGAL || {};
+  }
   function legal() {
-    return data().disclaimer || "Информация носит информационно-аналитический характер и не является индивидуальной инвестиционной рекомендацией (ИИР) в смысле ст. 6.1-1 Федерального закона от 22.04.1996 № 39-ФЗ «О рынке ценных бумаг».";
+    return legalPack().iir || data().disclaimer || "Информация носит информационно-аналитический характер и не является индивидуальной инвестиционной рекомендацией (ИИР) в смысле ст. 6.1-1 Федерального закона от 22.04.1996 № 39-ФЗ «О рынке ценных бумаг».";
+  }
+  function legalFooterHtml() {
+    const packLegal = legalPack();
+    const meta = siteMeta();
+    const bits = [legal(), packLegal.trademarks, packLegal.sources].filter(Boolean);
+    bits.push("© " + (meta.copyrightYear || "") + " " + (meta.name || "") + (meta.contactLabel ? " · " + meta.contactLabel : ""));
+    return bits.map((text) => "<p class=\"legal\">" + esc(text) + "</p>").join("");
   }
   function pack() {
     return data().almanac_issue || {};
@@ -86,7 +105,7 @@
   function issueText() {
     const m = issueModel();
     const lines = [];
-    lines.push("Инвестиционный Альманах · Выпуск " + monthStamp());
+    lines.push((siteMeta().name || "Инвестиционный Альманах") + " · Выпуск " + monthStamp());
     lines.push("Дата среза: " + (asof() || "н/д"));
     lines.push(legal());
     lines.push("");
@@ -116,7 +135,7 @@
     lines.push("Фокус: " + ((m.stage.focus || []).join(", ") || "н/д") + ".");
     lines.push(m.stage.rule || "");
     lines.push("");
-    lines.push(legal());
+    lines.push(global.SiteMeta && SiteMeta.legalExport ? SiteMeta.legalExport() : legal());
     return lines.join("\n");
   }
 
@@ -132,20 +151,20 @@
     const cover = coverUrl
       ? "<section class=\"cover-page\"><img src=\"" + coverUrl + "\" alt=\"Обложка выпуска\"></section>"
       : "";
-    return "<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\"><title>Альманах " + esc(monthStamp()) + "</title>"
+    return "<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\"><title>" + esc(siteMeta().name || "Альманах") + " · " + esc(monthStamp()) + "</title>"
       + "<style>@page{size:A4;margin:0} body{margin:0;background:#fff;color:#1c1915;font:15px/1.45 Georgia,serif} .cover-page{width:210mm;height:297mm;page-break-after:always;break-after:page;overflow:hidden} .cover-page img{display:block;width:210mm;height:297mm;object-fit:cover} .sheet{max-width:180mm;margin:0 auto;padding:16mm 14mm} h1{font-size:28px;margin:0 0 6px} h2{font-size:18px;margin:22px 0 8px;border-bottom:1px solid #b89856;padding-bottom:4px} .kicker{letter-spacing:.08em;text-transform:uppercase;font:12px/1.3 sans-serif;color:#5c4f38} .legal{font:12px/1.4 sans-serif;color:#5c4f38} .printbar{position:sticky;top:0;background:#fff;padding:8px 14mm} button{font:14px sans-serif;padding:6px 10px} @media print{.printbar{display:none}}</style></head><body>"
       + "<div class=\"printbar\"><button type=\"button\" onclick=\"window.print()\">🖨 Сохранить в PDF / Печать</button></div>"
       + cover
       + "<div class=\"sheet\">"
-      + "<div class=\"kicker\">Инвестиционный Альманах · Выпуск " + esc(monthStamp()) + "</div>"
+      + "<div class=\"kicker\">" + esc(siteMeta().name || "Инвестиционный Альманах") + " · Выпуск " + esc(monthStamp()) + "</div>"
       + "<h1>Сводка рынка РФ</h1><p>Дата среза: " + esc(asof() || "н/д") + "</p>"
-      + "<p class=\"legal\">" + esc(legal()) + "</p>"
+      + legalFooterHtml()
       + "<h2>1. Итоги месяца</h2><p>IMOEX " + esc(fmt(m.kpi.imoex && m.kpi.imoex.value)) + " (" + esc(pct(m.kpi.imoex && m.kpi.imoex.day_pct)) + "), RGBI " + esc(fmt(m.kpi.rgbitr && m.kpi.rgbitr.value)) + ", КБД 10Y " + esc(fmt(m.kpi.ofz10 && m.kpi.ofz10.value)) + "%, RVI " + esc(fmt(m.kpi.rvi && m.kpi.rvi.value)) + ". USD/RUB " + esc(fmt(m.usd && m.usd.close)) + ", золото " + esc(fmt(m.gold && m.gold.close)) + ".</p><ul>" + news + "</ul>"
       + "<h2>2. Макро-диагностика</h2><p>Матрица Далио: квадрант " + esc(m.q.id || "н/д") + " · " + esc(m.q.title || "") + ". Приоритетные активы: " + esc((m.q.assets || []).join(", ") || "н/д") + ". Поворот ликвидности Дракенмиллера: " + esc(m.druck.label || "н/д") + ". Барометр Ярдени: " + esc(((m.yd.verdict || {}).title) || "н/д") + ". Композитный индекс РФ: " + esc(fmt(m.ci.value, 1)) + "/100.</p>"
       + "<h2>3. Внутренняя структура рынка</h2><p>" + esc((m.bpi.verdict && (m.bpi.verdict.title || m.bpi.verdict.now_do)) || "Ширина BPI — на вкладке индексов.") + "</p><ul>" + leaders + "</ul>"
       + "<h2>4. Окно возможностей</h2><p>Сезонные фавориты следующего месяца</p><ul>" + season + "</ul><p>Лучшие ОФЗ</p><ul>" + bonds + "</ul><p>Дивидендные акции</p><ul>" + divs + "</ul>"
       + "<h2>5. План действий · Табло 2026–2032</h2><p>" + esc(m.stage.title || m.plan.step || "н/д") + ". Взносы: ОФЗ " + esc(m.stage.ofz_pct != null ? m.stage.ofz_pct : "—") + "% / акции " + esc(m.stage.equity_pct != null ? m.stage.equity_pct : "—") + "%. Фокус: " + esc((m.stage.focus || []).join(", ") || "н/д") + ". " + esc(m.stage.rule || "") + "</p>"
-      + "<p class=\"legal\">" + esc(legal()) + "</p></div></body></html>";
+      + legalFooterHtml() + "</div></body></html>";
   }
 
   function socialPost() {
@@ -409,11 +428,14 @@
     let y = pad + 8;
     ctx.fillStyle = t.gold;
     ctx.font = "700 22px " + t.bodyFont;
-    ctx.fillText("MARKET TERMINAL · MILLIMETER GANN", pad, y);
+    const brand = siteMeta().shortName || "MARKET TERMINAL · MILLIMETER GANN";
+    const brandSize = fitFont(ctx, brand, inner, 22, 16, "700", t.bodyFont);
+    ctx.font = "700 " + brandSize + "px " + t.bodyFont;
+    ctx.fillText(brand, pad, y);
     y += 32;
     ctx.fillStyle = t.muted;
     ctx.font = "600 20px " + t.bodyFont;
-    const issueLine = "АЛЬМАНАХ · Выпуск " + (monthStamp() || "н/д") + " · срез " + (ruDate(asof()) || "н/д");
+    const issueLine = (siteMeta().publication || "АЛЬМАНАХ") + " · Выпуск " + (monthStamp() || "н/д") + " · срез " + (ruDate(asof()) || "н/д");
     ctx.fillText(issueLine, pad, y);
     y += 28;
     ctx.strokeStyle = t.gold;
@@ -550,7 +572,7 @@
 
     ctx.fillStyle = t.muted;
     ctx.font = "500 18px " + t.bodyFont;
-    const foot = "Информационно-аналитический материал · Не является ИИР, 39-ФЗ";
+    const foot = (legalPack().cover || "Информационно-аналитический материал · Не является ИИР, 39-ФЗ");
     const footSize = fitFont(ctx, foot, inner, 18, 14, "500", t.bodyFont);
     ctx.font = "500 " + footSize + "px " + t.bodyFont;
     ctx.fillText(foot, pad, H - pad + 8);

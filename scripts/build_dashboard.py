@@ -24,11 +24,10 @@ ROOT = Path(__file__).resolve().parents[1]
 CLEAN = ROOT / "data" / "clean"
 DERIVED = ROOT / "data" / "derived"
 LEGAL_DISCLAIMER = (
-    "Важное уведомление: Информация, графики и расчёты в терминале и выпусках Альманаха "
-    "носят исключительно информационно-аналитический и образовательный характер и не являются "
-    "индивидуальной инвестиционной рекомендацией (ИИР) в смысле ст. 6.1-1 Федерального закона "
-    "от 22.04.1996 № 39-ФЗ «О рынке ценных бумаг». Прошлые результаты моделей не гарантируют "
-    "доходности в будущем; все инвестиционные решения принимаются пользователем самостоятельно."
+    "Информация, графики и расчёты носят исключительно справочно-образовательный характер "
+    "и не являются индивидуальной инвестиционной рекомендацией (ИИР) в смысле ст. 6.1-1 "
+    "Федерального закона от 22.04.1996 № 39-ФЗ «О рынке ценных бумаг». Все инвестиционные "
+    "решения принимаются пользователем самостоятельно на свой риск."
 )
 
 OUT = ROOT / "dashboard.html"
@@ -84,6 +83,8 @@ MINERVINI_JS = ROOT / "minervini.js"
 MINERVINI_CSS = ROOT / "minervini.css"
 ALMANAC_PUBLISH_JS = ROOT / "almanac-publish.js"
 ALMANAC_PUBLISH_CSS = ROOT / "almanac-publish.css"
+SITE_META_JS = ROOT / "site-meta.js"
+SITE_META_CSS = ROOT / "site-meta.css"
 SVG_LUPA_JS = ROOT / "svg-lupa.js"
 SVG_LUPA_CSS = ROOT / "svg-lupa.css"
 
@@ -3889,6 +3890,7 @@ def build() -> None:
     wy_css, wy_js = _inline_wyckoff_assets()
     mv_css, mv_js = _inline_pair(MINERVINI_CSS, MINERVINI_JS, "MINERVINI")
     ap_css, ap_js = _inline_pair(ALMANAC_PUBLISH_CSS, ALMANAC_PUBLISH_JS, "ALMANAC_PUBLISH")
+    sm_css, sm_js = _inline_pair(SITE_META_CSS, SITE_META_JS, "SITE_META")
     lupa_css, lupa_js = _inline_svg_lupa_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
@@ -3943,6 +3945,8 @@ def build() -> None:
         .replace("__MINERVINI_SCRIPT__", mv_js)
         .replace("__ALMANAC_PUBLISH_CSS__", ap_css)
         .replace("__ALMANAC_PUBLISH_SCRIPT__", ap_js)
+        .replace("__SITE_META_CSS__", sm_css)
+        .replace("__SITE_META_SCRIPT__", sm_js)
         .replace("__SVG_LUPA_CSS__", lupa_css)
         .replace("__SVG_LUPA_SCRIPT__", lupa_js)
     )
@@ -4990,6 +4994,7 @@ footer { padding: 8px 18px 28px; font-size: 11px; color: var(--muted); }
   margin-bottom: 6px;
 }
 .site-disclaimer p { margin: 0; }
+__SITE_META_CSS__
 @media (max-width: 720px) {
   .chart { height: 400px; }
   header.app { flex-direction: column; }
@@ -5018,7 +5023,7 @@ __SVG_LUPA_CSS__
 <header class="app">
   <div>
     <h1>Market Terminal · Millimeter Gann</h1>
-    <p class="note">Единый срез из <span class="mono">data/</span> и <span class="mono">reports/</span>. Свечи, КБД, P/S, дроби и альманах на одной миллиметровке.</p>
+    <p class="note">Справочно-образовательный срез рынка РФ: индексы, ОФЗ, акции и альманах на одной миллиметровке.</p>
   </div>
   <button type="button" id="themeToggle" title="Переключить тему">Миллиметровка Ганна</button>
 </header>
@@ -6385,7 +6390,7 @@ __SVG_LUPA_CSS__
 <footer id="foot">
   <div class="site-disclaimer" id="siteDisclaimer">
     <div class="site-disclaimer-k">Важное уведомление</div>
-    <p>Информация, графики и расчёты в терминале и выпусках Альманаха носят исключительно информационно-аналитический и образовательный характер и не являются индивидуальной инвестиционной рекомендацией (ИИР) в смысле ст. 6.1-1 Федерального закона от 22.04.1996 № 39-ФЗ «О рынке ценных бумаг». Прошлые результаты моделей не гарантируют доходности в будущем; все инвестиционные решения принимаются пользователем самостоятельно.</p>
+    <p>Информация, графики и расчёты носят исключительно справочно-образовательный характер и не являются индивидуальной инвестиционной рекомендацией (ИИР) в смысле ст. 6.1-1 Федерального закона от 22.04.1996 № 39-ФЗ «О рынке ценных бумаг». Все инвестиционные решения принимаются пользователем самостоятельно на свой риск.</p>
   </div>
 </footer>
 
@@ -6406,6 +6411,7 @@ __SVG_LUPA_CSS__
   <button type="button" id="mrDockFab" title="Открыть сводку LEI / ставка / КБД">Макро-Радар</button>
 </div>
 
+__SITE_META_SCRIPT__
 <script>
 const DATA = Object.assign({
   kpi: {},
@@ -14365,10 +14371,10 @@ function exportAlmanacMarkdown() {
   const c = plan.conditions || {};
   const month = (nsi.month || new Date().toISOString().slice(0, 7));
   const lines = [];
-  const legal = (DATA && DATA.disclaimer) || "Важное уведомление: Информация, графики и расчёты в терминале и выпусках Альманаха носят исключительно информационно-аналитический и образовательный характер и не являются индивидуальной инвестиционной рекомендацией (ИИР) в смысле ст. 6.1-1 Федерального закона от 22.04.1996 № 39-ФЗ «О рынке ценных бумаг». Прошлые результаты моделей не гарантируют доходности в будущем; все инвестиционные решения принимаются пользователем самостоятельно.";
-  lines.push(`# Альманах · выпуск ${month}`);
+  const legal = (window.SiteMeta && SiteMeta.legalExport()) || (DATA && DATA.disclaimer) || "Информация, графики и расчёты носят исключительно справочно-образовательный характер и не являются индивидуальной инвестиционной рекомендацией (ИИР) в смысле ст. 6.1-1 Федерального закона от 22.04.1996 № 39-ФЗ «О рынке ценных бумаг». Все инвестиционные решения принимаются пользователем самостоятельно на свой риск.";
+  lines.push(`# ${(window.SITE_META && SITE_META.name) || "Альманах"} · выпуск ${month}`);
   lines.push("");
-  lines.push(`> ${legal}`);
+  String(legal).split(/\n+/).filter(Boolean).forEach((para) => lines.push(`> ${para}`));
   lines.push("");
   lines.push(`Дата среза: ${pack.compare && pack.compare.asof ? pack.compare.asof : (DATA.built_at_label || "")}`);
   lines.push(`Выпуск №1 зафиксирован: ${pack.issue1_date || "2026-11-20"}`);
@@ -14509,7 +14515,7 @@ function exportAlmanacMarkdown() {
     lines.push(`- **${ev.date || ""}** [${ev.nsi_score >= 0 ? "+" : ""}${ev.nsi_score}] ${ev.short_label || ev.ticker || ""} — ${ev.thesis || ""}`);
   });
   lines.push("");
-  lines.push(`> ${(DATA && DATA.disclaimer) || "Важное уведомление: Информация, графики и расчёты в терминале и выпусках Альманаха носят исключительно информационно-аналитический и образовательный характер и не являются индивидуальной инвестиционной рекомендацией (ИИР) в смысле ст. 6.1-1 Федерального закона от 22.04.1996 № 39-ФЗ «О рынке ценных бумаг». Прошлые результаты моделей не гарантируют доходности в будущем; все инвестиционные решения принимаются пользователем самостоятельно."}`);
+  String((window.SiteMeta && SiteMeta.legalExport()) || (DATA && DATA.disclaimer) || "Информация, графики и расчёты носят исключительно справочно-образовательный характер и не являются индивидуальной инвестиционной рекомендацией (ИИР).").split(/\n+/).filter(Boolean).forEach((para) => lines.push(`> ${para}`));
   lines.push("");
   const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -14577,12 +14583,7 @@ if (location.hash.indexOf("#ps") === 0) {
 safeRun("paintNsiBadges", paintNsiBadges);
 safeRun("softRefreshStockDivFromIss", () => { softRefreshStockDivFromIss(); });
 if (location.hash.indexOf("#ps") === 0) safeRun("renderPsTable", renderPsTable);
-const footEl = document.getElementById("foot");
-if (footEl) {
-  const legal = (DATA && DATA.disclaimer) || "";
-  const body = legal.replace(/^Важное уведомление:\s*/i, "");
-  footEl.innerHTML = `<div class="site-disclaimer" id="siteDisclaimer"><div class="site-disclaimer-k">Важное уведомление</div><p>${body.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]))}</p></div>`;
-}
+if (window.SiteMeta && SiteMeta.paint) SiteMeta.paint();
 window.addEventListener("resize", () => {
   safeRun("resizeAllCharts", resizeAllCharts);
   const curveHost = document.getElementById("curveChart");
