@@ -1,0 +1,35 @@
+#apToast {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 80;
+  display: none;
+  background: #1c1915;
+  color: #fff;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+#apToast.is-on { display: block; }
+#apPreview {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(28, 25, 21, 0.35);
+  align-items: center;
+  justify-content: center;
+}
+#apPreview.is-on { display: flex; }
+#apPreview .ap-preview-card {
+  width: min(520px, 92vw);
+  background: var(--paper, #fff);
+  border: 1px solid var(--rule, #b89856);
+  padding: 12px;
+}
+#apPreview pre {
+  white-space: pre-wrap;
+  font: 13px/1.4 "JetBrains Mono", Consolas, monospace;
+  max-height: 50vh;
+  overflow: auto;
+}
+.mh-brief-tools { display: flex; justify-content: flex-end; margin: 0 0 8px; }

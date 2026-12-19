@@ -1,0 +1,6 @@
+.mv-cell { font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; white-space: nowrap; }
+.mv-cell.lead { color: #1b6b3a; font-weight: 700; }
+.mv-cell.trend { color: #8a5a12; font-weight: 600; }
+.mv-cell.weak, .mv-cell.na { color: var(--muted); }
+.mv-pivot { color: var(--muted); font-weight: 400; }
+#btnMinerviniLeaders.active { border-color: #1b6b3a; color: #1b6b3a; }

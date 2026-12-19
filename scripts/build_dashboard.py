@@ -80,6 +80,10 @@ DALIO_JS = ROOT / "dalio-matrix.js"
 DALIO_CSS = ROOT / "dalio-matrix.css"
 WYCKOFF_JS = ROOT / "wyckoff.js"
 WYCKOFF_CSS = ROOT / "wyckoff.css"
+MINERVINI_JS = ROOT / "minervini.js"
+MINERVINI_CSS = ROOT / "minervini.css"
+ALMANAC_PUBLISH_JS = ROOT / "almanac-publish.js"
+ALMANAC_PUBLISH_CSS = ROOT / "almanac-publish.css"
 SVG_LUPA_JS = ROOT / "svg-lupa.js"
 SVG_LUPA_CSS = ROOT / "svg-lupa.css"
 
@@ -3381,6 +3385,22 @@ def build_dalio_matrix_for_dashboard() -> dict:
         return {"ok": False, "note": f"build: {exc}"}
 
 
+def _inline_pair(css_path: Path, js_path: Path, tag: str) -> tuple[str, str]:
+    if not css_path.exists() or not js_path.exists():
+        print(f"{tag.lower()} unavailable: нет {css_path.name} / {js_path.name}")
+        return (
+            f"/* {tag}_CSS_BEGIN */\n/* missing */\n/* {tag}_CSS_END */",
+            f"<!-- {tag}_SCRIPT_BEGIN -->\n<!-- missing -->\n<!-- {tag}_SCRIPT_END -->",
+        )
+    css = css_path.read_text(encoding="utf-8")
+    js = js_path.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    return (
+        f"/* {tag}_CSS_BEGIN */\n{css}\n/* {tag}_CSS_END */",
+        f"<!-- {tag}_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- {tag}_SCRIPT_END -->",
+    )
+
+
 def _inline_wyckoff_assets() -> tuple[str, str]:
     if not WYCKOFF_CSS.exists() or not WYCKOFF_JS.exists():
         print("wyckoff unavailable: нет wyckoff.css / wyckoff.js")
@@ -3867,6 +3887,8 @@ def build() -> None:
     ci_css, ci_js = _inline_composite_assets()
     dm_css, dm_js = _inline_dalio_assets()
     wy_css, wy_js = _inline_wyckoff_assets()
+    mv_css, mv_js = _inline_pair(MINERVINI_CSS, MINERVINI_JS, "MINERVINI")
+    ap_css, ap_js = _inline_pair(ALMANAC_PUBLISH_CSS, ALMANAC_PUBLISH_JS, "ALMANAC_PUBLISH")
     lupa_css, lupa_js = _inline_svg_lupa_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
@@ -3917,6 +3939,10 @@ def build() -> None:
         .replace("__DALIO_SCRIPT__", dm_js)
         .replace("__WYCKOFF_CSS__", wy_css)
         .replace("__WYCKOFF_SCRIPT__", wy_js)
+        .replace("__MINERVINI_CSS__", mv_css)
+        .replace("__MINERVINI_SCRIPT__", mv_js)
+        .replace("__ALMANAC_PUBLISH_CSS__", ap_css)
+        .replace("__ALMANAC_PUBLISH_SCRIPT__", ap_js)
         .replace("__SVG_LUPA_CSS__", lupa_css)
         .replace("__SVG_LUPA_SCRIPT__", lupa_js)
     )
@@ -4979,6 +5005,8 @@ __MACRO_PULSE_CSS__
 __COMPOSITE_CSS__
 __DALIO_CSS__
 __WYCKOFF_CSS__
+__MINERVINI_CSS__
+__ALMANAC_PUBLISH_CSS__
 __SVG_LUPA_CSS__
 </style>
 </head>
@@ -5539,6 +5567,7 @@ __SVG_LUPA_CSS__
       <button type="button" data-radar-mode="div">Дивидендные ≥8%</button>
       <button type="button" data-radar-mode="sctr">SCTR ≥65</button>
       <button type="button" data-radar-mode="quality">Только надёжные (A/B)</button>
+      <button type="button" id="btnMinerviniLeaders">🏆 Только лидеры Минервини (≥6/8 или VCP)</button>
     </div>
     <p class="hint" id="stockRadarNote"></p>
     <div id="fbEquityHost" aria-label="Перекос толпы во фьючерсах на акции"></div>
@@ -5601,6 +5630,9 @@ __SVG_LUPA_CSS__
       <div class="almanac-actions">
         <span class="nsi-badge" id="almanacNsiBadge" title="">NSI —</span>
         <button type="button" id="almanacExportMd">Выгрузить выпуск журнала (.md)</button>
+        <button type="button" id="almanacPrintIssue">📰 Открыть выпуск журнала (Печать / PDF)</button>
+        <button type="button" id="almanacCopyIssue">📋 Скопировать текст</button>
+        <button type="button" id="almanacSocialPost">📱 Пост для соцсетей</button>
       </div>
     </div>
 
@@ -5762,6 +5794,9 @@ __SVG_LUPA_CSS__
       </div>
     </div>
 
+    <div class="mh-brief-tools">
+      <button type="button" id="mhSocialPost">📱 Пост для соцсетей</button>
+    </div>
     <div class="mh-briefing" id="mhBriefing" aria-label="Утренний брифинг">
       <article class="mh-brief-card" data-brief="regime">
         <div class="mh-brief-k">Режим рынка</div>
@@ -13270,6 +13305,7 @@ function bindPsFloor() {
 }
 
 let stockRadarMode = "all";
+let minerviniLeadersOnly = false;
 const STOCK_RADAR_WATCH_KEY = "stockRadarWatch";
 const STOCK_RADAR_DIV_MIN = 8;
 const STOCK_RADAR_SCTR_MIN = 65;
@@ -13586,6 +13622,7 @@ function renderPsTable() {
   const head = `<tr>
     <th title="Watchlist">★</th>
     <th>Эмитент</th><th>Тикер</th>
+    <th title="Trend Template 0/8–8/8 и VCP">Минервини (TT / VCP)</th>
     <th class="num">Див. %</th>
     <th>Фаза сектора</th>
     <th>SCTR</th>
@@ -13602,6 +13639,9 @@ function renderPsTable() {
     <th class="num">Vol spike</th><th class="num">RS IMOEX 20с</th><th>Окно</th>
   </tr>`;
 
+  if (window.Minervini && Minervini.scan) Minervini.scan(DATA);
+  const leadFilterBtn = document.getElementById("btnMinerviniLeaders");
+  if (leadFilterBtn) leadFilterBtn.classList.toggle("active", !!minerviniLeadersOnly);
   const body = rows.map((row) => {
     const raw = row.tickers || row.ticker || "";
     const openTicker = normalizeOpenTicker(raw);
@@ -13615,6 +13655,8 @@ function renderPsTable() {
     if (stockRadarMode === "div" && !(divYield != null && divYield >= STOCK_RADAR_DIV_MIN)) return "";
     if (stockRadarMode === "sctr" && !(sctrRow && sctrRow.sctr != null && sctrRow.sctr >= STOCK_RADAR_SCTR_MIN)) return "";
     if (stockRadarMode === "quality" && !(grade === "A" || grade === "B")) return "";
+    const mv = window.Minervini && Minervini.get ? Minervini.get(ticker) : null;
+    if (minerviniLeadersOnly && !(mv && mv.leader)) return "";
 
     const spike = row.volume_spike != null && row.volume_spike >= 1.8;
     const strong = row.rs_imoex_20 != null && row.rs_imoex_20 > 0;
@@ -13681,6 +13723,7 @@ function renderPsTable() {
       <td>${starBtn}</td>
       <td>${esc(row.issuer)}</td>
       <td>${tickerCell}</td>
+      <td>${(window.Minervini && Minervini.cellHtml) ? Minervini.cellHtml(ticker) : "—"}</td>
       <td class="num ${divCls}" title="${esc(divTitle)}">${divYield != null ? fmt(divYield, 2) : "—"}</td>
       <td><span class="${phaseCls}" title="${esc(sector || "")}">${esc(phaseRu)}</span></td>
       <td>${formatRadarSctr(sctrRow, sectorSctr)}</td>
@@ -13753,6 +13796,14 @@ function renderPsTable() {
       const btn = event.target.closest("[data-radar-mode]");
       if (!btn) return;
       stockRadarMode = btn.getAttribute("data-radar-mode") || "all";
+      renderPsTable();
+    });
+  }
+  const leadBtn = document.getElementById("btnMinerviniLeaders");
+  if (leadBtn && !leadBtn.dataset.wired) {
+    leadBtn.dataset.wired = "1";
+    leadBtn.addEventListener("click", () => {
+      minerviniLeadersOnly = !minerviniLeadersOnly;
       renderPsTable();
     });
   }
@@ -14563,6 +14614,8 @@ __MACRO_PULSE_SCRIPT__
 __COMPOSITE_SCRIPT__
 __DALIO_SCRIPT__
 __WYCKOFF_SCRIPT__
+__MINERVINI_SCRIPT__
+__ALMANAC_PUBLISH_SCRIPT__
 </body>
 </html>
 """
