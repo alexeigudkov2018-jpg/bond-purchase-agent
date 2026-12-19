@@ -5036,7 +5036,7 @@ __SVG_LUPA_CSS__
   <button type="button" data-tab="ps">4. P/S Скринер</button>
   <button type="button" data-tab="fractions">5. SR MOEX · Сектора</button>
   <button type="button" data-tab="almanac">6. Сводка Альманаха</button>
-  <button type="button" data-tab="larry">7. Индикаторы Ларри Уильямса</button>
+  <button type="button" data-tab="larry">7. Индикаторы по методике Ларри Уильямса</button>
   <button type="button" data-tab="bonds">8. Агент по облигациям</button>
   <button type="button" data-tab="rrg">9. RRG Multi-TF</button>
   <button type="button" data-tab="risk">10. Лестница рисков</button>
@@ -5697,7 +5697,7 @@ __SVG_LUPA_CSS__
     <div class="lw-head">
       <div>
         <div class="sec-title-row">
-          <h2>Индикаторы Ларри Уильямса</h2>
+          <h2>Индикаторы по методике Ларри Уильямса</h2>
           <button type="button" class="help-q" data-help="lwGuide" title="Как читать индикаторы" aria-expanded="false">?</button>
         </div>
         <p class="hint">Сканер + панели по тикеру + MOEX A/D по вселенной акций терминала.</p>
@@ -5796,7 +5796,7 @@ __SVG_LUPA_CSS__
     <div class="mh-home-head">
       <div>
         <h2>Макро-Радар · Главный дашборд</h2>
-        <p class="hint">Межрыночная матрица Мерфи, светофоры акций (Larry Williams) и облигаций, Risk Gauge и текстовый вывод. Данные из уже загруженного терминала (без новых запросов, пока не нажмёте «Обновить»).</p>
+        <p class="hint">Межрыночная матрица Мерфи, светофоры акций (по методике Ларри Уильямса) и облигаций, Risk Gauge и текстовый вывод. Данные из уже загруженного терминала (без новых запросов, пока не нажмёте «Обновить»).</p>
       </div>
       <div class="mh-actions">
         <button type="button" id="mhRefreshBtn">Обновить</button>
@@ -5927,7 +5927,7 @@ __SVG_LUPA_CSS__
 
     <div class="mh-grid-2">
       <div>
-        <div class="mh-section-title">Светофор по акциям · Larry Williams</div>
+        <div class="mh-section-title">Светофор по акциям (по методике Ларри Уильямса)</div>
         <div class="mh-table-wrap">
           <table>
             <thead>

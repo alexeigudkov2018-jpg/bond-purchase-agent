@@ -321,6 +321,42 @@
     return filtered.slice(0, 5);
   }
 
+  function stocksWord(n) {
+    const n10 = n % 10;
+    const n100 = n % 100;
+    if (n10 === 1 && n100 !== 11) return "акция";
+    if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return "акции";
+    return "акций";
+  }
+
+  function equityTrafficLine(rows) {
+    const buys = (rows || []).filter((r) => r && r.tone === "buy" && num(r.mfi) != null && num(r.mfi) < 20);
+    if (!buys.length) {
+      return "В текущих строках светофора нет акций в зоне сильной перепроданности (MFI < 20) с сигналом Купить.";
+    }
+    const above = buys.filter((r) => r.trendUp === true).map((r) => r.ticker);
+    const below = buys.filter((r) => r.trendUp === false).map((r) => r.ticker);
+    const unknown = buys.filter((r) => r.trendUp !== true && r.trendUp !== false).map((r) => r.ticker);
+    const parts = [
+      "В текущих строках светофора " + buys.length + " " + stocksWord(buys.length)
+        + " в зоне сильной перепроданности (MFI < 20) с сигналом Купить.",
+    ];
+    if (above.length) {
+      parts.push("Уже закрепились выше WillTrend: " + above.join(", ")
+        + " — более надёжный разворотный сигнал по тренду.");
+    } else {
+      parts.push("Ни одна из них пока не закрепилась выше WillTrend.");
+    }
+    if (below.length) {
+      parts.push("Ниже WillTrend остаются: " + below.join(", ")
+        + " — контртрендовый отскок, входить только от поддержек и без плеча.");
+    }
+    if (unknown.length) {
+      parts.push("Положение относительно WillTrend не определено: " + unknown.join(", ") + ".");
+    }
+    return parts.join(" ");
+  }
+
   function generateNarrative(ctx) {
     const matrix = (ctx && ctx.matrix) || buildMatrix();
     const equities = (ctx && ctx.equities) || collectEquitySignals();
@@ -354,14 +390,7 @@
       sellAll = Object.keys(LW.scanResults).filter((t) => LW.scanResults[t].tone === "sell").length;
     }
 
-    let equityLine;
-    if (buyAll > 5) {
-      equityLine = `На рынке акций локальная перепроданность (${buyAll} бумаг дают сигнал на покупку). Это возможность для входа.`;
-    } else if (sellAll > 5) {
-      equityLine = `На рынке акций признаки перегрева (${sellAll} бумаг дают сигнал на продажу). Рекомендуется фиксировать прибыль.`;
-    } else {
-      equityLine = "На рынке акций нет явных сигналов. Рекомендуется подождать.";
-    }
+    const equityLine = equityTrafficLine(equities);
 
     const richBonds = bonds.filter((b) => (b.ytm || 0) > 16 && (b.gSpread || 0) > 0);
     let bondLine;
@@ -777,13 +806,16 @@
       return;
     }
     box.dataset.tone = narrative.verdictTone || "mixed";
+    const escLine = (line) => String(line == null ? "" : line).replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[ch]));
     box.innerHTML = [
-      narrative.macroLine,
       narrative.equityLine,
+      narrative.macroLine,
       narrative.bondLine,
-      `<strong>${narrative.verdictLine}</strong>`,
+      `<strong>${escLine(narrative.verdictLine)}</strong>`,
     ]
-      .map((line) => `<p>${line}</p>`)
+      .map((line, idx) => `<p>${idx === 3 ? line : escLine(line)}</p>`)
       .join("");
   }
 
