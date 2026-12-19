@@ -578,7 +578,7 @@ def indicator_boom_bust(
     if len(basket) < 55:
         return {
             "id": "boom_bust",
-            "title": "Индекс Бум-Спада Ярдени",
+            "title": "Индекс Бум-Спада (по методу Ярдени)",
             "ok": False,
             "tone": "na",
             "value": None,
@@ -613,10 +613,10 @@ def indicator_boom_bust(
         action = "Охлаждение спроса: давление на сырьевой сектор — корзина слабее инфляции/SMA50."
     else:
         tone, zone = "neutral", "neutral"
-        action = "Смешанный сырьевой фон: нет чистого бума или спада — смотрите другие индикаторы Ярдени."
+        action = "Смешанный сырьевой фон по методу Ярдени: нет чистого бума или спада."
     return {
         "id": "boom_bust",
-        "title": "Индекс Бум-Спада Ярдени",
+        "title": "Индекс Бум-Спада (по методу Ярдени)",
         "ok": True,
         "tone": tone,
         "zone": zone,
@@ -679,7 +679,7 @@ def indicator_fed_model(
     if pe is None or pe <= 0 or kbd10 is None:
         return {
             "id": "fed_model",
-            "title": "Модель ФРС / Ярдени (E/P vs КБД 10Y)",
+            "title": "Модель ФРС (E/P vs КБД 10Y, по методу Ярдени)",
             "ok": False,
             "tone": "na",
             "value": None,
@@ -690,7 +690,7 @@ def indicator_fed_model(
     spread = ep - kbd10
     if spread > 3.5:
         tone, zone = "bull", "bull"
-        action = f"Акции дёшевы против ОФЗ (покупать акции) — спред E/P−КБД {spread:+.1f} п.п."
+        action = f"По модели акции относительно дешевле ОФЗ: спред E/P−КБД {spread:+.1f} п.п."
     elif spread >= 0:
         tone, zone = "neutral", "neutral"
         action = f"Паритет: спред E/P−КБД {spread:+.1f} п.п. (0…+3.5)."
@@ -700,7 +700,7 @@ def indicator_fed_model(
     ep_s, kbd_s, spread_s = ep_kbd_history(pe, imoex or [], kbd_series or [])
     return {
         "id": "fed_model",
-        "title": "Модель ФРС / Ярдени (E/P vs КБД 10Y)",
+        "title": "Модель ФРС (E/P vs КБД 10Y, по методу Ярдени)",
         "ok": True,
         "tone": tone,
         "zone": zone,
@@ -763,7 +763,7 @@ def indicator_money_fountain(
     if m2_yoy is None or cpi_yoy is None:
         return {
             "id": "money_fountain",
-            "title": "Денежный фонтан Ярдени (М2 − ИПЦ)",
+            "title": "Денежный фонтан (М2 − ИПЦ, по методу Ярдени)",
             "ok": False,
             "tone": "na",
             "value": None,
@@ -786,7 +786,7 @@ def indicator_money_fountain(
     bars = money_fountain_bars(m2_hist or [], cpi_hist or [])
     return {
         "id": "money_fountain",
-        "title": "Денежный фонтан Ярдени (М2 − ИПЦ)",
+        "title": "Денежный фонтан (М2 − ИПЦ, по методу Ярдени)",
         "ok": True,
         "tone": tone,
         "zone": zone,
@@ -804,7 +804,7 @@ def indicator_breadth(ratio: list[tuple[str, float]]) -> dict[str, Any]:
     if len(ratio) < 55:
         return {
             "id": "breadth",
-            "title": "Широта рынка Ярдени (MCXSM / MOEXBC)",
+            "title": "Широта рынка (MCXSM / MOEXBC, по методу Ярдени)",
             "ok": False,
             "tone": "na",
             "value": None,
@@ -834,7 +834,7 @@ def indicator_breadth(ratio: list[tuple[str, float]]) -> dict[str, Any]:
         action = "Широта без явного тренда — рынок не подтверждает ни широкого, ни узкого режима."
     return {
         "id": "breadth",
-        "title": "Широта рынка Ярдени (MCXSM / MOEXBC)",
+        "title": "Широта рынка (MCXSM / MOEXBC, по методу Ярдени)",
         "ok": True,
         "tone": tone,
         "zone": zone,
@@ -870,27 +870,27 @@ def summary_verdict(indicators: list[dict[str, Any]]) -> dict[str, Any]:
         }
     if bull >= 3:
         title, tone, text = (
-            f"{bull} из {n} бычьих — можно наращивать риск избирательно",
+            f"{bull} из {n} бычьих — конструктивный макро-фон",
             "bull",
-            "Большинство индикаторов Ярдени в бычьей зоне: ликвидность/ширина/оценка поддерживают покупки качественных идей.",
+            "Режим модели: конструктивный макро-фон — большинство индикаторов по методу Ярдени в бычьей зоне.",
         )
     elif bull == 2:
         title, tone, text = (
-            f"{bull} из {n} бычьих — избирательные покупки",
+            f"{bull} из {n} бычьих — смешанный макро-фон",
             "neutral",
-            "Смешанный фон Ярдени: берите только сильные сетапы, без широкого плеча.",
+            "Режим модели: смешанный макро-фон — исторически чаще рассматривались только сильные сетапы при ограниченном плече.",
         )
     elif bull <= 1 and bear >= 2:
         title, tone, text = (
-            f"{bull} из {n} бычьих — осторожность",
+            f"{bull} из {n} бычьих — защитный макро-фон",
             "bear",
-            "Ярдени скорее в защитном режиме: снижайте плечо, держите кэш/ОФЗ, фильтруйте покупки.",
+            "Режим модели: защитный макро-фон — исторически приоритет ОФЗ и жёсткая фильтрация акций",
         )
     else:
         title, tone, text = (
-            f"{bull} из {n} бычьих — нейтрально",
+            f"{bull} из {n} бычьих — нейтральный макро-фон",
             "neutral",
-            "Нет доминирующего сигнала Ярдени — опирайтесь на технику и другие радары терминала.",
+            "Режим модели: нейтральный макро-фон — доминирующего сигнала по методу Ярдени нет.",
         )
     return {"bullish": bull, "bearish": bear, "total": n, "title": title, "text": text, "tone": tone}
 

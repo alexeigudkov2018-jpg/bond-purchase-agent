@@ -117,7 +117,7 @@
     lines.push("2. Макро-диагностика");
     lines.push("Квадрант Далио: " + (m.q.id || "н/д") + " · " + (m.q.title || "") + ". Активы: " + ((m.q.assets || []).join(", ") || "н/д") + ".");
     lines.push("Поворот ликвидности Дракенмиллера: " + (m.druck.label || "н/д") + ".");
-    lines.push("Барометр Ярдени: " + (((m.yd.verdict || {}).title) || "н/д") + ". " + (((m.yd.verdict || {}).text) || ""));
+    lines.push("Барометр по методике Ярдени: " + (((m.yd.verdict || {}).title) || "н/д") + ". " + (((m.yd.verdict || {}).text) || ""));
     lines.push("Композитный индекс РФ: " + fmt(m.ci.value, 1) + "/100 · " + (m.ci.regime_label || "") + ".");
     lines.push("");
     lines.push("3. Внутренняя структура рынка");
@@ -160,7 +160,7 @@
       + "<h1>Сводка рынка РФ</h1><p>Дата среза: " + esc(asof() || "н/д") + "</p>"
       + legalFooterHtml()
       + "<h2>1. Итоги месяца</h2><p>IMOEX " + esc(fmt(m.kpi.imoex && m.kpi.imoex.value)) + " (" + esc(pct(m.kpi.imoex && m.kpi.imoex.day_pct)) + "), RGBI " + esc(fmt(m.kpi.rgbitr && m.kpi.rgbitr.value)) + ", КБД 10Y " + esc(fmt(m.kpi.ofz10 && m.kpi.ofz10.value)) + "%, RVI " + esc(fmt(m.kpi.rvi && m.kpi.rvi.value)) + ". USD/RUB " + esc(fmt(m.usd && m.usd.close)) + ", золото " + esc(fmt(m.gold && m.gold.close)) + ".</p><ul>" + news + "</ul>"
-      + "<h2>2. Макро-диагностика</h2><p>Матрица Далио: квадрант " + esc(m.q.id || "н/д") + " · " + esc(m.q.title || "") + ". Приоритетные активы: " + esc((m.q.assets || []).join(", ") || "н/д") + ". Поворот ликвидности Дракенмиллера: " + esc(m.druck.label || "н/д") + ". Барометр Ярдени: " + esc(((m.yd.verdict || {}).title) || "н/д") + ". Композитный индекс РФ: " + esc(fmt(m.ci.value, 1)) + "/100.</p>"
+      + "<h2>2. Макро-диагностика</h2><p>Матрица Далио: квадрант " + esc(m.q.id || "н/д") + " · " + esc(m.q.title || "") + ". Приоритетные активы: " + esc((m.q.assets || []).join(", ") || "н/д") + ". Поворот ликвидности Дракенмиллера: " + esc(m.druck.label || "н/д") + ". Барометр по методике Ярдени: " + esc(((m.yd.verdict || {}).title) || "н/д") + ". Композитный индекс РФ: " + esc(fmt(m.ci.value, 1)) + "/100.</p>"
       + "<h2>3. Внутренняя структура рынка</h2><p>" + esc((m.bpi.verdict && (m.bpi.verdict.title || m.bpi.verdict.now_do)) || "Ширина BPI — на вкладке индексов.") + "</p><ul>" + leaders + "</ul>"
       + "<h2>4. Окно возможностей</h2><p>Сезонные фавориты следующего месяца</p><ul>" + season + "</ul><p>Лучшие ОФЗ</p><ul>" + bonds + "</ul><p>Дивидендные акции</p><ul>" + divs + "</ul>"
       + "<h2>5. План действий · Табло 2026–2032</h2><p>" + esc(m.stage.title || m.plan.step || "н/д") + ". Взносы: ОФЗ " + esc(m.stage.ofz_pct != null ? m.stage.ofz_pct : "—") + "% / акции " + esc(m.stage.equity_pct != null ? m.stage.equity_pct : "—") + "%. Фокус: " + esc((m.stage.focus || []).join(", ") || "н/д") + ". " + esc(m.stage.rule || "") + "</p>"

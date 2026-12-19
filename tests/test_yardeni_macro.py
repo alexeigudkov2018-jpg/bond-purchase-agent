@@ -52,7 +52,19 @@ class YardeniThresholdTests(unittest.TestCase):
         v = yd.summary_verdict(inds)
         self.assertEqual(v["bullish"], 2)
         self.assertEqual(v["total"], 4)
-        self.assertIn("избирательные", v["title"])
+        self.assertIn("смешанный макро-фон", v["title"])
+        self.assertNotIn("избирательные", v["title"])
+        bear = yd.summary_verdict([
+            {"ok": True, "zone": "bear"},
+            {"ok": True, "zone": "bear"},
+            {"ok": True, "zone": "neutral"},
+            {"ok": True, "zone": "bull"},
+        ])
+        self.assertEqual(
+            bear["text"],
+            "Режим модели: защитный макро-фон — исторически приоритет ОФЗ и жёсткая фильтрация акций",
+        )
+        self.assertNotIn("снижайте", bear["text"])
 
     def test_rusfar_phrase_sign(self):
         from scripts import forts_basis as fb

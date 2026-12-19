@@ -5681,7 +5681,7 @@ __SVG_LUPA_CSS__
     <p class="hint" id="almanacSeasonHint">Сектора и акции с Win Rate ≥ 65% · StockCharts-стиль.</p>
     <div class="scroll"><table class="grid" id="almanacSeasonTable"></table></div>
 
-    <h3 class="almanac-sub">Макро-барометр Эдварда Ярдени (РФ)</h3>
+    <h3 class="almanac-sub">Макро-барометр по методике Эдварда Ярдени (РФ)</h3>
     <p class="hint">4 индикатора: Бум-Спад · E/P vs КБД · М2−ИПЦ · MCXSM/MOEXBC.</p>
     <div id="ydAlmanacHost" aria-label="Индикаторы Ярдени в Альманахе"></div>
 
@@ -5888,11 +5888,11 @@ __SVG_LUPA_CSS__
       </div>
     </div>
 
-    <div class="dm-panel" id="dalioMatrixHost" aria-label="Матрица режимов Рэя Далио">
+    <div class="dm-panel" id="dalioMatrixHost" aria-label="Матрица 4 макро-режимов (по методике Рэя Далио и С. Дракенмиллера)">
       <div class="dm-head">
         <div>
           <div class="sec-title-row">
-            <h3>Матрица 4 режимов Рэя Далио · Поворот ликвидности Дракенмиллера</h3>
+            <h3>Матрица 4 макро-режимов (по методике Рэя Далио и С. Дракенмиллера)</h3>
             <button type="button" class="help-q" data-help="dmGuide" title="Как читать матрицу Далио и сигнал Дракенмиллера" aria-expanded="false">?</button>
           </div>
           <p class="hint">Рост — кредитный импульс РФ и Бум-Спад Ярдени. Инфляция — breakeven ОФЗ-ПД−ОФЗ-ИН и ИПЦ г/г. Ликвидность — вторая производная М2−ИПЦ, КБД1Y−RUSFAR и композитного индекса.</p>
@@ -14392,7 +14392,7 @@ function exportAlmanacMarkdown() {
     const dm = DalioMatrix.markdownBlock();
     if (dm) lines.push(dm);
   } else {
-    lines.push("## Матрица режимов Рэя Далио и поворот ликвидности Дракенмиллера");
+    lines.push("## Матрица 4 макро-режимов (по методике Рэя Далио и С. Дракенмиллера)");
     lines.push("");
     lines.push("Нет модуля матрицы Далио.");
     lines.push("");
@@ -14495,7 +14495,7 @@ function exportAlmanacMarkdown() {
     const yd = YardeniMacro.markdownBlock();
     if (yd) lines.push(yd);
   } else {
-    lines.push("## Макро-барометр Эдварда Ярдени (РФ)");
+    lines.push("## Макро-барометр по методике Эдварда Ярдени (РФ)");
     lines.push("");
     lines.push("Нет модуля Ярдени.");
     lines.push("");
