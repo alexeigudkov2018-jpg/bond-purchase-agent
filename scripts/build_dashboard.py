@@ -78,6 +78,8 @@ MACRO_PULSE_JS = ROOT / "macro-pulse.js"
 MACRO_PULSE_CSS = ROOT / "macro-pulse.css"
 DALIO_JS = ROOT / "dalio-matrix.js"
 DALIO_CSS = ROOT / "dalio-matrix.css"
+WYCKOFF_JS = ROOT / "wyckoff.js"
+WYCKOFF_CSS = ROOT / "wyckoff.css"
 SVG_LUPA_JS = ROOT / "svg-lupa.js"
 SVG_LUPA_CSS = ROOT / "svg-lupa.css"
 
@@ -3379,6 +3381,24 @@ def build_dalio_matrix_for_dashboard() -> dict:
         return {"ok": False, "note": f"build: {exc}"}
 
 
+def _inline_wyckoff_assets() -> tuple[str, str]:
+    if not WYCKOFF_CSS.exists() or not WYCKOFF_JS.exists():
+        print("wyckoff unavailable: нет wyckoff.css / wyckoff.js")
+        return (
+            "/* WYCKOFF_CSS_BEGIN */\n/* missing */\n/* WYCKOFF_CSS_END */",
+            "<!-- WYCKOFF_SCRIPT_BEGIN -->\n<!-- missing -->\n<!-- WYCKOFF_SCRIPT_END -->",
+        )
+    css = WYCKOFF_CSS.read_text(encoding="utf-8")
+    js = WYCKOFF_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* WYCKOFF_CSS_BEGIN */\n{css}\n/* WYCKOFF_CSS_END */"
+    js_block = (
+        "<!-- WYCKOFF_SCRIPT_BEGIN -->\n<script>\n"
+        f"{js}\n</script>\n<!-- WYCKOFF_SCRIPT_END -->"
+    )
+    return css_block, js_block
+
+
 def _inline_dalio_assets() -> tuple[str, str]:
     if not DALIO_CSS.exists() or not DALIO_JS.exists():
         print("dalio unavailable: нет dalio-matrix.css / dalio-matrix.js")
@@ -3846,6 +3866,7 @@ def build() -> None:
     mp_css, mp_js = _inline_macro_pulse_assets()
     ci_css, ci_js = _inline_composite_assets()
     dm_css, dm_js = _inline_dalio_assets()
+    wy_css, wy_js = _inline_wyckoff_assets()
     lupa_css, lupa_js = _inline_svg_lupa_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
@@ -3894,6 +3915,8 @@ def build() -> None:
         .replace("__COMPOSITE_SCRIPT__", ci_js)
         .replace("__DALIO_CSS__", dm_css)
         .replace("__DALIO_SCRIPT__", dm_js)
+        .replace("__WYCKOFF_CSS__", wy_css)
+        .replace("__WYCKOFF_SCRIPT__", wy_js)
         .replace("__SVG_LUPA_CSS__", lupa_css)
         .replace("__SVG_LUPA_SCRIPT__", lupa_js)
     )
@@ -4534,7 +4557,7 @@ tr[data-open-ticker]:hover { filter: brightness(0.97); }
 /* Подвал шире своей рамки на padding 6px + border 1px, чтобы поле свечей совпало с основным графиком. */
 #chartWorkspace .chart-pane:not(.wrap) { margin-left: -7px; margin-right: -7px; width: calc(100% + 14px); box-sizing: border-box; }
 #optBox, #pctRBox, #rsiStochBox, #haBox, #rsxBox, #leiBox, #volRocBox,
-#orBox, #ptBox, #zcBox, #roBox, #cciBox, #madhBox { display: none; margin-top: 4px; border: 1px solid var(--rule); background: var(--card); padding: 4px 6px; }
+#orBox, #ptBox, #zcBox, #roBox, #cciBox, #madhBox, #wyckoffVolBox { display: none; margin-top: 4px; border: 1px solid var(--rule); background: var(--card); padding: 4px 6px; }
 #optBox .pct-head, #pctRBox .pct-head, #rsiStochBox .pct-head, #haBox .pct-head, #rsxBox .pct-head, #leiBox .pct-head, #volRocBox .pct-head, #madhBox .pct-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 #optBox .pct-head h3, #pctRBox .pct-head h3, #rsiStochBox .pct-head h3, #haBox .pct-head h3, #rsxBox .pct-head h3, #leiBox .pct-head h3, #volRocBox .pct-head h3, #madhBox .pct-head h3 { margin: 0; font-size: 13px; }
 #lower.is-empty { display: none !important; }
@@ -4955,6 +4978,7 @@ __YARDENI_CSS__
 __MACRO_PULSE_CSS__
 __COMPOSITE_CSS__
 __DALIO_CSS__
+__WYCKOFF_CSS__
 __SVG_LUPA_CSS__
 </style>
 </head>
@@ -5037,6 +5061,7 @@ __SVG_LUPA_CSS__
           <button type="button" data-strategy="kennedy" id="btnStratKennedy">🌊 Стратегия Кеннеди (Волны + Дончиан + RSI/%R)</button>
           <button type="button" data-strategy="hatrend" id="btnStratHaTrend">📈 Тренд без шума (Heikin-Ashi + Jurik RSX)</button>
           <button type="button" data-strategy="plummer" id="btnStratPlummer">🌀 Стратегия Тони Пламмера (Циклы, Вибрация и 3-фазный импульс)</button>
+          <button type="button" data-strategy="wyckoff" id="btnStratWyckoff">🏛 Стратегия Вайкоффа</button>
           <button type="button" data-strategy="trend" id="btnStratTrend">📊 Тренд и Диапазон</button>
           <button type="button" data-strategy="sentiment" id="btnStratSentiment">🧭 Сентимент и Макро</button>
           <button type="button" data-strategy="volume" id="btnStratVolume">🧊 Объёмы и Кластеры</button>
@@ -5078,6 +5103,12 @@ __SVG_LUPA_CSS__
             <div class="modes" id="modeRowPlummer">
               <button type="button" data-mode="plummer" id="btnPlummer">Канал вибрации Пламмера</button>
               <button type="button" data-mode="plummer618" id="btnPlummer618">Полоса ±0.618</button>
+            </div>
+          </div>
+          <div class="mode-block">
+            <div class="mode-label">Вайкофф</div>
+            <div class="modes" id="modeRowWyckoff">
+              <button type="button" data-mode="wyckoff" id="btnWyckoff">Фазы рынка + Spring / UTAD</button>
             </div>
           </div>
           <div class="mode-block">
@@ -5341,6 +5372,13 @@ __SVG_LUPA_CSS__
           <span class="meta">+100 / −100</span>
         </div>
         <div id="cciChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
+      </div>
+      <div id="wyckoffVolBox">
+        <div class="pct-head">
+          <h3>Подвал · Объём Вайкоффа (SMA 20)</h3>
+          <span class="meta" id="wyckoffVolHint">спрос / предложение</span>
+        </div>
+        <div id="wyckoffVolChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
       </div>
       <div id="strategyCard"></div>
       <div id="gann9Card" class="gann9-card"></div>
@@ -6796,7 +6834,8 @@ function paneCharts() {
   const leiCh = window.MacroRadar && MacroRadar.getLeiPaneChart ? MacroRadar.getLeiPaneChart() : null;
   const orCh = window.OnlineRecursion && OnlineRecursion.getPaneChart ? OnlineRecursion.getPaneChart() : null;
   const roCh = window.RangeOscillator && RangeOscillator.getPaneChart ? RangeOscillator.getPaneChart() : null;
-  return [priceChart, optChart, pctRChart, pctRChart20, volRocChart, rsiStochChart, rsxChart, haChart, madhChart, cciChart, leiCh, orCh, roCh].filter(Boolean);
+  const wyCh = window.Wyckoff && Wyckoff.getPaneChart ? Wyckoff.getPaneChart() : null;
+  return [priceChart, optChart, pctRChart, pctRChart20, volRocChart, rsiStochChart, rsxChart, haChart, madhChart, cciChart, leiCh, orCh, roCh, wyCh].filter(Boolean);
 }
 function paneSeriesOf(chart) {
   if (chart === priceChart) return priceSeries;
@@ -6810,6 +6849,9 @@ function paneSeriesOf(chart) {
   if (chart === madhChart) return madhLine;
   if (chart === haChart) return haCandleSeries;
   if (chart === cciChart) return cciLine;
+  if (window.Wyckoff && Wyckoff.getPaneChart && chart === Wyckoff.getPaneChart()) {
+    return Wyckoff.getPaneSeries ? Wyckoff.getPaneSeries() : null;
+  }
   if (window.MacroRadar && MacroRadar.getLeiPaneChart && chart === MacroRadar.getLeiPaneChart()) {
     return MacroRadar.getLeiPaneSeries ? MacroRadar.getLeiPaneSeries() : null;
   }
@@ -7099,6 +7141,7 @@ let donchOn = false;
 let pctROn = false;
 let pctRFastOn = true;
 let volRocOn = false;
+let wyckoffOn = false;
 let volRocPeriod = 12;
 let volSmaPeriod = 20;
 let volBuckets = 24;
@@ -7330,6 +7373,7 @@ const MODE_BADGES = [
   ["opt", () => optOn, "Put/Call"],
   ["pctr", () => pctROn, "%R"],
   ["volroc", () => volRocOn, "VP3D"],
+  ["wyckoff", () => wyckoffOn, "Вайкофф"],
   ["rsistoch", () => rsiStochOn, "RSI/Stoch"],
   ["lei", () => !!(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn()), "Макро LEI"],
   ["or", () => !!(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn()), "Online Recursion"],
@@ -7347,7 +7391,7 @@ function refreshActiveBadges() {
   ).join("");
 }
 function anyIndicatorOn() {
-  return kennedyOn || donchOn || pctROn || volRocOn || rsiStochOn || rsxOn || madhOn || haOn || hillOn || fairOn || plummerOn
+  return kennedyOn || donchOn || pctROn || volRocOn || wyckoffOn || rsiStochOn || rsxOn || madhOn || haOn || hillOn || fairOn || plummerOn
     || !!(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn())
     || !!(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn())
     || !!(window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn())
@@ -8438,6 +8482,18 @@ document.getElementById("btnVolRoc").addEventListener("click", () => {
   document.getElementById("btnVolRoc").classList.toggle("active", volRocOn);
   if (currentTicker) showTicker(currentTicker);
 });
+const btnWyckoff = document.getElementById("btnWyckoff");
+if (btnWyckoff) btnWyckoff.addEventListener("click", () => {
+  wyckoffOn = !wyckoffOn;
+  if (window.Wyckoff && Wyckoff.setOn) Wyckoff.setOn(wyckoffOn);
+  btnWyckoff.classList.toggle("active", wyckoffOn);
+  if (wyckoffOn) activeStrategy = "wyckoff";
+  else if (activeStrategy === "wyckoff") activeStrategy = "";
+  document.querySelectorAll("#strategyBar button[data-strategy]").forEach((el) => {
+    el.classList.toggle("active", el.getAttribute("data-strategy") === activeStrategy);
+  });
+  if (currentTicker) showTicker(currentTicker);
+});
 function readVolRocInputs() {
   const rocEl = document.getElementById("volRocPeriod");
   const smaEl = document.getElementById("volSmaPeriod");
@@ -8569,6 +8625,8 @@ function clearAllIndicators() {
   pctROn = false;
   pctRFastOn = true;
   volRocOn = false;
+  wyckoffOn = false;
+  if (window.Wyckoff && Wyckoff.setOn) Wyckoff.setOn(false);
   rsiStochOn = false;
   rsxOn = false;
   madhOn = false;
@@ -8591,7 +8649,7 @@ function clearAllIndicators() {
   document.querySelectorAll("#strategyBar button[data-strategy]").forEach((el) => el.classList.remove("active"));
   const card = document.getElementById("strategyCard");
   if (card) { card.classList.remove("is-on"); card.innerHTML = ""; }
-  ["btnKennedy","btnDonch","btnPctR","btnVolRoc","btnRsiStoch","btnRsx","btnMadh","btnHa","btnHill","btnFair","btnPlummer","btnPlummer618","btnGann9","btnGann18","btnGannSwing","btnGannFan","btnGannBox","btnBoroden","btnBorodenEma","btnCci","btnElliott","btnOpt","btnLeiBasement","btnMacroLei","btnOnlineRecursion","btnPhaseTrail","btnZoneClusters","btnRangeOsc"].forEach((id) => {
+  ["btnKennedy","btnDonch","btnPctR","btnVolRoc","btnWyckoff","btnRsiStoch","btnRsx","btnMadh","btnHa","btnHill","btnFair","btnPlummer","btnPlummer618","btnGann9","btnGann18","btnGannSwing","btnGannFan","btnGannBox","btnBoroden","btnBorodenEma","btnCci","btnElliott","btnOpt","btnLeiBasement","btnMacroLei","btnOnlineRecursion","btnPhaseTrail","btnZoneClusters","btnRangeOsc"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.remove("active");
   });
@@ -8599,7 +8657,7 @@ function clearAllIndicators() {
   clearTrackedPriceLines();
   clearIndicatorOverlays();
   try { if (typeof priceSeries.setMarkers === "function") priceSeries.setMarkers([]); } catch (e) {}
-  [optBox, pctRBox, volRocBox, rsiStochBox, rsxBox, madhBox, haBox, document.getElementById("cciBox"), document.getElementById("leiBox"), document.getElementById("orBox"), document.getElementById("ptBox"), document.getElementById("zcBox"), document.getElementById("roBox")].forEach((box) => { if (box) box.style.display = "none"; });
+  [optBox, pctRBox, volRocBox, rsiStochBox, rsxBox, madhBox, haBox, document.getElementById("cciBox"), document.getElementById("leiBox"), document.getElementById("orBox"), document.getElementById("ptBox"), document.getElementById("zcBox"), document.getElementById("roBox"), document.getElementById("wyckoffVolBox")].forEach((box) => { if (box) box.style.display = "none"; });
   ["btnMacroLei", "btnLeiBasement"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.remove("active");
@@ -9188,6 +9246,7 @@ function syncBasementVisibility() {
     ["cciBox", () => !!cciOn],
     ["optBox", () => !!optOn && optionsBookLabel(currentTicker).hasBook],
     ["volRocBox", () => !!volRocOn],
+    ["wyckoffVolBox", () => !!wyckoffOn],
     ["leiBox", () => !!(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn())],
     ["orBox", () => !!(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn())],
     ["ptBox", () => !!(window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn())],
@@ -11276,6 +11335,12 @@ function buildTradePlan(bars) {
       signs: ["LEI не спорит с направлением цены.", "Если книга опционов есть, Put/Call не перегрет против сделки.", "Цена держит ближайший свинг."],
       avoid: "Не строить сделку на пустой опционной панели.",
     },
+    wyckoff: {
+      title: "Стратегия Вайкоффа",
+      idea: "Вайкофф читает рынок через спрос, предложение и объём: накопление, рост, распределение и падение.",
+      signs: ["Диапазон и фаза подписаны.", "Spring или UTAD видны на объёме.", "SOS или SOW закрепились за границей."],
+      avoid: "Не входить только из-за прокола границы без возврата закрытия.",
+    },
     volume: {
       title: "Объёмы и Кластеры",
       idea: "POC — цена, где прошло больше всего объёма. Полки кластеров — соседние зоны принятия цены. Вход имеет смысл от POC или сильной полки, цель — следующая полка.",
@@ -11283,7 +11348,7 @@ function buildTradePlan(bars) {
       avoid: "Не догонять цену в пустоте между полками.",
     },
   };
-  const note = notes[activeStrategy];
+  let note = notes[activeStrategy];
   if (!note) return null;
   let entry = price;
   let entryText = "Вход по текущей цене после подтверждения сигнала.";
@@ -11422,6 +11487,16 @@ function buildTradePlan(bars) {
       ? "Вход только когда Макро LEI и Put/Call смотрят в одну сторону."
       : "Для этой бумаги опционной книги нет. Ориентир — Макро LEI и удержание ближайшего свинга.";
     stop = lastSwing ? lastSwing.price : stop;
+  } else if (activeStrategy === "wyckoff") {
+    const wy = window.Wyckoff && Wyckoff.tradePlan ? Wyckoff.tradePlan(bars) : null;
+    if (wy) {
+      entry = wy.entry;
+      entryText = wy.entryText;
+      stop = wy.stop;
+      t1 = wy.t1;
+      t2 = wy.t2;
+      if (wy.note) note = wy.note;
+    }
   } else if (activeStrategy === "volume") {
     const meta = window.VolTerrain && VolTerrain.getMeta && VolTerrain.getMeta();
     const profile = window.VolTerrain && VolTerrain.getProfile && VolTerrain.getProfile();
@@ -11451,7 +11526,9 @@ function buildTradePlan(bars) {
       entryText = "Вход от сильной полки кластера, без погони между полками.";
     }
   }
-  return sanitizeTradePlan({ note, entry, entryText, stop, t1, t2, price }, bars);
+  const rawPlan = { note, entry, entryText, stop, t1, t2, price };
+  if (activeStrategy === "wyckoff") return rawPlan;
+  return sanitizeTradePlan(rawPlan, bars);
 }
 function sanitizeTradePlan(plan, bars) {
   const price = plan.price;
@@ -11510,11 +11587,14 @@ function renderStrategyCard(bars) {
   if (!plan) return;
   const risk = plan.price > 0 && plan.stop > 0 ? Math.abs(plan.price - plan.stop) / plan.price * 100 : null;
   card.classList.add("is-on");
-  card.innerHTML = "<h3>Торговый план по активной стратегии · " + esc(plan.note.title) + " · " + esc(currentTicker) + "</h3>"
+  const planTitle = activeStrategy === "wyckoff"
+    ? "Торговый план по стратегии Вайкоффа · " + esc(currentTicker)
+    : "Торговый план по активной стратегии · " + esc(plan.note.title) + " · " + esc(currentTicker);
+  card.innerHTML = "<h3>" + planTitle + "</h3>"
     + "<div class=\"plan-grid\">"
     + "<div class=\"plan-block\"><h4>🟢 Точка и условие входа</h4><span class=\"plan-price\">" + fmt(plan.entry, 2) + " ₽</span><p>" + esc(plan.entryText) + "</p></div>"
     + "<div class=\"plan-block\"><h4>🛑 Защитный стоп-лосс</h4><span class=\"plan-price\">" + fmt(plan.stop, 2) + " ₽</span><p>Риск от текущей цены: " + (risk == null ? "—" : risk.toFixed(2).replace(".", ",") + "%") + "</p></div>"
-    + "<div class=\"plan-block\"><h4>🎯 Цели движения</h4><span class=\"plan-price\">Цель 1 · " + fmt(plan.t1, 2) + " ₽</span><p>Потенциал " + favorablePct(plan.t1, plan.price, plan.stop) + "</p><span class=\"plan-price\">Цель 2 · " + fmt(plan.t2, 2) + " ₽</span><p>Потенциал " + favorablePct(plan.t2, plan.price, plan.stop) + "</p></div>"
+    + "<div class=\"plan-block\"><h4>🎯 Цели движения</h4><span class=\"plan-price\">Цель 1 · " + fmt(plan.t1, 2) + " ₽</span><p>Потенциал " + (activeStrategy === "wyckoff" ? favorablePct(plan.t1, plan.price, plan.price - 1) : favorablePct(plan.t1, plan.price, plan.stop)) + "</p><span class=\"plan-price\">Цель 2 · " + fmt(plan.t2, 2) + " ₽</span><p>Потенциал " + (activeStrategy === "wyckoff" ? favorablePct(plan.t2, plan.price, plan.price - 1) : favorablePct(plan.t2, plan.price, plan.stop)) + "</p></div>"
     + "<div class=\"plan-block plan-note\"><h4>📖 Подробное объяснение стратегии</h4><p>" + esc(plan.note.idea) + "</p><p><strong>Три признака на графике</strong></p><ul>"
     + plan.note.signs.map((s) => "<li>" + esc(s) + "</li>").join("")
     + "</ul><p><strong>Чего не делать.</strong> " + esc(plan.note.avoid) + "</p></div>"
@@ -11566,6 +11646,9 @@ function applyStrategy(name) {
     kennedyOn = true; haOn = true; rsxOn = true;
   } else if (name === "plummer") {
     plummerOn = true; rsiStochOn = true;
+  } else if (name === "wyckoff") {
+    wyckoffOn = true;
+    if (window.Wyckoff && Wyckoff.setOn) Wyckoff.setOn(true);
   } else if (name === "trend") {
     donchOn = true; hillOn = true; madhOn = true;
     if (window.RangeOscillator && RangeOscillator.setOn) RangeOscillator.setOn(true);
@@ -11597,6 +11680,7 @@ function applyStrategy(name) {
   setFlagButton("btnRsx", rsxOn);
   setFlagButton("btnMadh", madhOn);
   setFlagButton("btnVolRoc", volRocOn);
+  setFlagButton("btnWyckoff", wyckoffOn);
   setFlagButton("btnHa", haOn);
   setFlagButton("btnLeiBasement", name === "sentiment");
   setFlagButton("btnOnlineRecursion", false);
@@ -12222,6 +12306,20 @@ function showTicker(ticker) {
     });
   }
   markers = applyPlummer(bars, markers);
+  if (window.Wyckoff && Wyckoff.apply) {
+    if (Wyckoff.bindHost) {
+      Wyckoff.bindHost({
+        priceChart: () => priceChart,
+        priceSeries: () => priceSeries,
+        chartBase: chartBase,
+        basementHeight: basementPaneHeight,
+        bindRangeSync: bindRangeSync,
+        bindCrosshairSync: bindCrosshairSync,
+      });
+    }
+    if (Wyckoff.setOn) Wyckoff.setOn(wyckoffOn);
+    markers = Wyckoff.apply(bars, markers);
+  }
   applyOptPanel(bars);
   applyPctRPanel(bars);
   applyVolRocPanel(bars);
@@ -14464,6 +14562,7 @@ __YARDENI_SCRIPT__
 __MACRO_PULSE_SCRIPT__
 __COMPOSITE_SCRIPT__
 __DALIO_SCRIPT__
+__WYCKOFF_SCRIPT__
 </body>
 </html>
 """

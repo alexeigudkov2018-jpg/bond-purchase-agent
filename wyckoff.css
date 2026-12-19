@@ -1,0 +1,11 @@
+/* Подвал объёма стратегии Вайкоффа */
+#wyckoffVolBox { display: none; margin-top: 4px; border: 1px solid var(--rule); background: var(--card); padding: 4px 6px; }
+#wyckoffVolBox .pct-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+#wyckoffVolBox .pct-head h3 { margin: 0; font-size: 13px; }
+#wyckoffVolChart { position: relative; }
+#tab-macro .mh-fx-note {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--muted);
+}

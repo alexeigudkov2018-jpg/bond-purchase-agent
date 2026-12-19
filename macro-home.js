@@ -706,11 +706,17 @@
       .map((c) => {
         const chg = c.chgPct == null ? "—" : pct(c.chgPct);
         const lvl = c.last == null ? "—" : fmt(c.last, c.id === "ofz10" ? 2 : 2);
+        let fxNote = "";
+        if ((c.id === "usd" || c.id === "cny") && c.chgPct != null) {
+          if (c.chgPct > 0) fxNote = `<div class="mh-fx-note">Давление на ЦБ · Плюс экспортёрам</div>`;
+          else if (c.chgPct < 0) fxNote = `<div class="mh-fx-note">Поддержка ЦБ и ОФЗ · Минус экспортёрам</div>`;
+        }
         return `<div class="mh-cell mh-${c.dir}${c.stress ? " mh-stress" : ""}" data-id="${c.id}">
           <div class="mh-cell-top"><span class="mh-emoji">${c.emoji}</span><span class="mh-name">${c.name}</span></div>
           <div class="mh-sub">${c.sub}</div>
           <div class="mh-state">${c.stateLabel}</div>
           <div class="mh-meta"><span>${lvl}</span><span>${chg}</span></div>
+          ${fxNote}
         </div>`;
       })
       .join("");
