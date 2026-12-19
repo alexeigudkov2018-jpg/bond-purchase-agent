@@ -187,6 +187,12 @@
 }
 #tab-macro .mh-cell.mh-up { border-color: rgba(27, 107, 58, 0.55); }
 #tab-macro .mh-cell.mh-down { border-color: rgba(166, 38, 38, 0.55); }
+#tab-macro .mh-cell.mh-up .mh-state { color: #1b6b3a; }
+#tab-macro .mh-cell.mh-down .mh-state { color: #a62626; }
+#tab-macro .mh-cell.mh-stress.mh-down { border-color: rgba(184, 92, 0, 0.75); }
+#tab-macro .mh-cell.mh-stress.mh-down .mh-state { color: #b85c00; }
+#tab-macro .mh-cell.mh-stress.mh-up { border-color: rgba(27, 107, 58, 0.7); }
+#tab-macro .mh-cell.mh-stress.mh-up .mh-state { color: #1b6b3a; }
 #tab-macro .mh-cell-top {
   display: flex;
   gap: 6px;

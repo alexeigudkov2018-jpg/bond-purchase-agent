@@ -2526,6 +2526,11 @@ def build_macro_radar_payload(
             "latest": [p for p in latest_points if p["ytm"] is not None],
             "slope": slope,
             "historySize": len(curve_hist),
+            "history": {
+                stamp: {"t_10y": vals["t_10y"]}
+                for stamp, vals in sorted(curve_hist.items())[-40:]
+                if vals.get("t_10y") is not None
+            },
         },
         "rgbi": rgbi,
         "imoex": imoex,
@@ -4257,6 +4262,15 @@ a[href*="tradingview.com"] { display: none !important; }
   display: block;
   pointer-events: none;
 }
+.hill-band-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  display: block;
+  pointer-events: none;
+}
 .chart-workspace.mode-draw .draw-overlay,
 .chart-workspace.mode-move .draw-overlay,
 .ps-draw-workspace.mode-draw .draw-overlay,
@@ -4285,6 +4299,25 @@ a[href*="tradingview.com"] { display: none !important; }
   gap: 8px;
 }
 .sec-title-row h2 { margin: 0; }
+.png-btn {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  padding: 3px 8px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.tf-toggle { display: inline-flex; gap: 4px; margin: 6px 0 4px; }
+.tf-toggle button {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  padding: 3px 8px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  cursor: pointer;
+}
+.tf-toggle button.active { background: var(--ink); color: var(--paper); }
 .help-q {
   flex: 0 0 auto;
   width: 22px;
@@ -4912,7 +4945,11 @@ __SVG_LUPA_CSS__
         <div class="chart-head">
           <div>
             <h2>Свечи, уровни и индикаторы · <span id="chartTickerLabel">—</span></h2>
-            <p class="hint">Полные дневные свечи (~1 год, ISS). Флажки, новостной индикатор и лента — из ручного <span class="mono">radar_events.csv</span> (отчёты <span class="mono">radar/reports/</span>), не из автообновления котировок.</p>
+            <div class="tf-toggle" id="candleTfToggle" role="group" aria-label="Таймфрейм свечей">
+              <button type="button" data-tf="D1" class="active">D1 · День</button>
+              <button type="button" data-tf="W1">W1 · Неделя</button>
+            </div>
+            <p class="hint" id="candleTfHint">Полные дневные свечи (~1 год, ISS). Флажки, новостной индикатор и лента — из ручного <span class="mono">radar_events.csv</span> (отчёты <span class="mono">radar/reports/</span>), не из автообновления котировок.</p>
             <div class="chart-head-meta">
               <div class="head-badge" id="badgeLastCandle"><span class="k">Последняя свеча</span><span class="v" id="badgeLastCandleVal">—</span></div>
               <div class="head-badge" id="badgeBuiltAt"><span class="k">Данные обновлены</span><span class="v" id="badgeBuiltAtVal">—</span></div>
@@ -4934,6 +4971,7 @@ __SVG_LUPA_CSS__
             <button type="button" id="btnMacroLei" class="fs-btn" title="Показать Российский LEI на нижнем графике">LEI</button>
             <button type="button" id="btnClearDraw" class="fs-btn" title="Удалить линии рисования">✕ Линии</button>
             <button type="button" class="help-q" data-help="drawHelpPanel" title="Как рисовать" aria-expanded="false">?</button>
+            <button type="button" class="png-btn" data-png="chartWorkspace" data-png-name="candles">📷 PNG</button>
             <button type="button" id="btnFullscreen" class="fs-btn" title="Развернуть график">⛶ На весь экран</button>
           </div>
         </div>
@@ -5000,7 +5038,7 @@ __SVG_LUPA_CSS__
             <div class="mode-label">Тренд и диапазон</div>
             <div class="modes" id="modeRowTrend">
               <button type="button" data-mode="donch" id="btnDonch">Donchian 20 + Поглощения</button>
-              <button type="button" data-mode="hill" id="btnHill">5 vs 200 (Arthur Hill)</button>
+              <button type="button" data-mode="hill" id="btnHill">S vs 200 (Arthur Hill)</button>
               <button type="button" data-mode="fair" id="btnFair">Средний High/Low</button>
               <button type="button" data-mode="or" id="btnOnlineRecursion">Подвал: Online Recursion</button>
               <button type="button" data-mode="ro" id="btnRangeOsc">Подвал: Range Osc</button>
@@ -5040,12 +5078,13 @@ __SVG_LUPA_CSS__
         <aside class="study-ind-dock" id="studyIndDock" aria-label="Индикаторы образца">
           <h4>Индикаторы</h4>
           <label><input type="checkbox" data-study-ind="donch" /> DC 20 · Donchian</label>
-          <label><input type="checkbox" data-study-ind="hill" /> 5 vs 200 close SMA</label>
+          <label><input type="checkbox" data-study-ind="hill" /> S vs 200 close SMA</label>
           <label><input type="checkbox" data-study-ind="fair" /> Средний High / Low (накопл.)</label>
           <p class="meta" style="margin:8px 0 0;font-size:11px;color:#666">Kennedy Ch 3 3 5 в коде — это MA+HA Trend, не каналы с образца; не включаем.</p>
         </aside>
         <div class="wrap chart-pane">
           <div class="chart" id="price"></div>
+          <canvas id="hillBandOverlay" class="hill-band-overlay" aria-hidden="true"></canvas>
           <canvas id="drawOverlay" class="draw-overlay" aria-hidden="true"></canvas>
           <div class="study-scale-labels" id="studyScaleLabels">
             <div class="row" id="studyLastLbl">Last —</div>
@@ -5404,7 +5443,7 @@ __SVG_LUPA_CSS__
   </div>
   <div class="board">
     <h2>Накопленный P/S IMOEX</h2>
-    <p class="hint">Ряд из <span class="mono">almanac_ps_history.md</span>.</p>
+    <p class="hint">Ряд из <span class="mono">almanac_ps_history.md</span>. <button type="button" class="png-btn" data-png="psChart" data-png-name="ps-imoex">📷 PNG</button></p>
     <div class="chart small" id="psChart"></div>
   </div>
   <div class="board" id="stockRadarBoard">
@@ -5426,7 +5465,7 @@ __SVG_LUPA_CSS__
 
 <section class="panel" id="tab-fractions">
   <div class="board" id="sectorRotationBoard">
-    <h2>SR MOEX · Сектора</h2>
+    <h2>SR MOEX · Сектора <button type="button" class="png-btn" data-png="sectorRotationBoard" data-png-name="sr-moex">📷 PNG</button></h2>
     <p class="hint">Единый вердикт ротации + одна таблица секторов. Режим по умолчанию — SR MOEX v1.0 (Pine, 10 секторов); Стовалл — 9 отраслей. Клик по тикеру лидеров → вкладка P/S (Радар акций). Клик по строке сектора → сезонность ниже.</p>
     <div class="rot-verdict" id="rotationVerdict"></div>
     <div id="sectorRotationCycle" class="stovall-cycle"></div>
@@ -5679,12 +5718,24 @@ __SVG_LUPA_CSS__
     <div class="ci-panel" id="compositeIndexHost" aria-label="Авторский Композитный Индекс РФ">
       <div class="ci-head">
         <div>
-          <h3>Авторский Композитный Индекс РФ (0–100) vs IMOEX</h3>
+          <div class="sec-title-row">
+            <h3>Авторский Композитный Индекс РФ (0–100) vs IMOEX</h3>
+            <button type="button" class="help-q" data-help="ciGuide" title="Как читать композитный индекс" aria-expanded="false">?</button>
+            <button type="button" class="png-btn" data-png="ciChart" data-png-name="composite-imoex">📷 PNG</button>
+          </div>
           <p class="hint">Одна опережающая кривая из ликвидности, оценки, ширины рынка, сырья и фандинга. Зоны: выше 65 — бычий макро-режим, 35–65 — нейтральный, ниже 35 — защитный. Не совет.</p>
         </div>
         <div class="ci-actions">
           <button type="button" id="ciWeightsBtn">⚙ Настроить веса</button>
         </div>
+      </div>
+      <div class="help-panel" id="ciGuide" hidden>
+        <h3>Как читать Авторский Композитный Индекс РФ</h3>
+        <ul>
+          <li><strong>Суть:</strong> сводит 5 контуров (ставки и М2, модель Ярдени E/P vs ОФЗ, ширину BPI, рублёвое сырьё и фандинг/NSI) в шкалу 0–100.</li>
+          <li><strong>Зоны:</strong> выше 65 — зелёная, бычий режим, фокус на акциях; 35–65 — жёлтая, нейтральный баланс; ниже 35 — красная, защитный режим, приоритет ОФЗ / Ступень 0 альманаха.</li>
+          <li><strong>Ранние сигналы:</strong> пересечение синей линией индекса своей скользящей SMA(20) снизу вверх и синие точки дивергенции (минимум IMOEX при развороте композита вверх) — сигнал начинать осторожный набор акций до общего разворота.</li>
+        </ul>
       </div>
       <div class="ci-kpis" id="ciKpis"></div>
       <p class="hint" id="ciAction">—</p>
@@ -6155,6 +6206,7 @@ __SVG_LUPA_CSS__
           </div>
         </div>
         <div class="ba-chart-ranges" id="baChartRanges">
+          <button type="button" class="png-btn" data-png="baChart" data-png-name="bond-chart">📷 PNG</button>
           <button type="button" data-ba-range="6m">6м</button>
           <button type="button" data-ba-range="1y" class="active">1г</button>
           <button type="button" data-ba-range="3y">3г</button>
@@ -6488,6 +6540,96 @@ document.getElementById("tabs").addEventListener("click", (event) => {
       if (window.MacroRadar) MacroRadar.renderAll({ refresh: false });
     });
   }
+  if (id === "ps") safeRun("renderPsTable:tab", renderPsTable);
+  if (id === "fractions") safeRun("renderFractions:tab", renderFractions);
+  if (id === "almanac") safeRun("renderDiff:tab", renderDiff);
+  if (id === "indices") {
+    requestAnimationFrame(() => {
+      if (window.IndicesStocks && IndicesStocks.mount) IndicesStocks.mount();
+      if (window.BullishPercent && BullishPercent.mount) BullishPercent.mount();
+    });
+  }
+});
+
+document.getElementById("candleTfToggle") && document.getElementById("candleTfToggle").addEventListener("click", (event) => {
+  const btn = event.target.closest("button[data-tf]");
+  if (!btn) return;
+  candleTf = btn.getAttribute("data-tf") === "W1" ? "W1" : "D1";
+  document.querySelectorAll("#candleTfToggle button").forEach((el) => el.classList.toggle("active", el === btn));
+  const hint = document.getElementById("candleTfHint");
+  if (hint) {
+    hint.textContent = candleTf === "W1"
+      ? "Недельные свечи: дневные бары собраны в недели (~52 недели за год). Стратегии пересчитаны по недельному ряду."
+      : "Полные дневные свечи (~1 год, ISS). Флажки, новостной индикатор и лента — из ручного radar_events.csv.";
+  }
+  if (currentTicker) showTicker(currentTicker);
+});
+
+function downloadDataUrl(url, name) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+function saveHostPng(hostId, filename) {
+  const host = document.getElementById(hostId);
+  if (!host) return;
+  try { paintHillBand(); } catch (e) {}
+  const canvases = Array.from(host.querySelectorAll("canvas")).filter((c) => c.width > 0 && c.height > 0 && c.offsetParent !== null);
+  if (canvases.length) {
+    const rect = host.getBoundingClientRect();
+    const scale = window.devicePixelRatio || 1;
+    const out = document.createElement("canvas");
+    out.width = Math.max(1, Math.round(rect.width * scale));
+    out.height = Math.max(1, Math.round(rect.height * scale));
+    const ctx = out.getContext("2d");
+    ctx.fillStyle = "#FCF8E3";
+    ctx.fillRect(0, 0, out.width, out.height);
+    canvases.forEach((canvas) => {
+      const box = canvas.getBoundingClientRect();
+      ctx.drawImage(
+        canvas,
+        Math.round((box.left - rect.left) * scale),
+        Math.round((box.top - rect.top) * scale),
+        Math.round(box.width * scale),
+        Math.round(box.height * scale)
+      );
+    });
+    downloadDataUrl(out.toDataURL("image/png"), filename + ".png");
+    return;
+  }
+  const svg = host.tagName && host.tagName.toLowerCase() === "svg" ? host : host.querySelector("svg");
+  if (!svg) return;
+  const clone = svg.cloneNode(true);
+  clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  const box = svg.getBoundingClientRect();
+  clone.setAttribute("width", String(Math.max(1, Math.round(box.width || svg.clientWidth || 900))));
+  clone.setAttribute("height", String(Math.max(1, Math.round(box.height || svg.clientHeight || 420))));
+  const xml = new XMLSerializer().serializeToString(clone);
+  const blob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, img.width || 900);
+    c.height = Math.max(1, img.height || 420);
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#FCF8E3";
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0);
+    URL.revokeObjectURL(url);
+    downloadDataUrl(c.toDataURL("image/png"), filename + ".png");
+  };
+  img.src = url;
+}
+
+document.addEventListener("click", (event) => {
+  const btn = event.target.closest("button.png-btn[data-png]");
+  if (!btn) return;
+  saveHostPng(btn.getAttribute("data-png"), btn.getAttribute("data-png-name") || "chart");
 });
 
 function chartBase(height) {
@@ -6661,8 +6803,9 @@ function syncLogicalRange(source, range) {
   });
   syncingRange = false;
   try { matchPanePriceScales(); } catch (e) {}
-  try { fitVisiblePriceScale((candleData.bars && candleData.bars[currentTicker]) || []); } catch (e) {}
+  try { fitVisiblePriceScale(chartBars(currentTicker)); } catch (e) {}
   try { paintDrawOverlay(); } catch (e) {}
+  try { paintHillBand(); } catch (e) {}
 }
 function bindRangeSync(chart) {
   if (!chart || chart.__rangeBound) return;
@@ -7110,7 +7253,7 @@ const MODE_BADGES = [
   ["plummer", () => plummerOn, "Пламмер"],
   ["kennedy", () => kennedyOn, "Kennedy"],
   ["donch", () => donchOn, "Donchian"],
-  ["hill", () => hillOn, "5 vs 200"],
+  ["hill", () => hillOn, "S vs 200"],
   ["fair", () => fairOn, "Fair Range"],
   ["opt", () => optOn, "Put/Call"],
   ["pctr", () => pctROn, "%R"],
@@ -8258,7 +8401,7 @@ function readVolRocInputs() {
   if (!el) return;
   el.addEventListener("change", () => {
     readVolRocInputs();
-    if (volRocOn && currentTicker) applyVolRocPanel(candleData.bars[currentTicker] || []);
+    if (volRocOn && currentTicker) applyVolRocPanel(chartBars(currentTicker));
   });
 });
 document.getElementById("btnRsiStoch").addEventListener("click", () => {
@@ -8346,7 +8489,7 @@ document.getElementById("rsiStochMode").addEventListener("click", (event) => {
   document.getElementById("rsiStochTitle").textContent = rsiStochMode === "rsi"
     ? "Панель RSI (14 / SMA9 / EMA45)"
     : "Панель Stochastic (8, 5, 3)";
-  if (rsiStochOn && currentTicker) applyRsiStochPanel(candleData.bars[currentTicker] || []);
+  if (rsiStochOn && currentTicker) applyRsiStochPanel(chartBars(currentTicker));
 });
 function clearAllIndicators() {
   kennedyOn = false;
@@ -8901,6 +9044,7 @@ function clearIndicatorOverlays() {
     try { priceChart.removeSeries(series); } catch (e) {}
   });
   hillSeries.clouds = [];
+  clearHillBand();
   Object.keys(plummerSeries).forEach((key) => {
     if (plummerSeries[key]) {
       try { priceChart.removeSeries(plummerSeries[key]); } catch (e) {}
@@ -9676,91 +9820,102 @@ function findPivotsHill(bars, left = 10, right = 5) {
   return out;
 }
 
+let hillBandState = { bars: [], sma200: [] };
+
+function clearHillBand() {
+  hillBandState = { bars: [], sma200: [] };
+  const canvas = document.getElementById("hillBandOverlay");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+}
+
+function hillSma200(bars) {
+  if (candleTf !== "W1") return sma((bars || []).map((b) => b.close), 200);
+  const hist = (candleData.history && candleData.history[currentTicker]) || [];
+  const src = hist.length ? hist : (bars || []);
+  const weeks = [];
+  let cur = null;
+  src.forEach((row) => {
+    if (!row || !row.time || row.close == null) return;
+    const key = weekMonday(row.time);
+    if (!cur || cur.key !== key) {
+      cur = { key, close: Number(row.close) };
+      weeks.push(cur);
+    } else {
+      cur.close = Number(row.close);
+    }
+  });
+  const weeklySma = sma(weeks.map((w) => w.close), 200);
+  const byKey = new Map();
+  weeks.forEach((w, i) => byKey.set(w.key, weeklySma[i]));
+  return (bars || []).map((bar) => {
+    const v = byKey.get(weekMonday(bar.time));
+    return v == null ? null : v;
+  });
+}
+
+function paintHillBand() {
+  const canvas = document.getElementById("hillBandOverlay");
+  const host = priceEl;
+  if (!canvas || !host) return;
+  const w = host.clientWidth || 0;
+  const h = host.clientHeight || 0;
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!hillOn || !priceSeries || !hillBandState.bars.length) return;
+  const bars = hillBandState.bars;
+  const sma200 = hillBandState.sma200;
+  for (let i = 1; i < bars.length; i++) {
+    if (sma200[i] == null || sma200[i - 1] == null || bars[i].close == null || bars[i - 1].close == null) continue;
+    let x0 = null;
+    let x1 = null;
+    let yClose0 = null;
+    let yClose1 = null;
+    let ySma0 = null;
+    let ySma1 = null;
+    try {
+      x0 = priceChart.timeScale().timeToCoordinate(bars[i - 1].time);
+      x1 = priceChart.timeScale().timeToCoordinate(bars[i].time);
+      yClose0 = priceSeries.priceToCoordinate(Number(bars[i - 1].close));
+      yClose1 = priceSeries.priceToCoordinate(Number(bars[i].close));
+      ySma0 = priceSeries.priceToCoordinate(sma200[i - 1]);
+      ySma1 = priceSeries.priceToCoordinate(sma200[i]);
+    } catch (e) {}
+    if ([x0, x1, yClose0, yClose1, ySma0, ySma1].some((v) => v == null || Number.isNaN(v))) continue;
+    const above = Number(bars[i].close) >= sma200[i];
+    ctx.beginPath();
+    ctx.moveTo(x0, yClose0);
+    ctx.lineTo(x1, yClose1);
+    ctx.lineTo(x1, ySma1);
+    ctx.lineTo(x0, ySma0);
+    ctx.closePath();
+    ctx.fillStyle = above ? "rgba(27, 107, 58, 0.12)" : "rgba(166, 38, 38, 0.12)";
+    ctx.fill();
+  }
+}
+
 function applyHillCloud(bars, eventMarkers) {
   hillStatusEl.innerHTML = "";
+  clearHillBand();
   if (!hillOn || !bars.length) return eventMarkers;
-  const closes = bars.map((b) => b.close);
-  const sma5 = sma(closes, 5);
-  const sma200 = sma(closes, 200);
-  const paper = getComputedStyle(root).getPropertyValue("--chart-bg").trim()
-    || getComputedStyle(root).getPropertyValue("--card").trim()
-    || "#FCF8E3";
-  const purple = "rgba(92, 55, 140, 0.28)";
-  const red = "rgba(166, 38, 38, 0.28)";
+  const sma200 = hillSma200(bars);
   const muted = getComputedStyle(root).getPropertyValue("--muted").trim() || "#5C4F38";
   const up = getComputedStyle(root).getPropertyValue("--up").trim() || "#1B6B3A";
   const down = getComputedStyle(root).getPropertyValue("--down").trim() || "#A62626";
 
-  const addCloud = (from, to, bull) => {
-    if (to < from) return;
-    const fill = bull ? purple : red;
-    const hiSer = priceChart.addAreaSeries({
-      lineColor: "rgba(0,0,0,0)",
-      topColor: fill,
-      bottomColor: fill,
-      lineWidth: 1,
-      priceLineVisible: false,
-      lastValueVisible: false,
-      crosshairMarkerVisible: false,
-    });
-    const loSer = priceChart.addAreaSeries({
-      lineColor: "rgba(0,0,0,0)",
-      topColor: paper,
-      bottomColor: paper,
-      lineWidth: 1,
-      priceLineVisible: false,
-      lastValueVisible: false,
-      crosshairMarkerVisible: false,
-    });
-    const hiData = [];
-    const loData = [];
-    for (let i = from; i <= to; i++) {
-      if (sma5[i] == null || sma200[i] == null) continue;
-      hiData.push({ time: bars[i].time, value: Math.max(sma5[i], sma200[i]) });
-      loData.push({ time: bars[i].time, value: Math.min(sma5[i], sma200[i]) });
-    }
-    if (hiData.length) {
-      hiSer.setData(hiData);
-      loSer.setData(loData);
-      hillSeries.clouds.push(hiSer, loSer);
-    } else {
-      try { priceChart.removeSeries(hiSer); } catch (e) {}
-      try { priceChart.removeSeries(loSer); } catch (e) {}
-    }
-  };
-
-  let segStart = -1;
-  let segBull = null;
-  for (let i = 0; i < bars.length; i++) {
-    if (sma5[i] == null || sma200[i] == null) {
-      if (segStart >= 0) {
-        addCloud(segStart, i - 1, segBull);
-        segStart = -1;
-        segBull = null;
-      }
-      continue;
-    }
-    const bull = sma5[i] > sma200[i];
-    if (segStart < 0) {
-      segStart = i;
-      segBull = bull;
-    } else if (bull !== segBull) {
-      addCloud(segStart, i - 1, segBull);
-      segStart = i;
-      segBull = bull;
-    }
-  }
-  if (segStart >= 0) addCloud(segStart, bars.length - 1, segBull);
-
-  hillSeries.sma5 = priceChart.addLineSeries({ color: "#5C378C", lineWidth: 2, title: "", lastValueVisible: false, priceLineVisible: false });
+  hillBandState = { bars, sma200 };
   hillSeries.sma200 = priceChart.addLineSeries({ color: muted, lineWidth: 2, title: "", lastValueVisible: false, priceLineVisible: false });
-  hillSeries.sma5.setData(linePoints(bars, sma5));
   hillSeries.sma200.setData(linePoints(bars, sma200));
-  bars.forEach((bar, idx) => { notePricePoint(bar.time, sma5[idx]); notePricePoint(bar.time, sma200[idx]); });
+  bars.forEach((bar, idx) => { notePricePoint(bar.time, sma200[idx]); });
+  paintHillBand();
 
-  const pctAbove = bars.map((_, i) => {
-    if (sma5[i] == null || sma200[i] == null || sma200[i] === 0) return null;
-    return ((sma5[i] - sma200[i]) / sma200[i]) * 100;
+  const pctAbove = bars.map((bar, i) => {
+    if (sma200[i] == null || sma200[i] === 0 || bar.close == null) return null;
+    return ((Number(bar.close) - sma200[i]) / sma200[i]) * 100;
   });
   const markers = [];
   for (let i = 1; i < bars.length; i++) {
@@ -9796,8 +9951,8 @@ function applyHillCloud(bars, eventMarkers) {
   });
 
   let last = bars.length - 1;
-  while (last >= 0 && (sma5[last] == null || sma200[last] == null)) last -= 1;
-  const s5 = last >= 0 ? sma5[last] : null;
+  while (last >= 0 && sma200[last] == null) last -= 1;
+  const s5 = last >= 0 ? Number(bars[last].close) : null;
   const s200 = last >= 0 ? sma200[last] : null;
   const gap = last >= 0 ? pctAbove[last] : null;
   let mode = "нет SMA200";
@@ -9815,13 +9970,13 @@ function applyHillCloud(bars, eventMarkers) {
     }
   }
   hillStatusEl.innerHTML = `
-    <h3 style="font-size:13px;margin:12px 0 6px">Облако 5 vs 200 · Arthur Hill</h3>
-    <p class="hint">SMA(5) / SMA(200), облако фиолетовое при SMA5&gt;SMA200 и красное при SMA5&lt;SMA200. ЛОНГ при разрыве ≥ +1%, ВЫХОД при ≤ −1%. Пивоты: 10 баров влево / 5 вправо.</p>
+    <h3 style="font-size:13px;margin:12px 0 6px">S vs 200 · Arthur Hill</h3>
+    <p class="hint">Закрытие против SMA(200). Узкая полоса между ценой и SMA200, прозрачность 0.12: зелёная выше средней, красная ниже. На недельном ряду SMA200 считается по длинной истории закрытий. ЛОНГ при разрыве ≥ +1%, ВЫХОД при ≤ −1%.</p>
     <div class="scroll"><table class="grid">
       <tr><th>Параметр</th><th>Статус</th></tr>
-      <tr><td>SMA5 / SMA200</td><td class="mono">${fmt(s5, 4)} / ${fmt(s200, 4)}</td></tr>
+      <tr><td>Close / SMA200</td><td class="mono">${fmt(s5, 4)} / ${fmt(s200, 4)}</td></tr>
       <tr><td>Разрыв pctAbove</td><td class="mono">${fmt(gap, 2)}%</td></tr>
-      <tr><td>Режим 5 vs 200</td><td class="${modeCls}"><strong>${esc(mode)}</strong></td></tr>
+      <tr><td>Режим S vs 200</td><td class="${modeCls}"><strong>${esc(mode)}</strong></td></tr>
       <tr><td>Сигналов ЛОНГ / ВЫХОД</td><td class="mono">${markers.filter((m) => m.text === "ЛОНГ").length} / ${markers.filter((m) => m.text === "ВЫХОД").length}</td></tr>
     </table></div>`;
   return eventMarkers.concat(markers).sort((a, b) => String(a.time).localeCompare(String(b.time)));
@@ -11039,8 +11194,8 @@ function buildTradePlan(bars) {
     },
     trend: {
       title: "Тренд и Диапазон",
-      idea: "Сначала режим: Donchian 20 показывает канал, поглощение даёт свечной сигнал, фильтр 5 vs 200 Артура Хилла отделяет тренд от шума. Подвал Range Osc показывает, где цена внутри диапазона. Подвал Ehlers MADH читает разницу Hann-фильтров 8 и 21 вокруг нуля: пробой нуля вверх или вниз и ранний перегиб из зоны дальше ±2.5%.",
-      signs: ["Закрытие за границей Donchian или отбой внутри канала.", "Фильтр 5 vs 200 не противоречит сделке.", "Range Osc выходит из края диапазона.", "MADH пересекает ноль или разворачивается из зоны дальше ±2.5%."],
+      idea: "Сначала режим: Donchian 20 показывает канал, поглощение даёт свечной сигнал, фильтр S vs 200 Артура Хилла отделяет тренд от шума. Подвал Range Osc показывает, где цена внутри диапазона. Подвал Ehlers MADH читает разницу Hann-фильтров 8 и 21 вокруг нуля: пробой нуля вверх или вниз и ранний перегиб из зоны дальше ±2.5%.",
+      signs: ["Закрытие за границей Donchian или отбой внутри канала.", "Фильтр S vs 200 не противоречит сделке.", "Range Osc выходит из края диапазона.", "MADH пересекает ноль или разворачивается из зоны дальше ±2.5%."],
       avoid: "Не открывать пробой, если цена закрылась обратно внутрь канала Donchian.",
     },
     sentiment: {
@@ -11170,22 +11325,22 @@ function buildTradePlan(bars) {
     const mid = donch.mid[i];
     const width = Math.max(hh - ll, price * 0.01);
     if (price >= hh * 0.998) {
-      entryText = "Закрытие у верхней границы Donchian 20. Лонг по пробою, если 5 vs 200 не против сделки.";
+      entryText = "Закрытие у верхней границы Donchian 20. Лонг по пробою, если S vs 200 не против сделки.";
       stop = mid;
       t1 = hh + width * 0.5;
       t2 = hh + width;
     } else if (price <= ll * 1.002) {
-      entryText = "Цена у нижней границы Donchian 20. Отбой вверх к середине канала, если поглощение и 5 vs 200 не против.";
+      entryText = "Цена у нижней границы Donchian 20. Отбой вверх к середине канала, если поглощение и S vs 200 не против.";
       stop = ll - width * 0.12;
       t1 = mid;
       t2 = hh;
     } else if (price >= mid) {
-      entryText = "Цена в верхней половине канала. Лонг, пока закрытие держится над серединой Donchian и 5 vs 200 не против.";
+      entryText = "Цена в верхней половине канала. Лонг, пока закрытие держится над серединой Donchian и S vs 200 не против.";
       stop = ll;
       t1 = hh;
       t2 = hh + width * 0.5;
     } else {
-      entryText = "Цена в нижней половине канала. Шорт, пока закрытие держится под серединой Donchian и 5 vs 200 не против.";
+      entryText = "Цена в нижней половине канала. Шорт, пока закрытие держится под серединой Donchian и S vs 200 не против.";
       stop = hh;
       t1 = ll;
       t2 = ll - width * 0.5;
@@ -11802,6 +11957,7 @@ function resizeAllCharts() {
     syncDrawOverlaySize(drawSurface("main"));
     syncDrawOverlaySize(drawSurface("ps"));
     paintDrawOverlay();
+    paintHillBand();
   } catch (e) {}
 }
 
@@ -11864,17 +12020,77 @@ function fitVisiblePriceScale(bars) {
     if (bar.low < lo) lo = bar.low;
     if (bar.high > hi) hi = bar.high;
   }
+  const t0 = bars[i0] && bars[i0].time;
+  const t1 = bars[i1] && bars[i1].time;
+  (priceScalePoints || []).forEach((pt) => {
+    if (!pt || pt.value == null) return;
+    if (t0 && String(pt.time) < String(t0)) return;
+    if (t1 && String(pt.time) > String(t1)) return;
+    if (pt.value < lo) lo = pt.value;
+    if (pt.value > hi) hi = pt.value;
+  });
   if (!Number.isFinite(lo) || !Number.isFinite(hi)) return;
-  const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.08 || 1;
+  const pad = (hi - lo) * (hillOn ? 0.14 : 0.08) || Math.abs(hi) * 0.08 || 1;
   try {
     priceSeries.applyOptions({
       autoscaleInfoProvider: () => ({ priceRange: { minValue: lo - pad, maxValue: hi + pad } }),
     });
     priceChart.priceScale("right").applyOptions({
       autoScale: true,
-      scaleMargins: { top: 0.06, bottom: 0.06 },
+      scaleMargins: { top: hillOn ? 0.12 : 0.06, bottom: 0.06 },
     });
   } catch (e) {}
+}
+
+let candleTf = "D1";
+
+function weekMonday(iso) {
+  const d = new Date(String(iso) + "T00:00:00Z");
+  if (Number.isNaN(d.getTime())) return String(iso);
+  const day = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() - day + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+function toWeeklyBars(daily) {
+  const out = [];
+  let cur = null;
+  (daily || []).forEach((bar) => {
+    if (!bar || !bar.time) return;
+    const key = weekMonday(bar.time);
+    if (!cur || cur.key !== key) {
+      cur = {
+        key,
+        time: bar.time,
+        open: Number(bar.open),
+        high: Number(bar.high),
+        low: Number(bar.low),
+        close: Number(bar.close),
+        volume: Number(bar.volume) || 0,
+      };
+      out.push(cur);
+    } else {
+      cur.time = bar.time;
+      cur.high = Math.max(cur.high, Number(bar.high));
+      cur.low = Math.min(cur.low, Number(bar.low));
+      cur.close = Number(bar.close);
+      cur.volume += Number(bar.volume) || 0;
+    }
+  });
+  return out;
+}
+
+function chartBars(ticker) {
+  const daily = (candleData.bars && candleData.bars[ticker]) || [];
+  return candleTf === "W1" ? toWeeklyBars(daily) : daily;
+}
+
+function weekEndForDate(bars, iso) {
+  const key = weekMonday(iso);
+  for (let i = 0; i < bars.length; i++) {
+    if (weekMonday(bars[i].time) === key) return bars[i].time;
+  }
+  return null;
 }
 
 function showTicker(ticker) {
@@ -11884,19 +12100,23 @@ function showTicker(ticker) {
   clearTrackedPriceLines();
   clearIndicatorOverlays();
   try { clearDrawSeriesBag(drawSurface("main")); drawDraft = null; } catch (e) {}
-  const bars = candleData.bars[ticker] || [];
+  const bars = chartBars(ticker);
   const study = isRgb10yStudy(ticker);
   refreshHeadBadges(ticker, bars);
   updateStudyChrome(ticker, bars);
   const rows = eventsOf(ticker);
   const barDays = new Set(bars.map((bar) => bar.time));
-  let markers = rows.filter((row) => barDays.has(row.date)).map((row) => ({
-    time: row.date,
-    position: row.tone < 0 ? "aboveBar" : "belowBar",
-    color: markerColor(row.tone),
-    shape: row.tone < 0 ? "arrowDown" : "circle",
-    text: row.short_label,
-  }));
+  let markers = rows.map((row) => {
+    const time = candleTf === "W1" ? weekEndForDate(bars, row.date) : row.date;
+    if (!time || !barDays.has(time)) return null;
+    return {
+      time,
+      position: row.tone < 0 ? "aboveBar" : "belowBar",
+      color: markerColor(row.tone),
+      shape: row.tone < 0 ? "arrowDown" : "circle",
+      text: row.short_label,
+    };
+  }).filter(Boolean);
   // Всегда свечи: синтез OHLC уже в DATA.
   const cOpts = candleOptions(study);
   if (priceKind !== "candle") {
@@ -11957,7 +12177,17 @@ function showTicker(ticker) {
   renderKennedySummary(bars);
   refreshExplainVisibility();
   if (typeof priceSeries.setMarkers === "function") priceSeries.setMarkers(markers);
-  const panel = dayPanel(rows);
+  let panel = dayPanel(rows);
+  if (candleTf === "W1") {
+    const byWeek = new Map();
+    panel.forEach((row) => {
+      const time = weekEndForDate(bars, row.date);
+      if (!time) return;
+      const prev = byWeek.get(time);
+      if (!prev || row.heat > prev.heat) byWeek.set(time, { ...row, date: time });
+    });
+    panel = Array.from(byWeek.values()).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  }
   syncBasementVisibility();
   heat.setData(panel.map((row) => ({
     time: row.date,
@@ -11995,6 +12225,7 @@ function showTicker(ticker) {
     syncingRange = false;
     resizeAllCharts();
     fitVisiblePriceScale(bars);
+    try { paintHillBand(); } catch (e) {}
     try {
       if (activeStrategy && bars.length) renderStrategyCard(bars);
     } catch (e) {}
@@ -13144,6 +13375,8 @@ async function softRefreshStockDivFromIss() {
 }
 
 function renderPsTable() {
+  const psTab = document.getElementById("tab-ps");
+  if (psTab && !psTab.classList.contains("active") && location.hash.indexOf("#ps") !== 0) return;
   const rows = DATA.ps_screener || [];
   const watch = new Set(stockRadarWatch());
   const phases = stockRadarSectorPhases();
@@ -14084,10 +14317,9 @@ if (location.hash.indexOf("#ps") === 0) {
   const psTabBtn = document.querySelector('button[data-tab="ps"]');
   if (psTabBtn) psTabBtn.click();
 }
-safeRun("renderPsTable", renderPsTable);
+safeRun("paintNsiBadges", paintNsiBadges);
 safeRun("softRefreshStockDivFromIss", () => { softRefreshStockDivFromIss(); });
-safeRun("renderFractions", renderFractions);
-safeRun("renderDiff", renderDiff);
+if (location.hash.indexOf("#ps") === 0) safeRun("renderPsTable", renderPsTable);
 const footEl = document.getElementById("foot");
 if (footEl) {
   const legal = (DATA && DATA.disclaimer) || "";
@@ -14112,13 +14344,15 @@ window.addEventListener("resize", () => {
 safeRun("resizeAllCharts:boot", resizeAllCharts);
 safeRun("applyInteractionMode:cursor", () => applyInteractionMode("cursor"));
 if (currentTicker) {
-  safeRun("showTicker:boot", () => showTicker(currentTicker));
-  // Повтор после layout: LWC иногда стартует с нулевой шириной контейнера.
-  requestAnimationFrame(() => {
-    safeRun("resizeAllCharts:raf", resizeAllCharts);
-    safeRun("applyInteractionMode:raf", () => applyInteractionMode(interactMode));
-    safeRun("showTicker:raf", () => showTicker(currentTicker));
-  });
+  const candlesTab = document.getElementById("tab-candles");
+  if (candlesTab && candlesTab.classList.contains("active")) {
+    safeRun("showTicker:boot", () => showTicker(currentTicker));
+    requestAnimationFrame(() => {
+      safeRun("resizeAllCharts:raf", resizeAllCharts);
+      safeRun("applyInteractionMode:raf", () => applyInteractionMode(interactMode));
+      safeRun("showTicker:raf", () => showTicker(currentTicker));
+    });
+  }
 } else {
   safeRun("refreshHeadBadges:empty", () => refreshHeadBadges("", []));
 }

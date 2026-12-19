@@ -41,12 +41,14 @@ Regime = Literal[
 ]
 
 REGIME_RU: dict[str, str] = {
-    "bull_alert": "Бычий алерт · возможное дно",
-    "bear_alert": "Медвежий алерт · возможный верх",
-    "bull_confirmed": "Бык подтверждён · участие растёт",
-    "bear_confirmed": "Медведь подтверждён · слабость широкая",
-    "bull_correction": "Бычья коррекция · откат на сильном рынке",
-    "bear_correction": "Медвежья коррекция · отскок на слабом рынке",
+    "bull_overbought": "Бычье подтверждение · зона перекупленности (>70%)",
+    "bull_confirmed": "Бычье подтверждение · спрос контролирует сектор",
+    "bear_correction": "Медвежья коррекция · отскок на слабом рынке (<50%)",
+    "bull_alert": "Бычий алерт · разворот снизу из перепроданности",
+    "bear_alert": "Медвежий алерт · разворот с перекупленной вершины",
+    "bull_correction": "Бычья коррекция · откат на сильном рынке (>50%)",
+    "bear_control": "Медвежий контроль · давление продавцов (<50%)",
+    "bear_confirmed": "Медведь подтверждён · глубокая перепроданность (<30%)",
 }
 
 READING_RULES = (
@@ -458,25 +460,27 @@ def classify_regime(
     column_start_box: float,
     reversed_into: bool,
 ) -> Regime:
-    """Шесть режимов ChartSchool.
+    """Режим по порогу 50% и направлению последнего столбца P&F.
 
-    Алерт — пока нет подтверждающего P&F-сигнала после разворота из крайней зоны.
-    Дальше работают Confirmed / Correction по паре (signal, column).
+    Столбец X — шаг вверх, столбец O — шаг вниз.
+    Зоны: >70, 50–70, 30–50, <30. Ровно 50% относится к зоне 50–70.
     """
-    _ = reversed_into  # reserved for event markers in UI
-    # Bull Alert: подъём из <30% столбцом X, пока ещё нет Buy-сигнала BPI
-    if column == "X" and column_start_box < 30 and signal != "buy":
+    _ = (signal, column_start_box, reversed_into)
+    if column == "X":
+        if value > 70:
+            return "bull_overbought"
+        if value >= 50:
+            return "bull_confirmed"
+        if value >= 30:
+            return "bear_correction"
         return "bull_alert"
-    # Bear Alert: спад из >70% столбцом O, пока ещё нет Sell-сигнала BPI
-    if column == "O" and column_start_box > 70 and signal != "sell" and value < 70:
+    if value > 70:
         return "bear_alert"
-    if signal == "buy" and column == "X":
-        return "bull_confirmed"
-    if signal == "buy" and column == "O":
+    if value >= 50:
         return "bull_correction"
-    if signal == "sell" and column == "O":
-        return "bear_confirmed"
-    return "bear_correction"
+    if value >= 30:
+        return "bear_control"
+    return "bear_confirmed"
 
 
 # ─── BPI series ───────────────────────────────────────────────────────────────
@@ -565,12 +569,10 @@ def regime_series(
 def color_band(bpi: float | None) -> str:
     if bpi is None:
         return "na"
-    if bpi >= 70:
+    if bpi > 70:
         return "very_bull"
-    if bpi >= 55:
+    if bpi >= 50:
         return "bull"
-    if bpi >= 45:
-        return "neutral"
     if bpi >= 30:
         return "bear"
     return "very_bear"
@@ -578,44 +580,56 @@ def color_band(bpi: float | None) -> str:
 
 def guide_for(regime: str | None, bpi: float | None) -> dict[str, str]:
     ru = REGIME_RU.get(regime or "", "Нет режима")
-    if regime == "bull_alert":
+    if regime == "bull_overbought":
         return {
-            "look": f"{ru}. BPI≈{_fmt(bpi, 1)}% — мало покупок P&F, появился столбец X.",
-            "bias": "Искать лидеров сектора; наращивать риск постепенно, не all-in.",
-            "avoid": "Не считать дно доказанным — алерт это возможность, не подтверждение.",
-        }
-    if regime == "bear_alert":
-        return {
-            "look": f"{ru}. BPI≈{_fmt(bpi, 1)}% — участие сжимается с перекупленной зоны.",
-            "bias": "Подтягивать стопы / фиксировать часть; шорт — только с пробоем цены.",
-            "avoid": "Не игнорировать сужение ширины только потому что индекс ещё растёт.",
+            "look": f"{ru}. BPI≈{_fmt(bpi, 1)}%, столбец X.",
+            "bias": "Спрос широкий, но зона перекупленности: не наращивать риск пачкой, держать сильные сектора.",
+            "avoid": "Не считать >70% автоматическим сигналом новой покупки.",
         }
     if regime == "bull_confirmed":
         return {
-            "look": f"{ru}. Всё больше акций на P&F Buy, столбец X.",
-            "bias": "Лонг по тренду: покупки на откатах и сильных пробоях.",
-            "avoid": "Не продавать слишком рано только из‑за «перекуплен».",
-        }
-    if regime == "bear_confirmed":
-        return {
-            "look": f"{ru}. Доминируют P&F Sell, столбец O.",
-            "bias": "Защита / меньше риска; ловить ножи рано не стоит.",
-            "avoid": "Не объявлять дно слишком рано — слабость любит затягиваться.",
-        }
-    if regime == "bull_correction":
-        return {
-            "look": f"{ru}. Общий Buy ещё в силе, но BPI откатывает (O).",
-            "bias": "Искать покупки сильных имён на спаде.",
-            "avoid": "Не паниковать и не закрывать всё на обычной передышке.",
+            "look": f"{ru}. BPI≈{_fmt(bpi, 1)}%, столбец X.",
+            "bias": "Спрос контролирует сектор: покупки на откатах сильных имён.",
+            "avoid": "Не продавать только потому что BPI уже выше 50%.",
         }
     if regime == "bear_correction":
         return {
-            "look": f"{ru}. Общий Sell в силе, BPI отскакивает (X).",
-            "bias": "Осторожно: отскок часто даёт выход/шорт, не новый бычий рынок.",
-            "avoid": "Не принимать этот отскок за смену тренда без пробоя P&F Buy.",
+            "look": f"{ru}. BPI≈{_fmt(bpi, 1)}%, столбец X при уровне ниже 50%.",
+            "bias": "Отскок на слабом рынке: не принимать его за смену режима, пока BPI не вернётся выше 50%.",
+            "avoid": "Не наращивать акции на первом отскоке столбца X ниже 50%.",
+        }
+    if regime == "bull_alert":
+        return {
+            "look": f"{ru}. BPI≈{_fmt(bpi, 1)}%, столбец X из зоны ниже 30%.",
+            "bias": "Разворот снизу: осторожный набор только лидеров, без all-in.",
+            "avoid": "Не считать алерт подтверждённым дном без возврата BPI выше 50%.",
+        }
+    if regime == "bear_alert":
+        return {
+            "look": f"{ru}. BPI≈{_fmt(bpi, 1)}%, столбец O с зоны выше 70%.",
+            "bias": "Разворот с вершины: подтянуть стопы и сократить слабые имена.",
+            "avoid": "Не игнорировать разворот вниз только потому что индекс ещё высок.",
+        }
+    if regime == "bull_correction":
+        return {
+            "look": f"{ru}. BPI≈{_fmt(bpi, 1)}%, столбец O при уровне выше 50%.",
+            "bias": "Откат на сильном рынке: держать ядро и смотреть покупки сильных секторов.",
+            "avoid": "Не закрывать весь риск на обычной коррекции выше 50%.",
+        }
+    if regime == "bear_control":
+        return {
+            "look": f"{ru}. BPI≈{_fmt(bpi, 1)}%, столбец O.",
+            "bias": "Держать приоритет ОФЗ и выбирать акции только в сильных секторах (BPI ≥ 60%).",
+            "avoid": "Не усреднять широкий рынок, пока BPI ниже 50% и столбец O.",
+        }
+    if regime == "bear_confirmed":
+        return {
+            "look": f"{ru}. BPI≈{_fmt(bpi, 1)}%, столбец O.",
+            "bias": "Глубокая перепроданность: приоритет ОФЗ, акции только после разворота столбца вверх.",
+            "avoid": "Не объявлять дно, пока столбец остаётся O ниже 30%.",
         }
     return {
-        "look": "Смотри уровень 30/50/70 и режим в шапке карточки.",
+        "look": "Смотри уровень 30/50/70 и направление последнего столбца.",
         "bias": "Сначала режим BPI, потом отдельные акции.",
         "avoid": "Не торговать BPI в одиночку без цены сектора.",
     }
@@ -1141,16 +1155,15 @@ def build_verdict(
     )
     now_do = guide["bias"]
     if market.get("divergence"):
-        title = f"{market['divergence']['title']} · {title}"
         now_do = market["divergence"]["text"] + " " + now_do
-    if reg in ("bull_confirmed", "bull_correction", "bull_alert"):
+    if reg in ("bull_confirmed", "bull_overbought", "bull_alert"):
         code = "bullish"
-    elif reg in ("bear_confirmed", "bear_correction", "bear_alert"):
-        code = "bearish"
+    elif reg in ("bear_control", "bear_correction"):
+        code = "caution"
+    elif reg in ("bear_confirmed", "bear_alert", "bull_correction"):
+        code = "bearish" if reg != "bull_correction" else "mixed"
     else:
         code = "mixed"
-    if market.get("divergence"):
-        code = "bearish" if market["divergence"]["kind"] == "bear" else "bullish"
     return {
         "code": code,
         "title": title,

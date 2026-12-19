@@ -658,6 +658,17 @@ def render_focus_svg(
     return "".join(parts)
 
 
+def snapshot_verdict(dist_last: float | None, bias: str | None = None) -> str:
+    """Короткий вывод колонки Dist% без копипасты длинного bias."""
+    if dist_last is None:
+        return (bias or "—")[:80]
+    if dist_last <= -15:
+        return "Глубокая перепроданность (< -15%) · искать разворот импульса ROC"
+    if dist_last < 0:
+        return f"Под давлением ({_fmt(dist_last, 1)}%) · ждать возврата выше MA200"
+    return "Над MA200 · удерживать, пока цена не уйдёт под среднюю"
+
+
 def guide_for(
     *,
     ticker: str,
@@ -908,7 +919,7 @@ def build_indices_stocks_payload(
         breadth = "Широкий risk-on: большинство панели над MA200."
         now_do = "Можно держать экспозицию к рынку/сильным секторам; слабые mid-small не усреднять вслепую. Не ИИР."
     elif below_n >= 6:
-        breadth = "Широкий pressure: большинство панели под MA200."
+        breadth = "Широкое давление продавцов: большинство панели под MA200."
         now_do = "Защита / ОФЗ и качество; акции — только после возврата над MA200. Не ИИР."
     else:
         breadth = "Смешанная панель: часть над MA200, часть под."
@@ -958,7 +969,7 @@ def build_indices_stocks_payload(
             "roc37": c.get("roc37"),
             "ps": c.get("ps"),
             "vs_ma200": c.get("vs_ma200"),
-            "verdict": (c.get("bias") or "")[:80],
+            "verdict": snapshot_verdict(c.get("dist_sma200"), c.get("bias")),
         }
         for c in cards
         if not c.get("error")

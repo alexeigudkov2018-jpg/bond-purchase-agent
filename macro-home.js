@@ -92,14 +92,29 @@
   function tenor10yChange(macro) {
     const latest = (((macro || {}).curve || {}).latest || []).find((p) => p && p.tenor === "10Y");
     const ytm = num(latest && latest.ytm);
-    // Slope history is 10Y-2Y, not absolute 10Y — use KPI snapshot delta if present.
     const data = pageData();
     const kpi = (data.kpi && (data.kpi.ofz10 || data.kpi.ofz_10 || data.kpi.kb10)) || null;
     const kpiVal = num(kpi && (kpi.value != null ? kpi.value : kpi.ytm));
-    const last = ytm != null ? ytm : kpiVal;
+    const hist = ((macro || {}).curve || {}).history || {};
+    const stamps = Object.keys(hist).sort();
+    const points = stamps
+      .map((stamp) => ({ stamp, ytm: num(hist[stamp] && hist[stamp].t_10y) }))
+      .filter((row) => row.ytm != null);
+    const last = ytm != null ? ytm : points.length ? points[points.length - 1].ytm : kpiVal;
     if (last == null) return { ok: false, last: null, chgPct: null, asOf: null, levelOnly: true };
-    // Without a full 10Y history in payload, treat flat/unknown change as stable (0).
-    // TODO: fetch from existing ofz_curve history if exposed in DATA later.
+    const lookback = 5;
+    if (points.length > lookback) {
+      const prev = points[points.length - 1 - lookback].ytm;
+      const chgPct = prev ? ((last - prev) / Math.abs(prev)) * 100 : 0;
+      return {
+        ok: true,
+        last,
+        prev,
+        chgPct,
+        asOf: points[points.length - 1].stamp,
+        levelOnly: false,
+      };
+    }
     return { ok: true, last, prev: last, chgPct: 0, asOf: (macro && macro.asOf) || null, levelOnly: true };
   }
 
@@ -146,15 +161,17 @@
       { id: "rvi", name: "RVI", sub: "Индекс страха", series: rvi },
     ].map((c) => {
       const chg = c.series.chgPct;
-      const d = directionFromChg(chg, false);
-      // For yields (КБД 10Y): rising yield = risk-off-ish → show as "up" in red for risk reading.
+      const raw = directionFromChg(chg, false);
+      const stress = c.id === "usd" || c.id === "cny" || c.id === "ofz10" || c.id === "rvi";
+      // Рост USD/RUB, CNY/RUB, КБД 10Y и RVI — стресс для акций РФ.
+      const d = stress ? directionFromChg(chg, true) : raw;
       const emoji = !c.series.ok && c.series.last == null ? "⚪" : d.up ? "🟢" : d.down ? "🔴" : "🟡";
       const stateLabel =
         !c.series.ok && c.series.last == null
           ? "Нет данных"
-          : d.up
+          : raw.up
             ? "Рост"
-            : d.down
+            : raw.down
               ? "Падение"
               : c.series.levelOnly
                 ? "Уровень"
@@ -163,6 +180,7 @@
         ...c,
         emoji,
         stateLabel,
+        stress,
         dir: d.dir,
         up: d.up,
         down: d.down,
@@ -648,14 +666,14 @@
 
     if (bpiCard) {
       const code = (bpiPack.verdict && bpiPack.verdict.code) || "";
-      const band = market.band || "";
+      const regime = market.regime || "";
       bpiCard.dataset.tone =
-        code === "bullish" || band === "bull" || band === "very_bull"
+        code === "bullish" || regime === "bull_confirmed" || regime === "bull_overbought" || regime === "bull_alert"
           ? "up"
-          : code === "bearish" || band === "bear" || band === "very_bear"
-            ? "down"
-            : band === "neutral"
-              ? "warn"
+          : code === "caution" || regime === "bear_control" || regime === "bear_correction"
+            ? "warn"
+            : code === "bearish" || regime === "bear_confirmed" || regime === "bear_alert"
+              ? "down"
               : "";
       bpiCard.title = "Открыть BPI на вкладке 12 · Индексы и акции";
     }
@@ -688,7 +706,7 @@
       .map((c) => {
         const chg = c.chgPct == null ? "—" : pct(c.chgPct);
         const lvl = c.last == null ? "—" : fmt(c.last, c.id === "ofz10" ? 2 : 2);
-        return `<div class="mh-cell mh-${c.dir}" data-id="${c.id}">
+        return `<div class="mh-cell mh-${c.dir}${c.stress ? " mh-stress" : ""}" data-id="${c.id}">
           <div class="mh-cell-top"><span class="mh-emoji">${c.emoji}</span><span class="mh-name">${c.name}</span></div>
           <div class="mh-sub">${c.sub}</div>
           <div class="mh-state">${c.stateLabel}</div>

@@ -3172,8 +3172,12 @@
   global.compareSignals = compareSignals;
 
   if (typeof document !== "undefined") {
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
-    else init();
+    const boot = () => {
+      const tab = document.getElementById("tab-bonds");
+      if (tab && tab.classList.contains("active")) init();
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+    else boot();
   }
 })(typeof window !== "undefined" ? window : globalThis);
 

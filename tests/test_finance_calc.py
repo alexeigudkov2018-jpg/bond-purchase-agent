@@ -97,6 +97,36 @@ class FinanceCalcTests(unittest.TestCase):
         # На 3 годах ЛДВ снимает налог с роста цены, итог выше одного только сложного роста без дивиденда не проверяем здесь.
         self.assertGreater(out["freeEnd"], 100000)
 
+    def test_fair_return_grows_after_first_year(self):
+        script = """
+        global.DATA = {
+          candles: { bars: { SBER: [{ close: 250 }] } },
+          stock_div: { items: { SBER: { forecast_dps_rub: 30, div_yield_pct: 12 } } },
+          stock_fund: { items: { SBER: { net_income_ltm_bn: 500, roe_pct: 22, pe: 5, pe_median_ratio: 1.2, pe_hist_n: 800 } } },
+        };
+        const calc = require('./finance-calc.js');
+        const y1 = calc.stockInvestment('SBER', 100000, 1, 'none', 8).scenarios.find((s) => s.id === 'fair');
+        const y3 = calc.stockInvestment('SBER', 100000, 3, 'none', 8).scenarios.find((s) => s.id === 'fair');
+        const y5 = calc.stockInvestment('SBER', 100000, 5, 'none', 8).scenarios.find((s) => s.id === 'fair');
+        console.log(JSON.stringify({
+          title: y3.title,
+          y1: y1.endPx,
+          y3: y3.endPx,
+          y5: y5.endPx,
+          expect3: 300 * Math.pow(1.08, 2),
+          expect5: 300 * Math.pow(1.08, 4),
+          y3Re: y3.endRe,
+          y3No: y3.endNo,
+        }));
+        """
+        raw = subprocess.check_output(["node", "-e", script], cwd=ROOT, text=True)
+        out = json.loads(raw)
+        self.assertEqual(out["title"], "Возврат к справедливому P/E (в 1-й год + рост далее)")
+        self.assertAlmostEqual(out["y1"], 300)
+        self.assertAlmostEqual(out["y3"], out["expect3"], places=6)
+        self.assertAlmostEqual(out["y5"], out["expect5"], places=6)
+        self.assertGreater(out["y3Re"], out["y3No"])
+
     def test_fair_price_cascade(self):
         script = """
         global.DATA = {

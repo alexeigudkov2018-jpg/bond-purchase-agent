@@ -307,14 +307,14 @@
     const dps = num(div.forecast_dps_rub) != null ? num(div.forecast_dps_rub) : (price && num(div.div_yield_pct) != null ? price * num(div.div_yield_pct) / 100 : 0);
     const fair = fairQuote(ticker, price);
     const fairPrice = fair.price;
-    const fairGrowth = price && fairPrice ? Math.pow(fairPrice / price, 1 / years) - 1 : null;
     const scenarios = [
       { id: "side", title: "Боковик (только дивиденды)", growth: 0 },
       { id: "base", title: "Базовый рост", growth: growthPct / 100 },
       {
         id: "fair",
-        title: fairPrice == null ? "Возврат к справедливой цене" : "Возврат к справедливой цене",
-        growth: fairGrowth,
+        title: "Возврат к справедливому P/E (в 1-й год + рост далее)",
+        growth: growthPct / 100,
+        fairPrice: fairPrice,
       },
     ].map((sc) => scenarioResult(sc, { price, shares, cash, amount, years, taxMode, dps }));
     return {
@@ -333,10 +333,24 @@
     const dTax = divTaxRate(ctx.taxMode);
     const gTax = gainTaxRate(ctx.taxMode, ctx.years);
     const price0 = ctx.price || 0;
-    const endPx = price0 * Math.pow(1 + g, ctx.years);
+    const pxAt = (year) => {
+      if (sc.id === "fair") {
+        if (sc.fairPrice == null || !Number.isFinite(sc.fairPrice)) return null;
+        if (year <= 1) return sc.fairPrice;
+        return sc.fairPrice * Math.pow(1 + g, year - 1);
+      }
+      return price0 * Math.pow(1 + g, year);
+    };
+    const endPx = pxAt(ctx.years);
+    if (endPx == null) {
+      return {
+        id: sc.id, title: sc.title, growth: null, endPx: null,
+        endNo: null, cagrNo: null, endRe: null, cagrRe: null, divCash: null, na: true,
+      };
+    }
     let divCash = 0;
     for (let y = 1; y <= ctx.years; y++) {
-      const px = price0 * Math.pow(1 + g, y);
+      const px = pxAt(y);
       const dpsY = price0 > 0 ? (ctx.dps || 0) * (px / price0) : (ctx.dps || 0);
       divCash += ctx.shares * dpsY * (1 - dTax);
     }
@@ -348,7 +362,7 @@
     let sh = ctx.shares;
     let basis = ctx.shares * price0;
     for (let y = 1; y <= ctx.years; y++) {
-      const px = price0 * Math.pow(1 + g, y);
+      const px = pxAt(y);
       const dpsY = price0 > 0 ? (ctx.dps || 0) * (px / price0) : (ctx.dps || 0);
       const div = sh * dpsY * (1 - dTax);
       if (px > 0) {

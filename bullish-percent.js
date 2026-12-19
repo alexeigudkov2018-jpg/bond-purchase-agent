@@ -751,9 +751,13 @@
 
   window.BullishPercent = { mount: mount, focusGroup: function () {} };
 
+  function bootIfVisible() {
+    const tab = document.getElementById("tab-indices");
+    if (tab && tab.classList.contains("active")) mount();
+  }
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", mount);
+    document.addEventListener("DOMContentLoaded", bootIfVisible);
   } else {
-    mount();
+    bootIfVisible();
   }
 })();

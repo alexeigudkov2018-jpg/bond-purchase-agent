@@ -41,6 +41,11 @@
   border-color: #ef9a9a;
 }
 
+#tab-indices .bp-verdict[data-code="caution"] {
+  background: linear-gradient(90deg, rgba(196, 150, 40, 0.2), rgba(166, 38, 38, 0.16));
+  border-color: #b85c00;
+}
+
 #tab-indices .bp-verdict-code {
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 11px;
