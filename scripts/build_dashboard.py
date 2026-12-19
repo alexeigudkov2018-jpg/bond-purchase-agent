@@ -5637,6 +5637,7 @@ __SVG_LUPA_CSS__
         <button type="button" id="almanacPrintIssue">📰 Открыть выпуск журнала (Печать / PDF)</button>
         <button type="button" id="almanacCopyIssue">📋 Скопировать текст</button>
         <button type="button" id="almanacSocialPost">📱 Пост для соцсетей</button>
+        <button type="button" id="almanacCoverGen">🎨 Генератор обложки / инфографики</button>
       </div>
     </div>
 
@@ -5800,6 +5801,7 @@ __SVG_LUPA_CSS__
 
     <div class="mh-brief-tools">
       <button type="button" id="mhSocialPost">📱 Пост для соцсетей</button>
+      <button type="button" id="mhCoverGen">🎨 Генератор обложки / инфографики</button>
     </div>
     <div class="mh-briefing" id="mhBriefing" aria-label="Утренний брифинг">
       <article class="mh-brief-card" data-brief="regime">

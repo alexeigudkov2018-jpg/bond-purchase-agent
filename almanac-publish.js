@@ -120,7 +120,7 @@
     return lines.join("\n");
   }
 
-  function issueHtml() {
+  function issueHtml(coverUrl) {
     const m = issueModel();
     const news = m.news.map((ev) => "<li><strong>" + esc(ev.date || "") + "</strong> " + esc(ev.short_label || ev.ticker || "") + " — " + esc(ev.thesis || "") + "</li>").join("");
     const leaders = m.leaders.length
@@ -129,9 +129,14 @@
     const season = ((m.season.favorites_next) || []).slice(0, 6).map((r) => "<li>" + esc(r.id || "") + " · " + esc(r.title || "") + " · Win " + esc(fmt(r.win, 0)) + "%</li>").join("") || "<li>н/д</li>";
     const bonds = m.bonds.map((b) => "<li>" + esc(b.shortname || b.secid || "") + " · YTM " + esc(fmt(b.ytm)) + "%</li>").join("") || "<li>н/д</li>";
     const divs = m.divs.map((d) => "<li>" + esc(d.ticker) + " · " + esc(fmt(d.div_yield_pct, 1)) + "%</li>").join("") || "<li>н/д</li>";
+    const cover = coverUrl
+      ? "<section class=\"cover-page\"><img src=\"" + coverUrl + "\" alt=\"Обложка выпуска\"></section>"
+      : "";
     return "<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\"><title>Альманах " + esc(monthStamp()) + "</title>"
-      + "<style>@page{size:A4;margin:16mm} body{margin:0;background:#fff;color:#1c1915;font:15px/1.45 Georgia,serif} .sheet{max-width:180mm;margin:0 auto;padding:12mm 8mm} h1{font-size:28px;margin:0 0 6px} h2{font-size:18px;margin:22px 0 8px;border-bottom:1px solid #b89856;padding-bottom:4px} .kicker{letter-spacing:.08em;text-transform:uppercase;font:12px/1.3 sans-serif;color:#5c4f38} .legal{font:12px/1.4 sans-serif;color:#5c4f38} .printbar{position:sticky;top:0;background:#fff;padding:8px 0} button{font:14px sans-serif;padding:6px 10px} @media print{.printbar{display:none}}</style></head><body><div class=\"sheet\">"
+      + "<style>@page{size:A4;margin:0} body{margin:0;background:#fff;color:#1c1915;font:15px/1.45 Georgia,serif} .cover-page{width:210mm;height:297mm;page-break-after:always;break-after:page;overflow:hidden} .cover-page img{display:block;width:210mm;height:297mm;object-fit:cover} .sheet{max-width:180mm;margin:0 auto;padding:16mm 14mm} h1{font-size:28px;margin:0 0 6px} h2{font-size:18px;margin:22px 0 8px;border-bottom:1px solid #b89856;padding-bottom:4px} .kicker{letter-spacing:.08em;text-transform:uppercase;font:12px/1.3 sans-serif;color:#5c4f38} .legal{font:12px/1.4 sans-serif;color:#5c4f38} .printbar{position:sticky;top:0;background:#fff;padding:8px 14mm} button{font:14px sans-serif;padding:6px 10px} @media print{.printbar{display:none}}</style></head><body>"
       + "<div class=\"printbar\"><button type=\"button\" onclick=\"window.print()\">🖨 Сохранить в PDF / Печать</button></div>"
+      + cover
+      + "<div class=\"sheet\">"
       + "<div class=\"kicker\">Инвестиционный Альманах · Выпуск " + esc(monthStamp()) + "</div>"
       + "<h1>Сводка рынка РФ</h1><p>Дата среза: " + esc(asof() || "н/д") + "</p>"
       + "<p class=\"legal\">" + esc(legal()) + "</p>"
@@ -222,7 +227,8 @@
   }
 
   function openIssue() {
-    const html = issueHtml();
+    const coverUrl = renderCoverCanvas(coverOptions({ format: "a4" })).toDataURL("image/png");
+    const html = issueHtml(coverUrl);
     const win = window.open("", "_blank");
     if (!win) {
       toast("Окно печати заблокировано браузером");
@@ -253,11 +259,426 @@
     }
   }
 
+  const COVER_FORMATS = {
+    social: { w: 1080, h: 1350, label: "telegram" },
+    a4: { w: 1240, h: 1754, label: "a4" },
+  };
+  const coverState = {
+    format: "social",
+    theme: "dark",
+    title: "",
+    subtitle: "",
+    titleDirty: false,
+    subtitleDirty: false,
+  };
+
+  function prevClose(ticker) {
+    const bars = (((data().candles || {}).bars) || {})[ticker] || [];
+    if (bars.length < 2) return null;
+    const prev = num(bars[bars.length - 2].close);
+    const last = num(bars[bars.length - 1].close);
+    if (prev == null || last == null || !prev) return null;
+    return { close: last, pct: (100 * (last - prev)) / prev, date: bars[bars.length - 1].time };
+  }
+
+  function ofz10Change() {
+    const hist = ((((data().macroRadar || {}).curve) || {}).history) || {};
+    const dates = Object.keys(hist).sort();
+    if (dates.length < 2) return null;
+    const last = num((hist[dates[dates.length - 1]] || {}).t_10y);
+    const prev = num((hist[dates[dates.length - 2]] || {}).t_10y);
+    if (last == null || prev == null) return null;
+    return { value: last, delta: last - prev, date: dates[dates.length - 1] };
+  }
+
+  function defaultCoverCopy() {
+    const m = issueModel();
+    const ci = m.ci || {};
+    const title = "Инвестиционный Альманах · Выпуск " + (monthStamp() || "н/д");
+    const bits = [];
+    if (m.q && m.q.title) bits.push(m.q.title);
+    if (ci.value != null) bits.push("композит " + fmt(ci.value, 0) + "/100");
+    if (ci.regime_label) bits.push(ci.regime_label);
+    let subtitle = bits.join(" · ");
+    if (ci.action) subtitle += (subtitle ? ". " : "") + ci.action;
+    if (!subtitle) subtitle = "Срез рынка РФ по матрице Далио и композитному индексу.";
+    return { title: title, subtitle: subtitle };
+  }
+
+  function coverOptions(extra) {
+    const defaults = defaultCoverCopy();
+    if (!coverState.titleDirty) coverState.title = defaults.title;
+    if (!coverState.subtitleDirty) coverState.subtitle = defaults.subtitle;
+    return Object.assign({
+      format: coverState.format,
+      theme: coverState.theme,
+      title: coverState.title,
+      subtitle: coverState.subtitle,
+    }, extra || {});
+  }
+
+  function themePaint(theme) {
+    if (theme === "light") {
+      return {
+        bg: "#f4efe4",
+        ink: "#1c1915",
+        muted: "#5c4f38",
+        gold: "#8a5a12",
+        card: "#fffaf1",
+        line: "#cbb98a",
+        up: "#1b6b3a",
+        down: "#a62626",
+        bar: "#8a5a12",
+        titleFont: "Georgia, 'Times New Roman', serif",
+        bodyFont: "'Segoe UI', 'DejaVu Sans', sans-serif",
+      };
+    }
+    return {
+      bg: "#141210",
+      ink: "#f3ead7",
+      muted: "#cbbfa8",
+      gold: "#d4b36a",
+      card: "#1e1b16",
+      line: "#3a3428",
+      up: "#3dba7a",
+      down: "#e07070",
+      bar: "#3dba7a",
+      titleFont: "Georgia, 'Times New Roman', serif",
+      bodyFont: "'Segoe UI', 'DejaVu Sans', sans-serif",
+    };
+  }
+
+  function wrapText(ctx, text, maxWidth, maxLines) {
+    const words = String(text || "").split(/\s+/).filter(Boolean);
+    const lines = [];
+    let line = "";
+    words.forEach((word) => {
+      const next = line ? line + " " + word : word;
+      if (ctx.measureText(next).width <= maxWidth) {
+        line = next;
+        return;
+      }
+      if (line) lines.push(line);
+      line = word;
+    });
+    if (line) lines.push(line);
+    if (lines.length <= maxLines) return lines;
+    const kept = lines.slice(0, maxLines);
+    let last = kept[maxLines - 1];
+    while (last.length > 1 && ctx.measureText(last + "…").width > maxWidth) last = last.slice(0, -1);
+    kept[maxLines - 1] = last.replace(/\s+$/, "") + "…";
+    return kept;
+  }
+
+  function fitFont(ctx, text, maxWidth, start, min, weight, family) {
+    let size = start;
+    ctx.font = weight + " " + size + "px " + family;
+    while (size > min && ctx.measureText(text).width > maxWidth) {
+      size -= 1;
+      ctx.font = weight + " " + size + "px " + family;
+    }
+    return size;
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  function drawCover(ctx, opt) {
+    const fmtSpec = COVER_FORMATS[opt.format] || COVER_FORMATS.social;
+    const W = fmtSpec.w;
+    const H = fmtSpec.h;
+    const t = themePaint(opt.theme);
+    const m = issueModel();
+    const pad = opt.format === "a4" ? 72 : 56;
+    const inner = W - pad * 2;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = t.bg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = t.gold;
+    ctx.fillRect(0, 0, W, 10);
+    ctx.fillRect(0, H - 10, W, 10);
+
+    let y = pad + 8;
+    ctx.fillStyle = t.gold;
+    ctx.font = "700 22px " + t.bodyFont;
+    ctx.fillText("MARKET TERMINAL · MILLIMETER GANN", pad, y);
+    y += 32;
+    ctx.fillStyle = t.muted;
+    ctx.font = "600 20px " + t.bodyFont;
+    const issueLine = "АЛЬМАНАХ · Выпуск " + (monthStamp() || "н/д") + " · срез " + (ruDate(asof()) || "н/д");
+    ctx.fillText(issueLine, pad, y);
+    y += 28;
+    ctx.strokeStyle = t.gold;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(pad, y);
+    ctx.lineTo(W - pad, y);
+    ctx.stroke();
+    y += 54;
+
+    const titleSize = fitFont(ctx, opt.title, inner, opt.format === "a4" ? 64 : 52, 32, "700", t.titleFont);
+    ctx.fillStyle = t.ink;
+    ctx.font = "700 " + titleSize + "px " + t.titleFont;
+    const titleLines = wrapText(ctx, opt.title, inner, 3);
+    titleLines.forEach((line) => {
+      ctx.fillText(line, pad, y);
+      y += titleSize + 10;
+    });
+    y += 8;
+    ctx.fillStyle = t.muted;
+    ctx.font = "400 26px " + t.bodyFont;
+    wrapText(ctx, opt.subtitle, inner, 4).forEach((line) => {
+      ctx.fillText(line, pad, y);
+      y += 34;
+    });
+    y += 18;
+
+    const usd = prevClose("USDRUBF");
+    const gold = prevClose("GLDRUBF");
+    const ofz = ofz10Change();
+    const quotes = [
+      { k: "IMOEX", v: fmt(m.kpi.imoex && m.kpi.imoex.value), ch: m.kpi.imoex && m.kpi.imoex.day_pct, kind: "pct" },
+      { k: "КБД 10Y · ОФЗ", v: fmt(m.kpi.ofz10 && m.kpi.ofz10.value) + "%", ch: ofz ? ofz.delta : null, kind: "pp" },
+      { k: "USD/RUB", v: fmt(usd && usd.close), ch: usd && usd.pct, kind: "pct" },
+      { k: "Золото · GLDRUBF", v: fmt(gold && gold.close, 0), ch: gold && gold.pct, kind: "pct" },
+    ];
+    const gap = 16;
+    const qw = (inner - gap) / 2;
+    const qh = opt.format === "a4" ? 168 : 148;
+    quotes.forEach((q, i) => {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const x = pad + col * (qw + gap);
+      const yy = y + row * (qh + gap);
+      ctx.fillStyle = t.card;
+      roundRect(ctx, x, yy, qw, qh, 16);
+      ctx.fill();
+      ctx.strokeStyle = t.line;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = t.muted;
+      ctx.font = "600 20px " + t.bodyFont;
+      ctx.fillText(q.k, x + 22, yy + 36);
+      ctx.fillStyle = t.ink;
+      const valueSize = fitFont(ctx, q.v, qw - 44, 46, 28, "700", t.bodyFont);
+      ctx.font = "700 " + valueSize + "px " + t.bodyFont;
+      ctx.fillText(q.v, x + 22, yy + 92);
+      const ch = num(q.ch);
+      let chText = "н/д";
+      if (ch != null) {
+        const sign = ch > 0 ? "+" : "";
+        chText = q.kind === "pp"
+          ? sign + ch.toFixed(2).replace(".", ",") + " п.п."
+          : sign + ch.toFixed(2).replace(".", ",") + "%";
+      }
+      ctx.fillStyle = ch == null ? t.muted : (ch > 0 ? t.up : (ch < 0 ? t.down : t.muted));
+      ctx.font = "700 24px " + t.bodyFont;
+      ctx.fillText(chText, x + 22, yy + 128);
+    });
+    y += qh * 2 + gap + 28;
+
+    ctx.fillStyle = t.gold;
+    ctx.font = "700 22px " + t.bodyFont;
+    ctx.fillText("МАКРО-ПУЛЬС И ПЛАН", pad, y);
+    y += 18;
+
+    const ciVal = num(m.ci && m.ci.value);
+    const plaques = [
+      {
+        k: "Авторский Композитный Индекс РФ",
+        v: (ciVal == null ? "н/д" : fmt(ciVal, 0) + " / 100"),
+        s: (m.ci && m.ci.regime_label) || "",
+        bar: ciVal,
+      },
+      {
+        k: "Режим Рэя Далио и Дракенмиллер",
+        v: (m.q && m.q.title) || "н/д",
+        s: String((m.druck && m.druck.label) || "Ликвидность: н/д").replace(/^Дракенмиллер:\s*/, ""),
+      },
+      {
+        k: "Торговый план · Табло 2026–2032",
+        v: ((m.stage && m.stage.title) || "н/д") + " · " + (m.stage && m.stage.ofz_pct != null ? m.stage.ofz_pct : "—") + "% ОФЗ / " + (m.stage && m.stage.equity_pct != null ? m.stage.equity_pct : "—") + "% Акции",
+        s: "Фокус: " + (((m.stage && m.stage.focus) || []).join(", ") || "н/д"),
+      },
+    ];
+    const ph = opt.format === "a4" ? 148 : 132;
+    plaques.forEach((p) => {
+      y += 14;
+      ctx.fillStyle = t.card;
+      roundRect(ctx, pad, y, inner, ph, 16);
+      ctx.fill();
+      ctx.strokeStyle = t.line;
+      ctx.stroke();
+      ctx.fillStyle = t.muted;
+      ctx.font = "600 18px " + t.bodyFont;
+      ctx.fillText(p.k, pad + 22, y + 32);
+      ctx.fillStyle = t.ink;
+      const vSize = fitFont(ctx, p.v, inner - 44, 32, 20, "700", t.bodyFont);
+      ctx.font = "700 " + vSize + "px " + t.bodyFont;
+      ctx.fillText(p.v, pad + 22, y + 70);
+      if (p.bar != null) {
+        const bx = pad + 22;
+        const by = y + 88;
+        const bw = inner - 44;
+        ctx.fillStyle = t.line;
+        roundRect(ctx, bx, by, bw, 12, 6);
+        ctx.fill();
+        const fill = Math.max(0, Math.min(100, p.bar)) / 100 * bw;
+        ctx.fillStyle = p.bar < 35 ? t.down : (p.bar > 65 ? t.up : t.gold);
+        roundRect(ctx, bx, by, Math.max(12, fill), 12, 6);
+        ctx.fill();
+        ctx.fillStyle = t.muted;
+        ctx.font = "500 18px " + t.bodyFont;
+        ctx.fillText(p.s, pad + 22, y + 124);
+      } else {
+        ctx.fillStyle = t.muted;
+        ctx.font = "500 20px " + t.bodyFont;
+        wrapText(ctx, p.s, inner - 44, 2).forEach((line, idx) => {
+          ctx.fillText(line, pad + 22, y + 102 + idx * 24);
+        });
+      }
+      y += ph;
+    });
+
+    ctx.fillStyle = t.muted;
+    ctx.font = "500 18px " + t.bodyFont;
+    const foot = "Информационно-аналитический материал · Не является ИИР, 39-ФЗ";
+    const footSize = fitFont(ctx, foot, inner, 18, 14, "500", t.bodyFont);
+    ctx.font = "500 " + footSize + "px " + t.bodyFont;
+    ctx.fillText(foot, pad, H - pad + 8);
+  }
+
+  function renderCoverCanvas(opt) {
+    const spec = COVER_FORMATS[opt.format] || COVER_FORMATS.social;
+    const canvas = document.createElement("canvas");
+    canvas.width = spec.w;
+    canvas.height = spec.h;
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    drawCover(ctx, opt);
+    return canvas;
+  }
+
+  function paintCoverPreview() {
+    const canvas = document.getElementById("apCoverCanvas");
+    if (!canvas) return;
+    const full = renderCoverCanvas(coverOptions());
+    canvas.width = full.width;
+    canvas.height = full.height;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(full, 0, 0);
+    canvas.dataset.format = coverState.format;
+    canvas.dataset.theme = coverState.theme;
+  }
+
+  function syncCoverForm() {
+    const title = document.getElementById("apCoverTitle");
+    const subtitle = document.getElementById("apCoverSubtitle");
+    coverOptions();
+    if (title && document.activeElement !== title) title.value = coverState.title;
+    if (subtitle && document.activeElement !== subtitle) subtitle.value = coverState.subtitle;
+    document.querySelectorAll("#apCover input[name='apCoverFormat']").forEach((el) => {
+      el.checked = el.value === coverState.format;
+    });
+    document.querySelectorAll("#apCover input[name='apCoverTheme']").forEach((el) => {
+      el.checked = el.value === coverState.theme;
+    });
+  }
+
+  function ensureCoverModal() {
+    let box = document.getElementById("apCover");
+    if (box) return box;
+    box = document.createElement("div");
+    box.id = "apCover";
+    box.innerHTML = "<div class=\"ap-cover-card\" role=\"dialog\" aria-labelledby=\"apCoverHead\">"
+      + "<h3 id=\"apCoverHead\">🎨 Генератор обложки / инфографики</h3>"
+      + "<div class=\"ap-cover-grid\"><div class=\"ap-cover-controls\">"
+      + "<fieldset><legend>Формат</legend>"
+      + "<label><input type=\"radio\" name=\"apCoverFormat\" value=\"social\"> 📱 Пост Telegram / VK (1080 × 1350)</label>"
+      + "<label><input type=\"radio\" name=\"apCoverFormat\" value=\"a4\"> 📰 Обложка Альманаха А4 (1240 × 1754)</label>"
+      + "</fieldset>"
+      + "<fieldset><legend>Тема</legend>"
+      + "<label><input type=\"radio\" name=\"apCoverTheme\" value=\"dark\"> 🌙 Тёмный терминал</label>"
+      + "<label><input type=\"radio\" name=\"apCoverTheme\" value=\"light\"> 📜 Журнальный светлый</label>"
+      + "</fieldset>"
+      + "<label>Заголовок<input type=\"text\" id=\"apCoverTitle\"></label>"
+      + "<label>Подзаголовок<textarea id=\"apCoverSubtitle\" rows=\"3\"></textarea></label>"
+      + "<div class=\"ap-cover-actions\">"
+      + "<button type=\"button\" id=\"apCoverDownload\">⬇ Скачать обложку (PNG)</button>"
+      + "<button type=\"button\" id=\"apCoverClose\">Закрыть</button>"
+      + "</div></div>"
+      + "<div class=\"ap-cover-preview\"><canvas id=\"apCoverCanvas\" width=\"1080\" height=\"1350\"></canvas></div>"
+      + "</div></div>";
+    document.body.appendChild(box);
+    box.addEventListener("click", (event) => {
+      if (event.target === box || event.target.id === "apCoverClose") box.classList.remove("is-on");
+    });
+    box.addEventListener("change", (event) => {
+      const el = event.target;
+      if (el.name === "apCoverFormat") coverState.format = el.value;
+      if (el.name === "apCoverTheme") coverState.theme = el.value;
+      paintCoverPreview();
+    });
+    const title = box.querySelector("#apCoverTitle");
+    const subtitle = box.querySelector("#apCoverSubtitle");
+    title.addEventListener("input", () => {
+      coverState.title = title.value;
+      coverState.titleDirty = true;
+      paintCoverPreview();
+    });
+    subtitle.addEventListener("input", () => {
+      coverState.subtitle = subtitle.value;
+      coverState.subtitleDirty = true;
+      paintCoverPreview();
+    });
+    box.querySelector("#apCoverDownload").addEventListener("click", downloadCover);
+    return box;
+  }
+
+  function openCoverGenerator() {
+    const box = ensureCoverModal();
+    syncCoverForm();
+    paintCoverPreview();
+    box.classList.add("is-on");
+  }
+
+  function downloadCover() {
+    const opt = coverOptions();
+    const canvas = renderCoverCanvas(opt);
+    const spec = COVER_FORMATS[opt.format] || COVER_FORMATS.social;
+    const name = "almanac-cover-" + (monthStamp() || "issue") + "-" + spec.label + "-" + opt.theme + ".png";
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        toast("Не удалось собрать PNG");
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      toast("Обложка сохранена");
+    }, "image/png");
+  }
+
   function init() {
     bind("almanacPrintIssue", openIssue);
     bind("almanacCopyIssue", copyIssue);
     bind("almanacSocialPost", copyPost);
     bind("mhSocialPost", copyPost);
+    bind("almanacCoverGen", openCoverGenerator);
+    bind("mhCoverGen", openCoverGenerator);
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
@@ -268,5 +689,8 @@
   AP.socialPost = socialPost;
   AP.openIssue = openIssue;
   AP.copyPost = copyPost;
+  AP.renderCoverCanvas = renderCoverCanvas;
+  AP.coverOptions = coverOptions;
+  AP.openCoverGenerator = openCoverGenerator;
   global.AlmanacPublish = AP;
 })(typeof window !== "undefined" ? window : global);

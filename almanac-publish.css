@@ -32,4 +32,62 @@
   max-height: 50vh;
   overflow: auto;
 }
-.mh-brief-tools { display: flex; justify-content: flex-end; margin: 0 0 8px; }
+.mh-brief-tools { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+#apCover {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  background: rgba(28, 25, 21, 0.45);
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+#apCover.is-on { display: flex; }
+#apCover .ap-cover-card {
+  width: min(1080px, 96vw);
+  max-height: 94vh;
+  overflow: auto;
+  background: var(--paper, #fff);
+  border: 1px solid var(--rule, #b89856);
+  padding: 14px;
+}
+#apCover h3 { margin: 0 0 10px; font-size: 16px; }
+.ap-cover-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) 1fr;
+  gap: 14px;
+  align-items: start;
+}
+.ap-cover-controls label { display: block; margin: 0 0 8px; font-size: 13px; }
+.ap-cover-controls input[type="text"],
+.ap-cover-controls textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+  font: inherit;
+  padding: 6px 8px;
+}
+.ap-cover-controls fieldset {
+  border: 1px solid var(--rule, #b89856);
+  margin: 0 0 10px;
+  padding: 8px;
+}
+.ap-cover-controls legend { font-size: 12px; padding: 0 4px; }
+.ap-cover-preview {
+  background: #ece7dc;
+  border: 1px solid var(--rule, #b89856);
+  padding: 8px;
+  display: flex;
+  justify-content: center;
+}
+#apCoverCanvas {
+  width: min(100%, 420px);
+  height: auto;
+  display: block;
+  background: #111;
+}
+.ap-cover-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+@media (max-width: 800px) {
+  .ap-cover-grid { grid-template-columns: 1fr; }
+}
