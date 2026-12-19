@@ -300,6 +300,40 @@
     return { close: last, pct: (100 * (last - prev)) / prev, date: bars[bars.length - 1].time };
   }
 
+  function shortBreadthStatus(title, bpi) {
+    const raw = String(title || "");
+    const head = raw.split("·")[0].trim();
+    const band = raw.match(/\([^)]+\)/);
+    if (head && band) return head + " " + band[0];
+    if (head) return head;
+    if (bpi == null) return "Ширина рынка: н/д";
+    if (bpi < 30) return "Крайняя слабость (<30%)";
+    if (bpi < 50) return "Медвежий контроль (<50%)";
+    if (bpi < 70) return "Бычий перевес (>50%)";
+    return "Сильная ширина (>70%)";
+  }
+
+  function breadthSnapshot() {
+    const bp = data().bullishPercent || {};
+    const market = bp.market || {};
+    const bpi = num(market.bpi);
+    const nsi = num((pack().nsi || {}).nsi);
+    const allBonds = ((pack().table_c || {}).bonds) || [];
+    const ofz = allBonds.filter((b) => String(b.bucket || "").toLowerCase() === "ofz" || String(b.shortname || "").indexOf("ОФЗ") === 0);
+    const top = ofz.slice().sort((a, b) => (num(b.ytm) || -1) - (num(a.ytm) || -1))[0];
+    const leader = (bp.sectors || []).slice().sort((a, b) => (num(b.bpi) || -1) - (num(a.bpi) || -1))[0];
+    const status = shortBreadthStatus((market.regime_title || (bp.verdict || {}).title), bpi);
+    const leaderText = leader && leader.title
+      ? "Лидер сектора: " + leader.title + " " + fmt(leader.bpi, 0) + "%"
+      : "Лидер сектора: н/д";
+    return {
+      line: "Бычий процент: " + (bpi == null ? "н/д" : fmt(bpi, 1) + "%")
+        + " · Новостной NSI: " + (nsi == null ? "н/д" : String(Math.round(nsi)))
+        + " · Топ ОФЗ: " + (top && num(top.ytm) != null ? fmt(top.ytm, 2) + "%" : "н/д"),
+      caption: status + " · " + leaderText,
+    };
+  }
+
   function ofz10Change() {
     const hist = ((((data().macroRadar || {}).curve) || {}).history) || {};
     const dates = Object.keys(hist).sort();
@@ -530,25 +564,35 @@
         v: ((m.stage && m.stage.title) || "н/д") + " · " + (m.stage && m.stage.ofz_pct != null ? m.stage.ofz_pct : "—") + "% ОФЗ / " + (m.stage && m.stage.equity_pct != null ? m.stage.equity_pct : "—") + "% Акции",
         s: "Фокус: " + (((m.stage && m.stage.focus) || []).join(", ") || "н/д"),
       },
+      {
+        k: "Ширина рынка, новости и ставки",
+        v: breadthSnapshot().line,
+        s: breadthSnapshot().caption,
+        goldTitle: true,
+      },
     ];
-    const ph = opt.format === "a4" ? 148 : 132;
-    plaques.forEach((p) => {
-      y += 14;
+    const footY = H - pad + 8;
+    const areaTop = y + (opt.format === "a4" ? 16 : 12);
+    const areaBottom = footY - (opt.format === "a4" ? 42 : 34);
+    const gapP = opt.format === "a4" ? 16 : 12;
+    const ph = Math.max(108, (areaBottom - areaTop - gapP * (plaques.length - 1)) / plaques.length);
+    plaques.forEach((p, idx) => {
+      const cardY = areaTop + idx * (ph + gapP);
       ctx.fillStyle = t.card;
-      roundRect(ctx, pad, y, inner, ph, 16);
+      roundRect(ctx, pad, cardY, inner, ph, 16);
       ctx.fill();
       ctx.strokeStyle = t.line;
       ctx.stroke();
-      ctx.fillStyle = t.muted;
+      ctx.fillStyle = p.goldTitle ? t.gold : t.muted;
       ctx.font = "600 18px " + t.bodyFont;
-      ctx.fillText(p.k, pad + 22, y + 32);
+      ctx.fillText(p.k, pad + 22, cardY + ph * 0.26);
       ctx.fillStyle = t.ink;
-      const vSize = fitFont(ctx, p.v, inner - 44, 32, 20, "700", t.bodyFont);
+      const vSize = fitFont(ctx, p.v, inner - 44, opt.format === "a4" ? 34 : 30, 18, "700", t.bodyFont);
       ctx.font = "700 " + vSize + "px " + t.bodyFont;
-      ctx.fillText(p.v, pad + 22, y + 70);
+      ctx.fillText(p.v, pad + 22, cardY + ph * 0.52);
       if (p.bar != null) {
         const bx = pad + 22;
-        const by = y + 88;
+        const by = cardY + ph * 0.64;
         const bw = inner - 44;
         ctx.fillStyle = t.line;
         roundRect(ctx, bx, by, bw, 12, 6);
@@ -559,15 +603,14 @@
         ctx.fill();
         ctx.fillStyle = t.muted;
         ctx.font = "500 18px " + t.bodyFont;
-        ctx.fillText(p.s, pad + 22, y + 124);
+        ctx.fillText(p.s, pad + 22, cardY + ph * 0.88);
       } else {
         ctx.fillStyle = t.muted;
         ctx.font = "500 20px " + t.bodyFont;
-        wrapText(ctx, p.s, inner - 44, 2).forEach((line, idx) => {
-          ctx.fillText(line, pad + 22, y + 102 + idx * 24);
+        wrapText(ctx, p.s, inner - 44, 2).forEach((line, lineIdx) => {
+          ctx.fillText(line, pad + 22, cardY + ph * 0.78 + lineIdx * 24);
         });
       }
-      y += ph;
     });
 
     ctx.fillStyle = t.muted;
