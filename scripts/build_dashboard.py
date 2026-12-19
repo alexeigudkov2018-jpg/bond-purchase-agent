@@ -32,6 +32,8 @@ MACRO_RADAR_JS = ROOT / "macro-radar.js"
 MACRO_RADAR_CSS = ROOT / "macro-radar.css"
 MACRO_HOME_JS = ROOT / "macro-home.js"
 MACRO_HOME_CSS = ROOT / "macro-home.css"
+COMPOSITE_JS = ROOT / "composite-index.js"
+COMPOSITE_CSS = ROOT / "composite-index.css"
 ONLINE_RECURSION_JS = ROOT / "online-recursion.js"
 ONLINE_RECURSION_CSS = ROOT / "online-recursion.css"
 PHASE_TRAIL_JS = ROOT / "phase-trail.js"
@@ -2750,6 +2752,7 @@ def build_payload() -> dict:
         "fortsBasis": build_forts_basis_for_dashboard(),
         "yardeniMacro": build_yardeni_macro_for_dashboard(),
         "macroPulse": build_macro_pulse_for_dashboard(),
+        "compositeIndex": build_composite_index_for_dashboard(),
         "economyRf": build_economy_rf_for_dashboard(),
         "almanac_diff": parse_almanac_diff(),
         "almanac_compare": build_almanac_compare(series, bars, kpi, stovall, sr_moex),
@@ -3247,6 +3250,41 @@ def build_economy_rf_for_dashboard() -> dict:
         return data
     except (OSError, json.JSONDecodeError) as exc:
         return {"ok": False, "hidden": True, "note": f"economy_rf.json: {exc}", "table": []}
+
+
+def build_composite_index_for_dashboard() -> dict:
+    """Кэш композитного индекса. Пересчёт — scripts/calc_composite_index.py."""
+    path = DERIVED / "composite_index.json"
+    if not path.exists():
+        try:
+            from scripts.calc_composite_index import build_soft
+
+            return build_soft()
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "series": [], "note": f"composite soft-fail: {exc}"}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {"ok": False, "series": [], "note": "bad composite json"}
+    except (OSError, json.JSONDecodeError) as exc:
+        return {"ok": False, "series": [], "note": f"composite_index.json: {exc}"}
+
+
+def _inline_composite_assets() -> tuple[str, str]:
+    if not COMPOSITE_CSS.exists() or not COMPOSITE_JS.exists():
+        print("composite unavailable: нет composite-index.css / composite-index.js")
+        return (
+            "/* COMPOSITE_CSS_BEGIN */\n/* missing */\n/* COMPOSITE_CSS_END */",
+            "<!-- COMPOSITE_SCRIPT_BEGIN -->\n<!-- missing -->\n<!-- COMPOSITE_SCRIPT_END -->",
+        )
+    css = COMPOSITE_CSS.read_text(encoding="utf-8")
+    js = COMPOSITE_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* COMPOSITE_CSS_BEGIN */\n{css}\n/* COMPOSITE_CSS_END */"
+    js_block = (
+        "<!-- COMPOSITE_SCRIPT_BEGIN -->\n<script>\n"
+        f"{js}\n</script>\n<!-- COMPOSITE_SCRIPT_END -->"
+    )
+    return css_block, js_block
 
 
 def build_yardeni_macro_for_dashboard() -> dict:
@@ -3752,6 +3790,7 @@ def build() -> None:
     fb_css, fb_js = _inline_forts_basis_assets()
     yd_css, yd_js = _inline_yardeni_assets()
     mp_css, mp_js = _inline_macro_pulse_assets()
+    ci_css, ci_js = _inline_composite_assets()
     lupa_css, lupa_js = _inline_svg_lupa_assets()
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
@@ -3796,6 +3835,8 @@ def build() -> None:
         .replace("__YARDENI_SCRIPT__", yd_js)
         .replace("__MACRO_PULSE_CSS__", mp_css)
         .replace("__MACRO_PULSE_SCRIPT__", mp_js)
+        .replace("__COMPOSITE_CSS__", ci_css)
+        .replace("__COMPOSITE_SCRIPT__", ci_js)
         .replace("__SVG_LUPA_CSS__", lupa_css)
         .replace("__SVG_LUPA_SCRIPT__", lupa_js)
     )
@@ -4810,6 +4851,7 @@ __SEASONALITY_CSS__
 __FORTS_BASIS_CSS__
 __YARDENI_CSS__
 __MACRO_PULSE_CSS__
+__COMPOSITE_CSS__
 __SVG_LUPA_CSS__
 </style>
 </head>
@@ -5415,6 +5457,8 @@ __SVG_LUPA_CSS__
       </div>
     </div>
 
+    <div id="almanacCompositeHost" aria-label="Композитный индекс РФ в Альманахе"></div>
+
     <div class="plan-board" id="almanacPlanBoard" aria-label="Табло торгового плана 2026–2032"></div>
 
     <div class="modes" id="almanacCompareModes" role="group" aria-label="Окно сравнения">
@@ -5601,6 +5645,41 @@ __SVG_LUPA_CSS__
         <div class="mh-brief-v" id="mhBriefBpi">—</div>
         <div class="mh-brief-s" id="mhBriefBpiSub">P&amp;F · вкладка 12</div>
       </article>
+      <article class="mh-brief-card" data-brief="composite" id="mhBriefCompositeCard" title="Авторский композитный индекс РФ">
+        <div class="mh-brief-k">Композитный индекс РФ</div>
+        <div class="mh-brief-v" id="mhBriefComposite">—</div>
+        <div class="mh-brief-s" id="mhBriefCompositeSub">0–100 · неделя / месяц</div>
+      </article>
+    </div>
+
+    <div class="ci-panel" id="compositeIndexHost" aria-label="Авторский Композитный Индекс РФ">
+      <div class="ci-head">
+        <div>
+          <h3>Авторский Композитный Индекс РФ (0–100) vs IMOEX</h3>
+          <p class="hint">Одна опережающая кривая из ликвидности, оценки, ширины рынка, сырья и фандинга. Зоны: выше 65 — бычий макро-режим, 35–65 — нейтральный, ниже 35 — защитный. Не совет.</p>
+        </div>
+        <div class="ci-actions">
+          <button type="button" id="ciWeightsBtn">⚙ Настроить веса</button>
+        </div>
+      </div>
+      <div class="ci-kpis" id="ciKpis"></div>
+      <p class="hint" id="ciAction">—</p>
+      <svg class="ci-chart" id="ciChart" role="img" aria-label="IMOEX и композитный индекс"></svg>
+      <div class="ci-legend">
+        <span>Фон IMOEX: зелёный &gt; 65 · жёлтый 35–65 · красный &lt; 35</span>
+        <span>Синяя линия — композит · оранжевая — SMA(20)</span>
+        <span>Точки — дивергенция: минимум IMOEX и разворот композита выше SMA(20)</span>
+      </div>
+      <div id="ciBacktest"></div>
+      <p class="hint" id="ciCoverage"></p>
+      <div class="ci-weights" id="ciWeights">
+        <div class="ci-weight-row"><span>Ликвидность и ставки</span><input type="range" min="0" max="100" value="30" data-block="liquidity"><span data-weight-label="liquidity">30%</span></div>
+        <div class="ci-weight-row"><span>Оценка и долг</span><input type="range" min="0" max="100" value="25" data-block="valuation"><span data-weight-label="valuation">25%</span></div>
+        <div class="ci-weight-row"><span>Ширина и импульс</span><input type="range" min="0" max="100" value="25" data-block="breadth"><span data-weight-label="breadth">25%</span></div>
+        <div class="ci-weight-row"><span>Сырьё и валюта</span><input type="range" min="0" max="100" value="10" data-block="commodity"><span data-weight-label="commodity">10%</span></div>
+        <div class="ci-weight-row"><span>Сентимент и фандинг</span><input type="range" min="0" max="100" value="10" data-block="sentiment"><span data-weight-label="sentiment">10%</span></div>
+        <button type="button" id="ciWeightsReset">Вернуть веса 30/25/25/10/10</button>
+      </div>
     </div>
 
     <div id="mhRiskGauge" data-zone="none" aria-label="Risk Gauge">
@@ -13780,6 +13859,15 @@ function exportAlmanacMarkdown() {
   lines.push(`Дата среза: ${pack.compare && pack.compare.asof ? pack.compare.asof : (DATA.built_at_label || "")}`);
   lines.push(`Выпуск №1 зафиксирован: ${pack.issue1_date || "2026-11-20"}`);
   lines.push("");
+  if (window.CompositeIndex && typeof CompositeIndex.markdownBlock === "function") {
+    const ci = CompositeIndex.markdownBlock();
+    if (ci) lines.push(ci);
+  } else {
+    lines.push("## Авторский Композитный Индекс РФ (0–100)");
+    lines.push("");
+    lines.push("Нет модуля композитного индекса.");
+    lines.push("");
+  }
   lines.push("## Новостной барометр NSI");
   lines.push("");
   lines.push(`- NSI месяца (${nsi.month || month}): **${nsi.nsi == null ? "н/д" : nsi.nsi}** (${nsi.n_events || 0} событий)`);
@@ -13926,6 +14014,9 @@ function renderDiff() {
   if (window.MacroPulse && typeof MacroPulse.renderAlmanac === "function") {
     MacroPulse.renderAlmanac("mpAlmanacHost");
   }
+  if (window.CompositeIndex && typeof CompositeIndex.renderAlmanac === "function") {
+    CompositeIndex.renderAlmanac("almanacCompositeHost");
+  }
 }
 
 const almanacModesEl = document.getElementById("almanacCompareModes");
@@ -14013,6 +14104,7 @@ __SEASONALITY_SCRIPT__
 __FORTS_BASIS_SCRIPT__
 __YARDENI_SCRIPT__
 __MACRO_PULSE_SCRIPT__
+__COMPOSITE_SCRIPT__
 </body>
 </html>
 """

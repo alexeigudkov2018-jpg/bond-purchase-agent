@@ -1,0 +1,108 @@
+/* Авторский Композитный Индекс РФ */
+#tab-macro .ci-panel {
+  margin: 0 0 14px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+}
+#tab-macro .ci-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+#tab-macro .ci-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+#tab-macro .ci-head .hint {
+  margin: 4px 0 0;
+  max-width: 760px;
+}
+#tab-macro .ci-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+#tab-macro .ci-kpi {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  padding: 8px 10px;
+  min-height: 64px;
+}
+#tab-macro .ci-kpi .k {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+#tab-macro .ci-kpi .v {
+  font-size: 20px;
+  font-weight: 650;
+  margin-top: 2px;
+}
+#tab-macro .ci-kpi .s {
+  font-size: 12px;
+  color: var(--muted);
+}
+#tab-macro .ci-kpi[data-regime="bull"] .v { color: #1f7a3a; }
+#tab-macro .ci-kpi[data-regime="neutral"] .v { color: #9a6b00; }
+#tab-macro .ci-kpi[data-regime="bear"] .v { color: #b42318; }
+#tab-macro .ci-chart {
+  width: 100%;
+  height: 420px;
+  display: block;
+  background: var(--chart-bg, var(--paper));
+  border: 1px solid var(--rule);
+}
+#tab-macro .ci-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+#tab-macro .ci-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+  font-size: 13px;
+}
+#tab-macro .ci-table th,
+#tab-macro .ci-table td {
+  border-bottom: 1px solid var(--rule);
+  padding: 5px 6px;
+  text-align: left;
+}
+#tab-macro .ci-table td.num,
+#tab-macro .ci-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+#tab-macro .ci-weights {
+  display: none;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--rule);
+}
+#tab-macro .ci-weights.is-open { display: block; }
+#tab-macro .ci-weight-row {
+  display: grid;
+  grid-template-columns: 180px 1fr 52px;
+  gap: 8px;
+  align-items: center;
+  margin: 4px 0;
+  font-size: 13px;
+}
+#tab-macro .ci-actions { display: flex; gap: 8px; align-items: center; }
+#almanacCompositeHost { margin: 8px 0 14px; }
+#almanacCompositeHost .ci-almanac {
+  border: 1px solid var(--rule);
+  padding: 8px 10px;
+  background: var(--paper);
+}
+@media (max-width: 860px) {
+  #tab-macro .ci-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #tab-macro .ci-weight-row { grid-template-columns: 1fr; }
+  #tab-macro .ci-chart { height: 360px; }
+}

@@ -611,6 +611,35 @@
         ? `${regime} · ↑ ${strong} · ↓ ${weak}`
         : regime;
     }
+    const ciPack = (pageData() || {}).compositeIndex || {};
+    const ciLatest = ciPack.latest || {};
+    const ciEl = el("mhBriefComposite");
+    const ciSub = el("mhBriefCompositeSub");
+    const ciCard = card("composite") || document.getElementById("mhBriefCompositeCard");
+    if (ciEl) {
+      if (ciLatest.value == null) ciEl.textContent = "н/д";
+      else {
+        ciEl.textContent =
+          Number(ciLatest.value).toFixed(1) +
+          " · " +
+          (ciLatest.regime_label || "режим");
+      }
+    }
+    if (ciSub) {
+      const w = ciLatest.chg_week;
+      const m = ciLatest.chg_month;
+      const fmtChg = (x) =>
+        x == null || !isFinite(Number(x))
+          ? "—"
+          : (Number(x) > 0 ? "+" : "") + Number(x).toFixed(1);
+      ciSub.textContent = `нед. ${fmtChg(w)} · мес. ${fmtChg(m)}`;
+    }
+    if (ciCard) {
+      const reg = ciLatest.regime || "";
+      ciCard.dataset.tone = reg === "bull" ? "up" : reg === "bear" ? "down" : reg === "neutral" ? "warn" : "";
+      ciCard.title = ciLatest.action || "Авторский композитный индекс РФ";
+    }
+
     if (bpiCard) {
       const code = (bpiPack.verdict && bpiPack.verdict.code) || "";
       const band = market.band || "";
