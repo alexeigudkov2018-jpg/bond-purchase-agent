@@ -36,7 +36,9 @@ class CandleStrategyTests(unittest.TestCase):
         self.assertNotIn("gannBoxOn = true;", self.src)
         self.assertIn("ближайшего уровня сетки 1/8 и квадрата 9", self.src)
         self.assertNotIn("barSpacing: 18, rightOffset: 6", self.src)
-        self.assertIn("donchOn = true; hillOn = true;", self.src)
+        self.assertIn("donchOn = true; hillOn = true; madhOn = true;", self.src)
+        self.assertIn('id="btnMadh"', self.src)
+        self.assertIn("Подвал: Ehlers MADH", self.src)
         self.assertIn("plummerOn = true; rsiStochOn = true;", self.src)
 
     def test_plummer_bands_and_trade_plan(self):

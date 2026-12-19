@@ -4049,7 +4049,8 @@ header.app .note { margin: 6px 0 0; font-size: 12px; color: var(--muted); max-wi
 #pctRChart20 .gudkoff-mark,
 #rsiStochChart .gudkoff-mark,
 #rsxChart .gudkoff-mark,
-#haChart .gudkoff-mark {
+#haChart .gudkoff-mark,
+#madhChart .gudkoff-mark {
   position: absolute;
   left: 10px;
   bottom: 6px;
@@ -4184,7 +4185,8 @@ a[href*="tradingview.com"] { display: none !important; }
 .chart-workspace.is-fullscreen #orChart,
 .chart-workspace.is-fullscreen #ptChart,
 .chart-workspace.is-fullscreen #roChart,
-.chart-workspace.is-fullscreen #volRocChart { height: 160px; }
+.chart-workspace.is-fullscreen #volRocChart,
+.chart-workspace.is-fullscreen #madhChart { height: 160px; }
 .chart-workspace.mode-magnifier .chart,
 .chart-workspace.mode-magnifier #optChart,
 .chart-workspace.mode-magnifier #pctRChart,
@@ -4192,6 +4194,7 @@ a[href*="tradingview.com"] { display: none !important; }
 .chart-workspace.mode-magnifier #rsiStochChart,
 .chart-workspace.mode-magnifier #rsxChart,
 .chart-workspace.mode-magnifier #haChart,
+.chart-workspace.mode-magnifier #madhChart,
 .chart-workspace.mode-magnifier #volRocChart,
 .chart-workspace.mode-magnifier #volTerrainHost,
 .chart-workspace.mode-magnifier #lower { cursor: zoom-in; }
@@ -4401,13 +4404,13 @@ tr[data-open-ticker]:hover { filter: brightness(0.97); }
 @media (max-width: 820px) { #strategyCard .plan-grid { grid-template-columns: 1fr; } }
 #explainBoard details { margin-top: 6px; }
 #explainBoard details > summary { cursor: pointer; font-size: 12px; color: var(--muted); }
-#optChart, #pctRChart, #pctRChart20, #rsiStochChart, #rsxChart, #haChart { position: relative; }
+#optChart, #pctRChart, #pctRChart20, #rsiStochChart, #rsxChart, #haChart, #madhChart { position: relative; }
 /* Подвал шире своей рамки на padding 6px + border 1px, чтобы поле свечей совпало с основным графиком. */
 #chartWorkspace .chart-pane:not(.wrap) { margin-left: -7px; margin-right: -7px; width: calc(100% + 14px); box-sizing: border-box; }
 #optBox, #pctRBox, #rsiStochBox, #haBox, #rsxBox, #leiBox, #volRocBox,
-#orBox, #ptBox, #zcBox, #roBox, #cciBox { display: none; margin-top: 4px; border: 1px solid var(--rule); background: var(--card); padding: 4px 6px; }
-#optBox .pct-head, #pctRBox .pct-head, #rsiStochBox .pct-head, #haBox .pct-head, #rsxBox .pct-head, #leiBox .pct-head, #volRocBox .pct-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-#optBox .pct-head h3, #pctRBox .pct-head h3, #rsiStochBox .pct-head h3, #haBox .pct-head h3, #rsxBox .pct-head h3, #leiBox .pct-head h3, #volRocBox .pct-head h3 { margin: 0; font-size: 13px; }
+#orBox, #ptBox, #zcBox, #roBox, #cciBox, #madhBox { display: none; margin-top: 4px; border: 1px solid var(--rule); background: var(--card); padding: 4px 6px; }
+#optBox .pct-head, #pctRBox .pct-head, #rsiStochBox .pct-head, #haBox .pct-head, #rsxBox .pct-head, #leiBox .pct-head, #volRocBox .pct-head, #madhBox .pct-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+#optBox .pct-head h3, #pctRBox .pct-head h3, #rsiStochBox .pct-head h3, #haBox .pct-head h3, #rsxBox .pct-head h3, #leiBox .pct-head h3, #volRocBox .pct-head h3, #madhBox .pct-head h3 { margin: 0; font-size: 13px; }
 #lower.is-empty { display: none !important; }
 #volRocBox .volroc-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
 #volRocBox .volroc-controls label { display: inline-flex; gap: 4px; align-items: center; }
@@ -4432,6 +4435,7 @@ tr[data-open-ticker]:hover { filter: brightness(0.97); }
 #leiChart { position: relative; }
 #haChart { height: 152px; border: 1px solid var(--rule); background: var(--chart-bg); }
 #orChart, #ptChart, #roChart, #volRocChart { height: 152px; }
+#madhChart { height: 152px; border: 1px solid var(--rule); background: var(--chart-bg); }
 #haBox.ha-bull { box-shadow: inset 0 0 0 9999px rgba(27, 107, 58, 0.06); }
 #haBox.ha-bear { box-shadow: inset 0 0 0 9999px rgba(166, 38, 38, 0.06); }
 .stovall-cycle {
@@ -4934,6 +4938,7 @@ __SVG_LUPA_CSS__
               <button type="button" data-mode="fair" id="btnFair">Средний High/Low</button>
               <button type="button" data-mode="or" id="btnOnlineRecursion">Подвал: Online Recursion</button>
               <button type="button" data-mode="ro" id="btnRangeOsc">Подвал: Range Osc</button>
+              <button type="button" data-mode="madh" id="btnMadh">Подвал: Ehlers MADH</button>
               <button type="button" data-mode="pt" id="btnPhaseTrail">Подвал: Режим (след)</button>
             </div>
           </div>
@@ -5082,6 +5087,13 @@ __SVG_LUPA_CSS__
         </div>
         <div id="roChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
       </div>
+      <div id="madhBox">
+        <div class="pct-head">
+          <h3 id="madhTitle">MADH Джона Элерса (TASC Nov 2021)</h3>
+          <span class="meta" id="madhHint">Hann 8/27 · ноль</span>
+        </div>
+        <div id="madhChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
+      </div>
       <div id="optBox">
         <div class="pct-head">
           <h3 id="optTitle">Подвал · Опционы Put/Call (прокси потока)</h3>
@@ -5194,6 +5206,7 @@ __SVG_LUPA_CSS__
         <div id="pctRStatus"></div>
         <div id="rsiStochStatus"></div>
         <div id="rsxStatus"></div>
+        <div id="madhStatus"></div>
         <div id="haStatus"></div>
         <div id="hillStatus"></div>
         <div id="fairStatus"></div>
@@ -6461,7 +6474,7 @@ function paneCharts() {
   const leiCh = window.MacroRadar && MacroRadar.getLeiPaneChart ? MacroRadar.getLeiPaneChart() : null;
   const orCh = window.OnlineRecursion && OnlineRecursion.getPaneChart ? OnlineRecursion.getPaneChart() : null;
   const roCh = window.RangeOscillator && RangeOscillator.getPaneChart ? RangeOscillator.getPaneChart() : null;
-  return [priceChart, optChart, pctRChart, pctRChart20, volRocChart, rsiStochChart, rsxChart, haChart, cciChart, leiCh, orCh, roCh].filter(Boolean);
+  return [priceChart, optChart, pctRChart, pctRChart20, volRocChart, rsiStochChart, rsxChart, haChart, madhChart, cciChart, leiCh, orCh, roCh].filter(Boolean);
 }
 function paneSeriesOf(chart) {
   if (chart === priceChart) return priceSeries;
@@ -6472,6 +6485,7 @@ function paneSeriesOf(chart) {
   if (chart === volRocChart) return rocLineSeries || volSmaSeries || volHistSeries;
   if (chart === rsiStochChart) return rsiStochMain;
   if (chart === rsxChart) return rsxLine;
+  if (chart === madhChart) return madhLine;
   if (chart === haChart) return haCandleSeries;
   if (chart === cciChart) return cciLine;
   if (window.MacroRadar && MacroRadar.getLeiPaneChart && chart === MacroRadar.getLeiPaneChart()) {
@@ -6782,6 +6796,7 @@ const volTerrainHost = document.getElementById("volTerrainHost");
 let rsiStochOn = false;
 let rsiStochMode = "rsi";
 let rsxOn = false;
+let madhOn = false;
 let haOn = false;
 let hillOn = false;
 let fairOn = false;
@@ -6999,6 +7014,7 @@ const MODE_BADGES = [
   ["zc", () => !!(window.ZoneClusters && ZoneClusters.isOn && ZoneClusters.isOn()), "Кластеры цен"],
   ["ro", () => !!(window.RangeOscillator && RangeOscillator.isOn && RangeOscillator.isOn()), "Range Osc"],
   ["rsx", () => rsxOn, "RSX"],
+  ["madh", () => madhOn, "Ehlers MADH"],
   ["ha", () => haOn, "Heikin-Ashi"],
 ];
 function refreshActiveBadges() {
@@ -7008,7 +7024,7 @@ function refreshActiveBadges() {
   ).join("");
 }
 function anyIndicatorOn() {
-  return kennedyOn || donchOn || pctROn || volRocOn || rsiStochOn || rsxOn || haOn || hillOn || fairOn || plummerOn
+  return kennedyOn || donchOn || pctROn || volRocOn || rsiStochOn || rsxOn || madhOn || haOn || hillOn || fairOn || plummerOn
     || !!(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn())
     || !!(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn())
     || !!(window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn())
@@ -8011,6 +8027,7 @@ const donchStatusEl = document.getElementById("donchStatus");
 const pctRStatusEl = document.getElementById("pctRStatus");
 const rsiStochStatusEl = document.getElementById("rsiStochStatus");
 const rsxStatusEl = document.getElementById("rsxStatus");
+const madhStatusEl = document.getElementById("madhStatus");
 const haStatusEl = document.getElementById("haStatus");
 const hillStatusEl = document.getElementById("hillStatus");
 const fairStatusEl = document.getElementById("fairStatus");
@@ -8023,6 +8040,8 @@ const rsiStochBox = document.getElementById("rsiStochBox");
 const rsiStochChartEl = document.getElementById("rsiStochChart");
 const rsxBox = document.getElementById("rsxBox");
 const rsxChartEl = document.getElementById("rsxChart");
+const madhBox = document.getElementById("madhBox");
+const madhChartEl = document.getElementById("madhChart");
 const haBox = document.getElementById("haBox");
 const haChartEl = document.getElementById("haChart");
 let haChart = null;
@@ -8032,6 +8051,10 @@ let haEmaOpenLine = null;
 let rsxChart = null;
 let rsxLine = null;
 let rsxBreakHist = null;
+let madhChart = null;
+let madhLine = null;
+let madhZeroLine = null;
+let madhSegSeries = [];
 let rsxLevel50 = null;
 let pctRChart = null;
 let pctRHist = null;
@@ -8140,6 +8163,11 @@ document.getElementById("btnRsx").addEventListener("click", () => {
   document.getElementById("btnRsx").classList.toggle("active", rsxOn);
   if (currentTicker) showTicker(currentTicker);
 });
+document.getElementById("btnMadh").addEventListener("click", () => {
+  madhOn = !madhOn;
+  document.getElementById("btnMadh").classList.toggle("active", madhOn);
+  if (currentTicker) showTicker(currentTicker);
+});
 document.getElementById("btnHa").addEventListener("click", () => {
   haOn = !haOn;
   document.getElementById("btnHa").classList.toggle("active", haOn);
@@ -8220,6 +8248,7 @@ function clearAllIndicators() {
   volRocOn = false;
   rsiStochOn = false;
   rsxOn = false;
+  madhOn = false;
   haOn = false;
   hillOn = false;
   fairOn = false;
@@ -8239,7 +8268,7 @@ function clearAllIndicators() {
   document.querySelectorAll("#strategyBar button[data-strategy]").forEach((el) => el.classList.remove("active"));
   const card = document.getElementById("strategyCard");
   if (card) { card.classList.remove("is-on"); card.innerHTML = ""; }
-  ["btnKennedy","btnDonch","btnPctR","btnVolRoc","btnRsiStoch","btnRsx","btnHa","btnHill","btnFair","btnPlummer","btnPlummer618","btnGann9","btnGann18","btnGannSwing","btnGannFan","btnGannBox","btnBoroden","btnBorodenEma","btnCci","btnElliott","btnOpt","btnLeiBasement","btnMacroLei","btnOnlineRecursion","btnPhaseTrail","btnZoneClusters","btnRangeOsc"].forEach((id) => {
+  ["btnKennedy","btnDonch","btnPctR","btnVolRoc","btnRsiStoch","btnRsx","btnMadh","btnHa","btnHill","btnFair","btnPlummer","btnPlummer618","btnGann9","btnGann18","btnGannSwing","btnGannFan","btnGannBox","btnBoroden","btnBorodenEma","btnCci","btnElliott","btnOpt","btnLeiBasement","btnMacroLei","btnOnlineRecursion","btnPhaseTrail","btnZoneClusters","btnRangeOsc"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.remove("active");
   });
@@ -8247,7 +8276,7 @@ function clearAllIndicators() {
   clearTrackedPriceLines();
   clearIndicatorOverlays();
   try { if (typeof priceSeries.setMarkers === "function") priceSeries.setMarkers([]); } catch (e) {}
-  [optBox, pctRBox, volRocBox, rsiStochBox, rsxBox, haBox, document.getElementById("cciBox"), document.getElementById("leiBox"), document.getElementById("orBox"), document.getElementById("ptBox"), document.getElementById("zcBox"), document.getElementById("roBox")].forEach((box) => { if (box) box.style.display = "none"; });
+  [optBox, pctRBox, volRocBox, rsiStochBox, rsxBox, madhBox, haBox, document.getElementById("cciBox"), document.getElementById("leiBox"), document.getElementById("orBox"), document.getElementById("ptBox"), document.getElementById("zcBox"), document.getElementById("roBox")].forEach((box) => { if (box) box.style.display = "none"; });
   ["btnMacroLei", "btnLeiBasement"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.remove("active");
@@ -8810,6 +8839,7 @@ function clearIndicatorOverlays() {
   pctRStatusEl.innerHTML = "";
   rsiStochStatusEl.innerHTML = "";
   rsxStatusEl.innerHTML = "";
+  if (madhStatusEl) madhStatusEl.innerHTML = "";
   haStatusEl.innerHTML = "";
   hillStatusEl.innerHTML = "";
   fairStatusEl.innerHTML = "";
@@ -8829,6 +8859,7 @@ function syncBasementVisibility() {
     ["pctRBox", () => !!pctROn],
     ["rsiStochBox", () => !!rsiStochOn],
     ["rsxBox", () => !!rsxOn],
+    ["madhBox", () => !!madhOn],
     ["haBox", () => !!haOn],
     ["cciBox", () => !!cciOn],
     ["optBox", () => !!optOn && optionsBookLabel(currentTicker).hasBook],
@@ -9285,6 +9316,240 @@ function applyRsxPanel(bars, eventMarkers) {
   }));
   return eventMarkers.concat(markers).sort((a, b) => String(a.time).localeCompare(String(b.time)));
 }
+
+function hannWindowFilter(closes, index, length) {
+  if (index < length - 1) return null;
+  let filt = 0;
+  let coef = 0;
+  for (let count = 1; count <= length; count++) {
+    const close = closes[index - (count - 1)];
+    if (close == null || Number.isNaN(close)) return null;
+    const w = 1 - Math.cos(2 * Math.PI * count / (length + 1));
+    filt += w * close;
+    coef += w;
+  }
+  if (!(coef > 0)) return null;
+  return filt / coef;
+}
+
+function madhDaysPhrase(days) {
+  if (days == null) return "пробоя ещё не было";
+  if (days === 0) return "пробой сегодня";
+  const n10 = days % 10;
+  const n100 = days % 100;
+  const word = (n10 === 1 && n100 !== 11) ? "день" : ((n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) ? "дня" : "дней");
+  return "пробой " + days + " " + word + " назад";
+}
+
+function computeMadhPack(bars, opts) {
+  // John F. Ehlers, TASC November 2021: Hann-window MADH.
+  const shortLength = (opts && opts.shortLength) || 8;
+  const dominantCycle = (opts && opts.dominantCycle) || 27;
+  const longLength = Math.floor(shortLength + dominantCycle / 2);
+  const closes = (bars || []).map((b) => b.close);
+  const madh = new Array(closes.length).fill(null);
+  const filt1 = new Array(closes.length).fill(null);
+  const filt2 = new Array(closes.length).fill(null);
+  for (let i = 0; i < closes.length; i++) {
+    const fast = hannWindowFilter(closes, i, shortLength);
+    const slow = hannWindowFilter(closes, i, longLength);
+    filt1[i] = fast;
+    filt2[i] = slow;
+    if (fast == null || slow == null || slow === 0) continue;
+    madh[i] = 100 * (fast - slow) / slow;
+  }
+  const signals = [];
+  for (let i = 1; i < closes.length; i++) {
+    const prev = madh[i - 1];
+    const cur = madh[i];
+    if (prev == null || cur == null) continue;
+    if (prev <= 0 && cur > 0) signals.push({ time: bars[i].time, side: "up", kind: "cross", index: i });
+    else if (prev >= 0 && cur < 0) signals.push({ time: bars[i].time, side: "down", kind: "cross", index: i });
+    if (i < 2 || madh[i - 2] == null) continue;
+    const a = madh[i - 2];
+    const b = madh[i - 1];
+    const peakTurn = b > a && cur < b && b > 2.5;
+    const troughTurn = b < a && cur > b && b < -2.5;
+    if (peakTurn) signals.push({ time: bars[i].time, side: "down", kind: "peak", index: i, extreme: b });
+    else if (troughTurn) signals.push({ time: bars[i].time, side: "up", kind: "trough", index: i, extreme: b });
+  }
+  let last = closes.length - 1;
+  while (last >= 0 && madh[last] == null) last -= 1;
+  const value = last >= 0 ? madh[last] : null;
+  const prev = last >= 1 ? madh[last - 1] : null;
+  let lastCross = null;
+  for (let k = signals.length - 1; k >= 0; k--) {
+    if (signals[k].kind === "cross") { lastCross = signals[k]; break; }
+  }
+  const days = lastCross && last >= 0 ? last - lastCross.index : null;
+  let regime = "нет данных";
+  if (value != null && value > 0) regime = "Бычий тренд выше 0";
+  else if (value != null && value < 0) regime = "Медвежий тренд ниже 0";
+  else if (value != null) regime = "MADH на нуле";
+  const signed = value == null ? "—" : ((value > 0 ? "+" : "") + value.toFixed(2) + "%");
+  const live = "MADH (" + shortLength + "/" + dominantCycle + "): " + signed + " · " + regime
+    + (value == null ? "" : " (" + madhDaysPhrase(days) + ")");
+  const latest = last >= 0 ? signals.filter((sig) => sig.index === last) : [];
+  return {
+    shortLength,
+    dominantCycle,
+    longLength,
+    madh,
+    filt1,
+    filt2,
+    signals,
+    status: {
+      value,
+      prev,
+      rising: value != null && prev != null && value > prev,
+      regime,
+      days,
+      live,
+      latest,
+      time: last >= 0 ? bars[last].time : null,
+    },
+  };
+}
+
+function clearMadhSegments() {
+  if (!madhChart) { madhSegSeries = []; return; }
+  madhSegSeries.forEach((series) => {
+    try { madhChart.removeSeries(series); } catch (e) {}
+  });
+  madhSegSeries = [];
+}
+
+function paintMadhSegments(bars, madh) {
+  clearMadhSegments();
+  const up = "#1B6B3A";
+  const down = "#C45C26";
+  let start = null;
+  let tone = null;
+  const flush = (end) => {
+    if (start == null || end <= start || !tone) return;
+    const series = madhChart.addLineSeries({
+      color: tone === "up" ? up : down,
+      lineWidth: 2,
+      priceLineVisible: false,
+      lastValueVisible: false,
+      crosshairMarkerVisible: false,
+    });
+    const pts = [];
+    for (let i = start; i <= end; i++) {
+      if (madh[i] == null || Number.isNaN(madh[i])) pts.push({ time: bars[i].time });
+      else pts.push({ time: bars[i].time, value: madh[i] });
+    }
+    series.setData(pts);
+    madhSegSeries.push(series);
+  };
+  for (let i = 1; i < bars.length; i++) {
+    if (madh[i] == null || madh[i - 1] == null) {
+      flush(i - 1);
+      start = null;
+      tone = null;
+      continue;
+    }
+    const next = (madh[i] > 0 && madh[i] > madh[i - 1]) ? "up" : "down";
+    if (tone == null) {
+      start = i - 1;
+      tone = next;
+    } else if (next !== tone) {
+      flush(i - 1);
+      start = i - 1;
+      tone = next;
+    }
+  }
+  flush(bars.length - 1);
+}
+
+function ensureMadhChart() {
+  if (madhChart) return;
+  madhChart = LightweightCharts.createChart(madhChartEl, Object.assign(chartBase(basementPaneHeight()), {
+    height: basementPaneHeight(),
+    rightPriceScale: {
+      borderColor: getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856",
+      scaleMargins: { top: 0.12, bottom: 0.12 },
+    },
+  }));
+  madhLine = madhChart.addLineSeries({
+    color: "rgba(28, 25, 21, 0.01)",
+    lineWidth: 1,
+    priceLineVisible: false,
+    lastValueVisible: true,
+    priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+  });
+  madhZeroLine = madhChart.addLineSeries({
+    color: getComputedStyle(root).getPropertyValue("--muted").trim() || "#5C4F38",
+    lineWidth: 1,
+    lineStyle: 2,
+    lastValueVisible: false,
+    priceLineVisible: false,
+    crosshairMarkerVisible: false,
+    priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+  });
+  window.madhChart = madhChart;
+  window.madhLine = madhLine;
+  bindRangeSync(madhChart); bindCrosshairSync(madhChart);
+  try { madhChart.applyOptions(interactionOptions(interactMode === "magnifier")); } catch (e) {}
+}
+
+function applyMadhPanel(bars) {
+  if (madhStatusEl) madhStatusEl.innerHTML = "";
+  if (!madhOn || !bars.length) {
+    if (madhBox) madhBox.style.display = "none";
+    return;
+  }
+  madhBox.style.display = "block";
+  ensureMadhChart();
+  const madhH = (madhChartEl && madhChartEl.clientHeight) || basementPaneHeight();
+  madhChart.applyOptions(Object.assign(chartBase(madhH), { height: madhH }));
+  const pack = computeMadhPack(bars, { shortLength: 8, dominantCycle: 27 });
+  madhLine.setData(paneAxisPoints(bars, pack.madh));
+  madhZeroLine.setData(paneAxisPoints(bars, bars.map(() => 0)));
+  madhZeroLine.applyOptions({
+    color: getComputedStyle(root).getPropertyValue("--muted").trim() || "#5C4F38",
+    lineStyle: 2,
+  });
+  paintMadhSegments(bars, pack.madh);
+  const markers = pack.signals.map((sig) => {
+    if (sig.kind === "cross" && sig.side === "up") {
+      return { time: sig.time, position: "belowBar", color: "#1B6B3A", shape: "arrowUp", text: "0↑" };
+    }
+    if (sig.kind === "cross" && sig.side === "down") {
+      return { time: sig.time, position: "aboveBar", color: "#A62626", shape: "arrowDown", text: "0↓" };
+    }
+    if (sig.kind === "peak") {
+      return { time: sig.time, position: "aboveBar", color: "#C45C26", shape: "circle", text: "⚡пик" };
+    }
+    return { time: sig.time, position: "belowBar", color: "#1D3E6E", shape: "circle", text: "⚡дно" };
+  });
+  try { madhLine.setMarkers(markers); } catch (e) {}
+  try { lockPaneToPriceAxis(madhChart); } catch (e) {}
+  try { matchPanePriceScales(); } catch (e) {}
+  const st = pack.status;
+  const title = document.getElementById("madhTitle");
+  const hint = document.getElementById("madhHint");
+  if (title) title.textContent = st.live;
+  if (hint) hint.textContent = "Hann " + pack.shortLength + "/" + pack.longLength + " · ноль 0.00%";
+  const latestText = st.latest.length
+    ? st.latest.map((sig) => sig.kind === "cross"
+      ? (sig.side === "up" ? "бычий пробой нуля" : "медвежий пробой нуля")
+      : (sig.kind === "peak" ? "разворот пика импульса" : "разворот дна импульса")).join(", ")
+    : "на текущем баре нового сигнала нет";
+  if (madhStatusEl) {
+    madhStatusEl.innerHTML = `
+    <h3 style="font-size:13px;margin:12px 0 6px">MADH Элерса · ${esc(st.live)}</h3>
+    <p class="hint">Hann-фильтр: ShortLength=${pack.shortLength}, DominantCycle=${pack.dominantCycle}, LongLength=${pack.longLength}. MADH = 100 × (Filt1 − Filt2) / Filt2. Зелёная кривая — MADH выше нуля и растёт, оранжевая — ниже нуля или снижается. 0↑ / 0↓ — пробой нуля. ⚡ — ранний перегиб из зоны дальше ±2.5%.</p>
+    <div class="scroll"><table class="grid">
+      <tr><th>Параметр</th><th>Статус</th></tr>
+      <tr><td>MADH</td><td class="mono">${st.value == null ? "—" : st.value.toFixed(2)}%</td></tr>
+      <tr><td>Режим</td><td class="${st.value != null && st.value > 0 ? "up" : (st.value != null && st.value < 0 ? "down" : "flat")}">${esc(st.regime)}</td></tr>
+      <tr><td>Сигнал бара</td><td>${esc(latestText)}</td></tr>
+      <tr><td>Пробоев 0↑ / 0↓</td><td class="mono">${pack.signals.filter((s) => s.kind === "cross" && s.side === "up").length} / ${pack.signals.filter((s) => s.kind === "cross" && s.side === "down").length}</td></tr>
+    </table></div>`;
+  }
+}
+window.computeMadhPack = computeMadhPack;
 
 function findPivotsHill(bars, left = 10, right = 5) {
   const out = [];
@@ -10666,8 +10931,8 @@ function buildTradePlan(bars) {
     },
     trend: {
       title: "Тренд и Диапазон",
-      idea: "Сначала режим: Donchian 20 показывает канал, поглощение даёт свечной сигнал, фильтр 5 vs 200 Артура Хилла отделяет тренд от шума. Подвал Range Osc показывает, где цена внутри диапазона.",
-      signs: ["Закрытие за границей Donchian или отбой внутри канала.", "Фильтр 5 vs 200 не противоречит сделке.", "Range Osc выходит из края диапазона."],
+      idea: "Сначала режим: Donchian 20 показывает канал, поглощение даёт свечной сигнал, фильтр 5 vs 200 Артура Хилла отделяет тренд от шума. Подвал Range Osc показывает, где цена внутри диапазона. Подвал Ehlers MADH читает разницу Hann-фильтров 8 и 21 вокруг нуля: пробой нуля вверх или вниз и ранний перегиб из зоны дальше ±2.5%.",
+      signs: ["Закрытие за границей Donchian или отбой внутри канала.", "Фильтр 5 vs 200 не противоречит сделке.", "Range Osc выходит из края диапазона.", "MADH пересекает ноль или разворачивается из зоны дальше ±2.5%."],
       avoid: "Не открывать пробой, если цена закрылась обратно внутрь канала Donchian.",
     },
     sentiment: {
@@ -10967,7 +11232,7 @@ function applyStrategy(name) {
   } else if (name === "plummer") {
     plummerOn = true; rsiStochOn = true;
   } else if (name === "trend") {
-    donchOn = true; hillOn = true;
+    donchOn = true; hillOn = true; madhOn = true;
     if (window.RangeOscillator && RangeOscillator.setOn) RangeOscillator.setOn(true);
   } else if (name === "sentiment") {
     optOn = !!(currentTicker && optionsBookLabel(currentTicker).hasBook);
@@ -10995,6 +11260,7 @@ function applyStrategy(name) {
   setFlagButton("btnFair", fairOn);
   setFlagButton("btnOpt", optOn);
   setFlagButton("btnRsx", rsxOn);
+  setFlagButton("btnMadh", madhOn);
   setFlagButton("btnVolRoc", volRocOn);
   setFlagButton("btnHa", haOn);
   setFlagButton("btnLeiBasement", name === "sentiment");
@@ -11398,8 +11664,10 @@ function resizeAllCharts() {
   }));
   if (rsiStochChart && rsiStochChartEl) rsiStochChart.applyOptions(Object.assign(chartBase(paneH), { width: rsiStochChartEl.clientWidth, height: rsiStochChartEl.clientHeight || paneH }));
   if (rsxChart && rsxChartEl) rsxChart.applyOptions(Object.assign(chartBase(paneH), { width: rsxChartEl.clientWidth, height: rsxChartEl.clientHeight || paneH }));
+  if (madhChart && madhChartEl) madhChart.applyOptions(Object.assign(chartBase(paneH), { width: madhChartEl.clientWidth, height: madhChartEl.clientHeight || paneH }));
   try { matchPanePriceScales(); } catch (e) {}
   try { if (rsxChart) lockPaneToPriceAxis(rsxChart); } catch (e) {}
+  try { if (madhChart) lockPaneToPriceAxis(madhChart); } catch (e) {}
   if (haChart && haChartEl) haChart.applyOptions(Object.assign(chartBase(haH), { width: haChartEl.clientWidth, height: haChartEl.clientHeight || haH }));
   const cciChartEl = document.getElementById("cciChart");
   if (cciChart && cciChartEl) cciChart.applyOptions(Object.assign(chartBase(paneH), { width: cciChartEl.clientWidth, height: cciChartEl.clientHeight || paneH }));
@@ -11559,6 +11827,7 @@ function showTicker(ticker) {
   applyVolRocPanel(bars);
   applyRsiStochPanel(bars);
   markers = applyRsxPanel(bars, markers);
+  applyMadhPanel(bars);
   applyHaPanel(bars);
   applyCciPanel(bars);
   renderStrategyCard(bars);
