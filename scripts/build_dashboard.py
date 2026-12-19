@@ -3016,7 +3016,11 @@ def _inline_credit_equity_assets() -> tuple[str, str]:
 
 
 def build_indices_stocks_for_dashboard() -> dict:
-    from scripts.indices_stocks_scan import build_indices_stocks_payload, write_indices_stocks_json
+    try:
+        from scripts.indices_stocks_scan import build_indices_stocks_payload, write_indices_stocks_json
+    except ImportError as exc:
+        print(f"indices_stocks_scan unavailable: {exc}")
+        return {"ok": False, "grid": []}
 
     payload = build_indices_stocks_payload()
     try:
