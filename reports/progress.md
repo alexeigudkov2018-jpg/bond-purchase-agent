@@ -12,7 +12,7 @@
 
 Все **58** тикеров: `TICKER_2026-12-20.md`, `TICKER_2026-12-20_plummer.png`, `TICKER_2026-12-20_fibo.png`.
 
-Сводка: [index](../notes/slices/2026-12-20-plummer-all-tickers-index.md) · **Журнал (все слайды):** [journal](../notes/slices/2026-12-20-plummer-journal.md)
+Сводка: [index](../notes/slices/2026-12-20-plummer-all-tickers-index.md) · [journal.md](../notes/slices/2026-12-20-plummer-journal.md) · **[journal.pdf](../notes/slices/2026-12-20-plummer-journal.pdf)**
 
 ## Запуск
 
