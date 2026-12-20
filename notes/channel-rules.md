@@ -18,7 +18,8 @@
 ## Недельные отчёты MOEX — паттерн вибрации Пламмера
 
 Эталон методики: **`docs/plummer-price-pulse-long-short.pdf`** («Ценовой пульс Пламмера — правила лонга и шорта»).  
-Краткая выжимка для канала: **`notes/slices/2026-12-20-plummer-pdf-reference.md`**. Черновик поста: **`notes/telegram/2026-12-20-plummer-pdf-vyderzhka.md`**. **Журнал всех тикеров (картинки + пояснения):** `notes/slices/ГГГГ-ММ-ДД-plummer-journal.md` (сборка: `python3 scripts/build_plummer_journal.py --date ГГГГ-ММ-ДД`).
+Краткая выжимка для канала: **`notes/slices/2026-12-20-plummer-pdf-reference.md`**. Черновик поста: **`notes/telegram/2026-12-20-plummer-pdf-vyderzhka.md`**. **Журнал всех тикеров:** `notes/slices/ГГГГ-ММ-ДД-plummer-journal.md` · PDF: `notes/slices/ГГГГ-ММ-ДД-plummer-journal.pdf`  
+Сборка: `python3 scripts/build_plummer_journal.py --date …` и `python3 scripts/build_plummer_journal_pdf.py --date …`.
 
 ### Разметка (один недельный таймфрейм)
 
