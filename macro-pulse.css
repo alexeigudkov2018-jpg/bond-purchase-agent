@@ -66,6 +66,29 @@
 .mp-ind[data-tone="neutral"] { box-shadow: inset 3px 0 0 #f9a825; }
 .mp-ind[data-tone="na"] { opacity: 0.75; }
 
+.mp-race-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 4px 0 2px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+}
+.mp-race-legend i {
+  display: inline-block;
+  width: 12px;
+  height: 3px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+.mp-race-lq { background: #b23a3a; }
+.mp-race-rg { background: #2c5f8a; }
+.mp-race-mc { background: #2f7a45; }
+.mp-race-line { fill: none; stroke-width: 1.6; }
+.mp-race-line.mp-race-lq { stroke: #b23a3a; }
+.mp-race-line.mp-race-rg { stroke: #2c5f8a; }
+.mp-race-line.mp-race-mc { stroke: #2f7a45; }
+
 .mp-ind-k {
   font-size: 11px;
   letter-spacing: 0.04em;

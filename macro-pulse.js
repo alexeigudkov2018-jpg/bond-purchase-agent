@@ -408,6 +408,125 @@
     );
   }
 
+  function assetRacePack() {
+    return pageData().assetRace || null;
+  }
+
+  function assetRaceHtml() {
+    const race = assetRacePack();
+    if (!race || !race.ok || !(race.points || []).length) {
+      return (
+        '<article class="mp-ind mp-race" data-tone="na">' +
+        '<div class="mp-ind-k">Деньги, облигации и акции</div>' +
+        '<p class="mp-empty">Нет ряда LQDT, RGBITR и MCFTR.</p>' +
+        "</article>"
+      );
+    }
+    const last = race.last || {};
+    function ret(v) {
+      if (v == null || Number.isNaN(Number(v))) return "—";
+      const n = Number(v);
+      return (n > 0 ? "+" : "") + fmt(n, 2) + "%";
+    }
+    return (
+      '<article class="mp-ind mp-race" data-tone="neutral" data-id="asset-race">' +
+      '<div class="mp-ind-k">Деньги, облигации и акции</div>' +
+      '<div class="mp-ind-sub">Полная доходность от ' +
+      esc(race.start || "") +
+      " · закрытия Мосбиржи</div>" +
+      '<div class="mp-race-legend">' +
+      '<span><i class="mp-race-lq"></i>LQDT ' +
+      esc(ret(last.lqdtRet)) +
+      "</span>" +
+      '<span><i class="mp-race-rg"></i>RGBITR ' +
+      esc(ret(last.rgbitrRet)) +
+      "</span>" +
+      '<span><i class="mp-race-mc"></i>MCFTR ' +
+      esc(ret(last.mcftrRet)) +
+      "</span>" +
+      "</div>" +
+      assetRaceChart(race) +
+      '<p class="mp-ind-act">LQDT — денежный рынок, RGBITR — ОФЗ с купонами, MCFTR — акции с дивидендами. Срез ' +
+      esc(race.asOf || "") +
+      ".</p>" +
+      "</article>"
+    );
+  }
+
+  function assetRaceChart(race) {
+    const pts = race.points || [];
+    const base = pts[0];
+    const rows = pts.map(function (p) {
+      return {
+        d: p.d,
+        lq: (Number(p.lq) / Number(base.lq) - 1) * 100,
+        rg: (Number(p.rg) / Number(base.rg) - 1) * 100,
+        mc: (Number(p.mc) / Number(base.mc) - 1) * 100,
+      };
+    });
+    const f = chartFrame(320, 132, { l: 8, r: 8, t: 8, b: 18 });
+    let ymin = 0;
+    let ymax = 0;
+    rows.forEach(function (r) {
+      ymin = Math.min(ymin, r.lq, r.rg, r.mc);
+      ymax = Math.max(ymax, r.lq, r.rg, r.mc);
+    });
+    const rng = nicePad(ymin, ymax);
+    const xAt = function (i) {
+      return f.l + (rows.length === 1 ? 0 : (i / (rows.length - 1)) * f.iw);
+    };
+    const yAt = function (v) {
+      return f.t + f.ih - ((v - rng.min) / (rng.max - rng.min || 1)) * f.ih;
+    };
+    function path(key) {
+      return rows
+        .map(function (r, i) {
+          return (i ? "L" : "M") + xAt(i).toFixed(1) + " " + yAt(r[key]).toFixed(1);
+        })
+        .join(" ");
+    }
+    const y0 = yAt(0);
+    const first = rows[0] ? rows[0].d : "";
+    const last = rows.length ? rows[rows.length - 1].d : "";
+    return (
+      '<div class="mp-chart-wrap">' +
+      svgOpen(f, "доходность LQDT RGBITR MCFTR") +
+      '<line class="mp-zero" x1="' +
+      f.l +
+      '" y1="' +
+      y0 +
+      '" x2="' +
+      (f.l + f.iw) +
+      '" y2="' +
+      y0 +
+      '"/>' +
+      '<path class="mp-race-line mp-race-mc" d="' +
+      path("mc") +
+      '"/>' +
+      '<path class="mp-race-line mp-race-rg" d="' +
+      path("rg") +
+      '"/>' +
+      '<path class="mp-race-line mp-race-lq" d="' +
+      path("lq") +
+      '"/>' +
+      '<text class="mp-xlab" x="' +
+      f.l +
+      '" y="' +
+      (f.h - 3) +
+      '">' +
+      esc(first) +
+      "</text>" +
+      '<text class="mp-xlab mp-xlab-r" x="' +
+      (f.l + f.iw) +
+      '" y="' +
+      (f.h - 3) +
+      '">' +
+      esc(last) +
+      "</text>" +
+      "</svg></div>"
+    );
+  }
+
   function renderMacro(host) {
     const node = typeof host === "string" ? document.getElementById(host) : host;
     if (!node) return;
@@ -418,12 +537,15 @@
         '<p class="mp-empty">' +
         esc((p && p.note) || "Нет данных Макро-пульса (soft-fail).") +
         "</p>" +
+        '<div class="mp-grid">' +
+        assetRaceHtml() +
+        "</div>" +
         howtoHtml() +
         "</div>";
       return;
     }
     const v = p.verdict || {};
-    const cards = (p.indicators || []).map(cardHtml).join("");
+    const cards = (p.indicators || []).map(cardHtml).join("") + assetRaceHtml();
     node.innerHTML =
       '<div class="mp-card" id="mpMacroCard">' +
       '<div class="mp-head">' +

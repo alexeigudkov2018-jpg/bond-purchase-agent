@@ -270,7 +270,7 @@
       const q =
         `/engines/stock/markets/bonds/boards/${board}/securities.json` +
         `?iss.meta=off&iss.only=securities,marketdata` +
-        `&securities.columns=SECID,BOARDID,SHORTNAME,SECNAME,NAME,COUPONPERIOD,COUPONPERCENT,COUPONVALUE,NEXTCOUPON,BONDTYPE,BONDSUBTYPE,COUPON_DETAILS,FACEVALUE,ISIN,LISTLEVEL,ISSUESIZEPLACED,ISSUESIZE,OFFERDATE,MATDATE` +
+        `&securities.columns=SECID,BOARDID,SHORTNAME,SECNAME,NAME,COUPONPERIOD,COUPONPERCENT,COUPONVALUE,NEXTCOUPON,BONDTYPE,BONDSUBTYPE,COUPON_DETAILS,FACEVALUE,ACCRUEDINT,ISIN,LISTLEVEL,ISSUESIZEPLACED,ISSUESIZE,OFFERDATE,MATDATE` +
         `&marketdata.columns=SECID,BOARDID,VALTODAY,VALTODAY_RUR,YIELD,DURATION,ZSPREAD,NUMTRADES,LAST,LCURRENTPRICE,WAPRICE` +
         `&start=${start}`;
       const raw = await issFetch(q);
@@ -303,6 +303,7 @@
           BONDTYPE: sec.BONDTYPE || (prev && prev.BONDTYPE) || "",
           COUPON_DETAILS: sec.COUPON_DETAILS || (prev && prev.COUPON_DETAILS) || "",
           FACEVALUE: num(sec.FACEVALUE) != null ? num(sec.FACEVALUE) : prev && prev.FACEVALUE,
+          ACCRUEDINT: num(sec.ACCRUEDINT) != null ? num(sec.ACCRUEDINT) : prev && prev.ACCRUEDINT,
           ISIN: sec.ISIN || (prev && prev.ISIN) || "",
           LISTLEVEL: num(sec.LISTLEVEL) != null ? num(sec.LISTLEVEL) : prev && prev.LISTLEVEL,
           ISSUESIZEPLACED:
@@ -947,6 +948,7 @@
       }
 
       const universe = Array.from(merged.values());
+      BA.ofzRows = universe.filter(isOfzSecid);
 
       // --- Debug mode: show all quotes with YTM / G-spread / turnover (no hard filters) ---
       if (debug) {
@@ -972,6 +974,7 @@
         BA.lastScan = result;
         setStatus(`DEBUG: показано ${all.length} / ${universe.length} · ${result.elapsedMs} мс`);
         renderBondTable(all, { debug: true });
+        renderScenarioTable();
         renderWarning(result.warning);
         return result;
       }
@@ -1130,6 +1133,7 @@
         `Готово: ${passed.length} · ${preset.label} · ${modeLabel} · ${ytmLbl} · оборот ≥ ${(minAvg / 1e9).toFixed(2)} млрд · G≥${minZSpreadBp}б.п.${maxZSpreadBp != null ? `…${maxZSpreadBp}` : ""} · дюр. ≤ ${maxDurYears} г · ${result.elapsedMs} мс`
       );
       renderBondTable(passed);
+      renderScenarioTable();
       renderWarning(result.warning);
       try {
         applyCompareSignalsToUi();
@@ -1141,6 +1145,7 @@
       console.error("[BondAgent.scanBonds]", err);
       BA.lastScan = { ok: false, error: msg, bonds: [], filteredBonds: [], debug: false };
       renderBondTable([]);
+      renderScenarioTable();
       throw err;
     } finally {
       BA.scanning = false;
@@ -2683,6 +2688,7 @@
 
   function startDefaultScan() {
     wireUi();
+    renderScenarioTable();
     if (BA.scanning) return Promise.resolve(BA.lastScan);
     if (BA.lastScan && BA.lastScan.ok) return Promise.resolve(BA.lastScan);
     return scanBonds(collectScanOpts()).catch(() => null);
@@ -3167,12 +3173,248 @@
   BA.runTests = runTests;
   BA.init = init;
   BA.startDefaultScan = startDefaultScan;
+  BA.renderScenarioTable = renderScenarioTable;
   BA.MIN_VALTODAY = MIN_VALTODAY;
   BA.MIN_AVG_VOLUME_20D = MIN_AVG_VOLUME_20D;
   BA.DEFAULT_MAX_DURATION_YEARS = DEFAULT_MAX_DURATION_YEARS;
   BA.YTM_MIN = YTM_MIN;
   BA.YTM_MAX = YTM_MAX;
   BA.BASKET_NOTIONAL = BASKET_NOTIONAL;
+
+  const YEAR_SCENARIO = {
+    key: [11, 12.75, 14.5, 19.5],
+    long: [13.5, 15, 16.8, 19],
+    money: [13, 13, 14, 18],
+  };
+
+  function yearAddDays(date, days) {
+    return new Date(date.getTime() + days * 86400000);
+  }
+
+  function couponSchedule(row, fromDate, toDate) {
+    const period = num(row.COUPONPERIOD);
+    const face = num(row.FACEVALUE) || 1000;
+    const coupon =
+      num(row.COUPONVALUE) != null
+        ? num(row.COUPONVALUE)
+        : num(row.COUPONPERCENT) != null && period
+          ? (face * num(row.COUPONPERCENT)) / 100 * (period / 365)
+          : null;
+    const next = parseIssDate(row.NEXTCOUPON);
+    const mat = parseIssDate(row.MATDATE);
+    if (!(period > 0) || coupon == null || !next || !mat) return null;
+    const dates = [];
+    let cursor = next;
+    while (cursor > fromDate && dates.length < 80) {
+      cursor = yearAddDays(cursor, -period);
+    }
+    cursor = yearAddDays(cursor, period);
+    while (cursor <= mat && cursor <= toDate && dates.length < 120) {
+      if (cursor > fromDate) dates.push(new Date(cursor.getTime()));
+      cursor = yearAddDays(cursor, period);
+    }
+    if (!dates.length || dates[dates.length - 1].getTime() !== mat.getTime()) {
+      if (mat > fromDate && mat <= toDate) dates.push(mat);
+    }
+    return { coupon, face, dates, mat, period };
+  }
+
+  function accruedNow(row, sched, today) {
+    const known = num(row.ACCRUEDINT);
+    if (known != null) return known;
+    const next = parseIssDate(row.NEXTCOUPON);
+    if (!next || !sched) return 0;
+    const prev = yearAddDays(next, -sched.period);
+    const span = Math.max(1, (next - prev) / 86400000);
+    const gone = Math.min(span, Math.max(0, (today - prev) / 86400000));
+    return sched.coupon * (gone / span);
+  }
+
+  function dirtyAtYield(sched, settle, ytmPct) {
+    const y = ytmPct / 100;
+    let dirty = 0;
+    sched.dates.forEach((dt) => {
+      if (dt <= settle) return;
+      const years = (dt - settle) / 86400000 / 365;
+      const cf = sched.coupon + (dt.getTime() === sched.mat.getTime() ? sched.face : 0);
+      dirty += cf / Math.pow(1 + y, years);
+    });
+    if (sched.mat > settle && !sched.dates.some((dt) => dt.getTime() === sched.mat.getTime())) {
+      const years = (sched.mat - settle) / 86400000 / 365;
+      dirty += sched.face / Math.pow(1 + y, years);
+    }
+    return dirty;
+  }
+
+  function scenarioYield(yearsLeft, key, longY) {
+    const t = Math.max(0.05, yearsLeft);
+    if (t <= 2) return key;
+    if (t >= 10) return longY;
+    return key + ((longY - key) * (t - 2)) / 8;
+  }
+
+  function oneYearReturn(row, key, longY, today) {
+    const horizon = yearAddDays(today, 365);
+    const sched = couponSchedule(row, yearAddDays(today, -400), parseIssDate(row.MATDATE) || horizon);
+    const pricePct = num(row.PRICEPCT);
+    if (!sched || pricePct == null || !(sched.mat > horizon)) return null;
+    const buy = (sched.face * pricePct) / 100 + accruedNow(row, sched, today);
+    if (!(buy > 0)) return null;
+    let coupons = 0;
+    sched.dates.forEach((dt) => {
+      if (dt > today && dt <= horizon) {
+        const left = (horizon - dt) / 86400000 / 365;
+        coupons += sched.coupon * Math.pow(1 + key / 100, Math.max(0, left));
+      }
+    });
+    const yearsLeft = (sched.mat - horizon) / 86400000 / 365;
+    const y = scenarioYield(yearsLeft, key, longY);
+    const future = couponSchedule(row, horizon, sched.mat);
+    if (!future) return null;
+    const sale = dirtyAtYield(future, horizon, y);
+    const total = ((sale + coupons - buy) / buy) * 100;
+    const couponPart = (coupons / buy) * 100;
+    const pricePart = ((sale - buy) / buy) * 100;
+    return { total, couponPart, pricePart, ytm: y };
+  }
+
+  function isLinkerOfz(row) {
+    return String((row && row.SECID) || "").startsWith("SU520");
+  }
+
+  function scenarioIssues() {
+    const rows = (BA.ofzRows || []).filter((row) => {
+      if (isLinkerOfz(row) || looksAmortizing(row)) return false;
+      if (/cny|юан/i.test(String(row.SHORTNAME || "") + " " + String(row.NAME || ""))) return false;
+      if (couponType(row) !== "fixed") return false;
+      const mat = parseIssDate(row.MATDATE);
+      if (!mat) return false;
+      const years = (mat - new Date()) / 86400000 / 365;
+      return years > 1.05 && num(row.PRICEPCT) != null && num(row.YIELD) != null;
+    });
+    rows.sort((a, b) => String(a.MATDATE).localeCompare(String(b.MATDATE)));
+    return rows;
+  }
+
+  function linkerIssues() {
+    return (BA.ofzRows || [])
+      .filter((row) => isLinkerOfz(row) && num(row.PRICEPCT) != null)
+      .sort((a, b) => String(a.MATDATE).localeCompare(String(b.MATDATE)));
+  }
+
+  function readScenarioInputs() {
+    const keys = [];
+    const longs = [];
+    const money = [];
+    for (let i = 0; i < 4; i++) {
+      const k = document.getElementById("baYearKey" + i);
+      const y = document.getElementById("baYearLong" + i);
+      const m = document.getElementById("baYearMoney" + i);
+      keys.push(k ? num(String(k.value).replace(",", ".")) : YEAR_SCENARIO.key[i]);
+      longs.push(y ? num(String(y.value).replace(",", ".")) : YEAR_SCENARIO.long[i]);
+      money.push(m ? num(String(m.value).replace(",", ".")) : YEAR_SCENARIO.money[i]);
+    }
+    return { keys, longs, money };
+  }
+
+  function renderScenarioTable() {
+    const host = typeof document !== "undefined" ? document.getElementById("baScenarioHost") : null;
+    if (!host) return;
+    const issues = scenarioIssues();
+    if (!issues.length) {
+      host.innerHTML =
+        '<div class="ba-year"><h3>Сценарии ОФЗ на 1 год</h3><p class="hint">Таблица появится после сканирования ОФЗ с ценой, купоном и погашением дальше года.</p></div>';
+      return;
+    }
+    const scen = readScenarioInputs();
+    const today = new Date();
+    const head = scen.keys
+      .map((k, i) => `<th class="num">${k == null ? "—" : String(k).replace(".", ",")}%</th>`)
+      .join("");
+    const body = issues
+      .map((row) => {
+        const cells = scen.keys
+          .map((key, i) => {
+            const got = oneYearReturn(row, key, scen.longs[i], today);
+            if (!got) return '<td class="num">—</td>';
+            const money = scen.money[i];
+            const tone = money == null ? "" : got.total > money ? "up" : got.total < money ? "dn" : "";
+            const title = `купон ${got.couponPart.toFixed(1)}% · цена ${got.pricePart.toFixed(1)}% · доходность через год ${got.ytm.toFixed(1)}%`;
+            return `<td class="num ${tone}" title="${title}">${got.total.toFixed(0)}%</td>`;
+          })
+          .join("");
+        const vals = scen.keys
+          .map((key, i) => oneYearReturn(row, key, scen.longs[i], today))
+          .filter(Boolean)
+          .map((got) => got.total);
+        const spread = vals.length ? Math.max.apply(null, vals) - Math.min.apply(null, vals) : null;
+        const mat = String(row.MATDATE || "").slice(0, 4);
+        const cpn = num(row.COUPONPERCENT);
+        return (
+          "<tr><td>" +
+          (row.SHORTNAME || row.SECID) +
+          "</td><td>" +
+          mat +
+          '</td><td class="num">' +
+          (cpn == null ? "—" : String(cpn).replace(".", ",") + "%") +
+          "</td>" +
+          cells +
+          '<td class="num">' +
+          (spread == null ? "—" : spread.toFixed(0) + " п.п.") +
+          "</td></tr>"
+        );
+      })
+      .join("");
+    const linkerBody = linkerIssues()
+      .map((row) => {
+        const mat = String(row.MATDATE || "").slice(0, 4);
+        const cpn = num(row.COUPONPERCENT);
+        return (
+          "<tr><td>" +
+          (row.SHORTNAME || row.SECID) +
+          " · линкер</td><td>" +
+          mat +
+          '</td><td class="num">' +
+          (cpn == null ? "—" : String(cpn).replace(".", ",") + "%") +
+          '</td><td class="num" colspan="4">номинальная модель не применяется</td><td class="num">—</td></tr>'
+        );
+      })
+      .join("");
+    const moneyCells = scen.money
+      .map((v, i) => {
+        const id = "baYearMoney" + i;
+        const shown = v == null ? "" : String(v).replace(".", ",");
+        return `<td class="num"><input id="${id}" value="${shown}" inputmode="decimal" /></td>`;
+      })
+      .join("");
+    const keyInputs = YEAR_SCENARIO.key
+      .map((v, i) => `<input id="baYearKey${i}" value="${String(scen.keys[i] ?? v).replace(".", ",")}" inputmode="decimal" />`)
+      .join("");
+    const longInputs = YEAR_SCENARIO.long
+      .map((v, i) => `<input id="baYearLong${i}" value="${String(scen.longs[i] ?? v).replace(".", ",")}" inputmode="decimal" />`)
+      .join("");
+    host.innerHTML =
+      '<div class="ba-year">' +
+      "<h3>Сценарии ОФЗ на 1 год</h3>" +
+      '<div class="ba-year-line"><label>Ключевая через год ' +
+      keyInputs +
+      "</label><label>Длинные ОФЗ " +
+      longInputs +
+      "</label></div>" +
+      '<div class="ba-year-wrap"><table><thead><tr><th>Выпуск</th><th>Погашение</th><th class="num">Купон</th>' +
+      head +
+      '<th class="num">Разброс</th></tr></thead><tbody>' +
+      body +
+      linkerBody +
+      '<tr class="money"><td>Деньги / флоатер</td><td>—</td><td class="num">по КС</td>' +
+      moneyCells +
+      '<td class="num"></td></tr></tbody></table></div>' +
+      '<p class="hint">Полная доходность за год: купоны реинвестируются по ключевой сценария, без НДФЛ. Через год короткий конец кривой идёт за ключевой, длинный — за уровнем длинных ОФЗ. Зелёный — выше строки денег, красный — ниже. Цены и купоны — текущий срез Мосбиржи. Наведите на ячейку, чтобы увидеть купон и цену.</p>' +
+      "</div>";
+    host.querySelectorAll("input").forEach((el) => {
+      el.addEventListener("change", () => renderScenarioTable());
+    });
+  }
 
   global.BondAgent = BA;
   global.scanBonds = scanBonds;

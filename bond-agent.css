@@ -656,3 +656,51 @@ html[data-theme="dark"] #tab-bonds .ba-note--warn {
   white-space: nowrap;
 }
 
+#tab-bonds .ba-year {
+  border: 1px solid var(--rule, #b89856);
+  background: var(--paper, transparent);
+  padding: 8px 10px 10px;
+}
+#tab-bonds .ba-year h3 { margin: 0 0 4px; font-size: 15px; }
+#tab-bonds .ba-year-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 6px 0;
+  font-size: 12px;
+}
+#tab-bonds .ba-year-line label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+#tab-bonds .ba-year-line input {
+  width: 3.6rem;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  padding: 2px 4px;
+  border: 1px solid var(--rule, #b89856);
+  background: var(--bg-color, transparent);
+  color: inherit;
+}
+#tab-bonds .ba-year-wrap { overflow-x: auto; }
+#tab-bonds .ba-year table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+}
+#tab-bonds .ba-year th,
+#tab-bonds .ba-year td {
+  border-bottom: 1px solid var(--rule, #b89856);
+  padding: 4px 6px;
+  text-align: left;
+  white-space: nowrap;
+}
+#tab-bonds .ba-year td.num, #tab-bonds .ba-year th.num { text-align: right; }
+#tab-bonds .ba-year td.up { background: rgba(27, 107, 58, 0.14); color: #1b6b3a; }
+#tab-bonds .ba-year td.dn { background: rgba(140, 47, 47, 0.12); color: #8c2f2f; }
+#tab-bonds .ba-year tr.money td { font-weight: 650; }
+#tab-bonds .ba-year .hint { margin: 6px 0 0; }
+

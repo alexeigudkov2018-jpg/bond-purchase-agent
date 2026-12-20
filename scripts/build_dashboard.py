@@ -205,6 +205,8 @@ PS_FLOOR = ROOT / "data" / "ps_floor.json"
 MACRO_MD = ROOT / "data" / "macro_ofz_latest.md"
 LWC_VENDOR = Path(__file__).resolve().parent / "vendor" / "lightweight-charts.standalone.production.js"
 CANDLES_EXTRA = CLEAN / "candles_extra_daily.csv"
+ASSET_RACE_CSV = CLEAN / "asset_race_daily.csv"
+ASSET_RACE_START = "2024-07-31"
 # Акции РФ (канон кнопки) + алиасы ISS, если тикер переименован/не торгуется.
 EQUITY_UNIVERSE = (
     "SBER", "SBERP", "GAZP", "LKOH", "ROSN", "NVTK", "GMKN", "PLZL", "YDEX", "T",
@@ -2773,6 +2775,7 @@ def build_payload() -> dict:
         "fortsBasis": build_forts_basis_for_dashboard(),
         "yardeniMacro": build_yardeni_macro_for_dashboard(),
         "macroPulse": build_macro_pulse_for_dashboard(),
+        "assetRace": build_asset_race_for_dashboard(),
         "compositeIndex": build_composite_index_for_dashboard(),
         "dalioMatrix": build_dalio_matrix_for_dashboard(),
         "economyRf": build_economy_rf_for_dashboard(),
@@ -3344,6 +3347,152 @@ def _inline_yardeni_assets() -> tuple[str, str]:
         f"{js}\n</script>\n<!-- YARDENI_SCRIPT_END -->"
     )
     return css_block, js_block
+
+
+def _iss_close_pages(url_base: str) -> dict[str, float]:
+    """Дневные close с ISS, страницами по 500."""
+    out: dict[str, float] = {}
+    start = 0
+    while start <= 20000:
+        payload = _curl_json(f"{url_base}&start={start}")
+        if not payload:
+            break
+        block = payload.get("candles") or {}
+        cols = block.get("columns") or []
+        idx = {name: i for i, name in enumerate(cols)}
+        chunk = block.get("data") or []
+        if not chunk:
+            break
+        for row in chunk:
+            begin_i = idx.get("begin")
+            close_i = idx.get("close")
+            if begin_i is None or close_i is None:
+                continue
+            stamp = str(row[begin_i] or "")[:10]
+            close = _num(row[close_i])
+            if stamp and close is not None:
+                out[stamp] = close
+        if len(chunk) < 500:
+            break
+        start += len(chunk)
+    return out
+
+
+def _read_asset_race_cache() -> dict[str, dict[str, float]]:
+    series = {"LQDT": {}, "RGBITR": {}, "MCFTR": {}}
+    if not ASSET_RACE_CSV.exists():
+        return series
+    with ASSET_RACE_CSV.open(encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            stamp = str(row.get("date") or "")[:10]
+            if not stamp:
+                continue
+            for key in series:
+                value = _num(row.get(key.lower()) or row.get(key))
+                if value is not None:
+                    series[key][stamp] = value
+    return series
+
+
+def _write_asset_race_cache(series: dict[str, dict[str, float]]) -> None:
+    dates = sorted(set(series["LQDT"]) | set(series["RGBITR"]) | set(series["MCFTR"]))
+    ASSET_RACE_CSV.parent.mkdir(parents=True, exist_ok=True)
+    with ASSET_RACE_CSV.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=["date", "lqdt", "rgbitr", "mcftr"])
+        writer.writeheader()
+        for stamp in dates:
+            writer.writerow(
+                {
+                    "date": stamp,
+                    "lqdt": series["LQDT"].get(stamp, ""),
+                    "rgbitr": series["RGBITR"].get(stamp, ""),
+                    "mcftr": series["MCFTR"].get(stamp, ""),
+                }
+            )
+
+
+def build_asset_race_for_dashboard() -> dict:
+    """LQDT, RGBITR и MCFTR с одной стартовой даты. Обновляется вместе со свечами ISS."""
+    series = _read_asset_race_cache()
+    indices_path = CLEAN / "indices_daily.csv"
+    if indices_path.exists():
+        with indices_path.open(encoding="utf-8", newline="") as handle:
+            for row in csv.DictReader(handle):
+                name = row.get("index") or ""
+                if name not in ("RGBITR", "MCFTR"):
+                    continue
+                stamp = str(row.get("date") or "")[:10]
+                close = _num(row.get("close"))
+                if stamp and close is not None and stamp not in series[name]:
+                    series[name][stamp] = close
+
+    skip = os.environ.get("SKIP_ISS_CANDLES") == "1" and os.environ.get("FORCE_ASSET_RACE") != "1"
+    today = now_msk().date().isoformat()
+    last_cached = max((max(vals) for vals in series.values() if vals), default="")
+    if (not skip and last_cached < today) or not series["LQDT"]:
+        end = today
+        lqdt = {}
+        lqdt.update(
+            _iss_close_pages(
+                "https://iss.moex.com/iss/engines/stock/markets/shares/boards/TQTF/securities/LQDT/candles.json"
+                f"?interval=24&from=2024-07-01&till=2026-06-21&iss.meta=off"
+            )
+        )
+        lqdt.update(
+            _iss_close_pages(
+                "https://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR/securities/LQDT/candles.json"
+                f"?interval=24&from=2026-06-22&till={end}&iss.meta=off"
+            )
+        )
+        if lqdt:
+            series["LQDT"] = lqdt
+        for name in ("RGBITR", "MCFTR"):
+            got = _iss_close_pages(
+                "https://iss.moex.com/iss/engines/stock/markets/index/securities/"
+                f"{name}/candles.json?interval=24&from=2024-07-01&till={end}&iss.meta=off"
+            )
+            if got:
+                series[name].update(got)
+        if series["LQDT"] and series["RGBITR"] and series["MCFTR"]:
+            _write_asset_race_cache(series)
+            print(
+                "asset race "
+                f"LQDT={len(series['LQDT'])} RGBITR={len(series['RGBITR'])} MCFTR={len(series['MCFTR'])}"
+            )
+
+    common = sorted(
+        stamp
+        for stamp in set(series["LQDT"]) & set(series["RGBITR"]) & set(series["MCFTR"])
+        if stamp >= ASSET_RACE_START
+    )
+    if len(common) < 2:
+        return {"ok": False, "note": "Нет общего ряда LQDT, RGBITR и MCFTR.", "points": []}
+    base = common[0]
+    points = []
+    for stamp in common:
+        points.append(
+            {
+                "d": stamp,
+                "lq": series["LQDT"][stamp],
+                "rg": series["RGBITR"][stamp],
+                "mc": series["MCFTR"][stamp],
+            }
+        )
+    last = points[-1]
+    return {
+        "ok": True,
+        "start": base,
+        "asOf": last["d"],
+        "points": points,
+        "last": {
+            "lqdt": last["lq"],
+            "rgbitr": last["rg"],
+            "mcftr": last["mc"],
+            "lqdtRet": (last["lq"] / series["LQDT"][base] - 1) * 100,
+            "rgbitrRet": (last["rg"] / series["RGBITR"][base] - 1) * 100,
+            "mcftrRet": (last["mc"] / series["MCFTR"][base] - 1) * 100,
+        },
+    }
 
 
 def build_macro_pulse_for_dashboard() -> dict:
@@ -6369,6 +6518,7 @@ __SVG_LUPA_CSS__
       <p class="ba-chart-status" id="baChartStatus"></p>
     </div>
     <div id="fcBondHost"></div>
+    <div id="baScenarioHost" aria-label="Сценарии ОФЗ на 1 год"></div>
     <p class="ba-meta">Ликвидность: средний VALUE за торговые дни с оборотом &gt; 0 (ISS history, кеш 24ч). Корп.: LISTLEVEL 1|2 + объём ≥ 3 млрд ₽. Пресет «Только флоатеры» отключает жёсткую полосу YTM. Рейтинг — белый список (не ACRA API). Чистая YTM — налог на купон (+дисконт к номиналу, кроме ИИС-3/ЛДВ). TR 12м = YTM + (−ModDur×ΔКБД); при НДФЛ база — чистая YTM.</p>
   </div>
 </section>
@@ -6439,6 +6589,7 @@ const DATA = Object.assign({
   fortsBasis: null,
   yardeniMacro: null,
   macroPulse: null,
+  assetRace: null,
   economyRf: null,
   almanac_diff: { file: "", rows: [] },
   almanac_compare: { file: "", rows: [] },
