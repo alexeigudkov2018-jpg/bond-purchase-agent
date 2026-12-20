@@ -3343,23 +3343,34 @@
         );
       })
       .join("");
-    const body = issues
-      .map((row) => {
-        const cells = scen.keys
-          .map((key, i) => {
-            const got = oneYearReturn(row, key, scen.longs[i], today);
+    const scored = issues.map((row) => {
+      const rets = scen.keys.map((key, i) => oneYearReturn(row, key, scen.longs[i], today));
+      const vals = rets.filter(Boolean).map((got) => got.total);
+      const spread = vals.length ? Math.max.apply(null, vals) - Math.min.apply(null, vals) : null;
+      return { row, rets, spread };
+    });
+    const bestIdx = scen.keys.map((_, i) => {
+      let best = null;
+      scored.forEach((item, idx) => {
+        const got = item.rets[i];
+        if (!got) return;
+        if (best == null || got.total > scored[best].rets[i].total) best = idx;
+      });
+      return best;
+    });
+    const body = scored
+      .map((item, idx) => {
+        const row = item.row;
+        const cells = item.rets
+          .map((got, i) => {
             if (!got) return '<td class="num">—</td>';
             const money = scen.money[i];
             const tone = money == null ? "" : got.total > money ? "up" : got.total < money ? "dn" : "";
+            const best = bestIdx[i] === idx ? " best" : "";
             const title = `купон ${got.couponPart.toFixed(1)}% · цена ${got.pricePart.toFixed(1)}% · доходность через год ${got.ytm.toFixed(1)}%`;
-            return `<td class="num ${tone}" title="${title}">${got.total.toFixed(0)}%</td>`;
+            return `<td class="num ${tone}${best}" title="${title}">${got.total.toFixed(0)}%</td>`;
           })
           .join("");
-        const vals = scen.keys
-          .map((key, i) => oneYearReturn(row, key, scen.longs[i], today))
-          .filter(Boolean)
-          .map((got) => got.total);
-        const spread = vals.length ? Math.max.apply(null, vals) - Math.min.apply(null, vals) : null;
         const mat = String(row.MATDATE || "").slice(0, 4);
         const cpn = num(row.COUPONPERCENT);
         return (
@@ -3372,11 +3383,48 @@
           "</td>" +
           cells +
           '<td class="num">' +
-          (spread == null ? "—" : spread.toFixed(0) + " п.п.") +
+          (item.spread == null ? "—" : item.spread.toFixed(0) + " п.п.") +
           "</td></tr>"
         );
       })
       .join("");
+    function bestLabel(i) {
+      const idx = bestIdx[i];
+      if (idx == null) return "—";
+      const item = scored[idx];
+      const got = item.rets[i];
+      const money = scen.money[i];
+      const gap = money == null || !got ? null : got.total - money;
+      return (
+        (item.row.SHORTNAME || item.row.SECID) +
+        " " +
+        got.total.toFixed(0) +
+        "%" +
+        (gap == null
+          ? ""
+          : gap >= 0
+            ? ", запас к деньгам " + gap.toFixed(0) + " п.п."
+            : ", ниже денег на " + Math.abs(gap).toFixed(0) + " п.п.")
+      );
+    }
+    let stable = null;
+    scored.forEach((item) => {
+      if (item.spread == null) return;
+      if (!stable || item.spread < stable.spread) stable = item;
+    });
+    const bestHtml =
+      '<div class="ba-year-best">' +
+      scen.keys
+        .map((_, i) => "<div>Лучшая при ключе " + pct(scen.keys[i]) + ": " + bestLabel(i) + "</div>")
+        .join("") +
+      (stable
+        ? "<div>Самая ровная: " +
+          (stable.row.SHORTNAME || stable.row.SECID) +
+          ", разница " +
+          stable.spread.toFixed(0) +
+          " п.п.</div>"
+        : "") +
+      "</div>";
     const linkerBody = linkerIssues()
       .map((row) => {
         const mat = String(row.MATDATE || "").slice(0, 4);
@@ -3435,7 +3483,8 @@
     host.innerHTML =
       '<div class="ba-year">' +
       "<h3>Сколько ОФЗ даст за 1 год</h3>" +
-      '<p class="hint">В ячейке доходность бумаги за год при таких ставках. Зелёная ячейка лучше денег, красная хуже.</p>' +
+      '<p class="hint">В ячейке доходность бумаги за год при таких ставках. Зелёная ячейка лучше денег, красная хуже. Жирная рамка — лучший результат столбца.</p>' +
+      bestHtml +
       '<div class="ba-year-wrap"><table><thead><tr><th>Выпуск</th><th>Погашение</th><th class="num">Купон</th>' +
       head +
       '<th class="num">Разница</th></tr></thead><tbody>' +
