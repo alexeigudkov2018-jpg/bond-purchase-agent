@@ -1,0 +1,88 @@
+{
+  "ok": true,
+  "as_of": "2026-12-06",
+  "fund_as_of": "2026-12-18",
+  "built_at": "2026-12-20T18:25:57Z",
+  "delay_note": "Открытые позиции физлиц и юрлиц на ISS доступны с задержкой около 14 дней. Обороты фондов — по последней торговой сессии.",
+  "aaii": {
+    "value": 55.84110618160336,
+    "zone": {
+      "id": "neutral",
+      "title": "нейтрально",
+      "hint": "Доля лонгов физиков между 35% и 75%."
+    },
+    "label": "AAII-РФ",
+    "what": "Доля лонгов физических лиц во фьючерсах MIX, MXI и IMOEXF."
+  },
+  "naaim": {
+    "value": 48.7291729687967,
+    "zone": {
+      "id": "mid",
+      "title": "средняя экспозиция",
+      "hint": "Экспозиция юрлиц и фондов между 40 и 80."
+    },
+    "label": "NAAIM-РФ",
+    "what": "65% доли лонгов юрлиц в тех же фьючерсах и 35% перцентиля оборота SBMX+TMOS+EQMX к LQDT.",
+    "yur_long_share": 32.2623881217562,
+    "fund_ratio": 0.0875131674573643,
+    "fund_score": 79.3103448275862
+  },
+  "legs": [
+    {
+      "label": "MIX",
+      "futoi": "MX",
+      "secid": "MXH7",
+      "tradedate": "2026-12-06",
+      "tradetime": "19:00:00",
+      "notional": 222950.0,
+      "fiz_long_share": 54.00124244649009,
+      "yur_long_share": 45.49224655997131,
+      "fiz_long": 105182.0,
+      "fiz_short": -89595.0,
+      "yur_long": 78652.0,
+      "yur_short": -94239.0
+    },
+    {
+      "label": "MXI",
+      "futoi": "MM",
+      "secid": "MMH7",
+      "tradedate": "2026-12-06",
+      "tradetime": "19:00:00",
+      "notional": 22286.0,
+      "fiz_long_share": 56.19372544596703,
+      "yur_long_share": 24.575617283950617,
+      "fiz_long": 179367.0,
+      "fiz_short": -139827.0,
+      "yur_long": 19110.0,
+      "yur_short": -58650.0
+    },
+    {
+      "label": "IMOEXF",
+      "futoi": "IMOEXF",
+      "secid": "IMOEXF",
+      "tradedate": "2026-12-06",
+      "tradetime": "19:00:00",
+      "notional": 217600.0,
+      "fiz_long_share": 56.062816297676086,
+      "yur_long_share": 26.823316333825844,
+      "fiz_long": 899307.0,
+      "fiz_short": -704799.0,
+      "yur_long": 112556.0,
+      "yur_short": -307064.0
+    }
+  ],
+  "funds": {
+    "equity": [
+      "SBMX",
+      "TMOS",
+      "EQMX"
+    ],
+    "cash": "LQDT",
+    "ratio": 0.0875131674573643,
+    "score": 79.3103448275862,
+    "as_of": "2026-12-18",
+    "n": 29
+  },
+  "errors": [],
+  "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией (не ИИР)."
+}

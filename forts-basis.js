@@ -226,13 +226,115 @@
     );
   }
 
+  function sentimentPack() {
+    return pageData().futoiSentiment || null;
+  }
+
+  function fmtShare(v) {
+    if (v == null || Number.isNaN(Number(v))) return "—";
+    return fmtNum(v, 1) + "%";
+  }
+
+  function sensorHtml(block, kind) {
+    const value = block && block.value != null ? Number(block.value) : null;
+    const zone = (block && block.zone) || {};
+    const width = value == null ? 0 : Math.max(0, Math.min(100, value));
+    return (
+      '<div class="fb-sensor fb-sensor-' +
+      esc(kind) +
+      " fb-zone-" +
+      esc(zone.id || "na") +
+      '">' +
+      '<div class="fb-sensor-k">' +
+      esc((block && block.label) || kind) +
+      "</div>" +
+      '<div class="fb-sensor-v">' +
+      fmtShare(value) +
+      "</div>" +
+      '<div class="fb-sensor-z">' +
+      esc(zone.title || "нет данных") +
+      "</div>" +
+      '<div class="fb-sensor-bar"><i style="width:' +
+      width +
+      '%"></i></div>' +
+      '<p class="fb-sensor-h">' +
+      esc(zone.hint || "") +
+      "</p>" +
+      '<p class="fb-sensor-w">' +
+      esc((block && block.what) || "") +
+      "</p>" +
+      "</div>"
+    );
+  }
+
+  function sentimentHtml() {
+    const s = sentimentPack();
+    if (!s || !s.ok) {
+      return (
+        '<div class="fb-sentiment"><p class="fb-empty">' +
+        esc((s && s.note) || "Нет среза AAII-РФ / NAAIM-РФ.") +
+        "</p></div>"
+      );
+    }
+    const naaim = s.naaim || {};
+    const extra =
+      "Юрлица лонг " +
+      fmtShare(naaim.yur_long_share) +
+      " · фонды акций / LQDT " +
+      (naaim.fund_ratio == null ? "—" : fmtNum(naaim.fund_ratio, 3)) +
+      (s.fund_as_of ? " · фонды " + s.fund_as_of : "");
+    return (
+      '<div class="fb-sentiment" id="fbSentimentRf">' +
+      '<div class="fb-head"><h3>Сентимент · AAII-РФ и NAAIM-РФ</h3>' +
+      '<span class="fb-meta">позиции ' +
+      esc(s.as_of || "—") +
+      (s.stale ? " · кэш" : "") +
+      "</span></div>" +
+      '<div class="fb-sensor-row">' +
+      sensorHtml(s.aaii, "aaii") +
+      sensorHtml(s.naaim, "naaim") +
+      "</div>" +
+      '<p class="fb-sensor-w">' +
+      esc(extra) +
+      "</p>" +
+      '<p class="fb-sensor-h">' +
+      esc(s.delay_note || "") +
+      " AAII-РФ выше 75% — эйфория толпы, ниже 35% — пессимизм. NAAIM-РФ выше 80 — высокая экспозиция, ниже 40 — низкая.</p>" +
+      "</div>"
+    );
+  }
+
+  function fillBriefSensors() {
+    const s = sentimentPack();
+    const aaii = s && s.aaii ? s.aaii : null;
+    const naaim = s && s.naaim ? s.naaim : null;
+    const aVal = document.getElementById("mhBriefAaii");
+    const aSub = document.getElementById("mhBriefAaiiSub");
+    const nVal = document.getElementById("mhBriefNaaim");
+    const nSub = document.getElementById("mhBriefNaaimSub");
+    if (aVal) aVal.textContent = aaii && aaii.value != null ? fmtShare(aaii.value) : "—";
+    if (aSub) {
+      aSub.textContent =
+        ((aaii && aaii.zone && aaii.zone.title) || "нет данных") +
+        (s && s.as_of ? " · позиции " + s.as_of : "");
+    }
+    if (nVal) nVal.textContent = naaim && naaim.value != null ? fmtNum(naaim.value, 1) : "—";
+    if (nSub) {
+      nSub.textContent =
+        ((naaim && naaim.zone && naaim.zone.title) || "нет данных") +
+        (s && s.as_of ? " · позиции " + s.as_of : "");
+    }
+  }
+
   function renderMacro(host) {
     const node = typeof host === "string" ? document.getElementById(host) : host;
     if (!node) return;
+    fillBriefSensors();
     const p = pack();
     if (!p || !p.ok) {
       node.innerHTML =
         '<div class="fb-card"><div class="fb-head"><h3>Базис фьючерсов и Ликвидность FORTS</h3></div>' +
+        sentimentHtml() +
         '<p class="fb-empty">' +
         esc((p && p.note) || "Нет данных FORTS (soft-fail).") +
         "</p>" +
@@ -255,6 +357,7 @@
       esc(rusfar) +
       "</span>" +
       "</div>" +
+      sentimentHtml() +
       macroTableHtml(p) +
       howtoHtml() +
       '<p class="fb-disc">' +
@@ -332,6 +435,7 @@
   }
 
   function renderAll() {
+    fillBriefSensors();
     renderMacro("fbMacroHost");
     renderEquitySummary("fbEquityHost");
   }

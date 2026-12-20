@@ -64,6 +64,11 @@ jobs:
             echo "warning: data/fundamentals.csv missing"
           fi
 
+      - name: AAII-RF / NAAIM-RF sentiment (soft-fail)
+        run: |
+          export PYTHONPATH=.
+          python -m scripts.futoi_sentiment || echo "futoi sentiment soft-fail — using cached JSON if any"
+
       - name: FORTS basis / funding snapshot (soft-fail)
         run: |
           export PYTHONPATH=.

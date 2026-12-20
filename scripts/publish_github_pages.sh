@@ -234,6 +234,9 @@ CODE_PATHS=(
   forts-basis.css
   data/derived/forts_basis.json
   tests/test_forts_basis.py
+  scripts/futoi_sentiment.py
+  data/derived/futoi_sentiment.json
+  tests/test_futoi_sentiment.py
 )
 EXISTING_PATHS=()
 for p in "${CODE_PATHS[@]}"; do

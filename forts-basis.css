@@ -1,4 +1,51 @@
 /* FORTS базис · вменённая ставка · фандинг вечных */
+.fb-sentiment {
+  margin: 8px 0 12px;
+  padding: 8px 0 4px;
+}
+.fb-sensor-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.fb-sensor {
+  border: 1px solid var(--rule, #d0c6b0);
+  padding: 8px 10px;
+}
+.fb-sensor-k {
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.fb-sensor-v {
+  font: 700 26px/1.1 "JetBrains Mono", Consolas, monospace;
+  margin-top: 4px;
+}
+.fb-sensor-z { font-size: 13px; margin-top: 2px; }
+.fb-sensor-bar {
+  height: 8px;
+  background: rgba(0,0,0,0.08);
+  margin: 6px 0;
+}
+.fb-sensor-bar i {
+  display: block;
+  height: 100%;
+  background: #b89856;
+}
+.fb-zone-euphoria .fb-sensor-bar i,
+.fb-zone-high .fb-sensor-bar i { background: #8c2f2f; }
+.fb-zone-pessimism .fb-sensor-bar i,
+.fb-zone-low .fb-sensor-bar i { background: #1b6b3a; }
+.fb-sensor-h, .fb-sensor-w {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.fb-sensor-w { opacity: 0.8; }
+@media (max-width: 720px) {
+  .fb-sensor-row { grid-template-columns: 1fr; }
+}
+
 .fb-card {
   margin: 16px 0 8px;
   padding-top: 12px;

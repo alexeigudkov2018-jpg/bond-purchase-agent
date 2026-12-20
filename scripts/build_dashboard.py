@@ -2773,6 +2773,7 @@ def build_payload() -> dict:
         "bullishPercent": build_bullish_percent_for_dashboard(),
         "seasonality": build_seasonality_for_dashboard(),
         "fortsBasis": build_forts_basis_for_dashboard(),
+        "futoiSentiment": build_futoi_sentiment_for_dashboard(),
         "yardeniMacro": build_yardeni_macro_for_dashboard(),
         "macroPulse": build_macro_pulse_for_dashboard(),
         "assetRace": build_asset_race_for_dashboard(),
@@ -3656,6 +3657,38 @@ def _inline_seasonality_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def build_futoi_sentiment_for_dashboard() -> dict:
+    """AAII-РФ / NAAIM-РФ; soft-fail + кэш."""
+    try:
+        from scripts.futoi_sentiment import build_payload, load_cached, write_payload
+    except Exception as exc:  # noqa: BLE001
+        print(f"futoiSentiment: soft-fail import ({exc})")
+        return {"ok": False, "note": f"import: {exc}"}
+    try:
+        payload = build_payload()
+    except Exception as exc:  # noqa: BLE001
+        print(f"futoiSentiment: soft-fail build ({exc})")
+        payload = {"ok": False, "note": f"build: {exc}"}
+    if not payload.get("ok"):
+        cached = load_cached()
+        if cached and cached.get("ok"):
+            cached = dict(cached)
+            cached["stale"] = True
+            payload = cached
+    try:
+        write_payload(payload)
+    except OSError:
+        pass
+    aaii = ((payload.get("aaii") or {}).get("value"))
+    naaim = ((payload.get("naaim") or {}).get("value"))
+    print(
+        f"futoiSentiment ok={payload.get('ok')} as_of={payload.get('as_of')} "
+        f"aaii={None if aaii is None else round(float(aaii), 1)} "
+        f"naaim={None if naaim is None else round(float(naaim), 1)}"
+    )
+    return payload
+
+
 def build_forts_basis_for_dashboard() -> dict:
     """Базис / вменённая ставка / фандинг FORTS; soft-fail + кэш."""
     try:
@@ -4137,6 +4170,7 @@ def build() -> None:
         f"season_ok={(payload.get('seasonality') or {}).get('ok')} "
         f"season_n={len(((payload.get('seasonality') or {}).get('items') or {}))} "
         f"forts_ok={(payload.get('fortsBasis') or {}).get('ok')} "
+        f"aaii={((payload.get('futoiSentiment') or {}).get('aaii') or {}).get('value')} "
         f"forts_eq={len(((payload.get('fortsBasis') or {}).get('equities') or []))} "
         f"yardeni_ok={(payload.get('yardeniMacro') or {}).get('ok')} "
         f"yardeni_bull={((payload.get('yardeniMacro') or {}).get('verdict') or {}).get('bullish')}"
@@ -5983,6 +6017,16 @@ __SVG_LUPA_CSS__
         <div class="mh-brief-v" id="mhBriefNsi">—</div>
         <div class="mh-brief-s" id="mhBriefNsiSub">Сумма оценок новостей за месяц (−2…+2) · Негативный фон (покупки акций по плану при NSI ≥ 0)</div>
       </article>
+      <article class="mh-brief-card" data-brief="aaii" id="mhBriefAaiiCard" title="AAII-РФ: доля лонгов физических лиц во фьючерсах MIX, MXI и IMOEXF. Выше 75% — эйфория, ниже 35% — пессимизм.">
+        <div class="mh-brief-k">AAII-РФ · настроение физиков</div>
+        <div class="mh-brief-v" id="mhBriefAaii">—</div>
+        <div class="mh-brief-s" id="mhBriefAaiiSub">лонги физлиц · MIX / MXI / IMOEXF</div>
+      </article>
+      <article class="mh-brief-card" data-brief="naaim" id="mhBriefNaaimCard" title="NAAIM-РФ: доля лонгов юрлиц во фьючерсах на индекс плюс оборот индексных фондов к LQDT.">
+        <div class="mh-brief-k">NAAIM-РФ · экспозиция юрлиц</div>
+        <div class="mh-brief-v" id="mhBriefNaaim">—</div>
+        <div class="mh-brief-s" id="mhBriefNaaimSub">лонги юрлиц + фонды акций / LQDT</div>
+      </article>
       <article class="mh-brief-card mh-brief-card--link" data-brief="bpi" id="mhBriefBpiCard" title="Открыть BPI на вкладке 12" role="button" tabindex="0">
         <div class="mh-brief-k">Ширина рынка · BPI MOEX</div>
         <div class="mh-brief-v" id="mhBriefBpi">—</div>
@@ -6588,6 +6632,7 @@ const DATA = Object.assign({
   bullishPercent: null,
   seasonality: null,
   fortsBasis: null,
+  futoiSentiment: null,
   yardeniMacro: null,
   macroPulse: null,
   assetRace: null,
