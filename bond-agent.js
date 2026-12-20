@@ -3323,13 +3323,25 @@
     const issues = scenarioIssues();
     if (!issues.length) {
       host.innerHTML =
-        '<div class="ba-year"><h3>Сценарии ОФЗ на 1 год</h3><p class="hint">Таблица появится после сканирования ОФЗ с ценой, купоном и погашением дальше года.</p></div>';
+        '<div class="ba-year"><h3>Сколько ОФЗ даст за 1 год</h3><p class="hint">Таблица появится после сканирования ОФЗ.</p></div>';
       return;
     }
     const scen = readScenarioInputs();
+    const editOpen = !!host.querySelector("details.ba-year-edit")?.open;
     const today = new Date();
+    const pct = (v) => (v == null ? "—" : String(v).replace(".", ",") + "%");
     const head = scen.keys
-      .map((k, i) => `<th class="num">${k == null ? "—" : String(k).replace(".", ",")}%</th>`)
+      .map((k, i) => {
+        return (
+          '<th class="num ba-year-scen"><span>Ключ ' +
+          pct(k) +
+          "</span><span>длинные " +
+          pct(scen.longs[i]) +
+          "</span><span>деньги " +
+          pct(scen.money[i]) +
+          "</span></th>"
+        );
+      })
       .join("");
     const body = issues
       .map((row) => {
@@ -3376,40 +3388,69 @@
           mat +
           '</td><td class="num">' +
           (cpn == null ? "—" : String(cpn).replace(".", ",") + "%") +
-          '</td><td class="num" colspan="4">номинальная модель не применяется</td><td class="num">—</td></tr>'
+          '</td><td class="ba-year-note" colspan="5">для линкера эта таблица не считается</td></tr>'
         );
       })
       .join("");
-    const moneyCells = scen.money
-      .map((v, i) => {
-        const id = "baYearMoney" + i;
-        const shown = v == null ? "" : String(v).replace(".", ",");
-        return `<td class="num"><input id="${id}" value="${shown}" inputmode="decimal" /></td>`;
+    const moneyCells = scen.money.map((v) => `<td class="num">${pct(v)}</td>`).join("");
+    const editRows = scen.keys
+      .map((k, i) => {
+        return (
+          "<label>Сценарий " +
+          (i + 1) +
+          ' <span>ключ</span><input id="baYearKey' +
+          i +
+          '" value="' +
+          String(k ?? "").replace(".", ",") +
+          '" inputmode="decimal" />' +
+          ' <span>длинные</span><input id="baYearLong' +
+          i +
+          '" value="' +
+          String(scen.longs[i] ?? "").replace(".", ",") +
+          '" inputmode="decimal" />' +
+          ' <span>деньги</span><input id="baYearMoney' +
+          i +
+          '" value="' +
+          String(scen.money[i] ?? "").replace(".", ",") +
+          '" inputmode="decimal" /></label>'
+        );
       })
       .join("");
-    const keyInputs = YEAR_SCENARIO.key
-      .map((v, i) => `<input id="baYearKey${i}" value="${String(scen.keys[i] ?? v).replace(".", ",")}" inputmode="decimal" />`)
-      .join("");
-    const longInputs = YEAR_SCENARIO.long
-      .map((v, i) => `<input id="baYearLong${i}" value="${String(scen.longs[i] ?? v).replace(".", ",")}" inputmode="decimal" />`)
-      .join("");
+    const exampleRow = issues.find((row) => String(row.SECID || "").includes("26252")) || issues[0];
+    const exampleGot = exampleRow ? oneYearReturn(exampleRow, scen.keys[1], scen.longs[1], today) : null;
+    const exampleHint =
+      exampleRow && exampleGot
+        ? "Пример: " +
+          (exampleRow.SHORTNAME || exampleRow.SECID) +
+          " во втором столбце даёт " +
+          exampleGot.total.toFixed(0) +
+          "%, если через год ключ " +
+          pct(scen.keys[1]) +
+          " и длинные ОФЗ " +
+          pct(scen.longs[1]) +
+          ". Деньги в этом столбце дают " +
+          pct(scen.money[1]) +
+          "."
+        : "";
     host.innerHTML =
       '<div class="ba-year">' +
-      "<h3>Сценарии ОФЗ на 1 год</h3>" +
-      '<div class="ba-year-line"><label>Ключевая через год ' +
-      keyInputs +
-      "</label><label>Длинные ОФЗ " +
-      longInputs +
-      "</label></div>" +
+      "<h3>Сколько ОФЗ даст за 1 год</h3>" +
+      '<p class="hint">В ячейке доходность бумаги за год при таких ставках. Зелёная ячейка лучше денег, красная хуже.</p>' +
       '<div class="ba-year-wrap"><table><thead><tr><th>Выпуск</th><th>Погашение</th><th class="num">Купон</th>' +
       head +
-      '<th class="num">Разброс</th></tr></thead><tbody>' +
+      '<th class="num">Разница</th></tr></thead><tbody>' +
       body +
       linkerBody +
-      '<tr class="money"><td>Деньги / флоатер</td><td>—</td><td class="num">по КС</td>' +
+      '<tr class="money"><td>Деньги</td><td>—</td><td class="num">—</td>' +
       moneyCells +
       '<td class="num"></td></tr></tbody></table></div>' +
-      '<p class="hint">Полная доходность за год: купоны реинвестируются по ключевой сценария, без НДФЛ. Через год короткий конец кривой идёт за ключевой, длинный — за уровнем длинных ОФЗ. Зелёный — выше строки денег, красный — ниже. Цены и купоны — текущий срез Мосбиржи. Наведите на ячейку, чтобы увидеть купон и цену.</p>' +
+      '<details class="ba-year-edit"' +
+      (editOpen ? " open" : "") +
+      "><summary>Изменить ставки сценариев</summary>" +
+      '<div class="ba-year-line">' +
+      editRows +
+      "</div></details>" +
+      (exampleHint ? '<p class="hint">' + exampleHint + "</p>" : "") +
       "</div>";
     host.querySelectorAll("input").forEach((el) => {
       el.addEventListener("change", () => renderScenarioTable());
