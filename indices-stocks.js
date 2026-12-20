@@ -670,6 +670,12 @@
         btn.classList.toggle("active", btn.getAttribute("data-is-tier") === activeTier);
       });
       host.innerHTML = renderGallery(data, activeTier);
+      host.querySelectorAll(".is-gallery-card").forEach(function (card) {
+        card.addEventListener("click", function () {
+          const id = card.getAttribute("data-id");
+          if (id) openSymbolCard(id, data);
+        });
+      });
       if (window.SvgLupa && typeof window.SvgLupa.scan === "function") {
         window.SvgLupa.scan(host);
       }
@@ -695,6 +701,374 @@
         show(btn.getAttribute("data-is-tier"));
       });
     });
+  }
+
+  function pageRoot() {
+    return pageData() || {};
+  }
+
+  function barsOf(ticker) {
+    const bars = ((pageRoot().candles && pageRoot().candles.bars) || {})[ticker] || [];
+    return bars.filter(function (b) {
+      return b && b.close != null && Number.isFinite(Number(b.close));
+    });
+  }
+
+  function historyCloses(ticker) {
+    const hist = ((pageRoot().candles && pageRoot().candles.history) || {})[ticker] || [];
+    const fromHist = hist
+      .map(function (b) {
+        return b && b.close != null ? Number(b.close) : null;
+      })
+      .filter(function (v) {
+        return v != null && Number.isFinite(v);
+      });
+    if (fromHist.length) return fromHist;
+    return barsOf(ticker).map(function (b) {
+      return Number(b.close);
+    });
+  }
+
+  function lastFinite(arr) {
+    for (let i = arr.length - 1; i >= 0; i--) {
+      if (arr[i] != null && Number.isFinite(arr[i])) return arr[i];
+    }
+    return null;
+  }
+
+  function smaLast(closes, len) {
+    if (!closes || closes.length < len) return null;
+    let sum = 0;
+    for (let i = closes.length - len; i < closes.length; i++) sum += closes[i];
+    return sum / len;
+  }
+
+  function smaSeries(closes, len) {
+    const out = [];
+    let sum = 0;
+    for (let i = 0; i < closes.length; i++) {
+      sum += closes[i];
+      if (i >= len) sum -= closes[i - len];
+      out.push(i >= len - 1 ? sum / len : null);
+    }
+    return out;
+  }
+
+  function rsiLast(closes, len) {
+    if (!closes || closes.length <= len) return null;
+    let gain = 0;
+    let loss = 0;
+    for (let i = 1; i <= len; i++) {
+      const d = closes[i] - closes[i - 1];
+      if (d >= 0) gain += d;
+      else loss -= d;
+    }
+    gain /= len;
+    loss /= len;
+    for (let i = len + 1; i < closes.length; i++) {
+      const d = closes[i] - closes[i - 1];
+      gain = (gain * (len - 1) + (d > 0 ? d : 0)) / len;
+      loss = (loss * (len - 1) + (d < 0 ? -d : 0)) / len;
+    }
+    if (loss === 0) return 100;
+    return 100 - 100 / (1 + gain / loss);
+  }
+
+  function atrLast(bars, len) {
+    if (!bars || bars.length <= len) return null;
+    const tr = [];
+    for (let i = 1; i < bars.length; i++) {
+      const h = Number(bars[i].high);
+      const l = Number(bars[i].low);
+      const pc = Number(bars[i - 1].close);
+      if (![h, l, pc].every(Number.isFinite)) continue;
+      tr.push(Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc)));
+    }
+    if (tr.length < len) return null;
+    let atr = 0;
+    for (let i = 0; i < len; i++) atr += tr[i];
+    atr /= len;
+    for (let i = len; i < tr.length; i++) atr = (atr * (len - 1) + tr[i]) / len;
+    return atr;
+  }
+
+  function pctChange(closes, back) {
+    if (!closes || closes.length <= back) return null;
+    const a = closes[closes.length - 1 - back];
+    const b = closes[closes.length - 1];
+    if (!a) return null;
+    return ((b / a) - 1) * 100;
+  }
+
+  function ytdChange(ticker) {
+    const hist = ((pageRoot().candles && pageRoot().candles.history) || {})[ticker] || [];
+    const rows = hist.length
+      ? hist
+      : barsOf(ticker).map(function (b) {
+          return { time: b.time, close: b.close };
+        });
+    if (rows.length < 2) return null;
+    const year = String(rows[rows.length - 1].time || "").slice(0, 4);
+    let base = null;
+    for (let i = 0; i < rows.length; i++) {
+      if (String(rows[i].time || "").slice(0, 4) === year && rows[i].close != null) {
+        base = Number(rows[i].close);
+        break;
+      }
+    }
+    const last = Number(rows[rows.length - 1].close);
+    if (!base) return null;
+    return ((last / base) - 1) * 100;
+  }
+
+  function fmtPct(v) {
+    if (v == null || !Number.isFinite(v)) return "—";
+    const sign = v > 0 ? "+" : "";
+    return sign + v.toFixed(2).replace(".", ",") + "%";
+  }
+
+  function fmtPx(v) {
+    if (v == null || !Number.isFinite(v)) return "—";
+    return Number(v).toFixed(2).replace(".", ",");
+  }
+
+  function tonePct(v) {
+    if (v == null || !Number.isFinite(v) || v === 0) return "";
+    return v > 0 ? "up" : "dn";
+  }
+
+  function fundOf(ticker) {
+    const pack = (pageRoot().stock_fund && pageRoot().stock_fund.items) || {};
+    const t = String(ticker || "").toUpperCase();
+    return pack[t] || pack[t === "X5" ? "FIVE" : t] || pack[PS_ALIAS[t]] || null;
+  }
+
+  function divOf(ticker) {
+    const pack = (pageRoot().stock_div && pageRoot().stock_div.items) || {};
+    const t = String(ticker || "").toUpperCase();
+    return pack[t] || pack[PS_ALIAS[t]] || null;
+  }
+
+  function sctrOf(ticker) {
+    const pack = (pageRoot().rrg && pageRoot().rrg.sctr && pageRoot().rrg.sctr.tickers) || {};
+    const t = String(ticker || "").toUpperCase();
+    return pack[t] || pack[t === "X5" ? "FIVE" : t] || null;
+  }
+
+  function symbolTickers(data) {
+    const gal = (data && data.gallery) || {};
+    const out = [];
+    ["tier1", "tier2", "metals"].forEach(function (tierId) {
+      ((gal[tierId] && gal[tierId].tickers) || []).forEach(function (t) {
+        if (t && out.indexOf(t) < 0) out.push(t);
+      });
+    });
+    if (out.indexOf("SBER") < 0) out.unshift("SBER");
+    return out;
+  }
+
+  function candleChart(ticker) {
+    const bars = barsOf(ticker).slice(-90);
+    if (bars.length < 5) return '<p class="hint">Нет дневных свечей для графика.</p>';
+    const closesAll = barsOf(ticker).map(function (b) {
+      return Number(b.close);
+    });
+    const sma50 = smaSeries(closesAll, 50).slice(-bars.length);
+    const sma200 = smaSeries(closesAll, 200).slice(-bars.length);
+    const W = 640;
+    const H = 280;
+    const L = 46;
+    const R = 12;
+    const T = 16;
+    const B = 22;
+    let lo = Infinity;
+    let hi = -Infinity;
+    bars.forEach(function (b, i) {
+      lo = Math.min(lo, Number(b.low), sma50[i] == null ? Infinity : sma50[i], sma200[i] == null ? Infinity : sma200[i]);
+      hi = Math.max(hi, Number(b.high), sma50[i] == null ? -Infinity : sma50[i], sma200[i] == null ? -Infinity : sma200[i]);
+    });
+    if (!(hi > lo)) {
+      lo = lo * 0.98;
+      hi = hi * 1.02;
+    }
+    const pad = (hi - lo) * 0.06;
+    lo -= pad;
+    hi += pad;
+    const x0 = L;
+    const x1 = W - R;
+    const y0 = T;
+    const y1 = H - B;
+    const slot = (x1 - x0) / bars.length;
+    function xAt(i) {
+      return x0 + slot * i + slot / 2;
+    }
+    function yAt(v) {
+      return y1 - ((v - lo) / (hi - lo)) * (y1 - y0);
+    }
+    const parts = [
+      '<svg viewBox="0 0 ' + W + " " + H + '" class="is-symbol-svg" role="img" aria-label="График ' + escapeHtml(ticker) + '">',
+    ];
+    for (let g = 0; g < 4; g++) {
+      const v = lo + ((hi - lo) * g) / 3;
+      const y = yAt(v);
+      parts.push('<line x1="' + x0 + '" y1="' + y + '" x2="' + x1 + '" y2="' + y + '" class="is-symbol-grid"/>');
+      parts.push('<text x="' + (L - 6) + '" y="' + (y + 3) + '" text-anchor="end" class="is-symbol-axis">' + fmtPx(v) + "</text>");
+    }
+    function line(series, cls) {
+      let d = "";
+      series.forEach(function (v, i) {
+        if (v == null || !Number.isFinite(v)) return;
+        d += (d ? " L" : "M") + xAt(i).toFixed(1) + " " + yAt(v).toFixed(1);
+      });
+      if (d) parts.push('<path d="' + d + '" class="' + cls + '"/>');
+    }
+    bars.forEach(function (b, i) {
+      const o = Number(b.open);
+      const c = Number(b.close);
+      const h = Number(b.high);
+      const l = Number(b.low);
+      const up = c >= o;
+      const x = xAt(i);
+      const bw = Math.max(1.4, slot * 0.62);
+      parts.push(
+        '<line x1="' + x + '" y1="' + yAt(h) + '" x2="' + x + '" y2="' + yAt(l) + '" class="' + (up ? "is-wick-up" : "is-wick-dn") + '"/>'
+      );
+      const top = yAt(Math.max(o, c));
+      const bot = yAt(Math.min(o, c));
+      parts.push(
+        '<rect x="' + (x - bw / 2) + '" y="' + top + '" width="' + bw + '" height="' + Math.max(1, bot - top) + '" class="' + (up ? "is-body-up" : "is-body-dn") + '"/>'
+      );
+    });
+    line(sma50, "is-sma50");
+    line(sma200, "is-sma200");
+    parts.push('<text x="' + L + '" y="12" class="is-symbol-axis">свечи · SMA50 · SMA200</text>');
+    parts.push("</svg>");
+    return parts.join("");
+  }
+
+  function kv(label, value, cls) {
+    return (
+      '<div class="is-symbol-kv"><span>' +
+      escapeHtml(label) +
+      '</span><b class="' +
+      (cls || "") +
+      '">' +
+      value +
+      "</b></div>"
+    );
+  }
+
+  function renderSymbolCard(ticker, data) {
+    const host = document.getElementById("isSymbolHost");
+    if (!host) return;
+    const t = String(ticker || "SBER").toUpperCase();
+    const bars = barsOf(t);
+    const closes = historyCloses(t);
+    const lastBar = bars.length ? bars[bars.length - 1] : null;
+    const prevBar = bars.length > 1 ? bars[bars.length - 2] : null;
+    const last = lastBar ? Number(lastBar.close) : lastFinite(closes);
+    const prev = prevBar ? Number(prevBar.close) : closes.length > 1 ? closes[closes.length - 2] : null;
+    const dayPct = last != null && prev ? ((last / prev) - 1) * 100 : null;
+    const lookback = closes.slice(-252);
+    const hi52 = lookback.length ? Math.max.apply(null, lookback) : null;
+    const lo52 = lookback.length ? Math.min.apply(null, lookback) : null;
+    const vols = bars.map(function (b) { return Number(b.volume); }).filter(function (v) { return Number.isFinite(v) && v > 0; });
+    const volLast = lastBar && Number.isFinite(Number(lastBar.volume)) ? Number(lastBar.volume) : null;
+    const volAvg = vols.length >= 20 ? vols.slice(-50).reduce(function (a, b) { return a + b; }, 0) / Math.min(50, vols.length) : null;
+    const sma50 = smaLast(closes, 50);
+    const sma200 = smaLast(closes, 200);
+    const rsi = rsiLast(closes, 14);
+    const atr = atrLast(bars, 14);
+    const fund = fundOf(t);
+    const div = divOf(t);
+    const sctr = sctrOf(t);
+    const titles = ((data && data.gallery) || {}).titles || {};
+    const rawName = (fund && fund.name) || titles[t] || "";
+    const name = rawName && rawName !== t ? rawName : "";
+    const options = symbolTickers(data)
+      .map(function (id) {
+        return '<option value="' + escapeHtml(id) + '"' + (id === t ? " selected" : "") + ">" + escapeHtml(id) + "</option>";
+      })
+      .join("");
+    const score = sctr && sctr.sctr != null ? Number(sctr.sctr) : null;
+    host.innerHTML =
+      '<div class="is-symbol">' +
+      '<div class="is-symbol-head">' +
+      "<div><h3>" +
+      escapeHtml(name ? t + " · " + name : t) +
+      "</h3>" +
+      '<p class="hint">Карточка бумаги: график, сводка, техника, SCTR и фундамент. Клик по акции в галерее открывает эту карточку.</p></div>' +
+      '<label>Бумага <select id="isSymbolSel">' +
+      options +
+      "</select></label>" +
+      "</div>" +
+      '<div class="is-symbol-top">' +
+      '<div class="is-symbol-chart">' +
+      candleChart(t) +
+      "</div>" +
+      '<div class="is-symbol-side">' +
+      '<section class="is-symbol-block"><h4>Сводка</h4>' +
+      kv("Закрытие", fmtPx(last)) +
+      kv("Пред. закрытие", fmtPx(prev)) +
+      kv("День", fmtPct(dayPct), tonePct(dayPct)) +
+      kv("Открытие", lastBar ? fmtPx(Number(lastBar.open)) : "—") +
+      kv("Диапазон дня", lastBar ? fmtPx(Number(lastBar.low)) + " – " + fmtPx(Number(lastBar.high)) : "—") +
+      kv("Диапазон 52 нед.", lo52 != null ? fmtPx(lo52) + " – " + fmtPx(hi52) : "—") +
+      kv("Объём, ₽", volLast != null ? Math.round(volLast).toLocaleString("ru-RU") : "—") +
+      kv("Ср. объём 50д", volAvg != null ? Math.round(volAvg).toLocaleString("ru-RU") : "—") +
+      kv("Дата", lastBar ? escapeHtml(String(lastBar.time || "—")) : "—") +
+      "</section>" +
+      '<section class="is-symbol-block"><h4>Техника</h4>' +
+      kv("SMA50", fmtPx(sma50)) +
+      kv("SMA200", fmtPx(sma200)) +
+      kv("Цена / SMA200", last != null && sma200 ? fmtPct(((last / sma200) - 1) * 100) : "—", last != null && sma200 ? tonePct(last - sma200) : "") +
+      kv("RSI(14)", rsi != null ? rsi.toFixed(1).replace(".", ",") : "—") +
+      kv("ATR(14)", atr != null ? fmtPx(atr) : "—") +
+      kv("5 дней", fmtPct(pctChange(closes, 5)), tonePct(pctChange(closes, 5))) +
+      kv("1 месяц", fmtPct(pctChange(closes, 21)), tonePct(pctChange(closes, 21))) +
+      kv("3 месяца", fmtPct(pctChange(closes, 63)), tonePct(pctChange(closes, 63))) +
+      kv("С начала года", fmtPct(ytdChange(t)), tonePct(ytdChange(t))) +
+      "</section>" +
+      "</div></div>" +
+      '<div class="is-symbol-bottom">' +
+      '<section class="is-symbol-block"><h4>Фундамент</h4>' +
+      kv("Капитализация, млрд ₽", fund && fund.mcap_bn != null ? fmtNum(fund.mcap_bn, 1).replace(".", ",") : "—") +
+      kv("P/E", fund && fund.pe != null ? fmtNum(fund.pe, 2).replace(".", ",") : "—") +
+      kv("ROE", fund && fund.roe_pct != null ? fmtNum(fund.roe_pct, 1).replace(".", ",") + "%" : "—") +
+      kv("ND/EBITDA", fund && fund.nd_ebitda != null ? fmtNum(fund.nd_ebitda, 2).replace(".", ",") : "—") +
+      kv("EV/EBITDA", fund && fund.ev_ebitda != null ? fmtNum(fund.ev_ebitda, 2).replace(".", ",") : "—") +
+      kv("Прибыль LTM, млрд ₽", fund && fund.net_income_ltm_bn != null ? fmtNum(fund.net_income_ltm_bn, 1).replace(".", ",") : "—") +
+      kv("Див. доходность", div && div.div_yield_pct != null ? fmtNum(div.div_yield_pct, 1).replace(".", ",") + "%" : "—") +
+      kv("Грейд", fund && fund.grade ? escapeHtml(fund.grade) : "—") +
+      "</section>" +
+      '<section class="is-symbol-block is-symbol-sctr"><h4>SCTR</h4>' +
+      '<div class="is-sctr-score">' +
+      (score != null ? score.toFixed(1).replace(".", ",") : "—") +
+      "</div>" +
+      kv("Вердикт", sctr && sctr.verdict ? escapeHtml(sctr.verdict) : "—") +
+      kv("Δ", sctr && sctr.delta != null ? fmtNum(sctr.delta, 1).replace(".", ",") : "—", sctr && sctr.delta != null ? tonePct(sctr.delta) : "") +
+      kv("Тренд", sctr && sctr.trend ? escapeHtml(sctr.trend) : "—") +
+      kv("Сектор", sctr && sctr.sector ? escapeHtml(sctr.sector) : "—") +
+      '<div class="is-sctr-bar"><i style="width:' +
+      (score != null ? Math.max(0, Math.min(100, score)) : 0) +
+      '%"></i></div>' +
+      '<p class="hint">SCTR — технический ранг среди бумаг вселенной, 0–100.</p>' +
+      "</section>" +
+      "</div>" +
+      '<p class="is-disclaimer">Не является индивидуальной инвестиционной рекомендацией.</p>' +
+      "</div>";
+    const sel = document.getElementById("isSymbolSel");
+    if (sel) {
+      sel.addEventListener("change", function () {
+        renderSymbolCard(sel.value, data);
+      });
+    }
+  }
+
+  function openSymbolCard(ticker, data) {
+    renderSymbolCard(ticker, data);
+    const host = document.getElementById("isSymbolHost");
+    if (host) host.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function mount() {
@@ -742,6 +1116,7 @@
       rules +
       "</ol>" +
       "</details>" +
+      '<div id="isSymbolHost" class="is-symbol-host"></div>' +
       '<div class="is-controls">' +
       '<label>Focus <select id="isFocusSel">' +
       optionsFromUniverse(universe, focusId) +
@@ -798,6 +1173,7 @@
         });
       }
     });
+    renderSymbolCard("SBER", data);
     bindGallery(data);
     // BPI script mounts into #isBpiHost (loaded after this file).
     if (window.BullishPercent && typeof window.BullishPercent.mount === "function") {

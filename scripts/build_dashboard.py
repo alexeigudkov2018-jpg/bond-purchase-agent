@@ -6370,6 +6370,7 @@ __SVG_LUPA_CSS__
       <p class="hint">
         Сетка 3×3: Close + MA50/MA200 + ROC(37) + P/S. Focus — Dist from SMA(200).
         Внизу — BPI (бычий % по секторам, P&amp;F). Галерея акций по эшелонам + Au/Ag.
+        Карточка бумаги: график, сводка, техника, SCTR и фундамент.
       </p>
     </div>
     <div id="isRoot"></div>

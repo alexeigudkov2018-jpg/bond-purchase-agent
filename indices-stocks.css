@@ -386,7 +386,83 @@
   fill: #fff;
 }
 
+#tab-indices .is-symbol-host { margin: 4px 0 8px; }
+#tab-indices .is-symbol {
+  border: 1px solid var(--rule, #d0c6b0);
+  background: var(--card, #fff);
+  padding: 10px 12px 8px;
+}
+#tab-indices .is-symbol-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 8px;
+}
+#tab-indices .is-symbol-head h3 { margin: 0 0 4px; font-size: 16px; }
+#tab-indices .is-symbol-head .hint { margin: 0; }
+#tab-indices .is-symbol-head select {
+  font: 12px/1.2 "JetBrains Mono", Consolas, monospace;
+  padding: 3px 6px;
+}
+#tab-indices .is-symbol-top,
+#tab-indices .is-symbol-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(260px, 0.8fr);
+  gap: 10px;
+}
+#tab-indices .is-symbol-bottom { margin-top: 10px; grid-template-columns: 1fr 1fr; }
+#tab-indices .is-symbol-side { display: flex; flex-direction: column; gap: 8px; }
+#tab-indices .is-symbol-block {
+  border: 1px solid var(--rule, #d0c6b0);
+  padding: 6px 8px 4px;
+}
+#tab-indices .is-symbol-block h4 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+#tab-indices .is-symbol-kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid rgba(184, 152, 86, 0.35);
+  padding: 3px 0;
+  font-size: 12px;
+}
+#tab-indices .is-symbol-kv span { opacity: 0.75; }
+#tab-indices .is-symbol-kv b { font-family: "JetBrains Mono", Consolas, monospace; font-weight: 600; }
+#tab-indices .is-symbol-kv b.up { color: #1b6b3a; }
+#tab-indices .is-symbol-kv b.dn { color: #8c2f2f; }
+#tab-indices .is-symbol-svg { width: 100%; height: auto; background: #f7f4ec; }
+#tab-indices .is-symbol-grid { stroke: rgba(0,0,0,0.08); }
+#tab-indices .is-symbol-axis { font: 10px/1 "JetBrains Mono", Consolas, monospace; fill: #616161; }
+#tab-indices .is-wick-up, #tab-indices .is-body-up { stroke: #1b6b3a; fill: #1b6b3a; }
+#tab-indices .is-wick-dn, #tab-indices .is-body-dn { stroke: #8c2f2f; fill: #8c2f2f; }
+#tab-indices .is-sma50 { fill: none; stroke: #1565c0; stroke-width: 1.4; }
+#tab-indices .is-sma200 { fill: none; stroke: #b71c1c; stroke-width: 1.4; }
+#tab-indices .is-sctr-score {
+  font: 700 28px/1 "JetBrains Mono", Consolas, monospace;
+  margin: 4px 0 6px;
+}
+#tab-indices .is-sctr-bar {
+  height: 8px;
+  background: rgba(0,0,0,0.08);
+  margin: 6px 0;
+}
+#tab-indices .is-sctr-bar i {
+  display: block;
+  height: 100%;
+  background: #b89856;
+}
+#tab-indices .is-gallery-card { cursor: pointer; }
+
 @media (max-width: 1100px) {
+  #tab-indices .is-symbol-top,
+  #tab-indices .is-symbol-bottom {
+    grid-template-columns: 1fr;
+  }
   #tab-indices .is-grid,
   #tab-indices .is-gallery-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -408,5 +484,8 @@
   #tab-indices .is-gallery-btn {
     margin-left: 0;
     width: 100%;
+  }
+  #tab-indices .is-symbol-head {
+    flex-direction: column;
   }
 }
