@@ -45,6 +45,11 @@
 @media (max-width: 720px) {
   .fb-sensor-row { grid-template-columns: 1fr; }
 }
+.fb-pos-table { margin-top: 8px; }
+.fb-sent-chart-wrap { margin: 8px 0 4px; }
+.fb-sent-chart { width: 100%; height: auto; display: block; }
+.fb-sent-lbl { font: 11px "IBM Plex Sans", "Segoe UI", sans-serif; fill: #3a3428; }
+.fb-sent-ax { font: 10px "JetBrains Mono", Consolas, monospace; fill: #5c5648; }
 
 .fb-card {
   margin: 16px 0 8px;

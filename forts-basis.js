@@ -249,7 +249,7 @@
       esc((block && block.label) || kind) +
       "</div>" +
       '<div class="fb-sensor-v">' +
-      fmtShare(value) +
+      (kind === "naaim" ? fmtNum(value, 1) : fmtShare(value)) +
       "</div>" +
       '<div class="fb-sensor-z">' +
       esc(zone.title || "нет данных") +
@@ -263,6 +263,209 @@
       '<p class="fb-sensor-w">' +
       esc((block && block.what) || "") +
       "</p>" +
+      "</div>"
+    );
+  }
+
+  function fmtInt(v) {
+    if (v == null || v === "" || Number.isNaN(Number(v))) return "—";
+    return Math.round(Number(v)).toLocaleString("ru-RU");
+  }
+
+  function positionsTableHtml(s) {
+    const legs = (s && s.legs) || [];
+    if (!legs.length) return "";
+    const body = legs
+      .map(function (leg) {
+        return (
+          "<tr><td class=\"fb-asset\">" +
+          esc(leg.label || leg.asset || "") +
+          "</td><td class=\"num\">" +
+          fmtInt(leg.fiz_long) +
+          "</td><td class=\"num\">" +
+          fmtInt(leg.fiz_short) +
+          "</td><td class=\"num\">" +
+          fmtInt(leg.yur_long) +
+          "</td><td class=\"num\">" +
+          fmtInt(leg.yur_short) +
+          "</td><td class=\"num\">" +
+          fmtShare(leg.fiz_long_share) +
+          "</td><td class=\"num\">" +
+          fmtShare(leg.yur_long_share) +
+          "</td></tr>"
+        );
+      })
+      .join("");
+    return (
+      '<div class="fb-table-wrap"><table class="fb-table fb-pos-table">' +
+      "<thead><tr><th>Фьючерс</th>" +
+      '<th class="num">Физ лонг</th><th class="num">Физ шорт</th>' +
+      '<th class="num">Юр лонг</th><th class="num">Юр шорт</th>' +
+      '<th class="num">Лонг физ</th><th class="num">Лонг юр</th>' +
+      "</tr></thead><tbody>" +
+      body +
+      "</tbody></table></div>" +
+      '<p class="fb-sensor-w">Контракты из дневной таблицы открытых позиций Мосбиржи, все серии актива. Доли считаются от суммы лонга и шорта.</p>'
+    );
+  }
+
+  function barColor(kind, value) {
+    if (value == null || Number.isNaN(Number(value))) return "#b0a890";
+    const n = Number(value);
+    if (kind === "aaii") {
+      if (n > 75) return "#8c2f2f";
+      if (n < 35) return "#1b6b3a";
+      return "#b89856";
+    }
+    if (n >= 80) return "#8c2f2f";
+    if (n <= 40) return "#1b6b3a";
+    return "#3d6f8c";
+  }
+
+  function sentimentChartHtml(s) {
+    const hist = ((s && s.history) || []).filter(function (p) {
+      return p && p.date;
+    });
+    if (hist.length < 2) return "";
+    const W = 720;
+    const H = 360;
+    const L = 52;
+    const R = 12;
+    const iw = W - L - R;
+    const panes = [
+      { key: "imoex", title: "IMOEX", top: 28, bot: 118, lo: null, hi: null },
+      { key: "aaii", title: "AAII-РФ, %", top: 150, bot: 236, lo: 0, hi: 100, guides: [35, 75] },
+      { key: "naaim", title: "NAAIM-РФ", top: 268, bot: 340, lo: 0, hi: 100, guides: [40, 80] },
+    ];
+    const n = hist.length;
+    const xAt = function (i) {
+      return L + (n <= 1 ? 0 : (i / (n - 1)) * iw);
+    };
+    let svg =
+      '<svg class="fb-sent-chart" viewBox="0 0 ' +
+      W +
+      " " +
+      H +
+      '" role="img" aria-label="IMOEX, AAII-РФ и NAAIM-РФ">';
+    panes.forEach(function (pane) {
+      const vals = hist
+        .map(function (p) {
+          return p[pane.key] == null ? null : Number(p[pane.key]);
+        })
+        .filter(function (v) {
+          return v != null && Number.isFinite(v);
+        });
+      let lo = pane.lo;
+      let hi = pane.hi;
+      if (lo == null || hi == null) {
+        lo = vals.length ? Math.min.apply(null, vals) : 0;
+        hi = vals.length ? Math.max.apply(null, vals) : 1;
+        const pad = (hi - lo) * 0.08 || 1;
+        lo -= pad;
+        hi += pad;
+      }
+      const yAt = function (v) {
+        return pane.bot - ((v - lo) / (hi - lo || 1)) * (pane.bot - pane.top);
+      };
+      svg +=
+        '<rect x="' +
+        L +
+        '" y="' +
+        pane.top +
+        '" width="' +
+        iw +
+        '" height="' +
+        (pane.bot - pane.top) +
+        '" fill="#fbf8f0" stroke="#d0c6b0"/>';
+      svg +=
+        '<text x="' +
+        L +
+        '" y="' +
+        (pane.top - 6) +
+        '" class="fb-sent-lbl">' +
+        esc(pane.title) +
+        "</text>";
+      svg +=
+        '<text x="' +
+        (L - 6) +
+        '" y="' +
+        (pane.top + 10) +
+        '" text-anchor="end" class="fb-sent-ax">' +
+        fmtNum(hi, 0) +
+        "</text>";
+      svg +=
+        '<text x="' +
+        (L - 6) +
+        '" y="' +
+        (pane.bot - 2) +
+        '" text-anchor="end" class="fb-sent-ax">' +
+        fmtNum(lo, 0) +
+        "</text>";
+      (pane.guides || []).forEach(function (g) {
+        const y = yAt(g);
+        svg +=
+          '<line x1="' +
+          L +
+          '" y1="' +
+          y +
+          '" x2="' +
+          (W - R) +
+          '" y2="' +
+          y +
+          '" stroke="#c8bda6" stroke-dasharray="3 3"/>';
+      });
+      if (pane.key === "imoex") {
+        let d = "";
+        hist.forEach(function (p, i) {
+          if (p.imoex == null || !Number.isFinite(Number(p.imoex))) return;
+          d += (d ? "L" : "M") + xAt(i).toFixed(1) + "," + yAt(Number(p.imoex)).toFixed(1);
+        });
+        if (d) svg += '<path d="' + d + '" fill="none" stroke="#2c4a6e" stroke-width="1.4"/>';
+      } else {
+        const bw = Math.max(1.1, (iw / n) * 0.72);
+        hist.forEach(function (p, i) {
+          const v = p[pane.key] == null ? null : Number(p[pane.key]);
+          if (v == null || !Number.isFinite(v)) return;
+          const y = yAt(Math.max(lo, Math.min(hi, v)));
+          const h = Math.max(0.6, pane.bot - y);
+          svg +=
+            '<rect x="' +
+            (xAt(i) - bw / 2).toFixed(1) +
+            '" y="' +
+            y.toFixed(1) +
+            '" width="' +
+            bw.toFixed(1) +
+            '" height="' +
+            h.toFixed(1) +
+            '" fill="' +
+            barColor(pane.key, v) +
+            '"><title>' +
+            esc(p.date + " · " + pane.title + " " + fmtNum(v, 1)) +
+            "</title></rect>";
+        });
+      }
+    });
+    svg +=
+      '<text x="' +
+      L +
+      '" y="' +
+      (H - 2) +
+      '" class="fb-sent-ax">' +
+      esc(hist[0].date) +
+      "</text>";
+    svg +=
+      '<text x="' +
+      (W - R) +
+      '" y="' +
+      (H - 2) +
+      '" text-anchor="end" class="fb-sent-ax">' +
+      esc(hist[hist.length - 1].date) +
+      "</text>";
+    svg += "</svg>";
+    return (
+      '<div class="fb-sent-chart-wrap">' +
+      svg +
+      '<p class="fb-sensor-w">Сверху IMOEX, ниже дневные AAII-РФ и NAAIM-РФ. Пунктир: 35 и 75 для настроения физиков, 40 и 80 для экспозиции.</p>' +
       "</div>"
     );
   }
@@ -300,6 +503,8 @@
       '<p class="fb-sensor-h">' +
       esc(s.delay_note || "") +
       " AAII-РФ выше 75% — эйфория толпы, ниже 35% — пессимизм. NAAIM-РФ выше 80 — высокая экспозиция, ниже 40 — низкая.</p>" +
+      positionsTableHtml(s) +
+      sentimentChartHtml(s) +
       "</div>"
     );
   }

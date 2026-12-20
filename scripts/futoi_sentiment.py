@@ -3,8 +3,10 @@
 AAII-РФ — доля лонгов физических лиц во фьючерсах MIX / MXI / IMOEXF.
 NAAIM-РФ — доля лонгов юридических лиц плюс оборот индексных БПИФов к LQDT.
 
-Бесплатный FUTOI на ISS отдаёт данные с задержкой около 14 дней.
-Скрипт берёт последнюю доступную дату и пишет её в payload.
+Основной источник — дневная таблица открытых позиций
+`/iss/statistics/engines/futures/markets/forts/openpositions/{asset}`:
+те же цифры, что на странице Мосбиржи «Открытые позиции», без задержки FUTOI.
+Бесплатный FUTOI остаётся запасным срезом, если таблица недоступна.
 """
 from __future__ import annotations
 
@@ -26,6 +28,14 @@ INDEX_FUTURES = (
     {"futoi": "MM", "secid": "MMH7", "label": "MXI", "asset": "MXI"},
     {"futoi": "IMOEXF", "secid": "IMOEXF", "label": "IMOEXF", "asset": "IMOEX"},
 )
+# Таблица Мосбиржи агрегирует все серии актива. IMOEX здесь — вечный IMOEXF.
+OPEN_ASSETS = (
+    {"asset": "MIX", "label": "MIX", "front": "MIX", "fallback": "MXH7"},
+    {"asset": "MXI", "label": "MXI", "front": "MXI", "fallback": "MMH7"},
+    {"asset": "IMOEX", "label": "IMOEXF", "front": "IMOEX", "fallback": "IMOEXF"},
+)
+HISTORY_DAYS = 400
+FUND_PCT_WINDOW = 60
 
 
 def resolve_front_secid(asset: str, fallback: str) -> str:
@@ -202,6 +212,119 @@ def contract_notional(secid: str) -> float | None:
     return px * (step / minst) * lot
 
 
+def fetch_openpositions(asset: str, start: date, end: date) -> list[dict[str, Any]]:
+    """Дневные открытые позиции физлиц и юрлиц по всем сериям актива.
+
+    Длинный интервал режется на куски: полный год IMOEX иногда не успевает
+    отдаться за один запрос и обрывает JSON.
+    """
+    rows: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    cursor = start
+    while cursor <= end:
+        chunk_end = min(end, cursor + timedelta(days=89))
+        q = urllib.parse.urlencode(
+            {
+                "iss.meta": "off",
+                "from": cursor.isoformat(),
+                "till": chunk_end.isoformat(),
+            }
+        )
+        url = (
+            "https://iss.moex.com/iss/statistics/engines/futures/markets/forts/"
+            f"openpositions/{asset}.json?{q}"
+        )
+        chunk = _table(_iss_json(url, timeout_s=70, attempts=4), "open_positions")
+        if len(chunk) >= 1000:
+            raise RuntimeError(f"{asset}: openpositions truncated at {len(chunk)} rows")
+        for row in chunk:
+            key = (str(row.get("tradedate") or ""), str(row.get("is_fiz")))
+            if key in seen:
+                continue
+            seen.add(key)
+            rows.append(row)
+        cursor = chunk_end + timedelta(days=1)
+    return rows
+
+
+def latest_open_date(rows: list[dict[str, Any]]) -> str:
+    dates = [str(r.get("tradedate") or "") for r in rows if r.get("tradedate")]
+    return max(dates) if dates else ""
+
+
+def split_open_day(rows: list[dict[str, Any]], day: str) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        if str(row.get("tradedate") or "") != day:
+            continue
+        fiz = row.get("is_fiz")
+        key = "FIZ" if str(fiz) in ("1", "1.0", "True", "true") else "YUR"
+        out[key] = row
+    return out
+
+
+def imoex_closes(start: date, end: date) -> dict[str, float]:
+    out: dict[str, float] = {}
+    start_i = 0
+    while start_i < 2000:
+        q = urllib.parse.urlencode(
+            {
+                "iss.meta": "off",
+                "from": start.isoformat(),
+                "till": end.isoformat(),
+                "start": start_i,
+                "history.columns": "TRADEDATE,CLOSE,BOARDID",
+            }
+        )
+        url = (
+            "https://iss.moex.com/iss/history/engines/stock/markets/index/"
+            f"securities/IMOEX.json?{q}"
+        )
+        rows = _table(_iss_json(url, timeout_s=70, attempts=4), "history")
+        if not rows:
+            break
+        for row in rows:
+            board = str(row.get("BOARDID") or "")
+            if board and board != "SNDX":
+                continue
+            day = str(row.get("TRADEDATE") or "")
+            close = _num(row.get("CLOSE"))
+            if day and close is not None:
+                out[day] = close
+        if len(rows) < 100:
+            break
+        start_i += len(rows)
+    return out
+
+
+def trailing_percentile(series: list[float], idx: int, window: int = FUND_PCT_WINDOW) -> float | None:
+    if idx < 0 or idx >= len(series):
+        return None
+    chunk = series[max(0, idx - window + 1) : idx + 1]
+    return percentile_rank(chunk, series[idx])
+
+
+def weighted_long_share(
+    legs: list[dict[str, Any]], group: str
+) -> float | None:
+    long_n = 0.0
+    gross_n = 0.0
+    long_key = "fiz_long" if group == "FIZ" else "yur_long"
+    short_key = "fiz_short" if group == "FIZ" else "yur_short"
+    for leg in legs:
+        notion = _num(leg.get("notional")) or 1.0
+        long_v = abs(_num(leg.get(long_key)) or 0.0)
+        short_v = abs(_num(leg.get(short_key)) or 0.0)
+        gross = (long_v + short_v) * notion
+        if gross <= 0:
+            continue
+        long_n += long_v * notion
+        gross_n += gross
+    if gross_n <= 0:
+        return None
+    return 100.0 * long_n / gross_n
+
+
 def fetch_futoi(ticker: str, start: date, end: date) -> list[dict[str, Any]]:
     q = urllib.parse.urlencode(
         {"iss.meta": "off", "from": start.isoformat(), "till": end.isoformat()}
@@ -233,7 +356,7 @@ def fund_turnover_history(secid: str, start: date, end: date) -> dict[str, float
             "https://iss.moex.com/iss/history/engines/stock/markets/shares/"
             f"securities/{secid}.json?{q}"
         )
-        rows = _table(_iss_json(url), "history")
+        rows = _table(_iss_json(url, timeout_s=70, attempts=4), "history")
         if not rows:
             break
         for row in rows:
@@ -243,7 +366,9 @@ def fund_turnover_history(secid: str, start: date, end: date) -> dict[str, float
             day = str(row.get("TRADEDATE") or "")
             val = _num(row.get("VALUE"))
             if day and val is not None and val > 0:
-                out[day] = out.get(day, 0.0) + val
+                # LQDT с 2026-06-22 торгуется на TQBR; не складываем две площадки.
+                prev = out.get(day)
+                out[day] = val if prev is None else max(prev, val)
         if len(rows) < 100:
             break
         start_i += len(rows)
@@ -273,7 +398,240 @@ def percentile_rank(series: list[float], value: float) -> float | None:
     return 100.0 * below / len(series)
 
 
+def _notionals() -> dict[str, float]:
+    out: dict[str, float] = {}
+    for spec in OPEN_ASSETS:
+        secid = resolve_front_secid(spec["front"], spec["fallback"])
+        out[spec["asset"]] = contract_notional(secid) or 1.0
+        out[spec["asset"] + "_secid"] = secid  # type: ignore[assignment]
+    return out
+
+
+def _legs_for_day(
+    by_asset: dict[str, list[dict[str, Any]]],
+    day: str,
+    notionals: dict[str, float],
+) -> list[dict[str, Any]]:
+    legs = []
+    for spec in OPEN_ASSETS:
+        snap = split_open_day(by_asset.get(spec["asset"]) or [], day)
+        fiz = snap.get("FIZ") or {}
+        yur = snap.get("YUR") or {}
+        if not fiz and not yur:
+            continue
+        legs.append(
+            {
+                "label": spec["label"],
+                "asset": spec["asset"],
+                "secid": notionals.get(spec["asset"] + "_secid") or spec["fallback"],
+                "tradedate": day,
+                "notional": notionals.get(spec["asset"]) or 1.0,
+                "fiz_long_share": long_share(
+                    _num(fiz.get("open_position_long")), _num(fiz.get("open_position_short"))
+                ),
+                "yur_long_share": long_share(
+                    _num(yur.get("open_position_long")), _num(yur.get("open_position_short"))
+                ),
+                "fiz_long": _num(fiz.get("open_position_long")),
+                "fiz_short": _num(fiz.get("open_position_short")),
+                "yur_long": _num(yur.get("open_position_long")),
+                "yur_short": _num(yur.get("open_position_short")),
+                "fiz_long_num": _num(fiz.get("persons_long")),
+                "fiz_short_num": _num(fiz.get("persons_short")),
+                "yur_long_num": _num(yur.get("persons_long")),
+                "yur_short_num": _num(yur.get("persons_short")),
+                "fiz_long_chg": _num(fiz.get("oichange_long")),
+                "fiz_short_chg": _num(fiz.get("oichange_short")),
+                "yur_long_chg": _num(yur.get("oichange_long")),
+                "yur_short_chg": _num(yur.get("oichange_short")),
+            }
+        )
+    return legs
+
+
+def build_from_openpositions(today: date) -> dict[str, Any]:
+    start = today - timedelta(days=HISTORY_DAYS)
+    errors: list[str] = []
+    by_asset: dict[str, list[dict[str, Any]]] = {}
+    for spec in OPEN_ASSETS:
+        try:
+            by_asset[spec["asset"]] = fetch_openpositions(spec["asset"], start, today)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"{spec['label']}: {exc}")
+            by_asset[spec["asset"]] = []
+    dates = sorted(
+        {
+            str(row.get("tradedate") or "")
+            for rows in by_asset.values()
+            for row in rows
+            if row.get("tradedate")
+        }
+    )
+    if not dates:
+        return {"ok": False, "errors": errors or ["openpositions empty"]}
+
+    try:
+        notionals = _notionals()
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"notional: {exc}")
+        notionals = {spec["asset"]: 1.0 for spec in OPEN_ASSETS}
+
+    fund_start = start
+    equity_hist: dict[str, dict[str, float]] = {}
+    for ticker in EQUITY_FUNDS:
+        try:
+            equity_hist[ticker] = fund_turnover_history(ticker, fund_start, today)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"{ticker}: {exc}")
+            equity_hist[ticker] = {}
+    try:
+        cash_hist = fund_turnover_history(CASH_FUND, fund_start, today)
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"{CASH_FUND}: {exc}")
+        cash_hist = {}
+    missing_funds = [t for t in EQUITY_FUNDS if not equity_hist.get(t)]
+    if not cash_hist:
+        missing_funds.append(CASH_FUND)
+    if missing_funds:
+        errors.append("неполный ряд фондов: " + ", ".join(missing_funds))
+        ratios = []
+    else:
+        ratios = fund_ratio_series(equity_hist, cash_hist)
+    ratio_by_day = {day: val for day, val in ratios}
+    ratio_days = [day for day, _ in ratios]
+    ratio_vals = [val for _, val in ratios]
+
+    try:
+        closes = imoex_closes(start, today)
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"IMOEX: {exc}")
+        closes = {}
+
+    history = []
+    last_ratio = None
+    last_ratio_day = ""
+    ratio_i = -1
+    for day in dates:
+        legs = _legs_for_day(by_asset, day, notionals)
+        aaii = weighted_long_share(legs, "FIZ")
+        yur_share = weighted_long_share(legs, "YUR")
+        while ratio_i + 1 < len(ratio_days) and ratio_days[ratio_i + 1] <= day:
+            ratio_i += 1
+            last_ratio = ratio_vals[ratio_i]
+            last_ratio_day = ratio_days[ratio_i]
+        fund_score = (
+            trailing_percentile(ratio_vals, ratio_i) if ratio_i >= 0 else None
+        )
+        if yur_share is not None and fund_score is not None:
+            naaim = 0.65 * yur_share + 0.35 * fund_score
+        elif yur_share is not None:
+            naaim = yur_share
+        else:
+            naaim = fund_score
+        if aaii is None and naaim is None:
+            continue
+        history.append(
+            {
+                "date": day,
+                "imoex": closes.get(day),
+                "aaii": aaii,
+                "naaim": naaim,
+                "yur_long_share": yur_share,
+                "fund_ratio": last_ratio,
+                "fund_score": fund_score,
+            }
+        )
+
+    if not history:
+        return {"ok": False, "errors": errors or ["openpositions history empty"]}
+
+    last = history[-1]
+    as_of = str(last["date"])
+    legs = _legs_for_day(by_asset, as_of, notionals)
+    aaii = last.get("aaii")
+    naaim = last.get("naaim")
+    fund_ratio = last.get("fund_ratio")
+    fund_score = last.get("fund_score")
+    yur_share = last.get("yur_long_share")
+    fund_as_of = last_ratio_day or (ratios[-1][0] if ratios else "")
+
+    return {
+        "ok": aaii is not None or naaim is not None,
+        "source": "moex_openpositions",
+        "as_of": as_of,
+        "fund_as_of": fund_as_of,
+        "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "delay_note": (
+            "Цифры из дневной таблицы открытых позиций Мосбиржи "
+            "(физлица и юрлица, все серии MIX, MXI и IMOEXF). "
+            "Срез за последнюю опубликованную сессию."
+        ),
+        "aaii": {
+            "value": aaii,
+            "zone": aaii_zone(aaii if isinstance(aaii, float) else None),
+            "label": "AAII-РФ",
+            "what": "Доля лонгов физических лиц во фьючерсах MIX, MXI и IMOEXF.",
+        },
+        "naaim": {
+            "value": naaim,
+            "zone": naaim_zone(naaim if isinstance(naaim, float) else None),
+            "label": "NAAIM-РФ",
+            "what": "65% доли лонгов юрлиц в тех же фьючерсах и 35% перцентиля оборота SBMX+TMOS+EQMX к LQDT за 60 сессий.",
+            "yur_long_share": yur_share,
+            "fund_ratio": fund_ratio,
+            "fund_score": fund_score,
+        },
+        "legs": legs,
+        "history": history,
+        "funds": {
+            "equity": list(EQUITY_FUNDS),
+            "cash": CASH_FUND,
+            "ratio": fund_ratio,
+            "score": fund_score,
+            "as_of": fund_as_of,
+            "n": len(ratios),
+        },
+        "errors": errors,
+        "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией (не ИИР).",
+    }
+
+
 def build_payload(today: date | None = None) -> dict[str, Any]:
+    today = today or date.today()
+    try:
+        opened = build_from_openpositions(today)
+    except Exception as exc:  # noqa: BLE001
+        opened = {"ok": False, "errors": [f"openpositions: {exc}"]}
+    if opened.get("ok"):
+        if (opened.get("naaim") or {}).get("fund_ratio") is None:
+            cached = load_cached()
+            if (
+                cached
+                and cached.get("ok")
+                and cached.get("as_of") == opened.get("as_of")
+                and (cached.get("naaim") or {}).get("fund_ratio") is not None
+            ):
+                cached = dict(cached)
+                cached["stale"] = True
+                cached["errors"] = list(opened.get("errors") or []) + [
+                    "funds: using cached ratio"
+                ]
+                return cached
+        return opened
+    cached = load_cached()
+    if cached and cached.get("ok") and cached.get("source") == "moex_openpositions":
+        cached = dict(cached)
+        cached["stale"] = True
+        cached["errors"] = list(opened.get("errors") or []) + ["openpositions: using cached table"]
+        return cached
+    fallback = build_from_futoi(today)
+    if fallback.get("ok"):
+        fallback["errors"] = list(opened.get("errors") or []) + list(fallback.get("errors") or [])
+        fallback["source"] = "futoi_fallback"
+    return fallback if fallback.get("ok") else opened
+
+
+def build_from_futoi(today: date | None = None) -> dict[str, Any]:
     today = today or date.today()
     start, end = free_window(today)
     legs = []
