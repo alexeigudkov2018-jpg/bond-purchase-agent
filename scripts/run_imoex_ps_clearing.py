@@ -31,6 +31,11 @@ ISS_INDEX_MD = (
     "https://iss.moex.com/iss/engines/stock/markets/index/boards/SNDX/securities/IMOEX.json"
     "?iss.meta=off&iss.only=marketdata&marketdata.columns=CURRENTVALUE,LAST,LASTCHANGE,LASTTOPREVPRICE"
 )
+ISS_SHARE_BULK = (
+    "https://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR/securities.json"
+    "?iss.meta=off&iss.only=marketdata,securities"
+    "&securities.columns=SECID&marketdata.columns=SECID,ISSUECAPITALIZATION,VALTODAY,LAST,LASTTOPREVPRICE"
+)
 ISS_SHARE_MD = (
     "https://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR/securities/{ticker}.json"
     "?iss.meta=off&iss.only=marketdata&marketdata.columns=SECID,ISSUECAPITALIZATION,VALTODAY,LAST,LASTTOPREVPRICE"
@@ -108,16 +113,44 @@ def fetch_md(ticker: str) -> dict | None:
     }
 
 
-def fetch_all_md(tickers: set[str]) -> dict[str, dict]:
+def _md_row_from_iss(raw_row: list, cols: dict[str, int]) -> dict:
+    return {
+        "SECID": raw_row[cols["SECID"]],
+        "ISSUECAPITALIZATION": _num(raw_row[cols["ISSUECAPITALIZATION"]]),
+        "VALTODAY": _num(raw_row[cols["VALTODAY"]]),
+        "LAST": _num(raw_row[cols["LAST"]]),
+        "LASTTOPREVPRICE": _num(raw_row[cols["LASTTOPREVPRICE"]]),
+    }
+
+
+def fetch_bulk_md(want: set[str]) -> dict[str, dict]:
+    """Один запрос TQBR по инструкции клиринга; при пропусках — догрузка по тикеру."""
+    payload = fetch_json(ISS_SHARE_BULK, timeout=120)
+    block = payload.get("marketdata") or {}
     out: dict[str, dict] = {}
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        futures = {pool.submit(fetch_md, t): t for t in sorted(tickers)}
-        for fut in as_completed(futures):
-            ticker = futures[fut]
-            row = fut.result()
-            if row:
-                out[ticker] = row
+    if block.get("data"):
+        cols = {name: index for index, name in enumerate(block["columns"])}
+        for raw in block["data"]:
+            sid = str(raw[cols["SECID"]]).upper()
+            if sid in want:
+                out[sid] = _md_row_from_iss(raw, cols)
+    missing = want - set(out)
+    if missing:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futures = {pool.submit(fetch_md, t): t for t in sorted(missing)}
+            for fut in as_completed(futures):
+                ticker = futures[fut]
+                row = fut.result()
+                if row:
+                    out[ticker] = row
+    still = [t for t in want if not out.get(t, {}).get("ISSUECAPITALIZATION")]
+    if still:
+        raise RuntimeError(f"нет ISSUECAPITALIZATION после bulk+retry: {', '.join(sorted(still))}")
     return out
+
+
+def fetch_all_md(tickers: set[str]) -> dict[str, dict]:
+    return fetch_bulk_md(set(tickers))
 
 
 def avg_vol_map(tickers: set[str]) -> dict[str, float | None]:
