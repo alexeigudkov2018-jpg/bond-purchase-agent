@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[1]
 CACHE_DIR = Path(os.environ.get("MOEX_CACHE", "/tmp/moex_morning_cache"))
 USE_CACHE_ONLY = "--cache-only" in sys.argv
-REPORT_DATE = date(2026, 12, 20)
+REPORT_DATE = date(2026, 12, 21)
 SESSION = None  # определим по IMOEX
 
 INDEX_URL = "http://iss.moex.com/iss/history/engines/stock/markets/index/securities/{secid}.json"
@@ -22,7 +22,9 @@ FX_URL = (
 )
 MD_INDEX = "http://iss.moex.com/iss/engines/stock/markets/index/securities.json"
 ZCYC_URL = "http://iss.moex.com/iss/engines/stock/zcyc.json"
-TQCB_URL = "http://iss.moex.com/iss/history/engines/stock/markets/bonds/securities.json"
+TQCB_URL = (
+    "http://iss.moex.com/iss/history/engines/stock/markets/bonds/boards/TQCB/securities.json"
+)
 
 STOCKS = ["IMOEX", "RTSI", "IMOEXCNY", "MOEXBC", "MCXSM"]
 SECTORS = ["MOEXOG", "MOEXMM", "MOEXFN", "MOEXCN", "MOEXCH", "MOEXIT", "MOEXRE", "MOEXEU", "MOEXTN"]
@@ -79,12 +81,24 @@ FRACTIONS = [
     ("MOEXBTC", "IMOEX", "MOEXBTC / IMOEX"),
 ]
 
-def fetch_json(url: str, timeout: int = 35) -> dict:
+def fetch_json(url: str, timeout: int = 55) -> dict:
     last_exc: Exception | None = None
-    for attempt in range(5):
+    for attempt in range(3):
         try:
+            curl_cmd = [
+                "curl",
+                "-4",
+                "-sS",
+                "--max-time",
+                str(timeout),
+                "--resolve",
+                "iss.moex.com:80:85.118.181.24",
+                "--resolve",
+                "iss.moex.com:443:85.118.181.24",
+                url,
+            ]
             proc = subprocess.run(
-                ["curl", "-4", "-sS", "--max-time", str(timeout), url],
+                curl_cmd,
                 capture_output=True,
                 check=False,
             )
@@ -109,8 +123,9 @@ def _load_history_block(secid: str, block: str = "history") -> dict:
     return {}
 
 
-def load_history_index(secid: str, start: str = "2026-09-01") -> list[tuple[str, float]]:
+def load_history_index(secid: str, start: str = "2026-10-01") -> list[tuple[str, float]]:
     cache_path = CACHE_DIR / f"{secid}.json"
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
     if cache_path.is_file() and cache_path.stat().st_size > 120:
         data = {"history": _load_history_block(secid)}
     else:
@@ -119,6 +134,7 @@ def load_history_index(secid: str, start: str = "2026-09-01") -> list[tuple[str,
             "&history.columns=TRADEDATE,CLOSE,TRADINGSESSION"
         )
         data = fetch_json(url)
+        cache_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     cols = data["history"]["columns"]
     di = cols.index("TRADEDATE")
     ci = cols.index("CLOSE")
@@ -138,8 +154,9 @@ def load_history_index(secid: str, start: str = "2026-09-01") -> list[tuple[str,
     return sorted(out.items())
 
 
-def load_fx(secid: str, start: str = "2026-09-01") -> list[tuple[str, float]]:
+def load_fx(secid: str, start: str = "2026-10-01") -> list[tuple[str, float]]:
     cache_path = CACHE_DIR / f"{secid}.json"
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
     if cache_path.is_file() and cache_path.stat().st_size > 120:
         data = {"history": _load_history_block(secid)}
     else:
@@ -148,6 +165,7 @@ def load_fx(secid: str, start: str = "2026-09-01") -> list[tuple[str, float]]:
             "&history.columns=TRADEDATE,CLOSE,NUMTRADES,VALUE"
         )
         data = fetch_json(url)
+        cache_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     cols = data["history"]["columns"]
     di, ci = cols.index("TRADEDATE"), cols.index("CLOSE")
     out: dict[str, float] = {}
@@ -227,6 +245,8 @@ def fetch_marketdata_index() -> dict[str, dict]:
     else:
         url = f"{MD_INDEX}?iss.meta=off&iss.only=marketdata&marketdata.columns=SECID,TRADEDATE,CURRENTVALUE,TIME,MONTHCHANGEPRC,YEARCHANGEPRC,TRADINGSESSION"
         data = fetch_json(url)
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     cols = data["marketdata"]["columns"]
     out = {}
     for row in data["marketdata"]["data"]:
@@ -245,6 +265,8 @@ def fetch_zcyc(session: str) -> tuple[dict[float, float], str | None]:
     else:
         url = f"{ZCYC_URL}?date={session}&iss.meta=off&iss.only=yearyields"
         data = fetch_json(url)
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     cols = data["yearyields"]["columns"]
     pi, vi, ti = cols.index("period"), cols.index("value"), cols.index("tradetime")
     pts: dict[float, float] = {}
@@ -269,22 +291,36 @@ def fetch_tqcb_day(session: str) -> list[dict]:
     if USE_CACHE_ONLY:
         return []
     rows: list[dict] = []
+    hist_cols: list[str] | None = None
+    hist_data: list[list] = []
     start = 0
     for _ in range(8):
         url = (
-            f"{TQCB_URL}?date={session}&boardid=TQCB&start={start}&iss.meta=off&iss.only=history"
+            f"{TQCB_URL}?date={session}&start={start}&iss.meta=off&iss.only=history"
             "&history.columns=SECID,SHORTNAME,TRADEDATE,LEGALCLOSEPRICE,CLOSE,YIELDCLOSE,DURATION,VALUE,NUMTRADES"
         )
-        data = fetch_json(url)
+        try:
+            data = fetch_json(url)
+        except Exception as exc:  # noqa: BLE001
+            print(f"WARN tqcb {session} start={start}: {exc}", file=sys.stderr)
+            break
         block = data.get("history", {})
         if not block.get("data"):
             break
         cols = block["columns"]
+        hist_cols = cols
         for row in block["data"]:
             rows.append(dict(zip(cols, row)))
+            hist_data.append(row)
         if len(block["data"]) < 100:
             break
         start += 100
+    if rows and hist_cols and (not cache_path.is_file() or cache_path.stat().st_size < len(rows) * 40):
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(
+            json.dumps({"history": {"columns": hist_cols, "data": hist_data}}, ensure_ascii=False),
+            encoding="utf-8",
+        )
     return rows
 
 
@@ -598,6 +634,8 @@ def main() -> int:
         rvi_note = "IMOEX выше, RVI выше — рост нервный."
     elif imoex_day < 0 and rvi_day > 0:
         rvi_note = "IMOEX ниже, RVI выше — давление со страхом."
+    elif imoex_day < 0 and rvi_day < 0:
+        rvi_note = "Акции ниже, RVI ниже сильнее — откат волатильности на фоне слабости индекса."
     else:
         rvi_note = "RVI рядом с днём IMOEX без резкого расхождения."
     lines.append("")
