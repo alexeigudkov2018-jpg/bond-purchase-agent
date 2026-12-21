@@ -246,7 +246,7 @@
       esc(zone.id || "na") +
       '">' +
       '<div class="fb-sensor-k">' +
-      esc((block && block.label) || kind) +
+      esc(kind === "naaim" ? "Институционалы" : kind === "aaii" ? "Физики" : (block && block.label) || kind) +
       "</div>" +
       '<div class="fb-sensor-v">' +
       (kind === "naaim" ? fmtNum(value, 1) : fmtShare(value)) +
@@ -334,8 +334,8 @@
     const iw = W - L - R;
     const panes = [
       { key: "imoex", title: "IMOEX", top: 28, bot: 118, lo: null, hi: null },
-      { key: "aaii", title: "AAII-РФ, %", top: 150, bot: 236, lo: 0, hi: 100, guides: [35, 75] },
-      { key: "naaim", title: "NAAIM-РФ", top: 268, bot: 340, lo: 0, hi: 100, guides: [40, 80] },
+      { key: "aaii", title: "Физики, %", top: 150, bot: 236, lo: 0, hi: 100, guides: [35, 75] },
+      { key: "naaim", title: "Институционалы", top: 268, bot: 340, lo: 0, hi: 100, guides: [40, 80] },
     ];
     const n = hist.length;
     const xAt = function (i) {
@@ -346,8 +346,8 @@
       W +
       " " +
       H +
-      '" role="img" aria-label="IMOEX, AAII-РФ и NAAIM-РФ">';
-    const divs = ((s && s.divergences) || {});
+      '" role="img" aria-label="IMOEX, физики и институционалы">';
+    const divs = Array.isArray(s && s.divergences) ? s.divergences : [];
     const paneScale = {};
     panes.forEach(function (pane) {
       const vals = hist
@@ -448,23 +448,22 @@
         });
       }
     });
-    ["aaii", "naaim"].forEach(function (sensor) {
-      ((divs[sensor] || [])).forEach(function (mark) {
+    divs.forEach(function (mark) {
         const i1 = Number(mark.i1);
         const i2 = Number(mark.i2);
         if (!Number.isFinite(i1) || !Number.isFinite(i2)) return;
         const color = mark.kind === "bull" ? "#1b6b3a" : "#8c2f2f";
         const label =
-          (mark.kind === "bull" ? "бычья" : "медвежья") +
-          " дивергенция " +
-          (sensor === "aaii" ? "AAII-РФ" : "NAAIM-РФ") +
+          (mark.kind === "bull"
+            ? "бычья дивергенция: физики ниже, институционалы выше"
+            : "медвежья дивергенция: физики выше, институционалы ниже") +
           " · " +
           mark.date1 +
           " → " +
           mark.date2;
         [
-          { key: "imoex", v1: mark.price1, v2: mark.price2 },
-          { key: sensor, v1: mark.sensor1, v2: mark.sensor2 },
+          { key: "aaii", v1: mark.fiz1, v2: mark.fiz2 },
+          { key: "naaim", v1: mark.inst1, v2: mark.inst2 },
         ].forEach(function (leg) {
           const scale = paneScale[leg.key];
           if (!scale || leg.v1 == null || leg.v2 == null) return;
@@ -505,7 +504,6 @@
             esc(label) +
             "</title></circle>";
         });
-      });
     });
     svg +=
       '<text x="' +
@@ -527,7 +525,7 @@
     return (
       '<div class="fb-sent-chart-wrap">' +
       svg +
-      '<p class="fb-sensor-w">Сверху IMOEX, ниже дневные AAII-РФ и NAAIM-РФ. Пунктир: 35 и 75 для настроения физиков, 40 и 80 для экспозиции. Зелёная метка — бычья дивергенция: IMOEX ниже, датчик выше. Красная — медвежья: IMOEX выше, датчик ниже.</p>' +
+      '<p class="fb-sensor-w">Сверху IMOEX, ниже дневные физики и институционалы. Пунктир: 35 и 75 для физиков, 40 и 80 для институционалов. Зелёная метка — физики ниже, институционалы выше. Красная — физики выше, институционалы ниже.</p>' +
       "</div>"
     );
   }
@@ -601,7 +599,7 @@
       esc(moex.period || cbr.period || p.as_of || "") +
       (p.stale ? " · кэш" : "") +
       "</span></div>" +
-      '<p class="fb-sensor-h">AAII-РФ и NAAIM-РФ остаются двумя отдельными датчиками выше. Ниже месячные срезы Мосбиржи и Банка России, дневная СЧА фондов и позиции RGBI.</p>' +
+      '<p class="fb-sensor-h">Физики и институционалы остаются двумя отдельными датчиками выше. Ниже месячные срезы Мосбиржи и Банка России, дневная СЧА фондов и позиции RGBI.</p>' +
       '<div class="fb-retail-grid">' +
       '<div class="fb-retail-card">' +
       "<h4>Мосбиржа · частные инвесторы</h4>" +
@@ -692,7 +690,7 @@
       "</tr></thead><tbody>" +
       fundRows +
       "</tbody></table></div>" +
-      '<p class="fb-sensor-w">Приток оценён по изменению СЧА за вычетом переоценки пая. Это соседний срез к обороту фондов в NAAIM-РФ.</p>' +
+      '<p class="fb-sensor-w">Приток оценён по изменению СЧА за вычетом переоценки пая. Это соседний срез к обороту фондов у институционалов.</p>' +
       "</div>" +
       '<div class="fb-retail-card">' +
       "<h4>RGBI · открытые позиции юрлиц и физлиц</h4>" +
@@ -721,7 +719,7 @@
       fmtShare(rgbi.fiz_long_share) +
       "</td></tr>" +
       "</tbody></table></div>" +
-      '<p class="fb-sensor-w">Фьючерс на индекс ОФЗ RGBI из той же дневной таблицы Мосбиржи. В AAII-РФ и NAAIM-РФ входят фьючерсы на индекс акций.</p>' +
+      '<p class="fb-sensor-w">Фьючерс на индекс ОФЗ RGBI из той же дневной таблицы Мосбиржи. В датчики физиков и институционалов входят фьючерсы на индекс акций.</p>' +
       "</div>" +
       '<p class="fb-disc">' +
       esc(p.disclaimer || "Не является индивидуальной инвестиционной рекомендацией.") +
@@ -735,7 +733,7 @@
     if (!s || !s.ok) {
       return (
         '<div class="fb-sentiment"><p class="fb-empty">' +
-        esc((s && s.note) || "Нет среза AAII-РФ / NAAIM-РФ.") +
+        esc((s && s.note) || "Нет среза физиков и институционалов.") +
         "</p>" +
         retailFlowsHtml() +
         "</div>"
@@ -750,7 +748,7 @@
       (s.fund_as_of ? " · фонды " + s.fund_as_of : "");
     return (
       '<div class="fb-sentiment" id="fbSentimentRf">' +
-      '<div class="fb-head"><h3>Сентимент · AAII-РФ и NAAIM-РФ</h3>' +
+      '<div class="fb-head"><h3>Сентимент · физики и институционалы</h3>' +
       '<span class="fb-meta">позиции ' +
       esc(s.as_of || "—") +
       (s.stale ? " · кэш" : "") +
@@ -764,7 +762,7 @@
       "</p>" +
       '<p class="fb-sensor-h">' +
       esc(s.delay_note || "") +
-      " AAII-РФ выше 75% — эйфория толпы, ниже 35% — пессимизм. NAAIM-РФ выше 80 — высокая экспозиция, ниже 40 — низкая.</p>" +
+      " Физики выше 75% — эйфория, ниже 35% — пессимизм. Институционалы выше 80 — высокая экспозиция, ниже 40 — низкая.</p>" +
       positionsTableHtml(s) +
       sentimentChartHtml(s) +
       retailFlowsHtml() +

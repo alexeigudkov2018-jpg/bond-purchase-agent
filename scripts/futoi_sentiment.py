@@ -569,13 +569,13 @@ def build_from_openpositions(today: date) -> dict[str, Any]:
         "aaii": {
             "value": aaii,
             "zone": aaii_zone(aaii if isinstance(aaii, float) else None),
-            "label": "AAII-РФ",
+            "label": "Физики",
             "what": "Доля лонгов физических лиц во фьючерсах MIX, MXI и IMOEXF.",
         },
         "naaim": {
             "value": naaim,
             "zone": naaim_zone(naaim if isinstance(naaim, float) else None),
-            "label": "NAAIM-РФ",
+            "label": "Институционалы",
             "what": "65% доли лонгов юрлиц в тех же фьючерсах и 35% перцентиля оборота SBMX+TMOS+EQMX к LQDT за 60 сессий.",
             "yur_long_share": yur_share,
             "fund_ratio": fund_ratio,
@@ -598,7 +598,6 @@ def build_from_openpositions(today: date) -> dict[str, Any]:
 
 DIV_WING = 5
 DIV_MIN_GAP = 8
-DIV_MIN_PRICE_PCT = 0.005
 DIV_MIN_SENSOR = 1.5
 
 
@@ -620,43 +619,42 @@ def local_extrema(values: list[float | None], *, kind: str, wing: int = DIV_WING
     return out
 
 
-def find_sensor_divergences(history: list[dict[str, Any]], sensor: str) -> list[dict[str, Any]]:
-    """Регулярные дивергенции IMOEX и датчика на соседних экстремумах цены."""
-    price = [_num(row.get("imoex")) for row in history]
-    ind = [_num(row.get(sensor)) for row in history]
+def find_cross_divergences(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Дивергенции физиков и институционалов на соседних экстремумах физиков."""
+    fiz = [_num(row.get("aaii")) for row in history]
+    inst = [_num(row.get("naaim")) for row in history]
     marks: list[dict[str, Any]] = []
 
     def add_pairs(idxs: list[int], kind: str) -> None:
         for a, b in zip(idxs, idxs[1:]):
             if b - a < DIV_MIN_GAP:
                 continue
-            p1, p2 = price[a], price[b]
-            s1, s2 = ind[a], ind[b]
-            if p1 is None or p2 is None or s1 is None or s2 is None or p1 == 0:
+            f1, f2 = fiz[a], fiz[b]
+            n1, n2 = inst[a], inst[b]
+            if f1 is None or f2 is None or n1 is None or n2 is None:
                 continue
-            if abs(p2 - p1) / abs(p1) < DIV_MIN_PRICE_PCT or abs(s2 - s1) < DIV_MIN_SENSOR:
+            if abs(f2 - f1) < DIV_MIN_SENSOR or abs(n2 - n1) < DIV_MIN_SENSOR:
                 continue
-            hit = (kind == "bear" and p2 > p1 and s2 < s1) or (kind == "bull" and p2 < p1 and s2 > s1)
+            hit = (kind == "bear" and f2 > f1 and n2 < n1) or (kind == "bull" and f2 < f1 and n2 > n1)
             if not hit:
                 continue
             marks.append(
                 {
-                    "sensor": sensor,
                     "kind": kind,
                     "i1": a,
                     "i2": b,
                     "date1": history[a].get("date"),
                     "date2": history[b].get("date"),
-                    "price1": p1,
-                    "price2": p2,
-                    "sensor1": s1,
-                    "sensor2": s2,
+                    "fiz1": f1,
+                    "fiz2": f2,
+                    "inst1": n1,
+                    "inst2": n2,
                 }
             )
 
-    add_pairs(local_extrema(price, kind="high"), "bear")
-    add_pairs(local_extrema(price, kind="low"), "bull")
-    marks.sort(key=lambda row: (str(row.get("date2") or ""), str(row.get("sensor") or "")))
+    add_pairs(local_extrema(fiz, kind="high"), "bear")
+    add_pairs(local_extrema(fiz, kind="low"), "bull")
+    marks.sort(key=lambda row: str(row.get("date2") or ""))
     return marks
 
 
@@ -664,12 +662,15 @@ def attach_divergences(payload: dict[str, Any] | None) -> dict[str, Any]:
     data = dict(payload or {})
     history = data.get("history") or []
     if not isinstance(history, list) or len(history) < 40:
-        data["divergences"] = {"aaii": [], "naaim": []}
+        data["divergences"] = []
         return data
-    data["divergences"] = {
-        "aaii": find_sensor_divergences(history, "aaii"),
-        "naaim": find_sensor_divergences(history, "naaim"),
-    }
+    data["divergences"] = find_cross_divergences(history)
+    if isinstance(data.get("aaii"), dict):
+        data["aaii"] = dict(data["aaii"])
+        data["aaii"]["label"] = "Физики"
+    if isinstance(data.get("naaim"), dict):
+        data["naaim"] = dict(data["naaim"])
+        data["naaim"]["label"] = "Институционалы"
     return data
 
 
@@ -801,13 +802,13 @@ def build_from_futoi(today: date | None = None) -> dict[str, Any]:
         "aaii": {
             "value": aaii,
             "zone": aaii_zone(aaii),
-            "label": "AAII-РФ",
+            "label": "Физики",
             "what": "Доля лонгов физических лиц во фьючерсах MIX, MXI и IMOEXF.",
         },
         "naaim": {
             "value": naaim,
             "zone": naaim_zone(naaim),
-            "label": "NAAIM-РФ",
+            "label": "Институционалы",
             "what": "65% доли лонгов юрлиц в тех же фьючерсах и 35% перцентиля оборота SBMX+TMOS+EQMX к LQDT.",
             "yur_long_share": yur_share,
             "fund_ratio": fund_ratio,

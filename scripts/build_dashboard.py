@@ -6049,13 +6049,13 @@ __SVG_LUPA_CSS__
         <div class="mh-brief-v" id="mhBriefNsi">—</div>
         <div class="mh-brief-s" id="mhBriefNsiSub">Сумма оценок новостей за месяц (−2…+2) · Негативный фон (покупки акций по плану при NSI ≥ 0)</div>
       </article>
-      <article class="mh-brief-card" data-brief="aaii" id="mhBriefAaiiCard" title="AAII-РФ: доля лонгов физических лиц во фьючерсах MIX, MXI и IMOEXF. Выше 75% — эйфория, ниже 35% — пессимизм.">
-        <div class="mh-brief-k">AAII-РФ · настроение физиков</div>
+      <article class="mh-brief-card" data-brief="aaii" id="mhBriefAaiiCard" title="Физики: доля лонгов физических лиц во фьючерсах MIX, MXI и IMOEXF. Выше 75% — эйфория, ниже 35% — пессимизм.">
+        <div class="mh-brief-k">Физики · настроение</div>
         <div class="mh-brief-v" id="mhBriefAaii">—</div>
         <div class="mh-brief-s" id="mhBriefAaiiSub">лонги физлиц · MIX / MXI / IMOEXF</div>
       </article>
-      <article class="mh-brief-card" data-brief="naaim" id="mhBriefNaaimCard" title="NAAIM-РФ: доля лонгов юрлиц во фьючерсах на индекс плюс оборот индексных фондов к LQDT.">
-        <div class="mh-brief-k">NAAIM-РФ · экспозиция юрлиц</div>
+      <article class="mh-brief-card" data-brief="naaim" id="mhBriefNaaimCard" title="Институционалы: доля лонгов юрлиц во фьючерсах на индекс плюс оборот индексных фондов к LQDT.">
+        <div class="mh-brief-k">Институционалы · экспозиция</div>
         <div class="mh-brief-v" id="mhBriefNaaim">—</div>
         <div class="mh-brief-s" id="mhBriefNaaimSub">лонги юрлиц + фонды акций / LQDT</div>
       </article>
