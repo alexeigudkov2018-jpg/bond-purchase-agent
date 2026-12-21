@@ -70,6 +70,36 @@ class FutoiSentimentTests(unittest.TestCase):
         series = [1.0, 2.0, 3.0, 100.0]
         self.assertAlmostEqual(fs.trailing_percentile(series, 2, window=3), 100.0)
 
+    def test_bearish_divergence_price_high_sensor_lower(self):
+        history = []
+        for i in range(40):
+            history.append({"date": f"2026-01-{i+1:02d}", "imoex": 100.0, "aaii": 50.0, "naaim": 40.0})
+        # two swing highs: price 110 then 120, AAII 70 then 60
+        for i, px, sensor in ((10, 110.0, 70.0), (24, 120.0, 60.0)):
+            history[i]["imoex"] = px
+            history[i]["aaii"] = sensor
+        marks = fs.find_sensor_divergences(history, "aaii")
+        self.assertTrue(any(m["kind"] == "bear" and m["date2"] == "2026-01-25" for m in marks))
+
+    def test_bullish_divergence_price_low_sensor_higher(self):
+        history = []
+        for i in range(40):
+            history.append({"date": f"2026-02-{i+1:02d}", "imoex": 100.0, "aaii": 50.0, "naaim": 40.0})
+        for i, px, sensor in ((10, 90.0, 30.0), (24, 80.0, 38.0)):
+            history[i]["imoex"] = px
+            history[i]["naaim"] = sensor
+        marks = fs.find_sensor_divergences(history, "naaim")
+        self.assertTrue(any(m["kind"] == "bull" and m["date2"] == "2026-02-25" for m in marks))
+
+    def test_no_divergence_when_sensor_confirms_price(self):
+        history = []
+        for i in range(40):
+            history.append({"date": f"2026-03-{i+1:02d}", "imoex": 100.0, "aaii": 50.0, "naaim": 40.0})
+        for i, px, sensor in ((10, 110.0, 60.0), (24, 120.0, 68.0)):
+            history[i]["imoex"] = px
+            history[i]["aaii"] = sensor
+        self.assertEqual(fs.find_sensor_divergences(history, "aaii"), [])
+
 
 if __name__ == "__main__":
     unittest.main()

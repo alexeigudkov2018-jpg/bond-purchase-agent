@@ -347,6 +347,8 @@
       " " +
       H +
       '" role="img" aria-label="IMOEX, AAII-РФ и NAAIM-РФ">';
+    const divs = ((s && s.divergences) || {});
+    const paneScale = {};
     panes.forEach(function (pane) {
       const vals = hist
         .map(function (p) {
@@ -367,6 +369,7 @@
       const yAt = function (v) {
         return pane.bot - ((v - lo) / (hi - lo || 1)) * (pane.bot - pane.top);
       };
+      paneScale[pane.key] = { yAt: yAt, lo: lo, hi: hi };
       svg +=
         '<rect x="' +
         L +
@@ -445,6 +448,65 @@
         });
       }
     });
+    ["aaii", "naaim"].forEach(function (sensor) {
+      ((divs[sensor] || [])).forEach(function (mark) {
+        const i1 = Number(mark.i1);
+        const i2 = Number(mark.i2);
+        if (!Number.isFinite(i1) || !Number.isFinite(i2)) return;
+        const color = mark.kind === "bull" ? "#1b6b3a" : "#8c2f2f";
+        const label =
+          (mark.kind === "bull" ? "бычья" : "медвежья") +
+          " дивергенция " +
+          (sensor === "aaii" ? "AAII-РФ" : "NAAIM-РФ") +
+          " · " +
+          mark.date1 +
+          " → " +
+          mark.date2;
+        [
+          { key: "imoex", v1: mark.price1, v2: mark.price2 },
+          { key: sensor, v1: mark.sensor1, v2: mark.sensor2 },
+        ].forEach(function (leg) {
+          const scale = paneScale[leg.key];
+          if (!scale || leg.v1 == null || leg.v2 == null) return;
+          const x1 = xAt(i1);
+          const x2 = xAt(i2);
+          const y1 = scale.yAt(Number(leg.v1));
+          const y2 = scale.yAt(Number(leg.v2));
+          svg +=
+            '<line x1="' +
+            x1.toFixed(1) +
+            '" y1="' +
+            y1.toFixed(1) +
+            '" x2="' +
+            x2.toFixed(1) +
+            '" y2="' +
+            y2.toFixed(1) +
+            '" stroke="' +
+            color +
+            '" stroke-width="1.2" stroke-dasharray="3 2"/>';
+          svg +=
+            '<circle cx="' +
+            x1.toFixed(1) +
+            '" cy="' +
+            y1.toFixed(1) +
+            '" r="2.4" fill="#fff" stroke="' +
+            color +
+            '" stroke-width="1.2"><title>' +
+            esc(label) +
+            "</title></circle>";
+          svg +=
+            '<circle cx="' +
+            x2.toFixed(1) +
+            '" cy="' +
+            y2.toFixed(1) +
+            '" r="3.2" fill="' +
+            color +
+            '"><title>' +
+            esc(label) +
+            "</title></circle>";
+        });
+      });
+    });
     svg +=
       '<text x="' +
       L +
@@ -465,7 +527,7 @@
     return (
       '<div class="fb-sent-chart-wrap">' +
       svg +
-      '<p class="fb-sensor-w">Сверху IMOEX, ниже дневные AAII-РФ и NAAIM-РФ. Пунктир: 35 и 75 для настроения физиков, 40 и 80 для экспозиции.</p>' +
+      '<p class="fb-sensor-w">Сверху IMOEX, ниже дневные AAII-РФ и NAAIM-РФ. Пунктир: 35 и 75 для настроения физиков, 40 и 80 для экспозиции. Зелёная метка — бычья дивергенция: IMOEX ниже, датчик выше. Красная — медвежья: IMOEX выше, датчик ниже.</p>' +
       "</div>"
     );
   }

@@ -596,6 +596,83 @@ def build_from_openpositions(today: date) -> dict[str, Any]:
     }
 
 
+DIV_WING = 5
+DIV_MIN_GAP = 8
+DIV_MIN_PRICE_PCT = 0.005
+DIV_MIN_SENSOR = 1.5
+
+
+def local_extrema(values: list[float | None], *, kind: str, wing: int = DIV_WING) -> list[int]:
+    out: list[int] = []
+    n = len(values)
+    for i in range(wing, n - wing):
+        v = values[i]
+        if v is None:
+            continue
+        window = values[i - wing : i + wing + 1]
+        if any(x is None for x in window):
+            continue
+        nums = [float(x) for x in window]  # type: ignore[arg-type]
+        if kind == "high" and float(v) >= max(nums) and float(v) > min(nums):
+            out.append(i)
+        elif kind == "low" and float(v) <= min(nums) and float(v) < max(nums):
+            out.append(i)
+    return out
+
+
+def find_sensor_divergences(history: list[dict[str, Any]], sensor: str) -> list[dict[str, Any]]:
+    """Регулярные дивергенции IMOEX и датчика на соседних экстремумах цены."""
+    price = [_num(row.get("imoex")) for row in history]
+    ind = [_num(row.get(sensor)) for row in history]
+    marks: list[dict[str, Any]] = []
+
+    def add_pairs(idxs: list[int], kind: str) -> None:
+        for a, b in zip(idxs, idxs[1:]):
+            if b - a < DIV_MIN_GAP:
+                continue
+            p1, p2 = price[a], price[b]
+            s1, s2 = ind[a], ind[b]
+            if p1 is None or p2 is None or s1 is None or s2 is None or p1 == 0:
+                continue
+            if abs(p2 - p1) / abs(p1) < DIV_MIN_PRICE_PCT or abs(s2 - s1) < DIV_MIN_SENSOR:
+                continue
+            hit = (kind == "bear" and p2 > p1 and s2 < s1) or (kind == "bull" and p2 < p1 and s2 > s1)
+            if not hit:
+                continue
+            marks.append(
+                {
+                    "sensor": sensor,
+                    "kind": kind,
+                    "i1": a,
+                    "i2": b,
+                    "date1": history[a].get("date"),
+                    "date2": history[b].get("date"),
+                    "price1": p1,
+                    "price2": p2,
+                    "sensor1": s1,
+                    "sensor2": s2,
+                }
+            )
+
+    add_pairs(local_extrema(price, kind="high"), "bear")
+    add_pairs(local_extrema(price, kind="low"), "bull")
+    marks.sort(key=lambda row: (str(row.get("date2") or ""), str(row.get("sensor") or "")))
+    return marks
+
+
+def attach_divergences(payload: dict[str, Any] | None) -> dict[str, Any]:
+    data = dict(payload or {})
+    history = data.get("history") or []
+    if not isinstance(history, list) or len(history) < 40:
+        data["divergences"] = {"aaii": [], "naaim": []}
+        return data
+    data["divergences"] = {
+        "aaii": find_sensor_divergences(history, "aaii"),
+        "naaim": find_sensor_divergences(history, "naaim"),
+    }
+    return data
+
+
 def build_payload(today: date | None = None) -> dict[str, Any]:
     today = today or date.today()
     try:
@@ -616,19 +693,19 @@ def build_payload(today: date | None = None) -> dict[str, Any]:
                 cached["errors"] = list(opened.get("errors") or []) + [
                     "funds: using cached ratio"
                 ]
-                return cached
-        return opened
+                return attach_divergences(cached)
+        return attach_divergences(opened)
     cached = load_cached()
     if cached and cached.get("ok") and cached.get("source") == "moex_openpositions":
         cached = dict(cached)
         cached["stale"] = True
         cached["errors"] = list(opened.get("errors") or []) + ["openpositions: using cached table"]
-        return cached
+        return attach_divergences(cached)
     fallback = build_from_futoi(today)
     if fallback.get("ok"):
         fallback["errors"] = list(opened.get("errors") or []) + list(fallback.get("errors") or [])
         fallback["source"] = "futoi_fallback"
-    return fallback if fallback.get("ok") else opened
+    return attach_divergences(fallback if fallback.get("ok") else opened)
 
 
 def build_from_futoi(today: date | None = None) -> dict[str, Any]:
