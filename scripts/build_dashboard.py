@@ -2774,6 +2774,7 @@ def build_payload() -> dict:
         "seasonality": build_seasonality_for_dashboard(),
         "fortsBasis": build_forts_basis_for_dashboard(),
         "futoiSentiment": build_futoi_sentiment_for_dashboard(),
+        "retailFlows": build_retail_flows_for_dashboard(),
         "yardeniMacro": build_yardeni_macro_for_dashboard(),
         "macroPulse": build_macro_pulse_for_dashboard(),
         "assetRace": build_asset_race_for_dashboard(),
@@ -3685,6 +3686,37 @@ def build_futoi_sentiment_for_dashboard() -> dict:
         f"futoiSentiment ok={payload.get('ok')} as_of={payload.get('as_of')} "
         f"aaii={None if aaii is None else round(float(aaii), 1)} "
         f"naaim={None if naaim is None else round(float(naaim), 1)}"
+    )
+    return payload
+
+
+def build_retail_flows_for_dashboard() -> dict:
+    """Месячные потоки розницы, СЧА фондов и RGBI; soft-fail + кэш."""
+    try:
+        from scripts.retail_flows import build_payload, load_cached, write_payload
+    except Exception as exc:  # noqa: BLE001
+        print(f"retailFlows: soft-fail import ({exc})")
+        return {"ok": False, "note": f"import: {exc}"}
+    try:
+        payload = build_payload()
+    except Exception as exc:  # noqa: BLE001
+        print(f"retailFlows: soft-fail build ({exc})")
+        payload = {"ok": False, "note": f"build: {exc}"}
+    if not payload.get("ok"):
+        cached = load_cached()
+        if cached and cached.get("ok"):
+            cached = dict(cached)
+            cached["stale"] = True
+            payload = cached
+    try:
+        write_payload(payload)
+    except OSError:
+        pass
+    print(
+        f"retailFlows ok={payload.get('ok')} as_of={payload.get('as_of')} "
+        f"moex={(payload.get('moex') or {}).get('period')} "
+        f"cbr={(payload.get('cbr') or {}).get('retail_equity_net_bln')} "
+        f"equity_share={(payload.get('funds') or {}).get('equity_share')}"
     )
     return payload
 
@@ -6633,6 +6665,7 @@ const DATA = Object.assign({
   seasonality: null,
   fortsBasis: null,
   futoiSentiment: null,
+  retailFlows: null,
   yardeniMacro: null,
   macroPulse: null,
   assetRace: null,

@@ -50,6 +50,35 @@
 .fb-sent-chart { width: 100%; height: auto; display: block; }
 .fb-sent-lbl { font: 11px "IBM Plex Sans", "Segoe UI", sans-serif; fill: #3a3428; }
 .fb-sent-ax { font: 10px "JetBrains Mono", Consolas, monospace; fill: #5c5648; }
+.fb-retail {
+  margin: 12px 0 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule, #d0c6b0);
+}
+.fb-retail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.fb-retail-card {
+  border: 1px solid var(--rule, #d0c6b0);
+  padding: 8px 10px;
+  margin: 8px 0;
+}
+.fb-retail-card h4 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.fb-retail-lead {
+  margin: 0 0 6px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+@media (max-width: 720px) {
+  .fb-retail-grid { grid-template-columns: 1fr; }
+}
 
 .fb-card {
   margin: 16px 0 8px;

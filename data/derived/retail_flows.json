@@ -1,0 +1,225 @@
+{
+  "ok": true,
+  "as_of": "2026-12-17",
+  "built_at": "2026-12-21T05:21:41Z",
+  "moex": {
+    "ok": true,
+    "news_id": 106675,
+    "published_at": "2026-12-04 11:00:00",
+    "title": "Частные инвесторы вдвое увеличили вложения в ценные бумаги на Московской бирже в ноябре",
+    "year": 2026,
+    "month": 11,
+    "period": "ноябрь 2026",
+    "invest_bln": 247.2,
+    "bonds_bln": 210.6,
+    "equities_bln": 19.1,
+    "funds_bln": 17.6,
+    "investors_mln": 43.3,
+    "accounts_mln": 83.6,
+    "equity_turnover_share": 67.7,
+    "bond_turnover_share": 12.4,
+    "forts_turnover_share": 51.9,
+    "iis_mln": 6.5,
+    "stocks": [
+      {
+        "name": "Сбербанк",
+        "weight": 29.8
+      },
+      {
+        "name": "Сбербанк ап",
+        "weight": 6.7
+      },
+      {
+        "name": "ЛУКОЙЛ",
+        "weight": 15.2
+      },
+      {
+        "name": "Газпром",
+        "weight": 12.2
+      },
+      {
+        "name": "ВТБ",
+        "weight": 7.3
+      },
+      {
+        "name": "Т-Технологии",
+        "weight": 7.3
+      },
+      {
+        "name": "Х5",
+        "weight": 5.8
+      },
+      {
+        "name": "Яндекс",
+        "weight": 5.6
+      },
+      {
+        "name": "Роснефть",
+        "weight": 5.1
+      },
+      {
+        "name": "Новатэк",
+        "weight": 5.0
+      }
+    ],
+    "bpifs": [
+      {
+        "ticker": "LQDT",
+        "weight": 44.3
+      },
+      {
+        "ticker": "SBMM",
+        "weight": 17.3
+      },
+      {
+        "ticker": "AKMM",
+        "weight": 17.2
+      },
+      {
+        "ticker": "BCSD",
+        "weight": 2.5
+      },
+      {
+        "ticker": "AMNR",
+        "weight": 1.8
+      },
+      {
+        "ticker": "SBFR",
+        "weight": 6.3
+      },
+      {
+        "ticker": "AKFB",
+        "weight": 4.6
+      },
+      {
+        "ticker": "TPAY",
+        "weight": 1.4
+      },
+      {
+        "ticker": "SAFE",
+        "weight": 3.3
+      },
+      {
+        "ticker": "SECR",
+        "weight": 1.3
+      }
+    ],
+    "source": "https://iss.moex.com/iss/sitenews/{id}.json"
+  },
+  "cbr": {
+    "ok": true,
+    "year": 2026,
+    "month": 11,
+    "period": "ноябрь 2026",
+    "retail_equity_net_bln": 23.4,
+    "retail_equity_prev_bln": -9.2,
+    "retail_equity_ytd_bln": 210.0,
+    "retail_equity_prev_year_bln": 142.0,
+    "nfo_equity_bln": 12.3,
+    "szko_equity_bln": -12.8,
+    "nonfin_equity_bln": -9.0,
+    "retail_deposits_bln": 82.6,
+    "retail_corp_bonds_bln": 186.0,
+    "retail_ofz_bln": 42.5,
+    "retail_equity_primary_secondary_bln": 22.0,
+    "source": "https://www.cbr.ru/analytics/finstab/orfr/",
+    "page_url": "https://www.cbr.ru/analytics/fin_stab/orfr/ORFR_2026-11/",
+    "pdf_url": "https://www.cbr.ru/Collection/Collection/File/64600/ORFR_2026-11.pdf"
+  },
+  "funds": {
+    "ok": true,
+    "as_of": "2026-12-17",
+    "items": [
+      {
+        "ticker": "LQDT",
+        "kind": "cash",
+        "label": "LQDT · денежный рынок",
+        "date": "2026-12-17",
+        "unit": 2.158494,
+        "nav": 1024810929050.8,
+        "prev_date": "2026-12-16",
+        "flow": 15405553886.767456,
+        "url": "https://investfunds.ru/funds/5973/"
+      },
+      {
+        "ticker": "SBMM",
+        "kind": "cash",
+        "label": "SBMM · денежный рынок",
+        "date": "2026-12-17",
+        "unit": 20.08,
+        "nav": 518802262266.16,
+        "prev_date": "2026-12-16",
+        "flow": 4958586559.196045,
+        "url": "https://investfunds.ru/funds/7373/"
+      },
+      {
+        "ticker": "AKMM",
+        "kind": "cash",
+        "label": "AKMM · денежный рынок",
+        "date": "2026-12-17",
+        "unit": 183.63,
+        "nav": 349383735096.25,
+        "prev_date": "2026-12-16",
+        "flow": 5175025480.785034,
+        "url": "https://investfunds.ru/funds/8181/"
+      },
+      {
+        "ticker": "SBMX",
+        "kind": "equity",
+        "label": "SBMX · акции",
+        "date": "2026-12-17",
+        "unit": 16.12,
+        "nav": 17881201842.75,
+        "prev_date": "2026-12-16",
+        "flow": -741614.1945877075,
+        "url": "https://investfunds.ru/funds/5247/"
+      },
+      {
+        "ticker": "TMOS",
+        "kind": "equity",
+        "label": "TMOS · акции",
+        "date": "2026-12-17",
+        "unit": 5.63,
+        "nav": 13731029259.34,
+        "prev_date": "2026-12-16",
+        "flow": 3454653.757549286,
+        "url": "https://investfunds.ru/funds/6333/"
+      },
+      {
+        "ticker": "EQMX",
+        "kind": "equity",
+        "label": "EQMX · акции",
+        "date": "2026-12-17",
+        "unit": 123.44,
+        "nav": 12240001029.2,
+        "prev_date": "2026-12-16",
+        "flow": 19383469.114200592,
+        "url": "https://investfunds.ru/funds/6073/"
+      }
+    ],
+    "equity_nav": 43852232131.29,
+    "cash_nav": 1892996926413.21,
+    "equity_share": 2.2641015660839585,
+    "equity_flow": 22096508.67716217,
+    "cash_flow": 25539165926.748535,
+    "errors": [],
+    "source": "https://investfunds.ru/"
+  },
+  "rgbi": {
+    "ok": true,
+    "as_of": "2026-12-18",
+    "asset": "RGBI",
+    "fiz_long": 477414.0,
+    "fiz_short": 172657.0,
+    "yur_long": 238206.0,
+    "yur_short": 542963.0,
+    "fiz_long_share": 73.44028575340232,
+    "yur_long_share": 30.49352956914573,
+    "fiz_persons": 1427.0,
+    "yur_persons": 55.0,
+    "source": "moex_openpositions"
+  },
+  "errors": [],
+  "note": "Месячные потоки розницы и СЧА фондов. AAII-РФ и NAAIM-РФ считаются отдельно.",
+  "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией (не ИИР)."
+}

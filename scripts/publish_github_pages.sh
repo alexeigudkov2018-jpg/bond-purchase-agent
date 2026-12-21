@@ -237,6 +237,9 @@ CODE_PATHS=(
   scripts/futoi_sentiment.py
   data/derived/futoi_sentiment.json
   tests/test_futoi_sentiment.py
+  scripts/retail_flows.py
+  data/derived/retail_flows.json
+  tests/test_retail_flows.py
 )
 EXISTING_PATHS=()
 for p in "${CODE_PATHS[@]}"; do

@@ -470,13 +470,213 @@
     );
   }
 
+  function retailPack() {
+    return pageData().retailFlows || null;
+  }
+
+  function fmtBln(v) {
+    if (v == null || Number.isNaN(Number(v))) return "—";
+    return fmtNum(v, 1) + " млрд";
+  }
+
+  function fmtNavBln(v) {
+    if (v == null || Number.isNaN(Number(v))) return "—";
+    return fmtNum(Number(v) / 1e9, 1);
+  }
+
+  function signedBln(v) {
+    if (v == null || Number.isNaN(Number(v))) return "—";
+    const n = Number(v) / 1e9;
+    const sign = n > 0 ? "+" : "";
+    return sign + fmtNum(n, 1);
+  }
+
+  function retailFlowsHtml() {
+    const p = retailPack();
+    if (!p || !p.ok) {
+      return (
+        '<div class="fb-retail" id="fbRetailFlows"><p class="fb-empty">' +
+        esc((p && p.note) || "Нет месячного среза потоков розницы.") +
+        "</p></div>"
+      );
+    }
+    const moex = p.moex || {};
+    const cbr = p.cbr || {};
+    const funds = p.funds || {};
+    const rgbi = p.rgbi || {};
+    const stockLine = ((moex.stocks || [])
+      .map(function (row) {
+        return esc(row.name) + " " + fmtNum(row.weight, 1) + "%";
+      })
+      .join(" · "));
+    const bpifLine = ((moex.bpifs || [])
+      .slice(0, 6)
+      .map(function (row) {
+        return esc(row.ticker) + " " + fmtNum(row.weight, 1) + "%";
+      })
+      .join(" · "));
+    const fundRows = ((funds.items || [])
+      .map(function (row) {
+        return (
+          "<tr><td class=\"fb-asset\">" +
+          esc(row.ticker || "") +
+          "</td><td>" +
+          esc(row.kind === "equity" ? "акции" : "денежный рынок") +
+          "</td><td class=\"num\">" +
+          fmtNavBln(row.nav) +
+          "</td><td class=\"num\">" +
+          signedBln(row.flow) +
+          "</td><td class=\"num\">" +
+          esc(row.date || "—") +
+          "</td></tr>"
+        );
+      })
+      .join(""));
+    return (
+      '<div class="fb-retail" id="fbRetailFlows">' +
+      '<div class="fb-head"><h3>Потоки розницы и фондов</h3>' +
+      '<span class="fb-meta">' +
+      esc(moex.period || cbr.period || p.as_of || "") +
+      (p.stale ? " · кэш" : "") +
+      "</span></div>" +
+      '<p class="fb-sensor-h">AAII-РФ и NAAIM-РФ остаются двумя отдельными датчиками выше. Ниже месячные срезы Мосбиржи и Банка России, дневная СЧА фондов и позиции RGBI.</p>' +
+      '<div class="fb-retail-grid">' +
+      '<div class="fb-retail-card">' +
+      "<h4>Мосбиржа · частные инвесторы</h4>" +
+      '<p class="fb-retail-lead">' +
+      esc(moex.period || "месяц н/д") +
+      (moex.published_at ? " · релиз " + esc(String(moex.published_at).slice(0, 10)) : "") +
+      "</p>" +
+      '<div class="fb-table-wrap"><table class="fb-table"><tbody>' +
+      "<tr><td>Вложения в бумаги</td><td class=\"num\">" +
+      fmtBln(moex.invest_bln) +
+      "</td></tr>" +
+      "<tr><td>Облигации</td><td class=\"num\">" +
+      fmtBln(moex.bonds_bln) +
+      "</td></tr>" +
+      "<tr><td>Акции</td><td class=\"num\">" +
+      fmtBln(moex.equities_bln) +
+      "</td></tr>" +
+      "<tr><td>Фонды</td><td class=\"num\">" +
+      fmtBln(moex.funds_bln) +
+      "</td></tr>" +
+      "<tr><td>Инвесторы / счета</td><td class=\"num\">" +
+      (moex.investors_mln == null ? "—" : fmtNum(moex.investors_mln, 1) + " млн") +
+      " / " +
+      (moex.accounts_mln == null ? "—" : fmtNum(moex.accounts_mln, 1) + " млн") +
+      "</td></tr>" +
+      "<tr><td>Доля оборота акции / облигации / FORTS</td><td class=\"num\">" +
+      fmtShare(moex.equity_turnover_share) +
+      " / " +
+      fmtShare(moex.bond_turnover_share) +
+      " / " +
+      fmtShare(moex.forts_turnover_share) +
+      "</td></tr>" +
+      "</tbody></table></div>" +
+      (stockLine ? '<p class="fb-sensor-w">Народный портфель: ' + stockLine + "</p>" : "") +
+      (bpifLine ? '<p class="fb-sensor-w">БПИФы в портфеле: ' + bpifLine + "</p>" : "") +
+      "</div>" +
+      '<div class="fb-retail-card">' +
+      "<h4>Банк России · кто покупал</h4>" +
+      '<p class="fb-retail-lead">' +
+      esc(cbr.period || "месяц н/д") +
+      "</p>" +
+      '<div class="fb-table-wrap"><table class="fb-table"><tbody>' +
+      "<tr><td>Розница, акции вторичный рынок</td><td class=\"num\">" +
+      fmtBln(cbr.retail_equity_net_bln) +
+      "</td></tr>" +
+      "<tr><td>Предыдущий месяц</td><td class=\"num\">" +
+      fmtBln(cbr.retail_equity_prev_bln) +
+      "</td></tr>" +
+      "<tr><td>С начала года / прошлый год</td><td class=\"num\">" +
+      fmtBln(cbr.retail_equity_ytd_bln) +
+      " / " +
+      fmtBln(cbr.retail_equity_prev_year_bln) +
+      "</td></tr>" +
+      "<tr><td>Акции первичный + вторичный</td><td class=\"num\">" +
+      fmtBln(cbr.retail_equity_primary_secondary_bln) +
+      "</td></tr>" +
+      "<tr><td>Корп. облигации / ОФЗ / депозиты</td><td class=\"num\">" +
+      fmtBln(cbr.retail_corp_bonds_bln) +
+      " / " +
+      fmtBln(cbr.retail_ofz_bln) +
+      " / " +
+      fmtBln(cbr.retail_deposits_bln) +
+      "</td></tr>" +
+      "<tr><td>НФО / СЗКО / нефинансы, акции</td><td class=\"num\">" +
+      fmtBln(cbr.nfo_equity_bln) +
+      " / " +
+      fmtBln(cbr.szko_equity_bln) +
+      " / " +
+      fmtBln(cbr.nonfin_equity_bln) +
+      "</td></tr>" +
+      "</tbody></table></div>" +
+      '<p class="fb-sensor-w">Обзор рисков финансовых рынков. Нетто-покупки розницы на вторичных биржевых торгах акциями.</p>' +
+      "</div>" +
+      "</div>" +
+      '<div class="fb-retail-card">' +
+      "<h4>СЧА фондов · акции против денежного рынка</h4>" +
+      '<p class="fb-retail-lead">СЧА ' +
+      esc(funds.as_of || "—") +
+      " · доля фондов акций " +
+      fmtShare(funds.equity_share) +
+      " · приток акций " +
+      signedBln(funds.equity_flow) +
+      " млрд · денежный рынок " +
+      signedBln(funds.cash_flow) +
+      " млрд</p>" +
+      '<div class="fb-table-wrap"><table class="fb-table"><thead><tr>' +
+      "<th>Фонд</th><th>Тип</th><th class=\"num\">СЧА, млрд</th><th class=\"num\">Оценка притока, млрд</th><th class=\"num\">Дата</th>" +
+      "</tr></thead><tbody>" +
+      fundRows +
+      "</tbody></table></div>" +
+      '<p class="fb-sensor-w">Приток оценён по изменению СЧА за вычетом переоценки пая. Это соседний срез к обороту фондов в NAAIM-РФ.</p>' +
+      "</div>" +
+      '<div class="fb-retail-card">' +
+      "<h4>RGBI · открытые позиции юрлиц и физлиц</h4>" +
+      '<p class="fb-retail-lead">позиции ' +
+      esc(rgbi.as_of || "—") +
+      " · лонг юр " +
+      fmtShare(rgbi.yur_long_share) +
+      " · лонг физ " +
+      fmtShare(rgbi.fiz_long_share) +
+      "</p>" +
+      '<div class="fb-table-wrap"><table class="fb-table fb-pos-table"><thead><tr>' +
+      "<th>Группа</th><th class=\"num\">Лонг</th><th class=\"num\">Шорт</th><th class=\"num\">Доля лонга</th>" +
+      "</tr></thead><tbody>" +
+      "<tr><td class=\"fb-asset\">Юрлица</td><td class=\"num\">" +
+      fmtInt(rgbi.yur_long) +
+      "</td><td class=\"num\">" +
+      fmtInt(rgbi.yur_short) +
+      "</td><td class=\"num\">" +
+      fmtShare(rgbi.yur_long_share) +
+      "</td></tr>" +
+      "<tr><td class=\"fb-asset\">Физлица</td><td class=\"num\">" +
+      fmtInt(rgbi.fiz_long) +
+      "</td><td class=\"num\">" +
+      fmtInt(rgbi.fiz_short) +
+      "</td><td class=\"num\">" +
+      fmtShare(rgbi.fiz_long_share) +
+      "</td></tr>" +
+      "</tbody></table></div>" +
+      '<p class="fb-sensor-w">Фьючерс на индекс ОФЗ RGBI из той же дневной таблицы Мосбиржи. В AAII-РФ и NAAIM-РФ входят фьючерсы на индекс акций.</p>' +
+      "</div>" +
+      '<p class="fb-disc">' +
+      esc(p.disclaimer || "Не является индивидуальной инвестиционной рекомендацией.") +
+      "</p>" +
+      "</div>"
+    );
+  }
+
   function sentimentHtml() {
     const s = sentimentPack();
     if (!s || !s.ok) {
       return (
         '<div class="fb-sentiment"><p class="fb-empty">' +
         esc((s && s.note) || "Нет среза AAII-РФ / NAAIM-РФ.") +
-        "</p></div>"
+        "</p>" +
+        retailFlowsHtml() +
+        "</div>"
       );
     }
     const naaim = s.naaim || {};
@@ -505,6 +705,7 @@
       " AAII-РФ выше 75% — эйфория толпы, ниже 35% — пессимизм. NAAIM-РФ выше 80 — высокая экспозиция, ниже 40 — низкая.</p>" +
       positionsTableHtml(s) +
       sentimentChartHtml(s) +
+      retailFlowsHtml() +
       "</div>"
     );
   }
