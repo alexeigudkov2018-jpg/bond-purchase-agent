@@ -1,6 +1,6 @@
 {
   "ok": true,
-  "as_of": "2026-12-22 18:58 UTC",
+  "as_of": "2026-12-22 19:08 UTC",
   "today": "2026-12-22",
   "rusfar": 13.81,
   "rusfar_asof": "2026-12-21",
@@ -12,15 +12,15 @@
       "title": "Индекс IMOEX",
       "spot": {
         "secid": "IMOEX",
-        "px": 2166.8,
+        "px": 2167.97,
         "src": "ISS:CURRENTVALUE"
       },
       "perpetual": {
         "secid": "IMOEXF",
-        "px": 2166.5,
+        "px": 2169.0,
         "src": "LAST",
-        "basis_pct": -0.0138,
-        "funding_ann": -5.04
+        "basis_pct": 0.0475,
+        "funding_ann": 17.34
       },
       "quarterly": {
         "secid": "MXH7",
@@ -28,13 +28,13 @@
         "days": 86,
         "trading_days_left": 62,
         "rolled": false,
-        "px": 222525.0,
+        "px": 222750.0,
         "px_src": "LAST",
         "asset": "MIX",
-        "px_cmp": 2225.25,
-        "basis_pct": 2.6975,
-        "implied_ann": 11.449,
-        "spread_rusfar": -2.361
+        "px_cmp": 2227.5,
+        "basis_pct": 2.7459,
+        "implied_ann": 11.654,
+        "spread_rusfar": -2.156
       },
       "verdict": {
         "code": "balanced",
@@ -64,18 +64,18 @@
         "days": 86,
         "trading_days_left": 62,
         "rolled": false,
-        "px": 12.462,
+        "px": 12.464,
         "px_src": "LAST",
         "asset": "CNY",
-        "px_cmp": 12.462,
-        "basis_pct": 1.9804,
-        "implied_ann": 8.405,
-        "spread_rusfar": -5.405
+        "px_cmp": 12.464,
+        "basis_pct": 1.9967,
+        "implied_ann": 8.474,
+        "spread_rusfar": -5.336
       },
       "verdict": {
         "code": "hedge",
         "title": "Хедж-давление / бэквордация",
-        "text": "Вменённая ставка ниже RUSFAR на 5.4 п.п. — крупные игроки страхуют портфели; осторожно с агрессивным шортом."
+        "text": "Вменённая ставка ниже RUSFAR на 5.3 п.п. — крупные игроки страхуют портфели; осторожно с агрессивным шортом."
       },
       "errors": []
     },
@@ -89,10 +89,10 @@
       },
       "perpetual": {
         "secid": "USDRUBF",
-        "px": 82.33,
+        "px": 82.36,
         "src": "LAST",
-        "basis_pct": -0.9713,
-        "funding_ann": -354.52
+        "basis_pct": -0.9352,
+        "funding_ann": -341.35
       },
       "quarterly": {
         "secid": "SiH7",
@@ -100,18 +100,18 @@
         "days": 86,
         "trading_days_left": 62,
         "rolled": false,
-        "px": 83419.0,
+        "px": 83430.0,
         "px_src": "LAST",
         "asset": "Si",
-        "px_cmp": 83.419,
-        "basis_pct": 0.3386,
-        "implied_ann": 1.437,
-        "spread_rusfar": -12.373
+        "px_cmp": 83.43,
+        "basis_pct": 0.3518,
+        "implied_ann": 1.493,
+        "spread_rusfar": -12.317
       },
       "verdict": {
         "code": "hedge",
         "title": "Хедж-давление / бэквордация",
-        "text": "Вменённая ставка ниже RUSFAR на 12.4 п.п. — крупные игроки страхуют портфели; осторожно с агрессивным шортом."
+        "text": "Вменённая ставка ниже RUSFAR на 12.3 п.п. — крупные игроки страхуют портфели; осторожно с агрессивным шортом."
       },
       "errors": []
     },
@@ -125,10 +125,10 @@
       },
       "perpetual": {
         "secid": "GLDRUBF",
-        "px": 9483.3,
+        "px": 9480.6,
         "src": "LAST",
-        "basis_pct": -0.244,
-        "funding_ann": -89.06
+        "basis_pct": -0.2724,
+        "funding_ann": -99.43
       },
       "quarterly": {
         "secid": "GDH7",
@@ -136,13 +136,13 @@
         "days": 87,
         "trading_days_left": 63,
         "rolled": false,
-        "px": 3667.6,
+        "px": 3667.2,
         "px_src": "LAST",
         "asset": "GOLD",
-        "px_cmp": 9803.247944294126,
-        "basis_pct": 3.1215,
-        "implied_ann": 13.096,
-        "spread_rusfar": -0.714
+        "px_cmp": 9802.178771216984,
+        "basis_pct": 3.1103,
+        "implied_ann": 13.049,
+        "spread_rusfar": -0.761
       },
       "verdict": {
         "code": "balanced",
@@ -156,13 +156,13 @@
     {
       "ticker": "GAZP",
       "fut_secid": "GAZPF",
-      "spot": 91.22,
+      "spot": 91.52,
       "spot_src": "ISS:LAST",
-      "fut": 91.28,
+      "fut": 91.57,
       "fut_src": "LAST",
-      "basis_pct": 0.0658,
-      "funding_ann": 24.02,
-      "oi": 695878,
+      "basis_pct": 0.0546,
+      "funding_ann": 19.93,
+      "oi": 696986,
       "verdict": {
         "code": "neutral",
         "skew": "neutral",
@@ -174,13 +174,13 @@
     {
       "ticker": "SBER",
       "fut_secid": "SBERF",
-      "spot": 271.74,
+      "spot": 271.9,
       "spot_src": "ISS:LAST",
-      "fut": 271.96,
+      "fut": 272.06,
       "fut_src": "LAST",
-      "basis_pct": 0.081,
-      "funding_ann": 29.57,
-      "oi": 253068,
+      "basis_pct": 0.0588,
+      "funding_ann": 21.46,
+      "oi": 253162,
       "verdict": {
         "code": "neutral",
         "skew": "neutral",
@@ -192,14 +192,14 @@
   ],
   "screener": {
     "GAZP": {
-      "basis_pct": 0.0658,
-      "funding_ann": 24.02,
+      "basis_pct": 0.0546,
+      "funding_ann": 19.93,
       "skew": "neutral",
       "fut_secid": "GAZPF"
     },
     "SBER": {
-      "basis_pct": 0.081,
-      "funding_ann": 29.57,
+      "basis_pct": 0.0588,
+      "funding_ann": 21.46,
       "skew": "neutral",
       "fut_secid": "SBERF"
     }
