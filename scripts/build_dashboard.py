@@ -221,9 +221,9 @@ TICKER_FETCH_ALIASES = {
     "SURG": ("SURG", "SNGS"),
     # Нефть BR на FORTS — вечный тикер пустой; фронт-месяц + соседние (код меняется).
     "BR": ("BRF7", "BRG7", "BRH7", "BRJ7", "BRK7", "BRM7", "BRN7", "BR", "BRZ7", "BRZ6"),
-    # Платина/палладий: вечные иногда отваливаются на ISS — запасные коды.
-    "PLTRUBF": ("PLTRUBF", "PLT", "PLTm", "PLTF7", "PLTG7", "PLTH7"),
-    "PLDRUBF": ("PLDRUBF", "PLD", "PLDm", "PLDF7", "PLDG7", "PLDH7"),
+    # Платина/палладий: вечные PLTRUBF/PLDRUBF на ISS пустые, рублёвый TOM живой.
+    "PLTRUBF": ("PLTRUBF", "PLTRUB_TOM", "PLT", "PLTm", "PLTF7", "PLTG7", "PLTH7"),
+    "PLDRUBF": ("PLDRUBF", "PLDRUB_TOM", "PLD", "PLDm", "PLDF7", "PLDG7", "PLDH7"),
     # Образец терминала подписывает RGBITR10Y; SECID на ISS — RUGBITR10Y.
     "RGBITR10Y": ("RGBITR10Y", "RUGBITR10Y"),
 }
@@ -1554,6 +1554,10 @@ def _iss_history_urls(secid: str) -> list[str]:
             f"https://iss.moex.com/iss/history/engines/stock/markets/index/boards/SNDX/securities/{secid}.json?{window}",
             f"https://iss.moex.com/iss/history/engines/stock/markets/index/boards/RTSI/securities/{secid}.json?{window}",
         ]
+    if secid in ("PLTRUB_TOM", "PLDRUB_TOM"):
+        return [
+            f"https://iss.moex.com/iss/history/engines/currency/markets/selt/boards/CETS/securities/{secid}.json?{window}",
+        ]
     if _is_forts_secid(secid):
         return [
             f"https://iss.moex.com/iss/history/engines/futures/markets/forts/boards/RFUD/securities/{secid}.json?{window}",
@@ -1630,6 +1634,11 @@ def _iss_candle_url(secid: str, *, full_history: bool = False, start: int = 0) -
         f"interval=24&from={start_date}&till={end.isoformat()}"
         f"&start={max(0, int(start))}&iss.meta=off"
     )
+    if secid in ("PLTRUB_TOM", "PLDRUB_TOM"):
+        return (
+            "https://iss.moex.com/iss/engines/currency/markets/selt/boards/CETS/"
+            f"securities/{secid}/candles.json?{window}"
+        )
     if _is_forts_secid(secid):
         return f"https://iss.moex.com/iss/engines/futures/markets/forts/securities/{secid}/candles.json?{window}"
     if _is_index_series_name(secid) or secid.startswith("RUGBITR"):

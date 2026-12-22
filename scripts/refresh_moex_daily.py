@@ -47,8 +47,14 @@ TICKER_ALIASES = {
     "FIVE": ["X5"],
     "X5": ["FIVE"],
     "BR": ["BRG7", "BRH7", "BRF7", "BRN7", "BRZ6", "BRZ7", "BRM7"],
-    "PLTRUBF": ["PLT", "PLTm"],
-    "PLDRUBF": ["PLD", "PLDm"],
+    "PLTRUBF": ["PLT", "PLTm", "PLTRUB_TOM"],
+    "PLDRUBF": ["PLD", "PLDm", "PLDRUB_TOM"],
+}
+# Вечные PLTRUBF/PLDRUBF на ISS пустые после 2026-11-24.
+# Рублёвый TOM совпадает с прежним рядом и продолжает торговаться.
+CURRENCY_SECIDS = {
+    "PLTRUB_TOM": ("currency", "selt", "CETS"),
+    "PLDRUB_TOM": ("currency", "selt", "CETS"),
 }
 
 
@@ -156,7 +162,11 @@ def fetch_with_aliases(
 ) -> list[dict]:
     candidates = [ticker] + TICKER_ALIASES.get(ticker, [])
     for secid in candidates:
-        rows = fetch_history(session, engine, market, board, secid, start_date, end_date)
+        if secid in CURRENCY_SECIDS:
+            eng, mkt, brd = CURRENCY_SECIDS[secid]
+            rows = fetch_history(session, eng, mkt, brd, secid, start_date, end_date)
+        else:
+            rows = fetch_history(session, engine, market, board, secid, start_date, end_date)
         if rows:
             if secid != ticker:
                 for row in rows:
@@ -223,6 +233,28 @@ def merge_csv(path: Path, new_rows: list[dict], tick_field: str = "ticker") -> i
         writer.writerows(merged)
     print(f"merge {path.name}: +{added} new / {len(new_rows)} fetched → {len(merged)} rows")
     return added
+
+
+def ticker_last_date(path: Path, ticker: str, tick_field: str = "ticker") -> str:
+    if not path.exists():
+        return ""
+    latest = ""
+    with path.open(encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            if (row.get(tick_field) or "") != ticker:
+                continue
+            value = (row.get("date") or "").strip()
+            if value > latest:
+                latest = value
+    return latest
+
+
+def series_start(path: Path, ticker: str, default_start: str) -> str:
+    """Если ряд отстал от общего окна, добираем с его последней даты."""
+    last = ticker_last_date(path, ticker)
+    if last and last[:10] < default_start:
+        return last[:10]
+    return default_start
 
 
 def lookback_start(paths: list[Path], days: int) -> str:
@@ -360,8 +392,9 @@ def main(argv: list[str] | None = None) -> int:
         )
     fut_rows: list[dict] = []
     for ticker in FUTURES:
+        fut_start = series_start(candles, ticker, start_date)
         fut_rows.extend(
-            fetch_with_aliases(session, "futures", "forts", "RFUD", ticker, start_date, end_date)
+            fetch_with_aliases(session, "futures", "forts", "RFUD", ticker, fut_start, end_date)
         )
 
     merge_csv(prices, eq_rows)
