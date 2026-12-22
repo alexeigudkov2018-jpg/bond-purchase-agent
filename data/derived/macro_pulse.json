@@ -1,6 +1,6 @@
 {
   "ok": true,
-  "as_of": "2026-12-22 19:09 UTC",
+  "as_of": "2026-12-22 21:57 UTC",
   "indicators": [
     {
       "id": "rate_expectations",
@@ -9,9 +9,9 @@
       "ok": true,
       "tone": "bear",
       "zone": "tightening",
-      "value": 0.75,
+      "value": 0.64,
       "unit": "п.п.",
-      "chg_1m": 0.471,
+      "chg_1m": 0.365,
       "action": "Рынок ждёт ужесточения ДКП: приоритет флоатерам и фонду ликвидности.",
       "detail": "Спред ближнего конца кривой ОФЗ к ставке денежного рынка RUSFAR.",
       "chart": {
@@ -1016,7 +1016,7 @@
           },
           {
             "d": "2026-12-22",
-            "v": 0.75
+            "v": 0.64
           }
         ],
         "zero": 0,
@@ -3052,12 +3052,12 @@
       "title": "Рублёвая цена барреля",
       "subtitle": "Brent × USD/RUB",
       "ok": true,
-      "tone": "neutral",
-      "zone": "mid",
-      "value": 7378.0,
+      "tone": "bull",
+      "zone": "surplus",
+      "value": 7532.0,
       "unit": "₽/барр.",
-      "chg_1m": -156.0,
-      "action": "Brent₽ в зоне бюджетного коридора (6000–7500) — нейтральный фон для экспортёров.",
+      "chg_1m": -321.0,
+      "action": "Комфортный рублёвый поток: поддержка бюджета и дивидендов экспортёров.",
       "detail": "Ориентиры бюджетного правила: 6000 / 7500 ₽/барр.",
       "chart": {
         "kind": "line_bands",
@@ -3738,6 +3738,10 @@
           {
             "d": "2026-12-21",
             "v": 7378.0
+          },
+          {
+            "d": "2026-12-22",
+            "v": 7532.0
           }
         ],
         "lo": 6000.0,
@@ -4000,19 +4004,19 @@
     }
   ],
   "verdict": {
-    "bullish": 1,
+    "bullish": 2,
     "bearish": 2,
     "total": 5,
-    "title": "1↑ / 2↓ из 5 — смешанно",
+    "title": "2↑ / 2↓ из 5 — смешанно",
     "text": "Сигналы Макро-пульса разнонаправленны — держите сбалансированный профиль.",
     "tone": "neutral"
   },
   "inputs": {
     "kbd_1y_n": 1498,
-    "rusfar_n": 1466,
+    "rusfar_n": 1467,
     "linker_n": 1491,
     "nominal_n": 1498,
-    "brent_n": 169,
+    "brent_n": 170,
     "corp_n": 94,
     "retail_n": 28,
     "m2x_n": 312,
@@ -4020,10 +4024,10 @@
   },
   "sources": {
     "kbd_1y": "ofz_curve/ofz_daily n=1498",
-    "rusfar": "indices n=1466",
+    "rusfar": "indices n=1467",
     "linkers": "ofz_daily SU52002RMFS1,SU52003RMFS9,SU52004RMFS7,SU52005RMFS4 n=1491",
     "nominal": "matched duration≈4.2y n=1498",
-    "brent_rub": "BR×USDRUBF n=169",
+    "brent_rub": "BR×USDRUBF n=170",
     "credit_corp": "https://www.cbr.ru/vfs/statistics/BankSector/Loans_to_corporations/01_02_A_Debt_corp_by_activity.xlsx",
     "credit_retail": "CBR 01_22 n=28",
     "m2_m2x": "https://www.cbr.ru/vfs/statistics/credit_statistics/monetary_agg.xlsx"
