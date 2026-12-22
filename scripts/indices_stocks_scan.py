@@ -2,6 +2,7 @@
 
 + focus-панель Dist from SMA(200) с авто-метками breakout/breakdown.
 + галерея всех акций терминала (1/2 эшелон) + золото/серебро.
++ карта индексов: цена + MA50/MA200 и расстояние от 52-недельного максимума.
 """
 from __future__ import annotations
 
@@ -22,6 +23,8 @@ SMA_FAST = 50
 SMA_SLOW = 200
 ROC_LEN = 37
 LOOKBACK_DAYS = 220  # ~10–11 месяцев на карточке сетки
+HIGH_52W = 252  # торговых сессий ≈ 52 недели
+MAP_LOOKBACK_DAYS = 260  # ~1 год на карте индексов
 
 # 3×3 как SPY/RSP/QQQ… → РФ: широкий / bluechip / mid-small / сектора / акции
 DEFAULT_GRID: tuple[dict[str, str], ...] = (
@@ -38,6 +41,19 @@ DEFAULT_GRID: tuple[dict[str, str], ...] = (
 
 COMPARE_DEFAULT = ("IMOEX", "SBER")
 FOCUS_DEFAULT = "IMOEX"
+
+# Карта индексов как StockCharts: широкий рынок / размер / RTS / сектора
+INDEX_MAP: tuple[dict[str, str], ...] = (
+    {"id": "MOEX10", "kind": "index", "title": "MOEX10 · самые ликвидные"},
+    {"id": "IMOEX", "kind": "index", "title": "IMOEX · широкий рынок"},
+    {"id": "MOEXBC", "kind": "index", "title": "MOEXBC · голубые фишки"},
+    {"id": "MCXSM", "kind": "index", "title": "MCXSM · mid/small"},
+    {"id": "RTSI", "kind": "index", "title": "RTSI · долларовый индекс"},
+    {"id": "MOEXOG", "kind": "index", "title": "MOEXOG · нефтегаз"},
+    {"id": "MOEXFN", "kind": "index", "title": "MOEXFN · финансы"},
+    {"id": "MOEXMM", "kind": "index", "title": "MOEXMM · металлы"},
+    {"id": "MOEXCN", "kind": "index", "title": "MOEXCN · потребление"},
+)
 
 # Все акции терминала + Au/Ag. 1-й эшелон ≈ ликвидные голубые / IMOEX-ядро.
 GALLERY_EQUITY: tuple[str, ...] = (
@@ -63,6 +79,7 @@ READING_RULES = (
     "Dist from SMA200 около 0% — зона решения; глубоко ниже 0 — тренд сломан, ждать разворот.",
     "P/S под ROC: линия = цена×(P/S_last/Close_last); чёрный пунктир — пол годового ряда (если есть).",
     "Галерея акций: 1-й эшелон = ликвидное ядро; 2-й = остальной терминал; отдельно Au/Ag (без P/S).",
+    "Карта индексов: нижняя панель — расстояние close от 52-недельного максимума. 0% = на пике года; −10% = на 10% ниже этого пика.",
     "Это скан режимов, не ИИР и не приказ купить тикер.",
 )
 
@@ -165,6 +182,26 @@ def dist_sma(vals: list[float | None], sma_vals: list[float | None]) -> list[flo
             out.append(None)
         else:
             out.append((v / s - 1.0) * 100.0)  # type: ignore[operator]
+    return out
+
+
+def dist_from_52w_high(
+    vals: list[float | None], window: int = HIGH_52W
+) -> list[float | None]:
+    """(close / max close за window сессий − 1) × 100. На пике = 0, ниже пика < 0."""
+    out: list[float | None] = [None] * len(vals)
+    if window <= 0:
+        return out
+    for i, v in enumerate(vals):
+        if v is None or i + 1 < window:
+            continue
+        chunk = vals[i + 1 - window : i + 1]
+        if any(x is None for x in chunk):
+            continue
+        hi = max(float(x) for x in chunk)  # type: ignore[arg-type]
+        if hi <= 0:
+            continue
+        out[i] = (float(v) / hi - 1.0) * 100.0
     return out
 
 
@@ -485,6 +522,231 @@ def render_scan_card(
     )
     parts.append("</svg>")
     return "".join(parts)
+
+
+def render_index_map_card(
+    *,
+    meta: dict[str, str],
+    dates: list[str],
+    close: list[float | None],
+    ma50: list[float | None],
+    ma200: list[float | None],
+    dist_52w: list[float | None],
+    as_of: str,
+    width: int = 560,
+    height: int = 340,
+) -> str:
+    """Карточка карты: цена + MA50/MA200 сверху, расстояние от 52-нед. максимума снизу."""
+    margin_l, margin_r, margin_t, margin_b = 42, 48, 34, 22
+    x0, x1 = float(margin_l), float(width - margin_r)
+    n = len(dates)
+    last_c = last_valid(close)
+    last_ma200 = last_valid(ma200)
+    last_dist = last_valid(dist_52w)
+    above = last_c is not None and last_ma200 is not None and last_c >= last_ma200
+
+    usable = height - margin_t - margin_b
+    top0 = margin_t
+    top1 = margin_t + usable * 0.58 - 4
+    dist0 = top1 + 18
+    dist1 = height - margin_b
+
+    parts = [
+        f'<svg viewBox="0 0 {width} {height}" width="100%" height="{height}" class="is-card-svg" '
+        f'role="img" aria-label="{_escape(meta["title"])}">'
+        f'<rect width="{width}" height="{height}" fill="#f7f5ef"/>'
+        f'<text x="{margin_l}" y="14" class="is-card-title">{_escape(meta["id"])}</text>'
+        f'<text x="{width - margin_r}" y="14" text-anchor="end" class="is-card-meta">'
+        f'last {_fmt(last_c)} · {_escape(as_of)}</text>'
+        f'<text x="{margin_l}" y="28" class="is-card-sub">{_escape(meta["title"])}</text>'
+    ]
+
+    def panel(
+        y_top: float,
+        y_bot: float,
+        lines: list[dict[str, Any]],
+        *,
+        zero: bool = False,
+        fill_to_zero: bool = False,
+        mark_last_price: bool = False,
+    ) -> None:
+        vals: list[float] = []
+        for ln in lines:
+            for v in ln["values"]:
+                if v is not None:
+                    vals.append(float(v))
+        if zero or fill_to_zero:
+            vals.append(0.0)
+        if not vals:
+            return
+        vmin, vmax = min(vals), max(vals)
+        span = vmax - vmin or abs(vmax) * 0.05 or 1.0
+        vmin -= span * 0.08
+        vmax += span * 0.08
+        parts.append(
+            f'<rect x="{x0}" y="{y_top}" width="{x1-x0}" height="{y_bot-y_top}" '
+            f'fill="none" stroke="#cfc8b8"/>'
+        )
+        zy = _y_map(0.0, vmin, vmax, y_top, y_bot) if (zero or fill_to_zero) else None
+        if fill_to_zero and zy is not None:
+            fill_pts: list[str] = [f"{x0:.1f},{zy:.1f}"]
+            started = False
+            last_x = x0
+            for i, v in enumerate(lines[0]["values"] if lines else []):
+                if v is None:
+                    continue
+                xx = _x_map(i, n, x0, x1)
+                yy = _y_map(float(v), vmin, vmax, y_top, y_bot)
+                if not started:
+                    fill_pts[0] = f"{xx:.1f},{zy:.1f}"
+                    started = True
+                fill_pts.append(f"{xx:.1f},{yy:.1f}")
+                last_x = xx
+            if started:
+                fill_pts.append(f"{last_x:.1f},{zy:.1f}")
+                parts.append(
+                    f'<polygon points="{" ".join(fill_pts)}" fill="#5d6d7e" fill-opacity="0.55" stroke="none"/>'
+                )
+        if zero and zy is not None:
+            parts.append(
+                f'<line x1="{x0}" y1="{zy:.1f}" x2="{x1}" y2="{zy:.1f}" '
+                f'stroke="#e91e63" stroke-width="1" stroke-dasharray="3 2"/>'
+            )
+        for ln in lines:
+            pts: list[str] = []
+            for i, v in enumerate(ln["values"]):
+                if v is None:
+                    if pts:
+                        parts.append(
+                            f'<polyline points="{" ".join(pts)}" fill="none" stroke="{ln["color"]}" '
+                            f'stroke-width="{ln.get("width", 1.3)}" stroke-linejoin="round"/>'
+                        )
+                        pts = []
+                    continue
+                pts.append(
+                    f"{_x_map(i, n, x0, x1):.1f},{_y_map(float(v), vmin, vmax, y_top, y_bot):.1f}"
+                )
+            if pts:
+                parts.append(
+                    f'<polyline points="{" ".join(pts)}" fill="none" stroke="{ln["color"]}" '
+                    f'stroke-width="{ln.get("width", 1.3)}" stroke-linejoin="round"/>'
+                )
+        if mark_last_price and last_c is not None and last_ma200 is not None and n:
+            xx = _x_map(n - 1, n, x0, x1)
+            yy = _y_map(last_c, vmin, vmax, y_top, y_bot)
+            col = "#2e7d32" if above else "#c62828"
+            parts.append(
+                f'<circle cx="{xx:.1f}" cy="{yy:.1f}" r="5" fill="none" stroke="{col}" '
+                f'stroke-width="1.6" stroke-opacity="0.85"/>'
+            )
+
+    panel(
+        top0,
+        top1,
+        [
+            {"values": close, "color": "#111", "width": 1.5},
+            {"values": ma50, "color": "#ec407a", "width": 1.2},
+            {"values": ma200, "color": "#6a1b9a", "width": 1.4},
+        ],
+        mark_last_price=True,
+    )
+    dist_label = f"{_fmt(last_dist)}%" if last_dist is not None else "—"
+    parts.append(
+        f'<text x="{margin_l}" y="{dist0 - 4}" class="is-card-sub">'
+        f"от 52-нед. макс. · last {dist_label}</text>"
+    )
+    panel(
+        dist0,
+        dist1,
+        [{"values": dist_52w, "color": "#1c2833", "width": 1.2}],
+        zero=True,
+        fill_to_zero=True,
+    )
+
+    status = "над MA200" if above else "под MA200"
+    parts.append(
+        f'<text x="{x1}" y="{top0 + 10}" text-anchor="end" class="is-status" '
+        f'fill="{"#2e7d32" if above else "#c62828"}">{status}</text>'
+    )
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def build_index_map_card(
+    closes: dict[str, dict[str, float]], meta: dict[str, str]
+) -> dict[str, Any] | None:
+    daily = closes.get(meta["id"]) or {}
+    if len(daily) < SMA_SLOW + 5:
+        return None
+    dates, close = series_to_lists(daily)
+    close_opt: list[float | None] = list(close)
+    ma50 = sma(close_opt, SMA_FAST)
+    ma200 = sma(close_opt, SMA_SLOW)
+    dist = dist_from_52w_high(close_opt, HIGH_52W)
+    as_of = dates[-1]
+    if len(dates) > MAP_LOOKBACK_DAYS:
+        dates = dates[-MAP_LOOKBACK_DAYS:]
+        close_opt = close_opt[-MAP_LOOKBACK_DAYS:]
+        ma50 = ma50[-MAP_LOOKBACK_DAYS:]
+        ma200 = ma200[-MAP_LOOKBACK_DAYS:]
+        dist = dist[-MAP_LOOKBACK_DAYS:]
+    last_c = last_valid(close_opt)
+    last_ma200 = last_valid(ma200)
+    last_dist = last_valid(dist)
+    svg = render_index_map_card(
+        meta=meta,
+        dates=dates,
+        close=close_opt,
+        ma50=ma50,
+        ma200=ma200,
+        dist_52w=dist,
+        as_of=as_of,
+    )
+    vs = None
+    if last_c is not None and last_ma200 is not None:
+        vs = "над MA200" if last_c >= last_ma200 else "под MA200"
+    return {
+        "id": meta["id"],
+        "kind": meta.get("kind") or "index",
+        "title": meta.get("title") or meta["id"],
+        "as_of": as_of,
+        "last": last_c,
+        "ma200": last_ma200,
+        "dist_52w": last_dist,
+        "vs_ma200": vs,
+        "svg": svg,
+    }
+
+
+def build_index_map(closes: dict[str, dict[str, float]]) -> dict[str, Any]:
+    cards: list[dict[str, Any]] = []
+    as_of = ""
+    for meta in INDEX_MAP:
+        card = build_index_map_card(closes, meta)
+        if card:
+            cards.append(card)
+            if card.get("as_of") and str(card["as_of"]) > as_of:
+                as_of = str(card["as_of"])
+        else:
+            cards.append(
+                {
+                    "id": meta["id"],
+                    "kind": "index",
+                    "title": meta.get("title") or meta["id"],
+                    "error": "мало истории для карты 52-нед. максимума",
+                    "svg": "",
+                }
+            )
+    return {
+        "as_of": as_of,
+        "window": HIGH_52W,
+        "lookback_days": MAP_LOOKBACK_DAYS,
+        "note": (
+            "0% — индекс на 52-недельном максимуме close. "
+            "Чем глубже минус, тем дальше цена от пика года."
+        ),
+        "cards": cards,
+    }
 
 
 def render_focus_svg(
@@ -1020,6 +1282,7 @@ def build_indices_stocks_payload(
         "snapshot": snapshot,
         "universe": list(grid),
         "gallery": gallery,
+        "index_map": build_index_map(closes),
         "disclaimer": (
             "Материал не является индивидуальной инвестиционной рекомендацией (не ИИР). "
             "Breakout/breakdown — простые пересечения Close и SMA200, не полный TA-паттерн. "
@@ -1032,7 +1295,23 @@ def write_indices_stocks_json(payload: dict[str, Any] | None = None) -> Path:
     DERIVED.mkdir(parents=True, exist_ok=True)
     path = DERIVED / "indices_stocks_scan.json"
     data = payload if payload is not None else build_indices_stocks_payload()
-    slim = {k: v for k, v in data.items() if k not in {"grid", "focus", "focus_by_id"}}
+    slim = {
+        k: v
+        for k, v in data.items()
+        if k not in {"grid", "focus", "focus_by_id", "index_map"}
+    }
+    index_map = data.get("index_map") or {}
+    slim["index_map_meta"] = {
+        "as_of": index_map.get("as_of"),
+        "window": index_map.get("window"),
+        "cards": [
+            {
+                k: c.get(k)
+                for k in ("id", "title", "as_of", "last", "dist_52w", "vs_ma200", "error")
+            }
+            for c in (index_map.get("cards") or [])
+        ],
+    }
     slim["grid_meta"] = [
         {
             k: c.get(k)

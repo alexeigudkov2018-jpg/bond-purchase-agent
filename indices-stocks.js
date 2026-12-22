@@ -654,6 +654,86 @@
     }
   }
 
+  function renderIndexMap(data) {
+    const cards = ((data && data.index_map) || {}).cards || [];
+    if (!cards.length) {
+      return '<p class="hint">Нет данных карты индексов. Пересоберите дашборд.</p>';
+    }
+    return (
+      '<div class="is-grid is-index-map-grid">' +
+      cards
+        .map(function (c) {
+          if (c.error) {
+            return (
+              '<article class="is-card"><h4>' +
+              escapeHtml(c.id) +
+              '</h4><p class="hint">' +
+              escapeHtml(c.error) +
+              "</p></article>"
+            );
+          }
+          const dist =
+            c.dist_52w == null || Number.isNaN(Number(c.dist_52w))
+              ? "—"
+              : Number(c.dist_52w).toFixed(2) + "%";
+          return (
+            '<article class="is-card" data-id="' +
+            escapeHtml(c.id) +
+            '">' +
+            "<h4>" +
+            escapeHtml(c.title || c.id) +
+            "</h4>" +
+            '<div class="is-card-host">' +
+            (c.svg || "") +
+            "</div>" +
+            '<p class="is-card-stats">last ' +
+            fmtNum(c.last) +
+            " · от 52-нед. макс. " +
+            dist +
+            (c.vs_ma200 ? " · " + escapeHtml(c.vs_ma200) : "") +
+            "</p>" +
+            "</article>"
+          );
+        })
+        .join("") +
+      "</div>"
+    );
+  }
+
+  function bindIndexMap(data) {
+    const openBtn = document.getElementById("isIndexMapOpen");
+    const panel = document.getElementById("isIndexMapPanel");
+    const host = document.getElementById("isIndexMapHost");
+    const closeBtn = document.getElementById("isIndexMapClose");
+    if (!openBtn || !panel || !host) return;
+
+    function hide() {
+      panel.hidden = true;
+      openBtn.setAttribute("aria-expanded", "false");
+    }
+
+    function show() {
+      panel.hidden = false;
+      openBtn.setAttribute("aria-expanded", "true");
+      host.innerHTML = renderIndexMap(data);
+      if (window.SvgLupa && typeof window.SvgLupa.scan === "function") {
+        window.SvgLupa.scan(host);
+      }
+      panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    openBtn.addEventListener("click", function () {
+      if (!panel.hidden) {
+        hide();
+        return;
+      }
+      show();
+    });
+    if (closeBtn) {
+      closeBtn.addEventListener("click", hide);
+    }
+  }
+
   function bindGallery(data) {
     const openBtn = document.getElementById("isGalleryOpen");
     const panel = document.getElementById("isGalleryPanel");
@@ -1127,12 +1207,32 @@
       '<label>B <select id="isCompareB">' +
       optionsFromUniverse(universe, pair[1]) +
       "</select></label>" +
+      '<div class="is-btn-group">' +
+      '<button type="button" class="is-gallery-btn is-map-btn" id="isIndexMapOpen" aria-expanded="false">' +
+      "Карта индексов · 52 нед." +
+      "</button>" +
       '<button type="button" class="is-gallery-btn" id="isGalleryOpen" aria-expanded="false">' +
       "Графики акций · " +
       (counts.equity || 58) +
       " + Au/Ag" +
       "</button>" +
       "</div>" +
+      "</div>" +
+      '<section class="is-gallery-panel is-index-map-panel" id="isIndexMapPanel" hidden>' +
+      '<div class="is-gallery-head">' +
+      "<h3>Карта индексов · Close + MA50/MA200 · расстояние от 52-нед. максимума</h3>" +
+      '<button type="button" class="is-gallery-close" id="isIndexMapClose">Закрыть</button>' +
+      "</div>" +
+      '<p class="is-gallery-note">' +
+      escapeHtml(
+        (data.index_map && data.index_map.note) ||
+          "0% — индекс на 52-недельном максимуме close. Чем глубже минус, тем дальше цена от пика года."
+      ) +
+      " Срез: " +
+      escapeHtml((data.index_map && data.index_map.as_of) || data.as_of || "—") +
+      ".</p>" +
+      '<div id="isIndexMapHost"></div>' +
+      "</section>" +
       '<section class="is-gallery-panel" id="isGalleryPanel" hidden>' +
       '<div class="is-gallery-head">' +
       "<h3>Галерея акций · Close + MA50/MA200 + ROC(37) + P/S</h3>" +
@@ -1174,6 +1274,7 @@
       }
     });
     renderSymbolCard("SBER", data);
+    bindIndexMap(data);
     bindGallery(data);
     // BPI script mounts into #isBpiHost (loaded after this file).
     if (window.BullishPercent && typeof window.BullishPercent.mount === "function") {

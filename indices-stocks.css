@@ -144,8 +144,14 @@
   color: inherit;
 }
 
-#tab-indices .is-gallery-btn {
+#tab-indices .is-btn-group {
   margin-left: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#tab-indices .is-gallery-btn {
   font: 600 12px/1.2 "IBM Plex Sans", "Segoe UI", sans-serif;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -154,6 +160,10 @@
   background: rgba(184, 152, 86, 0.18);
   color: inherit;
   cursor: pointer;
+}
+
+#tab-indices .is-map-btn {
+  background: rgba(21, 101, 192, 0.1);
 }
 
 #tab-indices .is-gallery-btn[aria-expanded="true"] {
@@ -223,7 +233,8 @@
   opacity: 0.9;
 }
 
-#tab-indices .is-gallery-grid {
+#tab-indices .is-gallery-grid,
+#tab-indices .is-index-map-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
@@ -464,7 +475,8 @@
     grid-template-columns: 1fr;
   }
   #tab-indices .is-grid,
-  #tab-indices .is-gallery-grid {
+  #tab-indices .is-gallery-grid,
+  #tab-indices .is-index-map-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -475,11 +487,16 @@
     padding: 10px;
   }
   #tab-indices .is-grid,
-  #tab-indices .is-gallery-grid {
+  #tab-indices .is-gallery-grid,
+  #tab-indices .is-index-map-grid {
     grid-template-columns: 1fr;
   }
   #tab-indices .is-guide-row {
     grid-template-columns: 1fr;
+  }
+  #tab-indices .is-btn-group {
+    margin-left: 0;
+    width: 100%;
   }
   #tab-indices .is-gallery-btn {
     margin-left: 0;
