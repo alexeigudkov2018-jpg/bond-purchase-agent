@@ -43,6 +43,8 @@ next-env.d.ts
 # engine cache and local html
 data/cache/
 data/runs/
+data/raw/valuation/
+output/valuation/
 __pycache__/
 *.pyc
 
