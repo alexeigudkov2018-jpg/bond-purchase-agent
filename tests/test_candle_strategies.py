@@ -33,6 +33,11 @@ class CandleStrategyTests(unittest.TestCase):
         self.assertIn("закрытия свечи Heikin-Ashi обратно ниже EMA(9)", self.src)
         self.assertIn("#rsxChart, #optChart, #leiChart, #cciChart { height: 152px;", self.src)
         self.assertIn("gannSwingOn = true; gannFanOn = true; gann9On = true; gann18On = true;", self.src)
+        self.assertIn("function gannFanUnit(bars, start)", self.src)
+        self.assertIn("const unit = gannFanUnit(bars, start);", self.src)
+        self.assertIn("веер 1×1 по цене и времени окна", self.src)
+        fan = self.src.split("if (gannFanOn)", 1)[1].split("if (gannBoxOn)", 1)[0]
+        self.assertNotIn("notePricePoint", fan)
         self.assertNotIn("gannBoxOn = true;", self.src)
         self.assertIn("ближайшего уровня сетки 1/8 и квадрата 9", self.src)
         self.assertNotIn("barSpacing: 18, rightOffset: 6", self.src)
@@ -45,7 +50,7 @@ class CandleStrategyTests(unittest.TestCase):
         self.assertIn("band(1.618)", self.src)
         self.assertIn("Ф1", self.src)
         self.assertIn("Торговый план по активной стратегии", self.src)
-        self.assertIn("(hi - lo) * 0.08", self.src)
+        self.assertIn("(hi - lo) * (hillOn ? 0.14 : 0.08)", self.src)
         self.assertIn('id="btnPlummer618"', self.src)
 
     def test_explanations_collapsed_and_stale_loops_hidden(self):

@@ -13739,6 +13739,22 @@ function atr14(bars) {
   return out;
 }
 
+function gannFanUnit(bars, start) {
+  // 1×1: диапазон окна делится на число свечей от GANN START до последней свечи.
+  // ATR на свечу за длинное окно уводит веер к нулю и сжимает сами свечи.
+  const from = Math.max(0, bars.length - VIEW_BARS);
+  let hi = -Infinity, lo = Infinity;
+  for (let i = from; i < bars.length; i++) {
+    if (bars[i].high > hi) hi = bars[i].high;
+    if (bars[i].low < lo) lo = bars[i].low;
+  }
+  const spanBars = Math.max(1, bars.length - 1 - start.index);
+  const range = hi - lo;
+  if (range > 0) return range / spanBars;
+  const atr = atr14(bars);
+  return atr[bars.length - 1] || atr[start.index] || (bars[bars.length - 1].high - bars[bars.length - 1].low) || 1;
+}
+
 function gannStartOf(bars) {
   const from = Math.max(0, bars.length - VIEW_BARS);
   let hi = -Infinity, lo = Infinity, hiI = from, loI = from;
@@ -13797,8 +13813,7 @@ function applyGannSwingFanBox(bars) {
   const future = futureSessions(bars[bars.length - 1].time, Math.max(futurePadCount(), 90));
   const visibleFuture = future.slice(0, futurePadCount());
   if (gannFanOn) {
-    const atr = atr14(bars);
-    const unit = atr[bars.length - 1] || atr[start.index] || (bars[bars.length - 1].high - bars[bars.length - 1].low) || 1;
+    const unit = gannFanUnit(bars, start);
     const sign = start.kind === "L" ? 1 : -1;
     const fans = [
       { name: "2×1", mult: 2 },
@@ -13811,14 +13826,12 @@ function applyGannSwingFanBox(bars) {
         const value = start.price + sign * fan.mult * unit * (i - start.index);
         if (!(value > 0)) continue;
         data.push({ time: bars[i].time, value });
-        notePricePoint(bars[i].time, value);
       }
       let lastPositive = null;
       visibleFuture.forEach((time, step) => {
         const value = start.price + sign * fan.mult * unit * (bars.length + step - start.index);
         if (!(value > 0)) return;
         data.push({ time, value });
-        notePricePoint(time, value);
         lastPositive = { time, value };
       });
       const positive = data.filter((pt) => pt.value > 0);
@@ -14092,7 +14105,7 @@ function buildTradePlan(bars) {
   const notes = {
     gann: {
       title: "Стратегия Ганна",
-      idea: "Ганн ищет точку, где цена и время встречаются. GANN START — главный экстремум текущего окна, от него строятся свинг, веер 1×1 по ATR(14), квадрат 9 и сетка 1/8.",
+      idea: "Ганн ищет точку, где цена и время встречаются. GANN START — главный экстремум текущего окна, от него строятся свинг, веер 1×1 по цене и времени окна, квадрат 9 и сетка 1/8.",
       signs: ["Цена держится по нужную сторону линии 1×1.", "Свинг 2-bar не сломан, стоп стоит за последним свингом.", "Ближайшая цель совпадает с уровнем 1/8 или квадрата 9."],
       avoid: "Не входить против свинга и не двигать стоп внутрь последнего экстремума.",
     },
