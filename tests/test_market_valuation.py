@@ -7,6 +7,7 @@ from datetime import date
 import pandas as pd
 
 from scripts.market_valuation import (
+    SPX_BANDS,
     adjust_splits,
     align_eps,
     build_eps_events,
@@ -71,6 +72,15 @@ class QuantileTests(unittest.TestCase):
         adjusted = adjust_splits(prices)
         self.assertAlmostEqual(float(adjusted.iloc[0]["close"]), 100.0)
         self.assertAlmostEqual(float(adjusted.iloc[-1]["close"]), 101.0)
+
+    def test_us_bands_use_fixed_pe_20_15_10(self):
+        eps = 200.0
+        self.assertEqual(SPX_BANDS["overvalued"], 20.0)
+        self.assertEqual(SPX_BANDS["fair"], 15.0)
+        self.assertEqual(SPX_BANDS["undervalued"], 10.0)
+        self.assertAlmostEqual(eps * SPX_BANDS["overvalued"], 4000.0)
+        self.assertAlmostEqual(eps * SPX_BANDS["fair"], 3000.0)
+        self.assertAlmostEqual(eps * SPX_BANDS["undervalued"], 2000.0)
 
     def test_eps_is_forward_filled_only_after_publication(self):
         prices = pd.DataFrame(

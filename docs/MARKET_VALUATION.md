@@ -17,7 +17,13 @@ python3 scripts/market_valuation.py
 python3 scripts/market_valuation.py --ticker SBER --years 5
 python3 scripts/market_valuation.py --ticker IMOEX --eps-csv data/eps.csv
 python3 scripts/market_valuation.py --ticker IMOEX --pe-csv data/pe.csv
+python3 scripts/market_valuation.py --spx
+python3 scripts/market_valuation.py --compare
 ```
+
+`--spx` строит американский аналог для сравнения: S&P 500 и фиксированный коридор
+P/E 20 / 15 / 10. Прибыль берётся из ряда Шиллера, цены — дневные закрытия S&P 500.
+На IMOEX уровни 20/15/10 не переносятся. `--compare` рисует оба графика рядом.
 
 Каждый запуск заново загружает цены с MOEX ISS и пересчитывает EPS, P/E и квантили.
 Результат пишется в `output/valuation/market_valuation_<TICKER>.png` и `.html`.

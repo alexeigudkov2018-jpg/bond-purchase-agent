@@ -47,6 +47,12 @@
   python3 scripts/market_valuation.py
   python3 scripts/market_valuation.py --ticker SBER --years 5
   python3 scripts/market_valuation.py --ticker IMOEX --schedule --interval-hours 24
+  python3 scripts/market_valuation.py --spx
+  python3 scripts/market_valuation.py --compare
+
+Американский аналог (--spx) строится отдельно и только для сравнения:
+S&P 500, коридор P/E 20 / 15 / 10, прибыль Shiller TTM. На IMOEX эти уровни
+не переносятся.
 
 Нужны пакеты: pandas, requests, matplotlib. Для HTML ещё plotly.
   pip install pandas requests matplotlib plotly
@@ -1001,6 +1007,264 @@ def update_chart(
     return meta
 
 
+# Американский эталон StockCharts: фиксированные P/E, не квантили.
+SPX_BANDS = {"overvalued": 20.0, "fair": 15.0, "undervalued": 10.0}
+SPX_EARNINGS_URL = "https://datahub.io/core/s-and-p-500/r/data.csv"
+SPX_START = date(1990, 1, 1)
+
+
+def load_spx_earnings() -> tuple[pd.DataFrame, str]:
+    """Месячная прибыль S&P 500 из ряда Шиллера. Пустые хвосты — ещё не опубликованная прибыль."""
+    cache = CACHE_DIR / "spx_shiller.csv"
+    source = "shiller_datahub"
+    try:
+        text = http_get(SPX_EARNINGS_URL, timeout=60).text
+        cache_path("spx_shiller.csv").write_text(text, encoding="utf-8")
+    except Exception as exc:  # noqa: BLE001
+        if not cache.exists():
+            raise RuntimeError(f"нет ряда прибыли S&P 500: {exc}") from exc
+        warn(f"свежая прибыль S&P 500 недоступна ({exc}). Беру кэш.")
+        text = cache.read_text(encoding="utf-8")
+        source = "cache"
+    frame = pd.read_csv(pd.io.common.StringIO(text))
+    if "Date" not in frame.columns or "Earnings" not in frame.columns:
+        raise RuntimeError("в ряде Шиллера нет колонок Date и Earnings")
+    out = pd.DataFrame(
+        {
+            "date": pd.to_datetime(frame["Date"]),
+            "eps": pd.to_numeric(frame["Earnings"], errors="coerce"),
+        }
+    )
+    out = out.dropna(subset=["eps"])
+    out = out[out["eps"] > 0].sort_values("date")
+    if out.empty:
+        raise RuntimeError("ряд прибыли S&P 500 пуст")
+    return out.reset_index(drop=True), source
+
+
+def load_spx_prices(start: date) -> tuple[pd.DataFrame, str]:
+    """Дневные закрытия S&P 500. Yahoo, при сбое — месячные цены Шиллера."""
+    cache = CACHE_DIR / "prices_GSPC.csv"
+    period1 = int(datetime(start.year, start.month, start.day, tzinfo=MSK).timestamp())
+    period2 = int(now_msk().timestamp()) + 86400
+    url = (
+        "https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC"
+        f"?period1={period1}&period2={period2}&interval=1d"
+    )
+    try:
+        payload = http_get(url, timeout=60).json()
+        result = payload["chart"]["result"][0]
+        stamps = result["timestamp"]
+        closes = result["indicators"]["quote"][0]["close"]
+        rows = []
+        for stamp, close in zip(stamps, closes):
+            if close is None:
+                continue
+            rows.append(
+                {
+                    "date": pd.Timestamp(datetime.fromtimestamp(stamp, tz=MSK).date()),
+                    "close": float(close),
+                }
+            )
+        if not rows:
+            raise RuntimeError("Yahoo не вернул закрытия S&P 500")
+        frame = pd.DataFrame(rows).drop_duplicates("date").sort_values("date")
+        frame.to_csv(cache_path("prices_GSPC.csv"), index=False)
+        return frame.reset_index(drop=True), "yahoo"
+    except Exception as exc:  # noqa: BLE001
+        warn(f"дневные цены S&P 500 недоступны ({exc}).")
+        if cache.exists():
+            warn("Беру кэш дневных цен S&P 500.")
+            frame = pd.read_csv(cache, parse_dates=["date"])
+            return frame, "cache"
+        # Месячный ряд Шиллера грубее, но позволяет не останавливать сравнение.
+        text = (CACHE_DIR / "spx_shiller.csv").read_text(encoding="utf-8")
+        raw = pd.read_csv(pd.io.common.StringIO(text))
+        frame = pd.DataFrame(
+            {
+                "date": pd.to_datetime(raw["Date"]),
+                "close": pd.to_numeric(raw["SP500"], errors="coerce"),
+            }
+        ).dropna()
+        warn("Беру месячные цены S&P 500 из ряда Шиллера.")
+        return frame[frame["date"] >= pd.Timestamp(start)].reset_index(drop=True), "shiller_monthly"
+
+
+def build_spx_frame() -> tuple[pd.DataFrame, dict[str, Any]]:
+    earnings, eps_source = load_spx_earnings()
+    prices, price_source = load_spx_prices(SPX_START)
+    prices = prices[prices["date"] >= pd.Timestamp(SPX_START)].copy().reset_index(drop=True)
+    eps = align_eps(prices, earnings)
+    frame = prices.copy()
+    frame["eps"] = pd.to_numeric(eps, errors="coerce")
+    # После последней публикации прибыль протягивается вперёд до новой отчётности.
+    frame["eps"] = frame["eps"].ffill()
+    frame["pe"] = frame["close"] / frame["eps"]
+    frame.loc[~frame["eps"].gt(0), "pe"] = math.nan
+    frame["overvalued"] = frame["eps"] * SPX_BANDS["overvalued"]
+    frame["fair"] = frame["eps"] * SPX_BANDS["fair"]
+    frame["undervalued"] = frame["eps"] * SPX_BANDS["undervalued"]
+    last_earn = earnings.iloc[-1]
+    meta = {
+        "ticker": "SPX",
+        "price_source": price_source,
+        "eps_source": eps_source,
+        "quantiles": {
+            "undervalued": SPX_BANDS["undervalued"],
+            "fair": SPX_BANDS["fair"],
+            "overvalued": SPX_BANDS["overvalued"],
+            "n": float(frame["pe"].notna().sum()),
+            "last": None if pd.isna(frame["pe"].iloc[-1]) else float(frame["pe"].iloc[-1]),
+        },
+        "band_mode": "fixed_us",
+        "earnings_asof": str(pd.Timestamp(last_earn["date"]).date()),
+        "updated_at": now_msk().strftime("%Y-%m-%d %H:%M МСК"),
+        "last_date": str(frame["date"].max().date()),
+        "last_price": float(frame["close"].iloc[-1]),
+        "last_eps": None if pd.isna(frame["eps"].iloc[-1]) else float(frame["eps"].iloc[-1]),
+        "last_pe": None if pd.isna(frame["pe"].iloc[-1]) else float(frame["pe"].iloc[-1]),
+    }
+    frame.to_csv(cache_path("series_SPX.csv"), index=False)
+    (CACHE_DIR / "meta_SPX.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    return frame, meta
+
+
+def render_spx_png(frame: pd.DataFrame, meta: dict[str, Any], path: Path) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.dates as mdates
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(13.2, 7.2), dpi=140)
+    ax.plot(frame["date"], frame["close"], color="black", linewidth=1.5, label=f"S&P 500  {meta['last_price']:.2f}")
+    ax.plot(
+        frame["date"], frame["overvalued"], color="#d62728", linestyle="--", linewidth=1.2,
+        label=f"P/E=20 переоценка  {meta['last_eps'] * 20:.2f}",
+    )
+    ax.plot(
+        frame["date"], frame["fair"], color="#1f4e79", linestyle="--", linewidth=1.2,
+        label=f"P/E=15 справедливая  {meta['last_eps'] * 15:.2f}",
+    )
+    ax.plot(
+        frame["date"], frame["undervalued"], color="#2ca02c", linestyle="--", linewidth=1.2,
+        label=f"P/E=10 недооценка  {meta['last_eps'] * 10:.2f}",
+    )
+    ax.set_title("Оценка рынка — S&P 500")
+    ax.set_xlabel("Дата")
+    ax.set_ylabel("Цена")
+    ax.grid(True, linestyle=":", linewidth=0.6, alpha=0.85)
+    ax.legend(loc="upper left", frameon=True)
+    ax.xaxis.set_major_locator(mdates.YearLocator(2))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+    note = (
+        f"прибыль на {meta['earnings_asof']}, EPS {meta['last_eps']:.2f}, "
+        f"текущий P/E {meta['last_pe']:.2f}\n"
+        f"обновлено {meta['updated_at']}, данные на {meta['last_date']}"
+    )
+    ax.text(
+        0.99, 0.02, note, transform=ax.transAxes, ha="right", va="bottom", fontsize=8,
+        bbox={"facecolor": "white", "edgecolor": "#cccccc", "alpha": 0.92},
+    )
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def render_compare_png(
+    spx: pd.DataFrame,
+    spx_meta: dict[str, Any],
+    imoex: pd.DataFrame,
+    imoex_meta: dict[str, Any],
+    path: Path,
+) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.dates as mdates
+    import matplotlib.pyplot as plt
+
+    fig, axes = plt.subplots(2, 1, figsize=(13.2, 10.4), dpi=140)
+    panels = (
+        (axes[0], spx, spx_meta, "S&P 500: фиксированные P/E 20 / 15 / 10"),
+        (axes[1], imoex, imoex_meta, "IMOEX: собственные квантили P/E 75 / 50 / 25"),
+    )
+    for ax, frame, meta, title in panels:
+        q = meta["quantiles"]
+        ax.plot(frame["date"], frame["close"], color="black", linewidth=1.4, label="факт. цена")
+        ax.plot(
+            frame["date"], frame["overvalued"], color="#d62728", linestyle="--", linewidth=1.15,
+            label=f"переоценка (P/E={q['overvalued']:.2f})",
+        )
+        ax.plot(
+            frame["date"], frame["fair"], color="#1f4e79", linestyle="--", linewidth=1.15,
+            label=f"справедливая (P/E={q['fair']:.2f})",
+        )
+        ax.plot(
+            frame["date"], frame["undervalued"], color="#2ca02c", linestyle="--", linewidth=1.15,
+            label=f"недооценка (P/E={q['undervalued']:.2f})",
+        )
+        ax.set_title(title)
+        ax.set_ylabel("Цена")
+        ax.grid(True, linestyle=":", linewidth=0.6, alpha=0.85)
+        ax.legend(loc="upper left", frameon=True, fontsize=8)
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+        pe = meta.get("last_pe")
+        ax.text(
+            0.99, 0.03,
+            f"цена {meta['last_price']:.2f} на {meta['last_date']}"
+            + (f", P/E {pe:.2f}" if pe is not None else ""),
+            transform=ax.transAxes, ha="right", va="bottom", fontsize=8,
+            bbox={"facecolor": "white", "edgecolor": "#cccccc", "alpha": 0.9},
+        )
+    axes[1].set_xlabel("Дата")
+    fig.suptitle("Сравнение оценки рынка: США и IMOEX", fontsize=13)
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def update_spx_chart(out_dir: Path | None = None) -> dict[str, Any]:
+    out = Path(out_dir) if out_dir else OUT_DIR
+    try:
+        frame, meta = build_spx_frame()
+    except Exception as exc:  # noqa: BLE001
+        cached = load_cached_series("SPX")
+        if cached is None:
+            raise
+        warn(f"SPX: пересчёт не удался ({exc}). Рисую последние доступные данные.")
+        frame, meta = cached
+    png = out / "market_valuation_SPX.png"
+    render_spx_png(frame, meta, png)
+    meta["png"] = str(png)
+    print(
+        f"SPX: цена {meta['last_price']:.2f} на {meta['last_date']}; "
+        f"EPS {meta['last_eps']:.2f} на {meta['earnings_asof']}; "
+        f"P/E {meta['last_pe']:.2f}; коридор 20/15/10"
+    )
+    print(f"PNG: {png}")
+    return meta
+
+
+def update_comparison(out_dir: Path | None = None, years: int = 5) -> dict[str, Any]:
+    out = Path(out_dir) if out_dir else OUT_DIR
+    spx_meta = update_spx_chart(out)
+    imoex_cached = load_cached_series("IMOEX")
+    if imoex_cached is None:
+        update_chart(ticker="IMOEX", years=years, out_dir=out, html=False)
+        imoex_cached = load_cached_series("IMOEX")
+    if imoex_cached is None:
+        raise RuntimeError("нет ряда IMOEX для сравнения")
+    imoex, imoex_meta = imoex_cached
+    spx, _ = load_cached_series("SPX")
+    png = out / "market_valuation_compare_SPX_IMOEX.png"
+    render_compare_png(spx, spx_meta, imoex, imoex_meta, png)
+    print(f"COMPARE: {png}")
+    return {"spx": spx_meta, "imoex": imoex_meta, "png": str(png)}
+
+
 def run_schedule(args: argparse.Namespace) -> None:
     interval = max(0.25, float(args.interval_hours)) * 3600
     print(f"Расписание: обновление каждые {args.interval_hours} ч. Остановка: Ctrl+C.")
@@ -1029,6 +1293,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--no-html", action="store_true", help="не сохранять интерактивный HTML")
     parser.add_argument("--schedule", action="store_true", help="обновлять график по кругу")
     parser.add_argument("--interval-hours", type=float, default=24.0, help="шаг расписания в часах")
+    parser.add_argument("--spx", action="store_true", help="американский аналог: S&P 500 и P/E 20/15/10")
+    parser.add_argument("--compare", action="store_true", help="S&P 500 рядом с IMOEX")
     return parser.parse_args(argv)
 
 
@@ -1037,6 +1303,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.schedule:
         run_schedule(args)
+        return 0
+    out_dir = Path(args.out_dir) if args.out_dir else None
+    if args.compare:
+        update_comparison(out_dir=out_dir, years=args.years)
+        return 0
+    if args.spx:
+        update_spx_chart(out_dir=out_dir)
         return 0
     update_chart(
         ticker=args.ticker,
