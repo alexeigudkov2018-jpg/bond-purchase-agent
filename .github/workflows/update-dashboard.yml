@@ -5,6 +5,12 @@ on:
   schedule:
     - cron: "30 16 * * 1-5" # 19:30 МСК, пн–пт
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "data/clean/**.csv"
+      - "data/fundamentals.csv"
+      - "data/derived/**.json"
 
 concurrency:
   group: update-market-terminal
@@ -47,6 +53,7 @@ jobs:
           fi
 
       - name: Refresh MOEX daily candles + КБД (zcyc)
+        if: github.event_name != 'push'
         run: |
           export PYTHONPATH=.
           # Правило: все живые индексы дашборда закрываются той же датой, что IMOEX.
@@ -55,6 +62,7 @@ jobs:
           python -m scripts.refresh_moex_daily --days 45
 
       - name: Fetch Smart-Lab fundamentals (soft-fail cache)
+        if: github.event_name != 'push'
         run: |
           export PYTHONPATH=.
           # Soft-fail: при недоступности сайта остаётся прежний data/fundamentals.csv.
@@ -67,17 +75,20 @@ jobs:
           fi
 
       - name: AAII-RF / NAAIM-RF sentiment (soft-fail)
+        if: github.event_name != 'push'
         run: |
           export PYTHONPATH=.
           python -m scripts.futoi_sentiment || echo "futoi sentiment soft-fail — using cached JSON if any"
 
       - name: Retail flows / fund NAV / RGBI (soft-fail)
+        if: github.event_name != 'push'
         run: |
           export PYTHONPATH=.
           pip install -q pypdf || true
           python -m scripts.retail_flows || echo "retail flows soft-fail — using cached JSON if any"
 
       - name: FORTS basis / funding snapshot (soft-fail)
+        if: github.event_name != 'push'
         run: |
           export PYTHONPATH=.
           # Soft-fail: сбой ISS по контракту/снимку не валит daily job; кэш в data/derived.
@@ -99,6 +110,7 @@ jobs:
           fi
 
       - name: Yardeni macro barometer RF (soft-fail)
+        if: github.event_name != 'push'
         run: |
           export PYTHONPATH=.
           pip install -q openpyxl || true
@@ -120,6 +132,7 @@ jobs:
           fi
 
       - name: Macro pulse RF deep indicators (soft-fail)
+        if: github.event_name != 'push'
         run: |
           export PYTHONPATH=.
           pip install -q openpyxl || true
@@ -142,6 +155,7 @@ jobs:
           fi
 
       - name: Composite macro index RF (soft-fail)
+        if: github.event_name != 'push'
         run: |
           export PYTHONPATH=.
           pip install -q openpyxl || true
@@ -166,10 +180,14 @@ jobs:
       - name: Build dashboard HTML
         run: |
           export PYTHONPATH=.
+          # После любого обновления CSV дашборд пересобирается из этих файлов.
+          # На push в main котировки уже лежат в CSV — повторный обход ISS не нужен.
           # Quotes already refreshed above — skip a second full ISS crawl.
           # Fundamentals CSV already refreshed; skip a second Smart-Lab hit in build.
           SKIP_ISS_CANDLES=1 SKIP_FUNDAMENTALS_FETCH=1 SKIP_PAGES_PUBLISH=1 python -m scripts.build_dashboard
           cp -f dashboard.html index.html
+          test -s dashboard.html
+          cmp -s dashboard.html index.html
           python - <<'PY'
           import csv
           from pathlib import Path

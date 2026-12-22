@@ -1,6 +1,6 @@
 {
-  "as_of": "2026-12-20",
-  "fetched_at": "2026-12-20T16:25:53Z",
+  "as_of": "2026-12-22",
+  "fetched_at": "2026-12-22T12:03:06Z",
   "stats": {
     "ok": 0,
     "empty": 0,
@@ -11,7 +11,7 @@
   "items": {
     "LKOH": {
       "ticker": "LKOH",
-      "price": 5406.5,
+      "price": 5309.5,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 12.5,
@@ -23,7 +23,7 @@
     },
     "SBER": {
       "ticker": "SBER",
-      "price": 270.04,
+      "price": 267.44,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 11.2,
@@ -47,7 +47,7 @@
     },
     "GAZP": {
       "ticker": "GAZP",
-      "price": 89.82,
+      "price": 87.19,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 0.0,
@@ -59,7 +59,7 @@
     },
     "T": {
       "ticker": "T",
-      "price": 271.18,
+      "price": 262.6,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 5.5,
@@ -71,7 +71,7 @@
     },
     "YDEX": {
       "ticker": "YDEX",
-      "price": 3176.0,
+      "price": 3051.0,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 0.0,
@@ -83,7 +83,7 @@
     },
     "TATN": {
       "ticker": "TATN",
-      "price": 548.2,
+      "price": 542.0,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 9.5,
@@ -107,7 +107,7 @@
     },
     "NVTK": {
       "ticker": "NVTK",
-      "price": 905.9,
+      "price": 880.8,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 4.8,
@@ -119,7 +119,7 @@
     },
     "GMKN": {
       "ticker": "GMKN",
-      "price": 101.9,
+      "price": 100.22,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 6.0,
@@ -131,7 +131,7 @@
     },
     "OZON": {
       "ticker": "OZON",
-      "price": 3167.5,
+      "price": 3103.0,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 0.0,
@@ -155,7 +155,7 @@
     },
     "ROSN": {
       "ticker": "ROSN",
-      "price": 312.45,
+      "price": 304.55,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 6.5,
@@ -167,7 +167,7 @@
     },
     "VTBR": {
       "ticker": "VTBR",
-      "price": 52.0,
+      "price": 50.385,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 3.0,
@@ -179,7 +179,7 @@
     },
     "PLZL": {
       "ticker": "PLZL",
-      "price": 825.2,
+      "price": 766.8,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 3.5,
@@ -191,7 +191,7 @@
     },
     "MOEX": {
       "ticker": "MOEX",
-      "price": 157.42,
+      "price": 155.51,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 9.5,
@@ -203,7 +203,7 @@
     },
     "HEAD": {
       "ticker": "HEAD",
-      "price": 2368.0,
+      "price": 2308.0,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 0.0,
@@ -215,7 +215,7 @@
     },
     "CBOM": {
       "ticker": "CBOM",
-      "price": 9.814,
+      "price": 10.024,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": null,
@@ -227,7 +227,7 @@
     },
     "MTSS": {
       "ticker": "MTSS",
-      "price": 166.1,
+      "price": 161.35,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 13.5,
@@ -239,7 +239,7 @@
     },
     "IRAO": {
       "ticker": "IRAO",
-      "price": 2.255,
+      "price": 2.2115,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 9.0,
@@ -251,7 +251,7 @@
     },
     "CHMF": {
       "ticker": "CHMF",
-      "price": 555.0,
+      "price": 536.6,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 12.0,
@@ -263,7 +263,7 @@
     },
     "SVCB": {
       "ticker": "SVCB",
-      "price": 10.03,
+      "price": 9.895,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": null,
@@ -275,7 +275,7 @@
     },
     "NLMK": {
       "ticker": "NLMK",
-      "price": 59.6,
+      "price": 58.32,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 11.5,
@@ -287,7 +287,7 @@
     },
     "DOMRF": {
       "ticker": "DOMRF",
-      "price": 2111.2,
+      "price": 2060.7,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": null,
@@ -299,7 +299,7 @@
     },
     "RUAL": {
       "ticker": "RUAL",
-      "price": 20.02,
+      "price": 20.0,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 0.0,
@@ -311,7 +311,7 @@
     },
     "PHOR": {
       "ticker": "PHOR",
-      "price": 4752.0,
+      "price": 4629.0,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 11.0,
@@ -323,7 +323,7 @@
     },
     "AFLT": {
       "ticker": "AFLT",
-      "price": 32.08,
+      "price": 31.08,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 0.0,
@@ -335,7 +335,7 @@
     },
     "RTKM": {
       "ticker": "RTKM",
-      "price": 38.4,
+      "price": 37.37,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 8.5,
@@ -347,7 +347,7 @@
     },
     "CNRU": {
       "ticker": "CNRU",
-      "price": 841.0,
+      "price": 837.0,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": null,
@@ -359,7 +359,7 @@
     },
     "MAGN": {
       "ticker": "MAGN",
-      "price": 17.98,
+      "price": 17.79,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 10.5,
@@ -371,7 +371,7 @@
     },
     "POSI": {
       "ticker": "POSI",
-      "price": 1224.4,
+      "price": 1180.8,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 0.0,
@@ -383,7 +383,7 @@
     },
     "TRNFP": {
       "ticker": "TRNFP",
-      "price": 971.8,
+      "price": 956.0,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 7.5,
@@ -395,7 +395,7 @@
     },
     "ENPG": {
       "ticker": "ENPG",
-      "price": 272.85,
+      "price": 265.3,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 4.0,
@@ -407,7 +407,7 @@
     },
     "MDMG": {
       "ticker": "MDMG",
-      "price": 1211.4,
+      "price": 1198.7,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": null,
@@ -419,7 +419,7 @@
     },
     "VKCO": {
       "ticker": "VKCO",
-      "price": 231.05,
+      "price": 218.9,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 0.0,
@@ -431,7 +431,7 @@
     },
     "BSPB": {
       "ticker": "BSPB",
-      "price": 231.05,
+      "price": 226.56,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": null,
@@ -443,7 +443,7 @@
     },
     "ALRS": {
       "ticker": "ALRS",
-      "price": 19.07,
+      "price": 18.35,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 7.5,
@@ -455,7 +455,7 @@
     },
     "FLOT": {
       "ticker": "FLOT",
-      "price": 70.85,
+      "price": 69.33,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 8.0,
@@ -467,7 +467,7 @@
     },
     "AFKS": {
       "ticker": "AFKS",
-      "price": 6.799,
+      "price": 6.559,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": null,
@@ -479,7 +479,7 @@
     },
     "UGLD": {
       "ticker": "UGLD",
-      "price": 0.532,
+      "price": 0.502,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": null,
@@ -491,7 +491,7 @@
     },
     "RAGR": {
       "ticker": "RAGR",
-      "price": 60.6,
+      "price": 59.52,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": null,
@@ -503,7 +503,7 @@
     },
     "RENI": {
       "ticker": "RENI",
-      "price": 64.74,
+      "price": 64.54,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": null,
