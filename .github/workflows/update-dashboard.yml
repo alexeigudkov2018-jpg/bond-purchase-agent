@@ -177,6 +177,26 @@ jobs:
             echo "warning: data/derived/composite_index.json missing"
           fi
 
+      - name: Market valuation IMOEX (soft-fail)
+        run: |
+          export PYTHONPATH=.
+          # Цены берутся из уже обновлённых CSV. На ежедневном прогоне EPS перечитывается.
+          if [ "${{ github.event_name }}" = "push" ]; then
+            python -m scripts.market_valuation --dashboard || echo "valuation soft-fail — using cached data/derived/market_valuation.json if any"
+          else
+            python -m scripts.market_valuation --dashboard --refresh-eps || python -m scripts.market_valuation --dashboard || echo "valuation soft-fail — using cached data/derived/market_valuation.json if any"
+          fi
+          if [ -f data/derived/market_valuation.json ]; then
+            python - <<'PY'
+          import json
+          from pathlib import Path
+          p = json.loads(Path("data/derived/market_valuation.json").read_text(encoding="utf-8"))
+          print("valuation as_of=", p.get("as_of"), "price=", p.get("price"), "pe=", p.get("pe"))
+          PY
+          else
+            echo "warning: data/derived/market_valuation.json missing"
+          fi
+
       - name: Build dashboard HTML
         run: |
           export PYTHONPATH=.

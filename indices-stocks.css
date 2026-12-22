@@ -166,6 +166,38 @@
   background: rgba(21, 101, 192, 0.1);
 }
 
+#tab-indices .is-val-btn {
+  background: rgba(30, 122, 70, 0.12);
+}
+
+#tab-indices .is-valuation-meta,
+#tab-indices .is-valuation-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 13px;
+}
+
+#tab-indices .is-valuation-svg {
+  width: 100%;
+  height: auto;
+  background: #fff;
+  border: 1px solid var(--rule, #d0c6b0);
+}
+
+#tab-indices .is-val-swatch {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  margin-right: 6px;
+  border-top: 2px solid #1a1a1a;
+  vertical-align: middle;
+}
+
+#tab-indices .is-val-over { border-top-style: dashed; border-top-color: #c0392b; }
+#tab-indices .is-val-fair { border-top-style: dashed; border-top-color: #1f4e79; }
+#tab-indices .is-val-under { border-top-style: dashed; border-top-color: #1e7a46; }
+
 #tab-indices .is-gallery-btn[aria-expanded="true"] {
   background: rgba(21, 101, 192, 0.12);
   border-color: #1565c0;

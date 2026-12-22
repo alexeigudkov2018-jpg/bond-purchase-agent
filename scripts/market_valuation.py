@@ -1283,6 +1283,309 @@ def run_schedule(args: argparse.Namespace) -> None:
         time.sleep(interval)
 
 
+DERIVED_DIR = ROOT / "data" / "derived"
+DASHBOARD_JSON = DERIVED_DIR / "market_valuation.json"
+DASHBOARD_INPUTS = DERIVED_DIR / "market_valuation_inputs.json"
+
+
+def _series_rows(frame: pd.DataFrame, value_col: str) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for rec in frame.itertuples(index=False):
+        value = getattr(rec, value_col)
+        if pd.isna(value):
+            continue
+        rows.append({"date": str(pd.Timestamp(rec.date).date()), value_col: float(value)})
+    return rows
+
+
+def pack_valuation_inputs() -> dict[str, Any]:
+    """Собирает EPS, цены составляющих и веса индекса, чтобы дашборд считался без ручного кэша."""
+    eps: dict[str, list[dict[str, Any]]] = {}
+    if CACHE_DIR.exists():
+        for path in sorted(CACHE_DIR.glob("eps_*.csv")):
+            ticker = path.stem.replace("eps_", "").upper()
+            frame = pd.read_csv(path, parse_dates=["date"])
+            rows = _series_rows(frame, "eps")
+            if rows:
+                eps[ticker] = rows
+    for pref, ordinary in PREF_TO_ORD.items():
+        if pref not in eps and ordinary in eps:
+            eps[pref] = list(eps[ordinary])
+    prices: dict[str, list[dict[str, Any]]] = {}
+    tickers = set(eps) | set(PREF_TO_ORD) | set(SMARTLAB_ALIASES) | set(SMARTLAB_ALIASES.values())
+    weights_path = CACHE_DIR / "weights_IMOEX.csv"
+    weights: list[dict[str, Any]] = []
+    if weights_path.exists():
+        wframe = pd.read_csv(weights_path, parse_dates=["date"])
+        for rec in wframe.itertuples(index=False):
+            ticker = str(rec.ticker).upper()
+            tickers.add(ticker)
+            weights.append(
+                {
+                    "date": str(pd.Timestamp(rec.date).date()),
+                    "ticker": ticker,
+                    "weight": float(rec.weight),
+                }
+            )
+    local_path = ROOT / "data" / "clean" / "prices_daily.csv"
+    local_all = pd.read_csv(local_path, parse_dates=["date"]) if local_path.exists() else pd.DataFrame()
+    if not local_all.empty:
+        local_all["ticker"] = local_all["ticker"].astype(str).str.upper()
+        local_all["close"] = pd.to_numeric(local_all["close"], errors="coerce")
+    for ticker in sorted(tickers):
+        cache_path_px = CACHE_DIR / f"prices_{ticker}.csv"
+        frame = None
+        if cache_path_px.exists():
+            frame = pd.read_csv(cache_path_px, parse_dates=["date"])
+        if not local_all.empty:
+            part = local_all[local_all["ticker"] == ticker][["date", "close"]].dropna()
+            if not part.empty:
+                # Локальный CSV дашборда дописывает свежие закрытия поверх сохранённой истории.
+                frame = part if frame is None or frame.empty else merge_prices(frame, part)
+        if frame is None or frame.empty:
+            continue
+        rows = _series_rows(frame.sort_values("date"), "close")
+        if rows:
+            prices[ticker] = rows
+    payload = {
+        "updated_at": now_msk().strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "eps": eps,
+        "weights": weights,
+        "prices": prices,
+    }
+    if not eps or not weights:
+        if DASHBOARD_INPUTS.exists():
+            warn("новые входы оценки рынка пустые, оставляю сохранённый файл")
+            return json.loads(DASHBOARD_INPUTS.read_text(encoding="utf-8"))
+        raise RuntimeError("нечего паковать: нет EPS или весов IMOEX")
+    DERIVED_DIR.mkdir(parents=True, exist_ok=True)
+    DASHBOARD_INPUTS.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    return payload
+
+
+def load_valuation_inputs() -> dict[str, Any]:
+    if DASHBOARD_INPUTS.exists():
+        return json.loads(DASHBOARD_INPUTS.read_text(encoding="utf-8"))
+    return pack_valuation_inputs()
+
+
+def _eps_frame(rows: list[dict[str, Any]]) -> pd.DataFrame:
+    frame = pd.DataFrame(rows)
+    frame["date"] = pd.to_datetime(frame["date"])
+    frame["eps"] = pd.to_numeric(frame["eps"], errors="coerce")
+    return frame.dropna().sort_values("date")
+
+
+def _close_frame(rows: list[dict[str, Any]]) -> pd.DataFrame:
+    frame = pd.DataFrame(rows)
+    frame["date"] = pd.to_datetime(frame["date"])
+    frame["close"] = pd.to_numeric(frame["close"], errors="coerce")
+    return frame.dropna().sort_values("date")
+
+
+def _resolve_eps_rows(ticker: str, eps_map: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]] | None:
+    key = ticker.upper()
+    if key in eps_map:
+        return eps_map[key]
+    ordinary = PREF_TO_ORD.get(key)
+    if ordinary and ordinary in eps_map:
+        return eps_map[ordinary]
+    alias = SMARTLAB_ALIASES.get(key)
+    if alias and alias in eps_map:
+        return eps_map[alias]
+    return None
+
+
+def recompute_imoex_local(years: int = 5) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """Пересчёт IMOEX по локальным CSV дашборда и сохранённым EPS/весам."""
+    inputs = load_valuation_inputs()
+    prices = load_local_prices("IMOEX", index=True)
+    if prices is None or prices.empty:
+        raise RuntimeError("нет локальных закрытий IMOEX")
+    end = prices["date"].max()
+    start = end - pd.DateOffset(years=years)
+    prices = prices[prices["date"] >= start].copy().reset_index(drop=True)
+    weights = pd.DataFrame(inputs.get("weights") or [])
+    if weights.empty:
+        raise RuntimeError("нет весов IMOEX для оценки рынка")
+    weights["date"] = pd.to_datetime(weights["date"])
+    stock_eps: dict[str, pd.DataFrame] = {}
+    stock_px: dict[str, pd.DataFrame] = {}
+    packed_prices = inputs.get("prices") or {}
+    tickers = set(weights["ticker"].astype(str).str.upper()) | set((inputs.get("eps") or {}))
+    local_path = ROOT / "data" / "clean" / "prices_daily.csv"
+    local_all = pd.read_csv(local_path, parse_dates=["date"]) if local_path.exists() else pd.DataFrame()
+    if not local_all.empty:
+        local_all["ticker"] = local_all["ticker"].astype(str).str.upper()
+        local_all["close"] = pd.to_numeric(local_all["close"], errors="coerce")
+    for ticker in sorted(tickers):
+        eps_rows = _resolve_eps_rows(ticker, inputs.get("eps") or {})
+        if not eps_rows:
+            continue
+        stock_eps[ticker] = _eps_frame(eps_rows)
+        frames: list[pd.DataFrame] = []
+        if ticker in packed_prices:
+            frames.append(_close_frame(packed_prices[ticker]))
+        if not local_all.empty:
+            local_raw = local_all[local_all["ticker"] == ticker][["date", "close"]].dropna()
+            if not local_raw.empty:
+                frames.append(local_raw)
+        if not frames:
+            continue
+        px = frames[0]
+        for extra in frames[1:]:
+            px = merge_prices(px, extra)
+        px = px[px["date"] >= start].copy()
+        if px.empty:
+            continue
+        stock_px[ticker] = adjust_splits(px)
+
+    calendar = prices[["date"]].sort_values("date")
+    aligned: dict[str, pd.DataFrame] = {}
+    for ticker, px in stock_px.items():
+        if ticker not in stock_eps:
+            continue
+        cal = calendar.copy()
+        cal["date"] = as_day(cal["date"])
+        px_sorted = px.sort_values("date").copy()
+        px_sorted["date"] = as_day(px_sorted["date"])
+        merged_px = pd.merge_asof(cal, px_sorted, on="date", direction="backward")
+        merged_eps = align_eps(cal, stock_eps[ticker])
+        aligned[ticker] = pd.DataFrame(
+            {
+                "close": merged_px["close"].to_numpy(),
+                "eps": merged_eps.to_numpy(),
+            }
+        )
+
+    weight_dates = sorted(weights["date"].drop_duplicates())
+    snaps = {day: weights[weights["date"] == day] for day in weight_dates}
+    eps_values: list[float] = []
+    for i, row in prices.iterrows():
+        day = row["date"]
+        eligible = [d for d in weight_dates if d <= day]
+        if not eligible:
+            eps_values.append(math.nan)
+            continue
+        snap = snaps[eligible[-1]]
+        inv = 0.0
+        covered = 0.0
+        for rec in snap.itertuples(index=False):
+            panel = aligned.get(str(rec.ticker).upper())
+            if panel is None:
+                continue
+            price = float(panel.at[i, "close"]) if pd.notna(panel.at[i, "close"]) else math.nan
+            eps = float(panel.at[i, "eps"]) if pd.notna(panel.at[i, "eps"]) else math.nan
+            if not math.isfinite(price) or not math.isfinite(eps) or eps <= 0 or price <= 0:
+                continue
+            pe = price / eps
+            if pe <= PE_MIN or pe > PE_MAX:
+                continue
+            w = float(rec.weight)
+            inv += w / pe
+            covered += w
+        if covered < MIN_INDEX_WEIGHT or inv <= 0:
+            eps_values.append(math.nan)
+            continue
+        eps_values.append(float(row["close"]) / (covered / inv))
+
+    frame = prices.copy()
+    frame["eps"] = eps_values
+    frame["pe"] = frame["close"] / frame["eps"]
+    frame.loc[~frame["eps"].gt(0), "pe"] = math.nan
+    quant = pe_quantiles(frame["pe"])
+    frame["overvalued"] = frame["eps"] * quant["overvalued"]
+    frame["fair"] = frame["eps"] * quant["fair"]
+    frame["undervalued"] = frame["eps"] * quant["undervalued"]
+    meta = {
+        "ticker": "IMOEX",
+        "price_source": "indices_daily",
+        "eps_source": "dashboard_inputs",
+        "quantiles": quant,
+        "updated_at": now_msk().strftime("%Y-%m-%d %H:%M МСК"),
+        "last_date": str(frame["date"].max().date()),
+        "last_price": float(frame["close"].iloc[-1]),
+        "last_eps": None if pd.isna(frame["eps"].iloc[-1]) else float(frame["eps"].iloc[-1]),
+        "last_pe": None if pd.isna(frame["pe"].iloc[-1]) else float(frame["pe"].iloc[-1]),
+    }
+    return frame, meta
+
+
+def frame_to_dashboard_payload(frame: pd.DataFrame, meta: dict[str, Any]) -> dict[str, Any]:
+    view = frame.dropna(subset=["close"]).copy()
+    last = view.dropna(subset=["eps"]).iloc[-1]
+    q = meta["quantiles"]
+
+    def series(col: str) -> list[float | None]:
+        out: list[float | None] = []
+        for value in view[col].tolist():
+            if value is None or (isinstance(value, float) and not math.isfinite(value)) or pd.isna(value):
+                out.append(None)
+            else:
+                out.append(round(float(value), 4))
+        return out
+
+    return {
+        "ticker": "IMOEX",
+        "title": "Оценка рынка — IMOEX",
+        "as_of": str(pd.Timestamp(view["date"].max()).date()),
+        "updated_at": meta.get("updated_at"),
+        "price": round(float(last["close"]), 2),
+        "eps": round(float(last["eps"]), 2),
+        "pe": round(float(last["pe"]), 2),
+        "quantiles": {
+            "undervalued": round(float(q["undervalued"]), 2),
+            "fair": round(float(q["fair"]), 2),
+            "overvalued": round(float(q["overvalued"]), 2),
+        },
+        "bands": {
+            "undervalued": round(float(last["undervalued"]), 2),
+            "fair": round(float(last["fair"]), 2),
+            "overvalued": round(float(last["overvalued"]), 2),
+        },
+        "dates": [str(pd.Timestamp(d).date()) for d in view["date"]],
+        "close": series("close"),
+        "undervalued": series("undervalued"),
+        "fair": series("fair"),
+        "overvalued": series("overvalued"),
+        "note": (
+            "Чёрная линия — закрытие IMOEX. Пунктиры — цена при P/E 25-го, 50-го и 75-го "
+            "процентиля собственной истории индекса. Коридор США 10/15/20 не используется."
+        ),
+    }
+
+
+def write_dashboard_valuation(years: int = 5, refresh_eps: bool = False) -> dict[str, Any]:
+    """Пишет data/derived/market_valuation.json для вкладки дашборда."""
+    if refresh_eps or not DASHBOARD_INPUTS.exists():
+        try:
+            # Полный пересчёт обновляет кэш EPS и весов, затем пакует их для следующих сборок.
+            update_chart(ticker="IMOEX", years=years, html=False)
+        except Exception as exc:  # noqa: BLE001
+            warn(f"полное обновление оценки рынка не удалось ({exc})")
+        cache_ready = CACHE_DIR.exists() and any(CACHE_DIR.glob("eps_*.csv"))
+        if cache_ready or not DASHBOARD_INPUTS.exists():
+            pack_valuation_inputs()
+    elif CACHE_DIR.exists() and any(CACHE_DIR.glob("eps_*.csv")):
+        pack_valuation_inputs()
+    frame, meta = recompute_imoex_local(years=years)
+    payload = frame_to_dashboard_payload(frame, meta)
+    DERIVED_DIR.mkdir(parents=True, exist_ok=True)
+    DASHBOARD_JSON.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    print(
+        f"dashboard valuation {payload['as_of']}: цена {payload['price']}, "
+        f"P/E {payload['pe']}, коридор "
+        f"{payload['quantiles']['undervalued']}/{payload['quantiles']['fair']}/{payload['quantiles']['overvalued']}"
+    )
+    return payload
+
+
+def load_dashboard_valuation() -> dict[str, Any] | None:
+    if not DASHBOARD_JSON.exists():
+        return None
+    return json.loads(DASHBOARD_JSON.read_text(encoding="utf-8"))
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="График оценки рынка по квантилям P/E")
     parser.add_argument("--ticker", default="IMOEX", help="IMOEX или тикер акции, например SBER")
@@ -1295,6 +1598,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--interval-hours", type=float, default=24.0, help="шаг расписания в часах")
     parser.add_argument("--spx", action="store_true", help="американский аналог: S&P 500 и P/E 20/15/10")
     parser.add_argument("--compare", action="store_true", help="S&P 500 рядом с IMOEX")
+    parser.add_argument("--dashboard", action="store_true", help="пересчитать ряд IMOEX для дашборда")
+    parser.add_argument("--refresh-eps", action="store_true", help="вместе с --dashboard заново скачать EPS")
     return parser.parse_args(argv)
 
 
@@ -1305,6 +1610,9 @@ def main(argv: list[str] | None = None) -> int:
         run_schedule(args)
         return 0
     out_dir = Path(args.out_dir) if args.out_dir else None
+    if args.dashboard:
+        write_dashboard_valuation(years=args.years, refresh_eps=args.refresh_eps)
+        return 0
     if args.compare:
         update_comparison(out_dir=out_dir, years=args.years)
         return 0

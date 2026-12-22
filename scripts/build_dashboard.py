@@ -3190,6 +3190,18 @@ def build_indices_stocks_for_dashboard() -> dict:
         write_indices_stocks_json(payload)
     except OSError:
         pass
+    try:
+        from scripts.market_valuation import load_dashboard_valuation, write_dashboard_valuation
+
+        try:
+            valuation = write_dashboard_valuation(refresh_eps=False)
+        except Exception as exc:  # noqa: BLE001
+            print(f"market valuation recompute failed: {exc}")
+            valuation = load_dashboard_valuation()
+        payload["valuation"] = valuation
+    except Exception as exc:  # noqa: BLE001
+        print(f"market valuation unavailable: {exc}")
+        payload["valuation"] = None
     # Drop heavy numeric series from grid cards (SVG already inlined).
     out = dict(payload)
     grid = []
@@ -6456,6 +6468,7 @@ __SVG_LUPA_CSS__
         Сетка 3×3: Close + MA50/MA200 + ROC(37) + P/S. Focus — Dist from SMA(200).
         Внизу — BPI (бычий % по секторам, P&amp;F). Галерея акций по эшелонам + Au/Ag.
         Карточка бумаги: график, сводка, техника, SCTR и фундамент.
+        Оценка рынка — цена IMOEX против собственных квантилей P/E.
       </p>
     </div>
     <div id="isRoot"></div>

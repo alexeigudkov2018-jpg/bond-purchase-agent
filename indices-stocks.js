@@ -734,6 +734,149 @@
     }
   }
 
+  function valuationSvg(v) {
+    const dates = v.dates || [];
+    const close = v.close || [];
+    const n = Math.min(dates.length, close.length);
+    if (n < 2) return '<p class="hint">Недостаточно точек для графика оценки рынка.</p>';
+    const w = 920;
+    const h = 380;
+    const pad = { l: 58, r: 18, t: 18, b: 36 };
+    const keys = ["close", "overvalued", "fair", "undervalued"];
+    let lo = Infinity;
+    let hi = -Infinity;
+    keys.forEach(function (key) {
+      (v[key] || []).forEach(function (val) {
+        if (val == null || Number.isNaN(Number(val))) return;
+        lo = Math.min(lo, Number(val));
+        hi = Math.max(hi, Number(val));
+      });
+    });
+    if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) {
+      return '<p class="hint">Нет шкалы для графика оценки рынка.</p>';
+    }
+    const span = hi - lo;
+    lo -= span * 0.06;
+    hi += span * 0.06;
+    function xAt(i) {
+      return pad.l + (i / (n - 1)) * (w - pad.l - pad.r);
+    }
+    function yAt(val) {
+      return pad.t + ((hi - val) / (hi - lo)) * (h - pad.t - pad.b);
+    }
+    function pathFor(key) {
+      let d = "";
+      let started = false;
+      for (let i = 0; i < n; i++) {
+        const val = (v[key] || [])[i];
+        if (val == null || Number.isNaN(Number(val))) {
+          started = false;
+          continue;
+        }
+        d += (started ? " L " : "M ") + xAt(i).toFixed(1) + " " + yAt(Number(val)).toFixed(1);
+        started = true;
+      }
+      return d;
+    }
+    const ticks = 4;
+    let grid = "";
+    for (let t = 0; t <= ticks; t++) {
+      const val = lo + ((hi - lo) * t) / ticks;
+      const y = yAt(val);
+      grid +=
+        '<line x1="' + pad.l + '" y1="' + y.toFixed(1) + '" x2="' + (w - pad.r) + '" y2="' + y.toFixed(1) +
+        '" stroke="#e4dcc8" stroke-width="1"/>' +
+        '<text x="' + (pad.l - 8) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" font-size="11" fill="#5c5648">' +
+        fmtNum(val, 0) +
+        "</text>";
+    }
+    const xLabels = [0, Math.floor((n - 1) / 2), n - 1]
+      .map(function (i, idx) {
+        const anchor = idx === 0 ? "start" : idx === 2 ? "end" : "middle";
+        return (
+          '<text x="' + xAt(i).toFixed(1) + '" y="' + (h - 12) + '" text-anchor="' + anchor + '" font-size="11" fill="#5c5648">' +
+          escapeHtml(dates[i] || "") +
+          "</text>"
+        );
+      })
+      .join("");
+    return (
+      '<svg class="is-valuation-svg" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="Оценка рынка IMOEX">' +
+      grid +
+      '<path d="' + pathFor("overvalued") + '" fill="none" stroke="#c0392b" stroke-width="1.6" stroke-dasharray="6 4"/>' +
+      '<path d="' + pathFor("fair") + '" fill="none" stroke="#1f4e79" stroke-width="1.6" stroke-dasharray="6 4"/>' +
+      '<path d="' + pathFor("undervalued") + '" fill="none" stroke="#1e7a46" stroke-width="1.6" stroke-dasharray="6 4"/>' +
+      '<path d="' + pathFor("close") + '" fill="none" stroke="#1a1a1a" stroke-width="2"/>' +
+      xLabels +
+      "</svg>"
+    );
+  }
+
+  function renderValuation(data) {
+    const v = data && data.valuation;
+    if (!v || !v.dates || !v.dates.length) {
+      return '<p class="hint">Нет ряда оценки рынка. Пересоберите дашборд.</p>';
+    }
+    const q = v.quantiles || {};
+    const b = v.bands || {};
+    return (
+      '<p class="is-gallery-note">' +
+      escapeHtml(v.note || "") +
+      " Срез: <b>" +
+      escapeHtml(v.as_of || "—") +
+      "</b>.</p>" +
+      '<div class="is-valuation-meta">' +
+      "<span>Цена <b>" + fmtNum(v.price, 2) + "</b></span>" +
+      "<span>P/E <b>" + fmtNum(v.pe, 2) + "</b></span>" +
+      "<span>Недооценка P/E " + fmtNum(q.undervalued, 2) + " · " + fmtNum(b.undervalued, 0) + "</span>" +
+      "<span>Справедливая P/E " + fmtNum(q.fair, 2) + " · " + fmtNum(b.fair, 0) + "</span>" +
+      "<span>Переоценка P/E " + fmtNum(q.overvalued, 2) + " · " + fmtNum(b.overvalued, 0) + "</span>" +
+      "</div>" +
+      '<div class="is-valuation-legend">' +
+      '<span><i class="is-val-swatch is-val-price"></i>факт. цена</span>' +
+      '<span><i class="is-val-swatch is-val-over"></i>переоценка (P/E=' + fmtNum(q.overvalued, 2) + ")</span>" +
+      '<span><i class="is-val-swatch is-val-fair"></i>справедливая (P/E=' + fmtNum(q.fair, 2) + ")</span>" +
+      '<span><i class="is-val-swatch is-val-under"></i>недооценка (P/E=' + fmtNum(q.undervalued, 2) + ")</span>" +
+      "</div>" +
+      valuationSvg(v) +
+      '<p class="hint">Обновлено ' +
+      escapeHtml(v.updated_at || "—") +
+      ". Не является индивидуальной инвестиционной рекомендацией.</p>"
+    );
+  }
+
+  function bindValuation(data) {
+    const openBtn = document.getElementById("isValuationOpen");
+    const panel = document.getElementById("isValuationPanel");
+    const host = document.getElementById("isValuationHost");
+    const closeBtn = document.getElementById("isValuationClose");
+    if (!openBtn || !panel || !host) return;
+
+    function hide() {
+      panel.hidden = true;
+      openBtn.setAttribute("aria-expanded", "false");
+    }
+
+    function show() {
+      panel.hidden = false;
+      openBtn.setAttribute("aria-expanded", "true");
+      host.innerHTML = renderValuation(data);
+      if (window.SvgLupa && typeof window.SvgLupa.scan === "function") {
+        window.SvgLupa.scan(host);
+      }
+      panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    openBtn.addEventListener("click", function () {
+      if (!panel.hidden) {
+        hide();
+        return;
+      }
+      show();
+    });
+    if (closeBtn) closeBtn.addEventListener("click", hide);
+  }
+
   function bindGallery(data) {
     const openBtn = document.getElementById("isGalleryOpen");
     const panel = document.getElementById("isGalleryPanel");
@@ -1211,6 +1354,9 @@
       '<button type="button" class="is-gallery-btn is-map-btn" id="isIndexMapOpen" aria-expanded="false">' +
       "Карта индексов · 52 нед." +
       "</button>" +
+      '<button type="button" class="is-gallery-btn is-val-btn" id="isValuationOpen" aria-expanded="false">' +
+      "Оценка рынка · IMOEX" +
+      "</button>" +
       '<button type="button" class="is-gallery-btn" id="isGalleryOpen" aria-expanded="false">' +
       "Графики акций · " +
       (counts.equity || 58) +
@@ -1232,6 +1378,13 @@
       escapeHtml((data.index_map && data.index_map.as_of) || data.as_of || "—") +
       ".</p>" +
       '<div id="isIndexMapHost"></div>' +
+      "</section>" +
+      '<section class="is-gallery-panel is-valuation-panel" id="isValuationPanel" hidden>' +
+      '<div class="is-gallery-head">' +
+      "<h3>Оценка рынка — IMOEX</h3>" +
+      '<button type="button" class="is-gallery-close" id="isValuationClose">Закрыть</button>' +
+      "</div>" +
+      '<div id="isValuationHost"></div>' +
       "</section>" +
       '<section class="is-gallery-panel" id="isGalleryPanel" hidden>' +
       '<div class="is-gallery-head">' +
@@ -1275,6 +1428,7 @@
     });
     renderSymbolCard("SBER", data);
     bindIndexMap(data);
+    bindValuation(data);
     bindGallery(data);
     // BPI script mounts into #isBpiHost (loaded after this file).
     if (window.BullishPercent && typeof window.BullishPercent.mount === "function") {
