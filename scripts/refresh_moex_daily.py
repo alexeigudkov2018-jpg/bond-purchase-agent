@@ -38,7 +38,16 @@ INDICES = [
     "IMOEX", "RGBI", "RGBITR", "RGBITR10Y", "RUGBITR10Y", "RVI",
     "MOEXOG", "MOEXMM", "MOEXFN", "MOEXCN", "MOEXCH", "MOEXEU", "MOEXTN",
     "MOEX10", "MOEXIT", "MOEXRE", "MOEXTL",
+    "MOEXBC", "MCXSM", "RTSI", "IMOEXCNY", "MCFTR", "RUSFAR",
 ]
+# MOEXTL на ISS больше не торгуется (is_traded=0, ряд оборвался 2026-03-19).
+DISCONTINUED_INDICES = frozenset({"MOEXTL"})
+BREADTH_INDICES = ("MOEXBC", "MCXSM", "RTSI")
+CREDIT_INDICES = ("RUCBHYTR", "RUCBTRNS")
+ROTATION_INDICES = ("MOEXIT", "MOEXRE", "RUSFAR")
+INDEX_BOARDS = (None, "SNDX", "RTSI")
+INDEX_BACKFILL_START = "2021-01-04"
+INDEX_MIN_ROWS = 220
 # refresh пишет close в indices_daily; полный OHLC RGBITR10Y живёт в candles_extra.
 FUTURES = ["GLDRUBF", "SLVRUBF", "PLTRUBF", "PLDRUBF", "USDRUBF", "CNYRUBF", "BR"]
 
@@ -81,16 +90,22 @@ def fetch_history(
     session: requests.Session,
     engine: str,
     market: str,
-    board: str,
+    board: str | None,
     secid: str,
     start_date: str,
     end_date: str,
     retries: int = 3,
 ) -> list[dict]:
-    url = (
-        f"https://iss.moex.com/iss/history/engines/{engine}/markets/{market}"
-        f"/boards/{board}/securities/{secid}.json"
-    )
+    if board:
+        url = (
+            f"https://iss.moex.com/iss/history/engines/{engine}/markets/{market}"
+            f"/boards/{board}/securities/{secid}.json"
+        )
+    else:
+        url = (
+            f"https://iss.moex.com/iss/history/engines/{engine}/markets/{market}"
+            f"/securities/{secid}.json"
+        )
     rows: list[dict] = []
     start = 0
     while True:
@@ -240,13 +255,36 @@ def ticker_last_date(path: Path, ticker: str, tick_field: str = "ticker") -> str
         return ""
     latest = ""
     with path.open(encoding="utf-8", newline="") as handle:
-        for row in csv.DictReader(handle):
-            if (row.get(tick_field) or "") != ticker:
+        reader = csv.DictReader(handle)
+        fields = reader.fieldnames or []
+        tick_col = tick_field if tick_field in fields else next(
+            (c for c in fields if c.lower() in ("ticker", "secid", "symbol", "index")),
+            tick_field,
+        )
+        for row in reader:
+            if (row.get(tick_col) or "") != ticker:
                 continue
             value = (row.get("date") or "").strip()
             if value > latest:
                 latest = value
     return latest
+
+
+def ticker_row_count(path: Path, ticker: str) -> int:
+    if not path.exists():
+        return 0
+    count = 0
+    with path.open(encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        fields = reader.fieldnames or []
+        tick_col = next(
+            (c for c in fields if c.lower() in ("ticker", "secid", "symbol", "index")),
+            "ticker",
+        )
+        for row in reader:
+            if (row.get(tick_col) or "") == ticker:
+                count += 1
+    return count
 
 
 def series_start(path: Path, ticker: str, default_start: str) -> str:
@@ -255,6 +293,56 @@ def series_start(path: Path, ticker: str, default_start: str) -> str:
     if last and last[:10] < default_start:
         return last[:10]
     return default_start
+
+
+def index_start(path: Path, ticker: str, default_start: str) -> str:
+    """Короткий индексный ряд добираем с 2021 года, отставший — с последней даты."""
+    if ticker_row_count(path, ticker) < INDEX_MIN_ROWS:
+        return INDEX_BACKFILL_START
+    return series_start(path, ticker, default_start)
+
+
+def fetch_index_rows(
+    session: requests.Session,
+    ticker: str,
+    start_date: str,
+    end_date: str,
+) -> list[dict]:
+    """История индекса: сначала без борда, затем SNDX и RTSI.
+
+    Часть индексов (RVI, MOEXIT, MOEXRE, RTSI) на борде SNDX пустая,
+    а запрос без борда отдаёт закрытие той же сессии, что и IMOEX.
+    """
+    candidates = [ticker] + TICKER_ALIASES.get(ticker, [])
+    if ticker == "RGBITR10Y":
+        candidates = ["RUGBITR10Y", "RGBITR10Y"]
+    for secid in candidates:
+        for board in INDEX_BOARDS:
+            rows = fetch_history(session, "stock", "index", board, secid, start_date, end_date)
+            if rows:
+                if secid != ticker:
+                    for row in rows:
+                        row["ticker"] = ticker
+                label = board or "index"
+                print(f"iss ok {ticker} via {secid}/{label}: {len(rows)} rows")
+                return rows
+    print(f"iss empty {ticker}")
+    return []
+
+
+def lagging_indices(path: Path, tickers: tuple[str, ...] | list[str], benchmark: str) -> list[str]:
+    """Индексы, чья последняя дата старше закрытия benchmark."""
+    bench = ticker_last_date(path, benchmark)
+    if not bench:
+        return [benchmark]
+    lagging = []
+    for ticker in tickers:
+        if ticker in DISCONTINUED_INDICES or ticker == benchmark:
+            continue
+        last = ticker_last_date(path, ticker)
+        if not last or last < bench:
+            lagging.append(f"{ticker}:{last or 'нет'}")
+    return lagging
 
 
 def lookback_start(paths: list[Path], days: int) -> str:
@@ -367,9 +455,63 @@ def merge_ofz_curve(row: dict | None) -> int:
     return 1
 
 
+def refresh_indices(session: requests.Session, start_date: str, end_date: str) -> list[dict]:
+    """Добирает все живые индексы дашборда до закрытия IMOEX."""
+    indices = CLEAN / "indices_daily.csv"
+    idx_rows: list[dict] = []
+    for ticker in INDICES:
+        if ticker in DISCONTINUED_INDICES:
+            print(f"iss skip {ticker}: ряд снят с торгов")
+            continue
+        stored = "RUGBITR10Y" if ticker == "RGBITR10Y" else ticker
+        idx_start = index_start(indices, stored, start_date)
+        rows = fetch_index_rows(session, ticker, idx_start, end_date)
+        if ticker == "RGBITR10Y":
+            for row in rows:
+                row["ticker"] = "RUGBITR10Y"
+        idx_rows.extend(rows)
+    merge_csv(indices, idx_rows)
+
+    breadth = CLEAN / "breadth_indices_daily.csv"
+    breadth_rows = [row for row in idx_rows if row["ticker"] in BREADTH_INDICES]
+    merge_csv(breadth, breadth_rows)
+
+    credit = CLEAN / "credit_indices_daily.csv"
+    credit_rows: list[dict] = []
+    for ticker in CREDIT_INDICES:
+        credit_start = index_start(credit, ticker, start_date)
+        credit_rows.extend(fetch_index_rows(session, ticker, credit_start, end_date))
+    merge_csv(credit, credit_rows)
+    # Кредитные индексы тоже держим в indices_daily, если ряд там уже есть или появился.
+    merge_csv(indices, credit_rows)
+
+    rotation = CLEAN / "indices_rotation_daily.csv"
+    rotation_rows = [row for row in idx_rows if row["ticker"] in ROTATION_INDICES]
+    merge_csv(rotation, rotation_rows)
+    return idx_rows
+
+
+def index_freshness_errors() -> list[str]:
+    indices = CLEAN / "indices_daily.csv"
+    required = [name for name in INDICES if name not in DISCONTINUED_INDICES and name != "RGBITR10Y"]
+    errors = lagging_indices(indices, required, "IMOEX")
+    bench = ticker_last_date(indices, "IMOEX")
+    for path, names, label in (
+        (CLEAN / "breadth_indices_daily.csv", BREADTH_INDICES, "breadth"),
+        (CLEAN / "credit_indices_daily.csv", CREDIT_INDICES, "credit"),
+        (CLEAN / "indices_rotation_daily.csv", ROTATION_INDICES, "rotation"),
+    ):
+        for name in names:
+            last = ticker_last_date(path, name)
+            if not bench or not last or last < bench:
+                errors.append(f"{label} {name}:{last or 'нет'} < IMOEX {bench or 'нет'}")
+    return errors
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--days", type=int, default=45, help="Max lookback window in days")
+    parser.add_argument("--indices-only", action="store_true", help="Refresh index CSVs only")
     args = parser.parse_args(argv)
 
     prices = CLEAN / "prices_daily.csv"
@@ -381,26 +523,22 @@ def main(argv: list[str] | None = None) -> int:
 
     session = _session()
     eq_rows: list[dict] = []
-    for ticker in EQUITIES:
-        eq_rows.extend(
-            fetch_with_aliases(session, "stock", "shares", "TQBR", ticker, start_date, end_date)
-        )
-    idx_rows: list[dict] = []
-    for ticker in INDICES:
-        idx_rows.extend(
-            fetch_with_aliases(session, "stock", "index", "SNDX", ticker, start_date, end_date)
-        )
     fut_rows: list[dict] = []
-    for ticker in FUTURES:
-        fut_start = series_start(candles, ticker, start_date)
-        fut_rows.extend(
-            fetch_with_aliases(session, "futures", "forts", "RFUD", ticker, fut_start, end_date)
-        )
+    if not args.indices_only:
+        for ticker in EQUITIES:
+            eq_rows.extend(
+                fetch_with_aliases(session, "stock", "shares", "TQBR", ticker, start_date, end_date)
+            )
+        for ticker in FUTURES:
+            fut_start = series_start(candles, ticker, start_date)
+            fut_rows.extend(
+                fetch_with_aliases(session, "futures", "forts", "RFUD", ticker, fut_start, end_date)
+            )
+        merge_csv(prices, eq_rows)
+        # Extra candles hold futures + extras; also keep equity overlays for tickers not in prices.
+        merge_csv(candles, fut_rows + eq_rows)
 
-    merge_csv(prices, eq_rows)
-    # Extra candles hold futures + extras; also keep equity overlays for tickers not in prices.
-    merge_csv(candles, fut_rows + eq_rows)
-    merge_csv(indices, idx_rows)
+    idx_rows = refresh_indices(session, start_date, end_date)
 
     # КБД (zcyc) — иначе KPI «КБД 10Y» застревает на старом ofz_curve_daily.csv.
     zcyc = fetch_zcyc_row(session)
@@ -411,6 +549,11 @@ def main(argv: list[str] | None = None) -> int:
         f"prices_max={_max_date(prices)} candles_max={_max_date(candles)} "
         f"indices_max={_max_date(indices)} curve_max={_max_date(CLEAN / 'ofz_curve_daily.csv')}"
     )
+    stale = index_freshness_errors()
+    if stale:
+        print("index freshness failed: " + "; ".join(stale))
+        return 1
+    print(f"index freshness ok: all live indices at {ticker_last_date(indices, 'IMOEX')}")
     return 0
 
 

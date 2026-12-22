@@ -49,7 +49,9 @@ jobs:
       - name: Refresh MOEX daily candles + КБД (zcyc)
         run: |
           export PYTHONPATH=.
-          # Equities / indices (RVI) / futures (CNYRUBF) + official OFZ curve (КБД 10Y).
+          # Правило: все живые индексы дашборда закрываются той же датой, что IMOEX.
+          # MOEXTL снят с торгов и в ежедневную сверку не входит.
+          # Equities / indices / futures (CNYRUBF) + official OFZ curve (КБД 10Y).
           python -m scripts.refresh_moex_daily --days 45
 
       - name: Fetch Smart-Lab fundamentals (soft-fail cache)
