@@ -27,6 +27,8 @@ class PringDashboardTests(unittest.TestCase):
         self.assertIn("isPringPanel", js)
         self.assertIn("Описание стратегии", pring)
         self.assertIn("pringRefresh", pring)
+        self.assertIn('chart("IMOEX"', pring)
+        self.assertLess(pring.find('chart("IMOEX"'), pring.find('chart("KST"'))
         self.assertIn('data-tab="indices"', html)
         self.assertNotIn('data-tab="pring"', html)
         workflow = (ROOT / ".github" / "workflows" / "update-dashboard.yml").read_text(encoding="utf-8")

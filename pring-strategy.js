@@ -357,6 +357,9 @@
       "</div>" +
       (warn.length ? '<p class="is-pring-warn">' + escapeHtml(warn.slice(0, 6).join(" ")) + "</p>" : "") +
       '<div class="is-pring-charts">' +
+      chart("IMOEX", dates, [
+        { name: "IMOEX", values: slice(model.close), color: "#1a2744", width: 1.8 },
+      ]) +
       chart("KST", dates, [
         { name: "KST", values: slice(model.kst), color: "#1a2744" },
         { name: "Signal", values: slice(model.kstSignal), color: "#b89856", dash: "5 3" },
