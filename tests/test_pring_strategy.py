@@ -8,6 +8,8 @@ import pandas as pd
 
 from scripts.pring_strategy import (
     DEFAULT_BASKET,
+    LOCKED_WEIGHTS,
+    backtest_weights,
     build_indicators,
     kst_frame,
     positions_from_score,
@@ -60,6 +62,20 @@ class PringFormulaTests(unittest.TestCase):
         score = pd.Series([0.5, 0.3, 0.0, -0.31, np.nan])
         pos = positions_from_score(score, 0.30)
         self.assertEqual(list(pos.fillna(9)), [1.0, 0.0, 0.0, -1.0, 9.0])
+
+    def test_locked_weights_are_not_reoptimized(self):
+        self.assertEqual(LOCKED_WEIGHTS, (0.55, 0.20, 0.25))
+        idx = pd.bdate_range("2016-01-01", periods=400)
+        imoex = pd.Series(np.linspace(1800, 2200, len(idx)), index=idx)
+        rate = pd.Series(np.linspace(12, 8, len(idx)), index=idx)
+        basket = {ticker: pd.Series(np.linspace(100, 140, len(idx)), index=idx) for ticker in DEFAULT_BASKET}
+        frame, _warnings = build_indicators(imoex, rate, basket, DEFAULT_BASKET)
+        result = backtest_weights(frame, 0.30)
+        self.assertTrue(result["locked"])
+        self.assertEqual(result["selected"]["w_kst"], 0.55)
+        self.assertEqual(result["selected"]["w_mf"], 0.20)
+        self.assertEqual(result["selected"]["w_diff"], 0.25)
+        self.assertEqual(result["top10"], [])
 
     def test_yandex_splice_has_no_price_jump(self):
         yndx = pd.Series([100.0, 110.0], index=pd.to_datetime(["2024-07-01", "2024-07-02"]))

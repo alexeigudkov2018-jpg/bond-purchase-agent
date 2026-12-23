@@ -1,8 +1,13 @@
-/* Стратегия Мартина Принга: KST + Money Flow + Diffusion на IMOEX */
+/* Стратегия Мартина Принга: KST + Money Flow + Diffusion на IMOEX.
+   Веса 0.55 / 0.20 / 0.25 зафиксированы и на клиенте не подбираются заново. */
 (function () {
   "use strict";
 
+  var LOCKED = { w_kst: 0.55, w_mf: 0.20, w_diff: 0.25 };
+
   function num(v) {
+    // Number(null) === 0, поэтому пустые точки ряда нельзя пропускать через Number().
+    if (v == null || v === "") return null;
     const n = Number(v);
     return Number.isFinite(n) ? n : null;
   }
@@ -68,6 +73,43 @@
     return Math.max(lo, Math.min(hi, v));
   }
 
+  function lastFinite(values) {
+    for (let i = values.length - 1; i >= 0; i--) {
+      if (values[i] != null && Number.isFinite(values[i])) return { i: i, v: values[i] };
+    }
+    return null;
+  }
+
+  function filledCount(values) {
+    let n = 0;
+    (values || []).forEach(function (v) { if (v != null && Number.isFinite(Number(v))) n += 1; });
+    return n;
+  }
+
+  function ffill(values) {
+    const out = values.slice();
+    let last = null;
+    for (let i = 0; i < out.length; i++) {
+      if (out[i] != null) last = out[i];
+      else if (last != null) out[i] = last;
+    }
+    return out;
+  }
+
+  function kstOf(close, rocLens, smaLens, signalN) {
+    let kst = new Array(close.length).fill(0);
+    let ready = new Array(close.length).fill(true);
+    rocLens.forEach(function (rocN, idx) {
+      const part = sma(roc(close, rocN), smaLens[idx]);
+      for (let i = 0; i < close.length; i++) {
+        if (part[i] == null) ready[i] = false;
+        else kst[i] += part[i] * (idx + 1);
+      }
+    });
+    for (let i = 0; i < kst.length; i++) if (!ready[i]) kst[i] = null;
+    return { kst: kst, signal: sma(kst, signalN) };
+  }
+
   function compute(inputs, params) {
     const dates = inputs.dates || [];
     const close = (inputs.imoex || []).map(num);
@@ -78,19 +120,9 @@
       warnings.push("Прокси-ставка «" + rateName + "» короче 60 точек — пересчёт невозможен.");
       return { warnings: warnings };
     }
-    const kstRoc = params.kstRoc;
-    const kstSma = params.kstSma;
-    let kst = new Array(close.length).fill(0);
-    let kstReady = new Array(close.length).fill(true);
-    kstRoc.forEach(function (rocN, idx) {
-      const part = sma(roc(close, rocN), kstSma[idx]);
-      for (let i = 0; i < close.length; i++) {
-        if (part[i] == null) kstReady[i] = false;
-        else kst[i] += part[i] * (idx + 1);
-      }
-    });
-    for (let i = 0; i < kst.length; i++) if (!kstReady[i]) kst[i] = null;
-    const kstSignal = sma(kst, params.kstSignal);
+    const kstPack = kstOf(close, params.kstRoc, params.kstSma, params.kstSignal);
+    const kst = kstPack.kst;
+    const kstSignal = kstPack.signal;
 
     const mf = close.map(function (px, i) {
       return px != null && rate[i] ? px / rate[i] : null;
@@ -101,7 +133,7 @@
     const tickers = params.tickers;
     const flags = [];
     tickers.forEach(function (ticker) {
-      const raw = ((inputs.basket || {})[ticker] || []).map(num);
+      const raw = ffill(((inputs.basket || {})[ticker] || []).map(num));
       if (raw.filter(function (v) { return v != null; }).length < params.diffSma + 5) {
         warnings.push(ticker + ": мало цен для SMA(" + params.diffSma + ")");
         return;
@@ -151,60 +183,80 @@
     };
   }
 
-  function weightGrid() {
-    const out = [];
-    for (let k = 30; k <= 60; k += 5) {
-      for (let m = 15; m <= 40; m += 5) {
-        const d = 100 - k - m;
-        if (d >= 10 && d <= 40) out.push([k / 100, m / 100, d / 100]);
-      }
-    }
-    return out;
+  function lockedWeights(pack) {
+    const src = (pack && pack.weights) || LOCKED;
+    const w = {
+      w_kst: num(src.w_kst),
+      w_mf: num(src.w_mf),
+      w_diff: num(src.w_diff),
+    };
+    if (w.w_kst == null || w.w_mf == null || w.w_diff == null) return LOCKED;
+    return w;
   }
 
   function metrics(close, position, dates) {
-    const rets = [];
-    const pos = [];
-    for (let i = 1; i < close.length; i++) {
-      const held = position[i - 1];
-      const prev = close[i - 1];
-      if (held == null || prev == null || close[i] == null) continue;
-      const year = dates[i].slice(0, 4);
-      rets.push({ year: year, ret: held * (close[i] / prev - 1), pos: held });
-    }
-    function pack(rows) {
-      if (!rows.length) return { cagr: null, sharpe: null, maxdd: null, win_rate: null, trades: 0 };
+    // Повтор расчёта scripts/pring_strategy.py::_metrics.
+    // Сигнал закрытия исполняется на следующей сессии. Equity считается только
+    // по валидным дням, а границы сделок идут по полному held с нулём на первом NaN —
+    // так же, как held.fillna(0) в Python. Иначе Win Rate расходится с сохранённым бэктестом.
+    function pack(fromDate, toDate) {
+      const px = [];
+      const sig = [];
+      for (let i = 0; i < close.length; i++) {
+        if (dates[i] < fromDate || dates[i] > toDate) continue;
+        if (position[i] == null || close[i] == null) continue;
+        px.push(close[i]);
+        sig.push(position[i]);
+      }
+      const held = [null];
+      const ret = [null];
+      for (let i = 1; i < px.length; i++) {
+        held.push(sig[i - 1]);
+        ret.push(px[i - 1] ? px[i] / px[i - 1] - 1 : null);
+      }
+      const strat = [];
+      for (let i = 0; i < px.length; i++) {
+        if (held[i] != null && ret[i] != null) strat.push(held[i] * ret[i]);
+      }
+      if (!strat.length) return { cagr: null, sharpe: null, maxdd: null, win_rate: null, trades: 0, days: 0 };
       let equity = 1;
       let peak = 1;
       let maxdd = 0;
       let sum = 0;
       let sum2 = 0;
-      rows.forEach(function (row) {
-        equity *= 1 + row.ret;
+      const eq = [];
+      strat.forEach(function (value) {
+        equity *= 1 + value;
+        eq.push(equity);
         peak = Math.max(peak, equity);
         maxdd = Math.min(maxdd, equity / peak - 1);
-        sum += row.ret;
-        sum2 += row.ret * row.ret;
+        sum += value;
+        sum2 += value * value;
       });
-      const mean = sum / rows.length;
-      const variance = Math.max(0, sum2 / rows.length - mean * mean);
+      const mean = sum / strat.length;
+      const variance = Math.max(0, sum2 / strat.length - mean * mean);
       const sharpe = variance > 0 ? (mean / Math.sqrt(variance)) * Math.sqrt(252) : 0;
-      const years = rows.length / 252;
+      const years = Math.max(strat.length / 252, 1e-9);
       const cagr = equity > 0 ? Math.pow(equity, 1 / years) - 1 : -1;
-      let trades = [];
+      const posVals = held.map(function (value) { return value == null ? 0 : value; });
+      const trades = [];
       let prev = 0;
-      let startEq = 1;
-      let eq = 1;
-      rows.forEach(function (row) {
-        const before = eq;
-        eq *= 1 + row.ret;
-        if (row.pos !== prev) {
-          if (prev !== 0) trades.push(before / startEq - 1);
-          if (row.pos !== 0) startEq = before;
-          prev = row.pos;
+      let startI = null;
+      for (let i = 0; i < posVals.length; i++) {
+        const pos = posVals[i];
+        if (pos !== prev) {
+          if (prev !== 0 && startI != null) {
+            const startEq = startI > 0 ? eq[startI - 1] : 1;
+            trades.push(eq[i - 1] / startEq - 1);
+          }
+          startI = pos !== 0 ? i : null;
+          prev = pos;
         }
-      });
-      if (prev !== 0) trades.push(eq / startEq - 1);
+      }
+      if (prev !== 0 && startI != null) {
+        const startEq = startI > 0 ? eq[startI - 1] : 1;
+        trades.push(eq[eq.length - 1] / startEq - 1);
+      }
       const wins = trades.filter(function (x) { return x > 0; }).length;
       return {
         cagr: cagr,
@@ -212,47 +264,23 @@
         maxdd: maxdd,
         win_rate: trades.length ? wins / trades.length : null,
         trades: trades.length,
+        days: strat.length,
       };
     }
-    const ins = rets.filter(function (row) { return row.year <= "2020"; });
-    const oos = rets.filter(function (row) { return row.year >= "2021"; });
-    return { in_sample: pack(ins), out_of_sample: pack(oos) };
+    return {
+      in_sample: pack("2015-01-01", "2020-12-31"),
+      out_of_sample: pack("2021-01-01", "2026-12-31"),
+    };
   }
 
-  function fit(model, threshold) {
-    const grid = weightGrid();
-    let best = null;
-    const ranked = [];
-    grid.forEach(function (weights) {
-      const position = model.kstSig.map(function (k, i) {
-        if (k == null || model.mfSig[i] == null || model.diffSig[i] == null) return null;
-        const score = weights[0] * k + weights[1] * model.mfSig[i] + weights[2] * model.diffSig[i];
+  function positions(model, weights, threshold) {
+    return model.kstSig.map(function (k, i) {
+      if (k == null || model.mfSig[i] == null || model.diffSig[i] == null) return null;
+      const score = weights.w_kst * k + weights.w_mf * model.mfSig[i] + weights.w_diff * model.diffSig[i];
         if (score > threshold) return 1;
         if (score < -threshold) return -1;
-        return 0;
-      });
-      const met = metrics(model.close, position, model.dates);
-      const row = { w_kst: weights[0], w_mf: weights[1], w_diff: weights[2], in_sample: met.in_sample, out_of_sample: met.out_of_sample };
-      ranked.push(row);
-      const sharpe = met.in_sample.sharpe == null ? -999 : met.in_sample.sharpe;
-      const maxdd = met.in_sample.maxdd == null ? -999 : met.in_sample.maxdd;
-      const eligible = maxdd >= -0.25 ? 1 : 0;
-      const key = [eligible, sharpe, met.in_sample.cagr || -999, maxdd];
-      if (!best || key[0] > best.key[0] || (key[0] === best.key[0] && (key[1] > best.key[1] || (key[1] === best.key[1] && key[2] > best.key[2])))) {
-        best = { key: key, row: row };
-      }
+      return 0;
     });
-    ranked.sort(function (a, b) {
-      const ae = (a.in_sample.maxdd || -1) >= -0.25 ? 1 : 0;
-      const be = (b.in_sample.maxdd || -1) >= -0.25 ? 1 : 0;
-      if (be !== ae) return be - ae;
-      return (b.in_sample.sharpe || -999) - (a.in_sample.sharpe || -999);
-    });
-    return {
-      selected: best.row,
-      top10: ranked.slice(0, 10),
-      constraint_met: (best.row.in_sample.maxdd || -1) >= -0.25,
-    };
   }
 
   function latest(model, weights, threshold) {
@@ -286,7 +314,8 @@
     return d;
   }
 
-  function chart(title, dates, series) {
+  function chart(title, dates, series, opts) {
+    opts = opts || {};
     const w = 920;
     const h = 220;
     const pad = { l: 46, r: 12, t: 22, b: 22 };
@@ -294,6 +323,7 @@
     series.forEach(function (s) {
       s.values.forEach(function (v) { if (v != null) vals.push(v); });
     });
+    (opts.hlines || []).forEach(function (line) { vals.push(line.value); });
     if (!vals.length) return "<p class=\"hint\">" + escapeHtml(title) + ": нет точек.</p>";
     let lo = Math.min.apply(null, vals);
     let hi = Math.max.apply(null, vals);
@@ -304,7 +334,12 @@
     const lines = series.map(function (s) {
       return '<path d="' + path(dates, s.values, pad.l, pad.t, w - pad.r, h - pad.b, lo, hi) + '" fill="none" stroke="' + s.color + '" stroke-width="' + (s.width || 1.6) + '" stroke-dasharray="' + (s.dash || "") + '"/>';
     }).join("");
-    const yTicks = [hi, (hi + lo) / 2, lo].map(function (v, i) {
+    const guides = (opts.hlines || []).map(function (line) {
+      const y = pad.t + ((hi - line.value) / (hi - lo)) * (h - pad.t - pad.b);
+      return '<line x1="' + pad.l + '" x2="' + (w - pad.r) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) +
+        '" stroke="' + (line.color || "#8a8170") + '" stroke-dasharray="' + (line.dash || "4 3") + '" stroke-width="1"/>';
+    }).join("");
+    const yTicks = [hi, (hi + lo) / 2, lo].map(function (v) {
       const y = pad.t + ((hi - v) / (hi - lo)) * (h - pad.t - pad.b);
       return '<text x="4" y="' + (y + 3) + '" class="is-symbol-axis">' + v.toFixed(1) + "</text>";
     }).join("");
@@ -314,7 +349,7 @@
     return (
       '<div><div class="hint"><b>' + escapeHtml(title) + "</b> · " + legend + "</div>" +
       '<svg class="is-pring-svg" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="' + escapeHtml(title) + '">' +
-      yTicks + lines +
+      yTicks + guides + lines +
       '<text x="' + pad.l + '" y="' + (h - 6) + '" class="is-symbol-axis">' + escapeHtml(dates[0] || "") + "</text>" +
       '<text x="' + (w - pad.r - 72) + '" y="' + (h - 6) + '" class="is-symbol-axis">' + escapeHtml(dates[dates.length - 1] || "") + "</text>" +
       "</svg></div>"
@@ -322,26 +357,439 @@
   }
 
   function metricRows(label, m) {
+    if (!m) {
+      return "<tr><td>" + escapeHtml(label) + "</td><td colspan=\"5\">метрики не найдены</td></tr>";
+    }
     return (
-      "<tr><td>" + escapeHtml(label) + "</td><td>" + pct(m.cagr) + "</td><td>" + fmt(m.sharpe, 2) +
+      "<tr><td>" + escapeHtml(label) + "</td><td>" + pct(m.cagr) + "</td><td>" + fmt(m.sharpe, 3) +
       "</td><td>" + pct(m.maxdd) + "</td><td>" + pct(m.win_rate) + "</td><td>" + (m.trades == null ? "—" : m.trades) + "</td></tr>"
     );
   }
 
-  function render(pack, model, fitResult, state) {
-    const now = latest(model, fitResult.selected, state.threshold);
+  function seriesOr(inputs, key) {
+    return (((inputs.extras || {})[key]) || []).map(num);
+  }
+
+  function pickSeries(candidates) {
+    for (let i = 0; i < candidates.length; i++) {
+      if (filledCount(candidates[i].values) >= 60) return candidates[i];
+    }
+    return candidates[candidates.length - 1];
+  }
+
+  function localMax(values, i, lookback) {
+    if (values[i] == null) return false;
+    const start = Math.max(0, i - lookback + 1);
+    for (let j = start; j < i; j++) {
+      if (values[j] != null && values[j] > values[i]) return false;
+    }
+    return true;
+  }
+
+  function confidenceModel(inputs, model, extra) {
+    const notes = [];
+    const risk = pickSeries([
+      { id: extra.crRisk, values: extra.crRisk === "IMOEX" ? model.close : seriesOr(inputs, extra.crRisk.toLowerCase()) },
+      { id: "IMOEX", values: model.close },
+    ]);
+    if (risk.id !== extra.crRisk) notes.push("Рискованный ряд " + extra.crRisk + " недоступен, взят " + risk.id + ".");
+    const yieldInv = seriesOr(inputs, "ofz10y").map(function (v) { return v ? 1 / v : null; });
+    const safe = pickSeries([
+      { id: extra.crSafe, values: extra.crSafe === "YIELD" ? yieldInv : seriesOr(inputs, extra.crSafe.toLowerCase()) },
+      { id: "RGBI", values: seriesOr(inputs, "rgbi") },
+      { id: "RGBITR", values: seriesOr(inputs, "rgbitr") },
+      { id: "YIELD", values: yieldInv },
+    ]);
+    if (filledCount(safe.values) < 60) notes.push("RGBI и запасные ряды ОФЗ недоступны.");
+    else if (safe.id !== extra.crSafe) notes.push("Безопасный ряд " + extra.crSafe + " недоступен, взят " + safe.id + ".");
+    const ratio = risk.values.map(function (px, i) {
+      return px != null && safe.values[i] ? px / safe.values[i] : null;
+    });
+    const ratioRoc = roc(ratio, extra.crRoc);
+    const ratioSma = sma(ratio, extra.crSma);
+    const signal = ratio.map(function (v, i) {
+      if (v == null || ratioSma[i] == null || ratioRoc[i] == null) return null;
+      return v > ratioSma[i] && ratioRoc[i] > 0 ? 1 : -1;
+    });
+    const last = lastFinite(ratio);
+    let divergence = "";
+    if (last) {
+      const i = last.i;
+      if (localMax(model.close, i, extra.crLook) && !localMax(ratio, i, extra.crLook)) {
+        divergence = "Дивергенция: IMOEX обновил локальный максимум за " + extra.crLook +
+          " сессий, а Confidence Ratio этот максимум не подтвердил.";
+      }
+    }
+    const lastSig = lastFinite(signal);
+    return {
+      ratio: ratio,
+      roc: ratioRoc,
+      sma: ratioSma,
+      signal: signal,
+      notes: notes,
+      divergence: divergence,
+      risk: risk.id,
+      safe: safe.id,
+      regime: lastSig && lastSig.v > 0 ? "Risk-On" : "Risk-Off",
+    };
+  }
+
+  function bottomFisherModel(inputs, model, extra) {
+    const notes = [];
+    const spring = new Array(model.close.length).fill(0);
+    const winter = new Array(model.close.length).fill(0);
+    const total = new Array(model.close.length).fill(0);
+    extra.tickers.forEach(function (ticker) {
+      const raw = ((inputs.basket || {})[ticker] || []).map(num);
+      if (filledCount(raw) < 60) {
+        notes.push(ticker + ": мало цен для Bottom Fisher");
+        return;
+      }
+      const pack = kstOf(raw, extra.bfRoc, extra.bfSma, extra.bfSignal);
+      for (let i = 1; i < raw.length; i++) {
+        if (pack.kst[i] == null || pack.signal[i] == null || pack.kst[i - 1] == null) continue;
+        total[i] += 1;
+        if (pack.kst[i] > pack.signal[i] && pack.kst[i] > pack.kst[i - 1]) spring[i] += 1;
+        if (pack.kst[i] < pack.signal[i] && pack.kst[i] < pack.kst[i - 1]) winter[i] += 1;
+      }
+    });
+    const raw = total.map(function (n, i) {
+      return n ? ((winter[i] - spring[i]) / n) * 100 : null;
+    });
+    // Шкала инвертируется: много «зимних» бумаг даёт отрицательное значение.
+    const fisher = raw.map(function (v) { return v == null ? null : -v; });
+    const fisherSma = sma(fisher, extra.bfSmooth);
+    const last = lastFinite(fisher);
+    let buy = "нет сигнала покупки";
+    if (last && last.i > 0 && fisher[last.i - 1] != null) {
+      const turnedUp = fisher[last.i] < extra.bfBuy && fisher[last.i] > fisher[last.i - 1];
+      const crossUp = fisherSma[last.i] != null && fisherSma[last.i - 1] != null &&
+        fisher[last.i - 1] < fisherSma[last.i - 1] && fisher[last.i] >= fisherSma[last.i];
+      if (turnedUp || (fisher[last.i] < extra.bfBuy && crossUp) || crossUp && fisher[last.i] < extra.bfBuy) {
+        buy = "сигнал покупки Bottom Fisher";
+      } else if (crossUp) {
+        buy = "пересечение SMA снизу вверх";
+      }
+    }
+    return { fisher: fisher, sma: fisherSma, notes: notes, buy: buy, last: last ? last.v : null };
+  }
+
+  function weeklyLast(dates, values) {
+    const outD = [];
+    const outV = [];
+    let prevWeek = "";
+    for (let i = 0; i < dates.length; i++) {
+      if (values[i] == null) continue;
+      const dt = new Date(dates[i] + "T00:00:00Z");
+      const week = dt.getUTCFullYear() + "-" + String(Math.ceil((((dt - Date.UTC(dt.getUTCFullYear(), 0, 1)) / 86400000) + 1) / 7));
+      if (week !== prevWeek) {
+        outD.push(dates[i]);
+        outV.push(values[i]);
+        prevWeek = week;
+      } else {
+        outD[outD.length - 1] = dates[i];
+        outV[outV.length - 1] = values[i];
+      }
+    }
+    return { dates: outD, values: outV };
+  }
+
+  function swingPoints(values, kind) {
+    const pts = [];
+    for (let i = 2; i < values.length - 2; i++) {
+      if (values[i] == null) continue;
+      const win = [values[i - 2], values[i - 1], values[i], values[i + 1], values[i + 2]];
+      if (win.some(function (v) { return v == null; })) continue;
+      if (kind === "low" && values[i] <= Math.min.apply(null, win)) pts.push({ i: i, v: values[i] });
+      if (kind === "high" && values[i] >= Math.max.apply(null, win)) pts.push({ i: i, v: values[i] });
+    }
+    return pts;
+  }
+
+  function doublePattern(yields) {
+    const lows = swingPoints(yields, "low");
+    const highs = swingPoints(yields, "high");
+    if (lows.length >= 2) {
+      const a = lows[lows.length - 2];
+      const b = lows[lows.length - 1];
+      const mid = Math.max(a.v, b.v);
+      if (mid && Math.abs(a.v - b.v) / mid <= 0.05) {
+        let neck = null;
+        for (let i = a.i; i <= b.i; i++) if (yields[i] != null) neck = neck == null ? yields[i] : Math.max(neck, yields[i]);
+        const last = lastFinite(yields);
+        if (neck != null && last && last.i > b.i && last.v > neck) return "двойное дно доходности, шея пробита вверх";
+        return "двойное дно доходности, шея ещё не пробита";
+      }
+    }
+    if (highs.length >= 2) {
+      const a = highs[highs.length - 2];
+      const b = highs[highs.length - 1];
+      const mid = Math.max(a.v, b.v);
+      if (mid && Math.abs(a.v - b.v) / mid <= 0.05) {
+        let neck = null;
+        for (let i = a.i; i <= b.i; i++) if (yields[i] != null) neck = neck == null ? yields[i] : Math.min(neck, yields[i]);
+        const last = lastFinite(yields);
+        if (neck != null && last && last.i > b.i && last.v < neck) return "двойная вершина доходности, шея пробита вниз";
+        return "двойная вершина доходности, шея ещё не пробита";
+      }
+    }
+    return "двойное дно/вершина не выделены";
+  }
+
+  function yieldModel(inputs, model, extra) {
+    const notes = [];
+    let yields = seriesOr(inputs, "ofz10y");
+    let source = "ОФЗ 10Y";
+    if (filledCount(yields) < 60) {
+      const rgbi = seriesOr(inputs, "rgbi");
+      if (filledCount(rgbi) >= 60) {
+        yields = rgbi.map(function (v) { return v ? 10000 / v : null; });
+        source = "инверсия RGBI";
+        notes.push("Доходности 10Y нет, взят инвертированный RGBI.");
+      } else {
+        notes.push("Нет доходности ОФЗ 10Y и нет RGBI.");
+      }
+    }
+    let mom;
+    let chartYield = yields;
+    let chartDates = model.dates;
+    if (extra.ymWeekly) {
+      const week = weeklyLast(model.dates, yields);
+      const weekRoc = roc(week.values, extra.ymRocW);
+      mom = model.dates.map(function () { return null; });
+      let w = 0;
+      for (let i = 0; i < model.dates.length; i++) {
+        while (w < week.dates.length && week.dates[w] < model.dates[i]) w += 1;
+        if (w < week.dates.length && week.dates[w] === model.dates[i]) mom[i] = weekRoc[w];
+        else if (w > 0) mom[i] = weekRoc[w - 1];
+      }
+    } else {
+      mom = roc(yields, extra.ymRocD);
+    }
+    let signal = 0;
+    let label = "нейтрально";
+    const last = lastFinite(mom);
+    if (last && last.i > 0 && mom[last.i - 1] != null) {
+      if (mom[last.i - 1] >= extra.ymHi && mom[last.i] < mom[last.i - 1]) {
+        signal = 1;
+        label = "разворот ROC из зоны +" + extra.ymHi + " вниз · благоприятно для акций";
+      } else if (mom[last.i - 1] <= extra.ymLo && mom[last.i] > mom[last.i - 1]) {
+        signal = -1;
+        label = "разворот ROC из зоны " + extra.ymLo + " вверх · неблагоприятно для акций";
+      }
+    }
+    return {
+      yields: chartYield,
+      dates: chartDates,
+      mom: mom,
+      notes: notes,
+      source: source,
+      signal: signal,
+      label: label,
+      pattern: doublePattern(yields),
+    };
+  }
+
+  function inflationModel(inputs, model, extra) {
+    const notes = [];
+    const commodity = pickSeries([
+      { id: extra.infNum, values: extra.infNum === "BRENT" ? seriesOr(inputs, "brent") : seriesOr(inputs, extra.infNum.toLowerCase()) },
+      { id: "MOEXOG", values: seriesOr(inputs, "moexog") },
+      { id: "BRENT", values: seriesOr(inputs, "brent").map(function (v) { return v && v > 0 ? v : null; }) },
+    ]);
+    if (filledCount(commodity.values) < 60) notes.push("Сырьевой ряд недоступен.");
+    else if (commodity.id !== extra.infNum) notes.push("Сырьевой ряд " + extra.infNum + " недоступен, взят " + commodity.id + ".");
+    const denom = pickSeries([
+      { id: extra.infDen, values: extra.infDen === "IMOEX" ? model.close : seriesOr(inputs, extra.infDen.toLowerCase()) },
+      { id: "RGBI", values: seriesOr(inputs, "rgbi") },
+      { id: "IMOEX", values: model.close },
+    ]);
+    if (filledCount(denom.values) < 60) notes.push("Знаменатель ОФЗ/IMOEX недоступен.");
+    else if (denom.id !== extra.infDen) notes.push("Знаменатель " + extra.infDen + " недоступен, взят " + denom.id + ".");
+    const ratio = commodity.values.map(function (px, i) {
+      return px != null && denom.values[i] ? px / denom.values[i] : null;
+    });
+    const kst = kstOf(ratio, extra.kstRoc, extra.kstSma, extra.kstSignal);
+    const lastR = lastFinite(ratio);
+    let turningUp = false;
+    if (lastR && lastR.i > 0 && ratio[lastR.i - 1] != null) turningUp = ratio[lastR.i] > ratio[lastR.i - 1];
+    const lastK = lastFinite(kst.kst);
+    const signal = turningUp && lastK && lastK.v > 0 ? 1 : -1;
+    return {
+      ratio: ratio,
+      kst: kst.kst,
+      signalKst: kst.signal,
+      notes: notes,
+      num: commodity.id,
+      den: denom.id,
+      signal: signal,
+      label: signal > 0
+        ? "Ratio разворачивается вверх и KST Ratio > 0 · инфляционные ожидания растут"
+        : "инфляционный импульс не подтверждён",
+    };
+  }
+
+  function extraDefaults(state) {
+    return {
+      crRisk: state.crRisk || "IMOEX",
+      crSafe: state.crSafe || "RGBI",
+      crRoc: state.crRoc || 10,
+      crSma: state.crSma || 50,
+      crLook: state.crLook || 20,
+      bfRoc: state.bfRoc || [10, 15, 20, 30],
+      bfSma: state.bfSma || [10, 10, 10, 15],
+      bfSignal: state.bfSignal || 9,
+      bfSmooth: state.bfSmooth || 10,
+      bfBuy: state.bfBuy == null ? -20 : state.bfBuy,
+      bfSell: state.bfSell == null ? 20 : state.bfSell,
+      ymRocW: state.ymRocW || 52,
+      ymRocD: state.ymRocD || 252,
+      ymWeekly: state.ymWeekly !== false,
+      ymHi: state.ymHi == null ? 40 : state.ymHi,
+      ymLo: state.ymLo == null ? -40 : state.ymLo,
+      infNum: state.infNum || "MOEXOG",
+      infDen: state.infDen || "RGBI",
+      infRoc: state.infRoc || [10, 15, 20, 30],
+      infSma: state.infSma || [10, 10, 10, 15],
+      infSignal: state.infSignal || 9,
+      tickers: state.tickers,
+      kstRoc: state.infRoc || state.kstRoc,
+      kstSma: state.infSma || state.kstSma,
+      kstSignal: state.infSignal || state.kstSignal,
+    };
+  }
+
+  function descriptionBlock(pack, weights, metricsPack, state, metricsDate) {
+    const ins = metricsPack && metricsPack.in_sample;
+    const oos = metricsPack && metricsPack.out_of_sample;
+    return (
+      '<details class="is-pring-fold" id="pringDescFold">' +
+      "<summary>Описание стратегии и метрики</summary>" +
+      "<h4>Описание стратегии</h4>" +
+      "<p><b>Название:</b> Стратегия Мартина Принга (Martin Pring Strategy)</p>" +
+      "<p><b>Рынок:</b> РФ (IMOEX + корзина акций Мосбиржи)</p>" +
+      "<p><b>Тип:</b> Моментум + межрыночный режим + широта рынка</p>" +
+      "<p><b>Логика:</b> единый балл Score = w_kst×KST_sig + w_mf×MF_sig + w_diff×Diff_sig, где каждый сигнал нормирован в [−1; +1].</p>" +
+      "<p><b>Индикаторы:</b></p><ul>" +
+      "<li>KST (ROC 10/15/20/30, SMA 10/10/10/15, Signal 9)</li>" +
+      "<li>Pring Money Flow (IMOEX / RUONIA, ROC 9, SMA 6)</li>" +
+      "<li>Diffusion (доля акций корзины выше SMA 40, сглаживание 10)</li>" +
+      "</ul>" +
+      "<p><b>Правило:</b> LONG при Score &gt; +порог, SHORT при Score &lt; −порог, иначе NEUTRAL. Порог редактируется в панели, по умолчанию 0.3. Сейчас " +
+      fmt(state.threshold, 2) + ".</p>" +
+      "<p><b>Прокси-ставка:</b> RUONIA.</p>" +
+      "<p><b>Риски:</b> структурный слом рынка РФ после 2022; шум Diffusion на малой корзине; веса — результат ранее проведённого бэктеста, не гарантия доходности.</p>" +
+      "<h4>Веса</h4>" +
+      '<table class="is-pring-table"><thead><tr><th>Индикатор</th><th>Вес</th><th>Роль</th></tr></thead><tbody>' +
+      "<tr><td>KST</td><td>" + fmt(weights.w_kst, 2) + "</td><td>Основной сигнал моментума</td></tr>" +
+      "<tr><td>Money Flow</td><td>" + fmt(weights.w_mf, 2) + "</td><td>Фильтр режима</td></tr>" +
+      "<tr><td>Diffusion</td><td>" + fmt(weights.w_diff, 2) + "</td><td>Подтверждение широты</td></tr>" +
+      "</tbody></table>" +
+      "<h4>Метрики бэктеста</h4>" +
+      '<table class="is-pring-table" id="pringMetricsTable"><thead><tr><th>Период</th><th>CAGR</th><th>Sharpe</th><th>MaxDD</th><th>Win Rate</th><th>Сделок</th></tr></thead><tbody>' +
+      metricRows("In-sample (2015–2020)", ins) +
+      metricRows("Out-of-sample (2021–2026)", oos) +
+      "</tbody></table>" +
+      '<p class="hint" id="pringMetricsDate">Последний расчёт: ' + escapeHtml(metricsDate || pack.metrics_as_of || pack.updated_at || "—") + "</p>" +
+      '<button type="button" id="pringRecalcMetrics">Пересчитать метрики</button>' +
+      '<span class="is-pring-spin" id="pringMetricsSpin" hidden>Считаю метрики…</span>' +
+      "</details>"
+    );
+  }
+
+  function extraPanels(dates, slice, cr, bf, ym, inf, extra) {
+    return (
+      '<details class="is-pring-fold" id="pringCrFold"><summary>Confidence Ratio</summary>' +
+      '<div class="is-pring-controls">' +
+      '<label>Риск<input id="pringCrRisk" type="text" value="' + escapeHtml(extra.crRisk) + '"></label>' +
+      '<label>Защита<input id="pringCrSafe" type="text" value="' + escapeHtml(extra.crSafe) + '"></label>' +
+      '<label>ROC<input id="pringCrRoc" type="number" min="2" value="' + extra.crRoc + '"></label>' +
+      '<label>SMA<input id="pringCrSma" type="number" min="2" value="' + extra.crSma + '"></label>' +
+      '<label>Окно максимума<input id="pringCrLook" type="number" min="5" value="' + extra.crLook + '"></label>' +
+      '<button type="button" class="pringExtraRefresh">Обновить</button></div>' +
+      "<p class=\"hint\">" + escapeHtml(cr.risk + " / " + cr.safe + " · " + cr.regime) + "</p>" +
+      (cr.notes.length ? '<p class="is-pring-warn">' + escapeHtml(cr.notes.join(" ")) + "</p>" : "") +
+      (cr.divergence ? '<p class="is-pring-warn">' + escapeHtml(cr.divergence) + "</p>" : "") +
+      chart("Confidence Ratio", dates, [
+        { name: "Ratio", values: slice(cr.ratio), color: "#1a2744" },
+        { name: "SMA", values: slice(cr.sma), color: "#b89856", dash: "5 3" },
+      ]) +
+      chart("ROC Ratio", dates, [
+        { name: "ROC", values: slice(cr.roc), color: "#1565c0" },
+        { name: "Risk-On/Off", values: slice(cr.signal), color: "#1e7a46" },
+      ], { hlines: [{ value: 0 }] }) +
+      "</details>" +
+
+      '<details class="is-pring-fold" id="pringBfFold"><summary>Pring Bottom Fisher</summary>' +
+      '<div class="is-pring-controls">' +
+      '<label>ROC KST<input id="pringBfRoc" type="text" value="' + extra.bfRoc.join(",") + '"></label>' +
+      '<label>SMA KST<input id="pringBfSma" type="text" value="' + extra.bfSma.join(",") + '"></label>' +
+      '<label>Signal<input id="pringBfSignal" type="number" min="2" value="' + extra.bfSignal + '"></label>' +
+      '<label>SMA Fisher<input id="pringBfSmooth" type="number" min="2" value="' + extra.bfSmooth + '"></label>' +
+      '<label>Покупка<input id="pringBfBuy" type="number" value="' + extra.bfBuy + '"></label>' +
+      '<label>Продажа<input id="pringBfSell" type="number" value="' + extra.bfSell + '"></label>' +
+      '<button type="button" class="pringExtraRefresh">Обновить</button></div>' +
+      "<p class=\"hint\">Последнее значение " + fmt(bf.last, 1) + " · " + escapeHtml(bf.buy) + "</p>" +
+      (bf.notes.length ? '<p class="is-pring-warn">' + escapeHtml(bf.notes.slice(0, 6).join(" ")) + "</p>" : "") +
+      chart("Bottom Fisher", dates, [
+        { name: "Bottom Fisher", values: slice(bf.fisher), color: "#1a2744" },
+        { name: "SMA", values: slice(bf.sma), color: "#b89856", dash: "5 3" },
+      ], { hlines: [{ value: extra.bfBuy, color: "#1e7a46" }, { value: extra.bfSell, color: "#8c2f2f" }, { value: 0 }] }) +
+      "</details>" +
+
+      '<details class="is-pring-fold" id="pringYmFold"><summary>Bond Yield Momentum</summary>' +
+      '<div class="is-pring-controls">' +
+      '<label>ROC недель<input id="pringYmRocW" type="number" min="2" value="' + extra.ymRocW + '"></label>' +
+      '<label>ROC дней<input id="pringYmRocD" type="number" min="2" value="' + extra.ymRocD + '"></label>' +
+      '<label>Режим<select id="pringYmWeekly"><option value="1">недельный ROC 52</option><option value="0">дневной ROC 252</option></select></label>' +
+      '<label>Зона +<input id="pringYmHi" type="number" value="' + extra.ymHi + '"></label>' +
+      '<label>Зона −<input id="pringYmLo" type="number" value="' + extra.ymLo + '"></label>' +
+      '<button type="button" class="pringExtraRefresh">Обновить</button></div>' +
+      "<p class=\"hint\">" + escapeHtml(ym.source + " · " + ym.label) + "</p>" +
+      "<p class=\"hint\">" + escapeHtml(ym.pattern) + "</p>" +
+      (ym.notes.length ? '<p class="is-pring-warn">' + escapeHtml(ym.notes.join(" ")) + "</p>" : "") +
+      chart("Доходность ОФЗ", dates, [
+        { name: ym.source, values: slice(ym.yields), color: "#1a2744" },
+      ]) +
+      chart("ROC доходности", dates, [
+        { name: "ROC", values: slice(ym.mom), color: "#8c2f2f" },
+      ], { hlines: [{ value: extra.ymHi, color: "#8c2f2f" }, { value: extra.ymLo, color: "#1e7a46" }, { value: 0 }] }) +
+      "</details>" +
+
+      '<details class="is-pring-fold" id="pringInfFold"><summary>Inflation/Deflation Ratio + KST Ratio</summary>' +
+      '<div class="is-pring-controls">' +
+      '<label>Числитель<input id="pringInfNum" type="text" value="' + escapeHtml(extra.infNum) + '"></label>' +
+      '<label>Знаменатель<input id="pringInfDen" type="text" value="' + escapeHtml(extra.infDen) + '"></label>' +
+      '<label>ROC KST<input id="pringInfRoc" type="text" value="' + extra.infRoc.join(",") + '"></label>' +
+      '<label>SMA KST<input id="pringInfSma" type="text" value="' + extra.infSma.join(",") + '"></label>' +
+      '<label>Signal<input id="pringInfSignal" type="number" min="2" value="' + extra.infSignal + '"></label>' +
+      '<button type="button" class="pringExtraRefresh">Обновить</button></div>' +
+      "<p class=\"hint\">" + escapeHtml(inf.num + " / " + inf.den + " · " + inf.label) + "</p>" +
+      (inf.notes.length ? '<p class="is-pring-warn">' + escapeHtml(inf.notes.join(" ")) + "</p>" : "") +
+      chart("Inflation/Deflation Ratio", dates, [
+        { name: "Ratio", values: slice(inf.ratio), color: "#1a2744" },
+      ]) +
+      chart("KST Ratio", dates, [
+        { name: "KST", values: slice(inf.kst), color: "#1a2744" },
+        { name: "Signal", values: slice(inf.signalKst), color: "#b89856", dash: "5 3" },
+      ], { hlines: [{ value: 0 }] }) +
+      "</details>"
+    );
+  }
+
+  function render(pack, model, weights, metricsPack, state, extra, extras, metricsDate) {
+    const now = latest(model, weights, state.threshold);
     const cls = now ? now.signal.toLowerCase() : "neutral";
     const tail = Math.max(0, model.dates.length - 1300);
     const dates = model.dates.slice(tail);
     const slice = function (arr) { return arr.slice(tail); };
-    const rateLabels = { ruonia: "RUONIA", ofz1y: "ОФЗ 1Y", key: "ключевая ставка ЦБ" };
-    const w = fitResult.selected;
     const warn = (pack.warnings || []).concat(model.warnings || []);
     return (
       '<div class="is-pring-signal ' + cls + '"><div><div>Сводный сигнал · ' + escapeHtml(now ? now.as_of : "—") +
       '</div><strong>' + escapeHtml(now ? now.signal : "—") + "</strong></div><div>Score " + fmt(now && now.score, 2) +
       " · IMOEX " + fmt(now && now.price, 2) + " · KST " + fmt(now && now.kst, 1) +
       " · Diffusion " + fmt(now && now.diffusion, 1) + "% · MF " + escapeHtml(now ? now.mf_regime : "—") + "</div></div>" +
+      descriptionBlock(pack, weights, metricsPack, state, metricsDate) +
       '<div class="is-pring-controls">' +
       '<label>Прокси-ставка<select id="pringRate"><option value="ruonia">RUONIA</option><option value="ofz1y">ОФЗ 1Y</option><option value="key">Ключевая ставка</option></select></label>' +
       '<label>Порог Score<input id="pringThreshold" type="number" step="0.05" min="0" max="1" value="' + state.threshold + '"></label>' +
@@ -372,47 +820,7 @@
         { name: "Diffusion", values: slice(model.diffusion), color: "#1565c0" },
       ]) +
       "</div>" +
-      "<h4>Веса и бэктест</h4>" +
-      "<p class=\"hint\">Выбрано на in-sample 2015–2020: KST " + fmt(w.w_kst, 2) +
-      " · Money Flow " + fmt(w.w_mf, 2) + " · Diffusion " + fmt(w.w_diff, 2) +
-      ". Прокси: " + escapeHtml(rateLabels[state.rate] || state.rate) +
-      ". Критерий: максимум Sharpe при MaxDD не хуже −25%" +
-      (fitResult.constraint_met ? "." : ". Ограничение −25% на in-sample не выполнено, взят лучший Sharpe.") +
-      "</p>" +
-      '<table class="is-pring-table"><thead><tr><th>Период</th><th>CAGR</th><th>Sharpe</th><th>MaxDD</th><th>Win rate</th><th>Сделки</th></tr></thead><tbody>' +
-      metricRows("2015–2020", w.in_sample) +
-      metricRows("2021–2026", w.out_of_sample) +
-      "</tbody></table>" +
-      "<h4>Топ-10 комбинаций</h4>" +
-      '<table class="is-pring-table"><thead><tr><th>KST</th><th>MF</th><th>Diff</th><th>Sharpe IS</th><th>MaxDD IS</th><th>Sharpe OOS</th><th>MaxDD OOS</th></tr></thead><tbody>' +
-      fitResult.top10.map(function (row) {
-        return "<tr><td>" + fmt(row.w_kst, 2) + "</td><td>" + fmt(row.w_mf, 2) + "</td><td>" + fmt(row.w_diff, 2) +
-          "</td><td>" + fmt(row.in_sample.sharpe, 2) + "</td><td>" + pct(row.in_sample.maxdd) +
-          "</td><td>" + fmt(row.out_of_sample.sharpe, 2) + "</td><td>" + pct(row.out_of_sample.maxdd) + "</td></tr>";
-      }).join("") +
-      "</tbody></table>" +
-      '<details><summary>Описание стратегии</summary>' +
-      "<p><b>Название:</b> Стратегия Мартина Принга (Martin Pring Strategy)</p>" +
-      "<p><b>Рынок:</b> РФ (IMOEX + корзина акций Мосбиржи)</p>" +
-      "<p><b>Тип:</b> Моментум + межрыночный режим + широта рынка</p>" +
-      "<p><b>Суть:</b> стратегия объединяет три индикатора Мартина Принга в единый балл. " +
-      "KST (Know Sure Thing) — моментум цены, вес " + fmt(w.w_kst, 2) + ". " +
-      "Pring Money Flow — межрыночный режим (IMOEX / " + escapeHtml(rateLabels[state.rate] || state.rate) + "), вес " + fmt(w.w_mf, 2) + ". " +
-      "Diffusion — широта рынка (доля акций корзины выше SMA" + state.diffSma + "), вес " + fmt(w.w_diff, 2) + ".</p>" +
-      "<p><b>Сигнал:</b> Score = W_kst×KST + W_mf×MF + W_diff×Diff, каждый компонент в [−1; +1]. " +
-      "LONG при Score &gt; +" + fmt(state.threshold, 2) + ", SHORT при Score &lt; −" + fmt(state.threshold, 2) + ", иначе NEUTRAL.</p>" +
-      "<p><b>Прокси-ставка:</b> " + escapeHtml(pack.rate && pack.rate.why || "") + "</p>" +
-      "<p><b>Веса:</b> " + fmt(w.w_kst, 2) + " / " + fmt(w.w_mf, 2) + " / " + fmt(w.w_diff, 2) +
-      " подобраны бэктестом на IMOEX 2015–2020 и проверены на 2021–2026.</p>" +
-      "<p><b>Метрики бэктеста:</b> in-sample CAGR " + pct(w.in_sample.cagr) + ", Sharpe " + fmt(w.in_sample.sharpe, 2) +
-      ", MaxDD " + pct(w.in_sample.maxdd) + ", win rate " + pct(w.in_sample.win_rate) + ", сделок " + w.in_sample.trades +
-      ". Out-of-sample CAGR " + pct(w.out_of_sample.cagr) + ", Sharpe " + fmt(w.out_of_sample.sharpe, 2) +
-      ", MaxDD " + pct(w.out_of_sample.maxdd) + ", win rate " + pct(w.out_of_sample.win_rate) + ", сделок " + w.out_of_sample.trades + ".</p>" +
-      "<p><b>Риски:</b> российский рынок структурно изменился после 2022 года. " +
-      "Прокси-ставка может быть ступенчатой — сигнал Money Flow запаздывает. " +
-      "Diffusion на корзине меньше 20 акций шумен. " +
-      "Веса — результат бэктеста, не гарантия будущей доходности.</p>" +
-      "</details>" +
+      extraPanels(dates, slice, extras.cr, extras.bf, extras.ym, extras.inf, extra) +
       '<p class="hint">' + escapeHtml(pack.disclaimer || "") + " Обновлено " + escapeHtml(pack.updated_at || "—") + ".</p>"
     );
   }
@@ -440,27 +848,102 @@
       mfSma: num(text("pringMfSma", String(defaults.mf_sma || 6))) || 6,
       diffSma: num(text("pringDiffSma", String(defaults.diff_sma || 40))) || 40,
       diffSmooth: num(text("pringDiffSmooth", String(defaults.diff_smooth || 10))) || 10,
+      crRisk: text("pringCrRisk", "IMOEX").toUpperCase(),
+      crSafe: text("pringCrSafe", "RGBI").toUpperCase(),
+      crRoc: num(text("pringCrRoc", "10")) || 10,
+      crSma: num(text("pringCrSma", "50")) || 50,
+      crLook: num(text("pringCrLook", "20")) || 20,
+      bfRoc: ints("pringBfRoc", [10, 15, 20, 30]),
+      bfSma: ints("pringBfSma", [10, 10, 10, 15]),
+      bfSignal: num(text("pringBfSignal", "9")) || 9,
+      bfSmooth: num(text("pringBfSmooth", "10")) || 10,
+      bfBuy: num(text("pringBfBuy", "-20")),
+      bfSell: num(text("pringBfSell", "20")),
+      ymRocW: num(text("pringYmRocW", "52")) || 52,
+      ymRocD: num(text("pringYmRocD", "252")) || 252,
+      ymWeekly: text("pringYmWeekly", "1") !== "0",
+      ymHi: num(text("pringYmHi", "40")),
+      ymLo: num(text("pringYmLo", "-40")),
+      infNum: text("pringInfNum", "MOEXOG").toUpperCase(),
+      infDen: text("pringInfDen", "RGBI").toUpperCase(),
+      infRoc: ints("pringInfRoc", [10, 15, 20, 30]),
+      infSma: ints("pringInfSma", [10, 10, 10, 15]),
+      infSignal: num(text("pringInfSignal", "9")) || 9,
     };
   }
 
-  function draw(host, pack, state) {
+  function openMap(host) {
+    const out = {};
+    host.querySelectorAll("details.is-pring-fold").forEach(function (el) {
+      if (el.id) out[el.id] = el.open;
+    });
+    return out;
+  }
+
+  function restoreOpen(host, opened) {
+    Object.keys(opened || {}).forEach(function (id) {
+      const el = host.querySelector("#" + id);
+      if (el) el.open = opened[id];
+    });
+  }
+
+  function draw(host, pack, state, metricsPack, metricsDate) {
     if (!pack || !pack.inputs) {
       host.innerHTML = '<p class="hint">Нет рядов стратегии Принга. Пересоберите дашборд.</p>';
       return;
     }
+    const opened = openMap(host);
     const model = compute(pack.inputs, state);
     if (!model.kst) {
       host.innerHTML = '<p class="is-pring-warn">' + escapeHtml((model.warnings || []).join(" ")) + "</p>";
       return;
     }
-    const result = fit(model, state.threshold);
-    host.innerHTML = render(pack, model, result, state);
+    const weights = lockedWeights(pack);
+    const extra = extraDefaults(state);
+    const extras = {
+      cr: confidenceModel(pack.inputs, model, extra),
+      bf: bottomFisherModel(pack.inputs, model, extra),
+      ym: yieldModel(pack.inputs, model, extra),
+      inf: inflationModel(pack.inputs, model, extra),
+    };
+    const shown = metricsPack || {
+      in_sample: pack.backtest && pack.backtest.in_sample,
+      out_of_sample: pack.backtest && pack.backtest.out_of_sample,
+    };
+    host.innerHTML = render(pack, model, weights, shown, state, extra, extras, metricsDate || pack.metrics_as_of);
+    restoreOpen(host, opened);
     const rate = host.querySelector("#pringRate");
     if (rate) rate.value = state.rate;
+    const weekly = host.querySelector("#pringYmWeekly");
+    if (weekly) weekly.value = extra.ymWeekly ? "1" : "0";
     const button = host.querySelector("#pringRefresh");
     if (button) {
       button.addEventListener("click", function () {
-        draw(host, pack, readState(pack, host));
+        draw(host, pack, readState(pack, host), metricsPack, metricsDate);
+      });
+    }
+    host.querySelectorAll(".pringExtraRefresh").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        draw(host, pack, readState(pack, host), metricsPack, metricsDate);
+      });
+    });
+    const recalc = host.querySelector("#pringRecalcMetrics");
+    if (recalc) {
+      recalc.addEventListener("click", function () {
+        const spin = host.querySelector("#pringMetricsSpin");
+        if (spin) spin.hidden = false;
+        recalc.disabled = true;
+        setTimeout(function () {
+          const nextState = readState(pack, host);
+          const nextModel = compute(pack.inputs, nextState);
+          const nextWeights = lockedWeights(pack);
+          const pos = positions(nextModel, nextWeights, nextState.threshold);
+          const nextMetrics = metrics(nextModel.close, pos, nextModel.dates);
+          const stamp = new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }) + " МСК";
+          draw(host, pack, nextState, nextMetrics, stamp);
+          const fold = host.querySelector("#pringDescFold");
+          if (fold) fold.open = true;
+        }, 30);
       });
     }
   }

@@ -105,3 +105,31 @@
   color: #8c2f2f;
   margin: 0;
 }
+
+#tab-indices .is-pring-fold {
+  border: 1px solid var(--rule, #d0c6b0);
+  padding: 8px 10px;
+  background: #fff;
+}
+
+#tab-indices .is-pring-fold summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+#tab-indices .is-pring-fold[open] summary {
+  margin-bottom: 8px;
+}
+
+#tab-indices .is-pring-spin {
+  margin-left: 8px;
+  font-size: 12px;
+}
+
+#tab-indices #pringRecalcMetrics {
+  padding: 7px 12px;
+  border: 1px solid #1a2744;
+  background: #1a2744;
+  color: #f4efe4;
+  cursor: pointer;
+}

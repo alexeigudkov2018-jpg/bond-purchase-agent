@@ -16,7 +16,10 @@ class PringDashboardTests(unittest.TestCase):
         weights = payload["weights"]
         self.assertAlmostEqual(weights["w_kst"] + weights["w_mf"] + weights["w_diff"], 1.0)
         self.assertEqual(payload["rate"]["id"], "ruonia")
-        self.assertGreaterEqual(len(payload["backtest"]["top10"]), 10)
+        self.assertEqual(weights["w_kst"], 0.55)
+        self.assertEqual(weights["w_mf"], 0.20)
+        self.assertEqual(weights["w_diff"], 0.25)
+        self.assertTrue(payload["backtest"].get("locked"))
         self.assertIn("2022", payload["disclaimer"])
 
     def test_panel_stays_on_indices_tab(self):
@@ -25,10 +28,24 @@ class PringDashboardTests(unittest.TestCase):
         html = (ROOT / "scripts" / "build_dashboard.py").read_text(encoding="utf-8")
         self.assertIn("Стратегия Мартина Принга", js)
         self.assertIn("isPringPanel", js)
-        self.assertIn("Описание стратегии", pring)
+        self.assertIn("Описание стратегии и метрики", pring)
+        self.assertIn("Пересчитать метрики", pring)
+        self.assertIn("held.fillna(0)", pring)
+        self.assertIn("2015-01-01", pring)
+        self.assertIn("2020-12-31", pring)
+        self.assertIn("Confidence Ratio", pring)
+        self.assertIn("Pring Bottom Fisher", pring)
+        self.assertIn("Bond Yield Momentum", pring)
+        self.assertIn("Inflation/Deflation Ratio", pring)
+        self.assertNotIn("Подобрать веса", pring)
         self.assertIn("pringRefresh", pring)
         self.assertIn('chart("IMOEX"', pring)
         self.assertLess(pring.find('chart("IMOEX"'), pring.find('chart("KST"'))
+        render_src = pring[pring.find("function render("):]
+        self.assertLess(
+            render_src.find("Сводный сигнал · "),
+            render_src.find("descriptionBlock("),
+        )
         self.assertIn('data-tab="indices"', html)
         self.assertNotIn('data-tab="pring"', html)
         workflow = (ROOT / ".github" / "workflows" / "update-dashboard.yml").read_text(encoding="utf-8")

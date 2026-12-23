@@ -71,6 +71,11 @@ DIFF_SMA = 40
 DIFF_SMOOTH = 10
 DEFAULT_THRESHOLD = 0.30
 MAXDD_FLOOR = -0.25
+# Веса зафиксированы прошлым бэктестом 2015–2020. Повторный подбор сетки запрещён.
+LOCKED_WEIGHTS = (0.55, 0.20, 0.25)
+OFZ_DAILY_CSV = ROOT / "data" / "clean" / "ofz_daily.csv"
+OFZ_CURVE_CSV = ROOT / "data" / "clean" / "ofz_curve_daily.csv"
+CANDLES_CSV = ROOT / "data" / "clean" / "candles_extra_daily.csv"
 
 RATE_CHOICE = {
     "id": "ruonia",
@@ -144,6 +149,84 @@ def fetch_imoex(start: str = START, end: str | None = None) -> pd.Series:
     if not rows:
         raise RuntimeError("MOEX ISS не вернул историю IMOEX")
     s = pd.Series({r["date"]: r["close"] for r in rows}, dtype=float)
+    s.index = pd.to_datetime(s.index)
+    return s.sort_index()
+
+
+def fetch_index(secid: str, start: str = START, end: str | None = None) -> pd.Series:
+    """История индекса Мосбиржи. Пустой ряд не роняет стратегию."""
+    end = end or date.today().isoformat()
+    rows = _iss_history(
+        f"/history/engines/stock/markets/index/securities/{secid}",
+        start,
+        end,
+    )
+    if not rows:
+        return pd.Series(dtype=float)
+    s = pd.Series({r["date"]: r["close"] for r in rows}, dtype=float)
+    s.index = pd.to_datetime(s.index)
+    return s.sort_index()
+
+
+def _interp_ytm(points: list[tuple[float, float]], years: float) -> float | None:
+    pts = sorted(points)
+    if not pts:
+        return None
+    if years <= pts[0][0]:
+        return pts[0][1]
+    if years >= pts[-1][0]:
+        return pts[-1][1]
+    for i in range(1, len(pts)):
+        x0, y0 = pts[i - 1]
+        x1, y1 = pts[i]
+        if x0 <= years <= x1:
+            if x1 == x0:
+                return y0
+            return y0 + (y1 - y0) * (years - x0) / (x1 - x0)
+    return None
+
+
+def load_ofz_10y() -> pd.Series:
+    """Доходность 10-летних ОФЗ: интерполяция SU262* и официальные точки КБД."""
+    by_date: dict[str, list[tuple[float, float]]] = {}
+    if OFZ_DAILY_CSV.exists():
+        df = pd.read_csv(OFZ_DAILY_CSV)
+        for row in df.itertuples(index=False):
+            secid = str(getattr(row, "secid", "") or "").upper()
+            if not secid.startswith("SU262"):
+                continue
+            ytm = getattr(row, "ytm", None)
+            duration = getattr(row, "duration_days", None)
+            stamp = str(getattr(row, "date", "") or "")
+            try:
+                ytm_f = float(ytm)
+                dur_f = float(duration)
+            except (TypeError, ValueError):
+                continue
+            if not stamp or ytm_f <= 0 or dur_f <= 0:
+                continue
+            by_date.setdefault(stamp, []).append((dur_f / 365.0, ytm_f))
+    points: dict[str, float] = {}
+    for stamp, pts in by_date.items():
+        if len(pts) < 4:
+            continue
+        value = _interp_ytm(pts, 10.0)
+        if value is not None:
+            points[stamp] = float(value)
+    if OFZ_CURVE_CSV.exists():
+        curve = pd.read_csv(OFZ_CURVE_CSV)
+        for row in curve.itertuples(index=False):
+            stamp = str(getattr(row, "date", "") or "")
+            value = getattr(row, "t_10y", None)
+            try:
+                value_f = float(value)
+            except (TypeError, ValueError):
+                continue
+            if stamp:
+                points[stamp] = value_f
+    if not points:
+        return pd.Series(dtype=float)
+    s = pd.Series(points, dtype=float)
     s.index = pd.to_datetime(s.index)
     return s.sort_index()
 
@@ -425,6 +508,7 @@ def refresh_inputs(force: bool = False, fetch_ofz: bool = True) -> dict:
             "key": _map_from_series(key_rate),
         },
         "warnings": warnings[-30:],
+        "extras": cached.get("extras") or {},
     }
     INPUTS_PATH.parent.mkdir(parents=True, exist_ok=True)
     INPUTS_PATH.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
@@ -623,47 +707,31 @@ def score_series(frame: pd.DataFrame, weights: tuple[float, float, float]) -> pd
 
 
 def backtest_weights(frame: pd.DataFrame, threshold: float = DEFAULT_THRESHOLD) -> dict:
+    """Пересчитать метрики на зафиксированных весах. Сетку больше не перебираем."""
     ready = frame.dropna(subset=["close", "kst_sig", "mf_sig", "diff_sig"]).copy()
-    rows = []
-    for weights in weight_grid():
-        score = score_series(ready, weights)
-        pos = positions_from_score(score, threshold)
-        ins = ready.loc[:IN_SAMPLE_END]
-        oos = ready.loc[OUT_SAMPLE_START:]
-        rows.append(
-            {
-                "w_kst": weights[0],
-                "w_mf": weights[1],
-                "w_diff": weights[2],
-                "in_sample": _metrics(ins["close"], pos.loc[ins.index]),
-                "out_of_sample": _metrics(oos["close"], pos.loc[oos.index]),
-            }
-        )
-
-    def _rank_key(row: dict) -> tuple:
-        m = row["in_sample"]
-        sharpe = m["sharpe"] if m["sharpe"] is not None else -999
-        maxdd = m["maxdd"] if m["maxdd"] is not None else -999
-        cagr = m["cagr"] if m["cagr"] is not None else -999
-        eligible = 1 if maxdd >= MAXDD_FLOOR else 0
-        return (eligible, sharpe, cagr, maxdd)
-
-    ranked = sorted(rows, key=_rank_key, reverse=True)
-    best = ranked[0]
-    constraint_met = (best["in_sample"]["maxdd"] or -1) >= MAXDD_FLOOR
+    weights = LOCKED_WEIGHTS
+    score = score_series(ready, weights)
+    pos = positions_from_score(score, threshold)
+    ins = ready.loc[:IN_SAMPLE_END]
+    oos = ready.loc[OUT_SAMPLE_START:]
+    in_sample = _metrics(ins["close"], pos.loc[ins.index])
+    out_of_sample = _metrics(oos["close"], pos.loc[oos.index])
+    constraint_met = (in_sample["maxdd"] or -1) >= MAXDD_FLOOR
     return {
         "threshold": threshold,
-        "constraint": "max Sharpe при MaxDD не хуже -25% на in-sample 2015–2020",
+        "constraint": "веса зафиксированы прошлым бэктестом; повторный подбор отключён",
         "constraint_met": constraint_met,
+        "locked": True,
         "selected": {
-            "w_kst": best["w_kst"],
-            "w_mf": best["w_mf"],
-            "w_diff": best["w_diff"],
+            "w_kst": weights[0],
+            "w_mf": weights[1],
+            "w_diff": weights[2],
         },
-        "in_sample": best["in_sample"],
-        "out_of_sample": best["out_of_sample"],
-        "top10": ranked[:10],
-        "grid_size": len(rows),
+        "in_sample": in_sample,
+        "out_of_sample": out_of_sample,
+        "metrics_as_of": pd.Timestamp(ready.index.max()).strftime("%Y-%m-%d") if not ready.empty else None,
+        "top10": [],
+        "grid_size": 0,
     }
 
 
@@ -721,6 +789,8 @@ def build_payload(inputs: dict | None = None, prefer_rate: str = "ruonia", thres
     inputs = inputs or load_inputs()
     if not inputs.get("imoex"):
         inputs = refresh_inputs()
+    if not (inputs.get("extras") or {}).get("rgbi"):
+        inputs = ensure_extra_inputs(inputs, fetch_missing=True)
     imoex = _series_from_map(inputs.get("imoex"))
     imoex = overlay_local(imoex, _csv_series(INDICES_CSV, "index", "IMOEX"))
     raw_basket = {k: _series_from_map(v) for k, v in (inputs.get("basket") or {}).items()}
@@ -752,6 +822,11 @@ def build_payload(inputs: dict | None = None, prefer_rate: str = "ruonia", thres
         aligned = align_rate(series, aligned_index)
         client_rates[name] = [None if pd.isna(v) else round(float(v), 4) for v in aligned]
     labels = {"ruonia": "RUONIA", "ofz1y": "ОФЗ 1Y", "key": "ключевая ставка ЦБ"}
+    extras_in = inputs.get("extras") or {}
+    client_extras = {}
+    for name in ("rgbi", "rgbitr", "moexog", "ofz10y", "brent"):
+        aligned = align_rate(_series_from_map(extras_in.get(name)), aligned_index)
+        client_extras[name] = [None if pd.isna(v) else round(float(v), 4) for v in aligned]
     payload = {
         "ok": True,
         "title": "Стратегия Мартина Принга",
@@ -783,7 +858,9 @@ def build_payload(inputs: dict | None = None, prefer_rate: str = "ruonia", thres
             "imoex": [round(float(v), 4) for v in imoex.reindex(aligned_index)],
             "rates": client_rates,
             "basket": client_basket,
+            "extras": client_extras,
         },
+        "metrics_as_of": bt.get("metrics_as_of"),
         "disclaimer": (
             "Веса — результат бэктеста, а не гарантия будущей доходности. "
             "Рынок РФ структурно изменился после 2022 года. "
@@ -791,6 +868,63 @@ def build_payload(inputs: dict | None = None, prefer_rate: str = "ruonia", thres
         ),
     }
     return payload
+
+
+def _tail_start_series(series: pd.Series, force: bool = False) -> str:
+    if series.empty or force:
+        return START
+    last = pd.Timestamp(series.index.max()) - pd.Timedelta(days=10)
+    return max(START, last.strftime("%Y-%m-%d"))
+
+
+def ensure_extra_inputs(inputs: dict, fetch_missing: bool = True) -> dict:
+    """Ряды для Confidence Ratio, доходности ОФЗ и сырьевого отношения.
+
+    Локальные CSV дашборда начинаются с 2021 года. Если кэш пуст, добираем
+    историю ISS с 2015 года. Сбой сети оставляет предупреждение, не исключение.
+    """
+    extras = dict(inputs.get("extras") or {})
+    warnings = list(inputs.get("warnings") or [])
+    today = date.today().isoformat()
+    imoex_last = max((inputs.get("imoex") or {"2015-01-01": 0}).keys())
+
+    def _load_index(secid: str) -> pd.Series:
+        cached = _series_from_map(extras.get(secid.lower()))
+        local = _csv_series(INDICES_CSV, "index", secid)
+        series = overlay_local(cached, local)
+        stale = series.empty or pd.Timestamp(series.index.max()).strftime("%Y-%m-%d") < imoex_last
+        short_history = (not series.empty) and pd.Timestamp(series.index.min()) > pd.Timestamp(START) + pd.Timedelta(days=40)
+        if fetch_missing and (series.empty or stale or short_history or len(series) < 400):
+            try:
+                start = START if (series.empty or short_history) else _tail_start_series(series)
+                fresh = fetch_index(secid, start, today)
+                if not fresh.empty:
+                    series = fresh if series.empty else pd.concat([series, fresh])
+                    series = series[~series.index.duplicated(keep="last")].sort_index()
+            except Exception as exc:  # noqa: BLE001
+                warnings.append(f"{secid} ISS: {exc}")
+        series = overlay_local(series, local)
+        if series.empty:
+            warnings.append(f"{secid}: ряда нет, будет запасной ряд")
+        return series
+
+    for secid in ("RGBI", "RGBITR", "MOEXOG"):
+        extras[secid.lower()] = _map_from_series(_load_index(secid))
+
+    ofz10 = overlay_local(_series_from_map(extras.get("ofz10y")), load_ofz_10y())
+    extras["ofz10y"] = _map_from_series(ofz10)
+    if ofz10.empty:
+        warnings.append("Доходность ОФЗ 10Y недоступна")
+
+    brent = overlay_local(_series_from_map(extras.get("brent")), _csv_series(CANDLES_CSV, "ticker", "BR"))
+    brent = brent[brent > 0]
+    extras["brent"] = _map_from_series(brent)
+    if brent.empty:
+        warnings.append("Brent недоступен, сырьевой ряд возьмёт MOEXOG")
+
+    inputs["extras"] = extras
+    inputs["warnings"] = warnings[-40:]
+    return inputs
 
 
 def write_dashboard_payload(refresh: bool = False, fetch_ofz: bool = True, update_tail: bool = False) -> dict:
@@ -808,6 +942,8 @@ def write_dashboard_payload(refresh: bool = False, fetch_ofz: bool = True, updat
         series = overlay_local(_series_from_map(raw), _csv_series(PRICES_CSV, "ticker", ticker))
         basket[ticker] = _map_from_series(series)
     inputs["basket"] = basket
+    inputs = ensure_extra_inputs(inputs, fetch_missing=True)
+    INPUTS_PATH.write_text(json.dumps(inputs, ensure_ascii=False), encoding="utf-8")
     payload = build_payload(inputs)
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT_PATH.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
