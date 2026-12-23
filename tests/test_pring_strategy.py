@@ -6,6 +6,7 @@ import unittest
 import numpy as np
 import pandas as pd
 
+from scripts.pring_steps import bond_net_new_high
 from scripts.pring_strategy import (
     DEFAULT_BASKET,
     LOCKED_WEIGHTS,
@@ -89,6 +90,17 @@ class PringFormulaTests(unittest.TestCase):
         ydex = pd.Series([400.0, 440.0], index=pd.to_datetime(["2024-07-24", "2024-07-25"]))
         joined = splice_yandex(yndx, ydex)
         self.assertEqual(list(joined.round(6)), [100.0, 110.0, 110.0, 121.0])
+
+    def test_bond_net_new_high_counts_extremes(self):
+        idx = pd.bdate_range("2024-01-01", periods=8)
+        up = pd.Series([1, 2, 3, 4, 5, 6, 7, 8], index=idx, dtype=float)
+        down = pd.Series([8, 7, 6, 5, 4, 3, 2, 1], index=idx, dtype=float)
+        flat = pd.Series([5, 5, 5, 5, 6, 4, 5, 5], index=idx, dtype=float)
+        frame = bond_net_new_high({"UP": up, "DOWN": down, "FLAT": flat}, window=4, smooth=2)
+        # На последнем баре UP даёт +1, DOWN даёт -1, FLAT внутри окна даёт 0.
+        self.assertAlmostEqual(float(frame["bnh"].iloc[-1]), 0.0)
+        self.assertAlmostEqual(float(frame["high_share"].iloc[-1]), 100.0 / 3.0)
+        self.assertAlmostEqual(float(frame["low_share"].iloc[-1]), 100.0 / 3.0)
 
 
 if __name__ == "__main__":

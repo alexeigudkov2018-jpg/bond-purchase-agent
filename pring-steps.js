@@ -7,6 +7,7 @@
   var STEPS = [
     { id: "1", title: "1. Макро и LEI" },
     { id: "2", title: "2. Деньги и ставки" },
+    { id: "2b", title: "2б. Bond Net New High (РФ)" },
     { id: "3", title: "3. Валюты" },
     { id: "4", title: "4. Золото и серебро" },
     { id: "5", title: "5. Сырьё и инфляция (CRB)" },
@@ -14,6 +15,13 @@
     { id: "7", title: "7. Широта рынка" },
     { id: "8", title: "8. Итог: Стратегия Мартина Принга" },
   ];
+
+  var BNH_DEFAULT = "RUGBITR1Y, RUGBITR3Y, RUGBITR5Y, RUGBITR10Y, RUCBITRAA, RUCBITRBBB, RUCBITRBB, RUABITR";
+  var BNH_ALIASES = {
+    RUCBITRAA: ["RUCBITRAA", "RUCBTRAAANS"],
+    RUCBITRBBB: ["RUCBITRBBB", "RUCBTRBBBNS"],
+    RUCBITRBB: ["RUCBITRBB", "RUCBTR2B3B", "RUCBTRB2B"],
+  };
 
   var state = {
     step: "1",
@@ -31,6 +39,15 @@
     goldWorld: "xau",
     goldRf: "gldrub",
     silver: "xag",
+    bnhBasket: BNH_DEFAULT,
+    bnhWindow: 252,
+    bnhSma: 10,
+    bnhHi: 20,
+    bnhLo: -20,
+    bnhQuantile: false,
+    bnhBench: "rgbi",
+    bnhBenchSma: 50,
+    bnhBottom: true,
   };
 
   var plotSeq = 0;
@@ -321,9 +338,9 @@
     };
   }
 
-  function plotCard(title) {
+  function plotCard(title, fixedId) {
     plotSeq += 1;
-    var id = "pringPlot" + plotSeq;
+    var id = fixedId || ("pringPlot" + plotSeq);
     return {
       id: id,
       html:
@@ -399,14 +416,45 @@
       // Автоматические уровни и подписи сохраняем отдельно от рисунков пользователя.
       gd._pringAutoShapes = JSON.parse(JSON.stringify(gd.layout.shapes || []));
       gd._pringAutoAnnotations = JSON.parse(JSON.stringify(gd.layout.annotations || []));
+      restoreDrawings(gd, id);
+      if (gd.on) {
+        gd.on("plotly_relayout", function () { saveDrawings(gd, id); });
+      }
     });
+  }
+
+  function drawStoreKey(plotId) {
+    // Рисунки шага живут в сессии браузера и привязаны к шагу и панели.
+    return "pring-draw:" + state.step + ":" + plotId;
+  }
+
+  function saveDrawings(gd, plotId) {
+    if (state.step !== "2b" || !gd) return;
+    try {
+      var autoN = (gd._pringAutoShapes || []).length;
+      var shapes = (gd.layout.shapes || []).slice(autoN);
+      sessionStorage.setItem(drawStoreKey(plotId), JSON.stringify(shapes));
+    } catch (err) {}
+  }
+
+  function restoreDrawings(gd, plotId) {
+    if (state.step !== "2b" || !gd || !window.Plotly) return;
+    try {
+      var raw = sessionStorage.getItem(drawStoreKey(plotId));
+      if (!raw) return;
+      var extra = JSON.parse(raw);
+      if (!extra || !extra.length) return;
+      window.Plotly.relayout(gd, { shapes: (gd._pringAutoShapes || []).concat(extra) });
+    } catch (err) {}
   }
 
   function bindErase(root) {
     root.querySelectorAll(".pring-erase").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        var gd = document.getElementById(btn.getAttribute("data-plot"));
+        var plotId = btn.getAttribute("data-plot");
+        var gd = document.getElementById(plotId);
         if (!gd || !window.Plotly) return;
+        try { sessionStorage.removeItem(drawStoreKey(plotId)); } catch (err) {}
         window.Plotly.relayout(gd, {
           shapes: gd._pringAutoShapes || [],
           annotations: gd._pringAutoAnnotations || [],
@@ -436,6 +484,17 @@
     state.goldWorld = val("pringStepXau", state.goldWorld);
     state.goldRf = val("pringStepGold", state.goldRf);
     state.silver = val("pringStepSilver", state.silver);
+    state.bnhBasket = val("pringBnhBasket", state.bnhBasket);
+    state.bnhWindow = Math.max(20, num(val("pringBnhWindow", state.bnhWindow)) || state.bnhWindow);
+    state.bnhSma = Math.max(2, num(val("pringBnhSma", state.bnhSma)) || state.bnhSma);
+    state.bnhHi = num(val("pringBnhHi", state.bnhHi));
+    state.bnhLo = num(val("pringBnhLo", state.bnhLo));
+    state.bnhBench = val("pringBnhBench", state.bnhBench);
+    state.bnhBenchSma = Math.max(2, num(val("pringBnhBenchSma", state.bnhBenchSma)) || state.bnhBenchSma);
+    var q = root.querySelector("#pringBnhQuantile");
+    state.bnhQuantile = !!(q && q.checked);
+    var bottom = root.querySelector("#pringBnhBottom");
+    state.bnhBottom = !bottom || bottom.checked;
   }
 
   function commonInputs() {
@@ -516,6 +575,160 @@
     });
   }
 
+  function seriesFresh(series) {
+    // Оборванный ряд нельзя считать новым максимумом на последнем баре.
+    var last = lastFinite(series);
+    return !!(last && last.i >= series.length - 8);
+  }
+
+  function extraSeries(pack, ticker) {
+    // Сначала запрошенный код, затем живой алиас Мосбиржи.
+    var names = BNH_ALIASES[ticker] || [ticker];
+    for (var i = 0; i < names.length; i++) {
+      var series = extra(pack, String(names[i]).toLowerCase());
+      if (filled(series) >= 80 && seriesFresh(series)) return { ticker: names[i], values: series };
+    }
+    return { ticker: ticker, values: extra(pack, String(ticker).toLowerCase()) };
+  }
+
+  function indexScore(series, i, window) {
+    // +1 новый максимум окна, -1 новый минимум, иначе 0.
+    if (series[i] == null || i < window - 1) return null;
+    var hi = null;
+    var lo = null;
+    var n = 0;
+    for (var j = i - window + 1; j <= i; j++) {
+      if (series[j] == null) continue;
+      n += 1;
+      if (hi == null || series[j] > hi) hi = series[j];
+      if (lo == null || series[j] < lo) lo = series[j];
+    }
+    if (n < window) return null;
+    if (hi === lo) return 0;
+    if (series[i] >= hi) return 1;
+    if (series[i] <= lo) return -1;
+    return 0;
+  }
+
+  function bondNetNewHigh(pack, dates) {
+    var notes = [];
+    var names = String(state.bnhBasket || BNH_DEFAULT).split(/[,\s]+/).filter(Boolean);
+    var loaded = [];
+    names.forEach(function (name) {
+      var got = extraSeries(pack, name.toUpperCase());
+      if (filled(got.values) < state.bnhWindow || !seriesFresh(got.values)) {
+        notes.push(name.toUpperCase() + ": индекс недоступен, оборван или короче окна, пропущен.");
+        return;
+      }
+      if (got.ticker !== name.toUpperCase()) {
+        notes.push(name.toUpperCase() + ": на ISS ряда нет, взят " + got.ticker + ".");
+      }
+      loaded.push(got);
+    });
+    if (loaded.length < 2) {
+      var rgbi = extra(pack, "rgbi");
+      if (filled(rgbi) >= state.bnhWindow) {
+        notes.push("Индексов облигаций мало, Bond Net New High падает на RGBI.");
+        loaded = [{ ticker: "RGBI", values: rgbi }];
+      }
+    }
+    var bnh = dates.map(function () { return null; });
+    var highShare = dates.map(function () { return null; });
+    var lowShare = dates.map(function () { return null; });
+    for (var i = 0; i < dates.length; i++) {
+      var sum = 0;
+      var hiN = 0;
+      var loN = 0;
+      var n = 0;
+      loaded.forEach(function (item) {
+        var score = indexScore(item.values, i, state.bnhWindow);
+        if (score == null) return;
+        sum += score;
+        n += 1;
+        if (score > 0) hiN += 1;
+        if (score < 0) loN += 1;
+      });
+      if (!n) continue;
+      bnh[i] = (sum / n) * 100;
+      highShare[i] = (hiN / n) * 100;
+      lowShare[i] = (loN / n) * 100;
+    }
+    return {
+      bnh: bnh,
+      sma: sma(bnh, state.bnhSma),
+      highShare: highShare,
+      lowShare: lowShare,
+      roc: bnh.map(function (v, i) {
+        // Для осциллятора около нуля процентный ROC взрывается, поэтому нижняя панель
+        // показывает изменение Bond Net New High за 52 сессии в пунктах.
+        if (i < 52 || v == null || bnh[i - 52] == null) return null;
+        return v - bnh[i - 52];
+      }),
+      loaded: loaded,
+      wanted: names.length,
+      notes: notes,
+    };
+  }
+
+  function quantileOf(values, q) {
+    var xs = [];
+    (values || []).forEach(function (v) { if (v != null && Number.isFinite(v)) xs.push(v); });
+    if (!xs.length) return null;
+    xs.sort(function (a, b) { return a - b; });
+    var i = Math.min(xs.length - 1, Math.max(0, Math.round((xs.length - 1) * q)));
+    return xs[i];
+  }
+
+  function bnhZones(bnh) {
+    if (state.bnhQuantile) {
+      var lo = quantileOf(bnh, 0.2);
+      var hi = quantileOf(bnh, 0.8);
+      return { lo: lo == null ? state.bnhLo : lo, hi: hi == null ? state.bnhHi : hi };
+    }
+    return { lo: state.bnhLo == null ? -20 : state.bnhLo, hi: state.bnhHi == null ? 20 : state.bnhHi };
+  }
+
+  function bnhSignal(bnh, smooth, zones) {
+    var last = lastFinite(bnh);
+    if (!last || last.i < 2) return "нет сигнала";
+    var prev = null;
+    for (var i = last.i - 1; i >= 0; i--) {
+      if (bnh[i] != null) { prev = { i: i, v: bnh[i] }; break; }
+    }
+    if (!prev) return "нет сигнала";
+    var wasLow = false;
+    var wasHigh = false;
+    for (var k = Math.max(0, last.i - 15); k < last.i; k++) {
+      if (bnh[k] != null && bnh[k] <= zones.lo) wasLow = true;
+      if (bnh[k] != null && bnh[k] >= zones.hi) wasHigh = true;
+    }
+    var smaNow = smooth[last.i];
+    var smaPrev = smooth[prev.i];
+    var crossUp = smaNow != null && smaPrev != null && prev.v <= smaPrev && last.v > smaNow;
+    var crossDown = smaNow != null && smaPrev != null && prev.v >= smaPrev && last.v < smaNow;
+    if (wasLow && last.v > prev.v && crossUp) return "разворот вверх из -20 (покупка)";
+    if (wasHigh && last.v < prev.v && crossDown) return "разворот вниз из +20";
+    return "нет сигнала";
+  }
+
+  function bnhZoneLabel(value, zones) {
+    if (value == null) return "нет данных";
+    if (value <= zones.lo) return "перепроданность";
+    if (value >= zones.hi) return "перекупленность";
+    return "нейтрально";
+  }
+
+  function bnhMeaning(bnh, smooth) {
+    var last = lastFinite(bnh);
+    var avg = lastFinite(smooth);
+    if (!last) return "Что это значит: данных мало, вывод по широте облигаций не строится.";
+    var improving = avg ? last.v >= avg.v : last.v >= 0;
+    if (improving) {
+      return "Что это значит: широта облигаций улучшается → давление на ставки вниз → для акций благоприятно.";
+    }
+    return "Что это значит: широта облигаций ухудшается → давление на ставки вверх → для акций неблагоприятно.";
+  }
+
   function breakoutLabel(close, kst) {
     var last = lastFinite(close);
     var k = lastFinite(kst);
@@ -594,6 +807,86 @@
           });
           drawPlot(chart.id, panels);
         });
+      });
+    }
+
+    if (state.step === "2b") {
+      (pack.bnh_notes || []).forEach(function (note) {
+        if (notes.indexOf(note) < 0) notes.push(note);
+      });
+      var packBnh = bondNetNewHigh(pack, dates);
+      packBnh.notes.forEach(function (note) {
+        if (notes.indexOf(note) < 0) notes.push(note);
+      });
+      var zones = bnhZones(packBnh.bnh);
+      var lastBnh = lastFinite(packBnh.bnh);
+      var lastSma = lastFinite(packBnh.sma);
+      var zoneName = bnhZoneLabel(lastBnh && lastBnh.v, zones);
+      var signal = bnhSignal(packBnh.bnh, packBnh.sma, zones);
+      var benchKey = state.bnhBench === "ruabitr" ? "ruabitr" : "rgbi";
+      var bench = extra(pack, benchKey);
+      if (filled(bench) < 40) {
+        bench = extra(pack, "rgbi");
+        notes.push("Бенчмарк недоступен, показан RGBI.");
+      }
+      html += controlsHtml(
+        '<label>Корзина<input id="pringBnhBasket" type="text" value="' + escapeHtml(state.bnhBasket) + '"></label>' +
+        '<label>Окно, сессий<input id="pringBnhWindow" type="number" min="20" value="' + state.bnhWindow + '"></label>' +
+        '<label>SMA<input id="pringBnhSma" type="number" min="2" value="' + state.bnhSma + '"></label>' +
+        '<label>Зона +<input id="pringBnhHi" type="number" step="1" value="' + state.bnhHi + '"></label>' +
+        '<label>Зона -<input id="pringBnhLo" type="number" step="1" value="' + state.bnhLo + '"></label>' +
+        '<label>Бенчмарк<select id="pringBnhBench"><option value="rgbi"' + (state.bnhBench === "rgbi" ? " selected" : "") +
+        '>RGBI</option><option value="ruabitr"' + (state.bnhBench === "ruabitr" ? " selected" : "") + '>RUABITR</option></select></label>' +
+        '<label>SMA бенчмарка<input id="pringBnhBenchSma" type="number" min="2" value="' + state.bnhBenchSma + '"></label>' +
+        '<label><input id="pringBnhQuantile" type="checkbox"' + (state.bnhQuantile ? " checked" : "") + '> Зоны по квантилям</label>' +
+        '<label><input id="pringBnhBottom" type="checkbox"' + (state.bnhBottom ? " checked" : "") + '> Нижняя панель</label>'
+      );
+      html += warn(notes);
+      var bnhChart = plotCard("Bond Net New High (РФ)", "pringBnhPlot");
+      html += bnhChart.html;
+      html += '<div class="pring-bnh-summary">' +
+        "<p>Bond Net New High: " + fmt(lastBnh && lastBnh.v, 1) +
+        ", SMA(" + state.bnhSma + "): " + fmt(lastSma && lastSma.v, 1) +
+        ", зона: " + zoneName + ".</p>" +
+        "<p>Сигнал: " + escapeHtml(signal) + ".</p>" +
+        "<p>" + escapeHtml(bnhMeaning(packBnh.bnh, packBnh.sma)) + "</p>" +
+        "<p>Дата последнего бара: " + escapeHtml(dates[dates.length - 1] || "—") +
+        ". Загружено индексов: " + packBnh.loaded.length + " из " + packBnh.wanted + ".</p>" +
+        "</div>";
+      jobs.push(function () {
+        var panels = [
+          {
+            title: benchKey.toUpperCase(),
+            traces: [
+              trace(benchKey.toUpperCase(), dates, bench, "#1a2744", 1.15),
+              trace("SMA " + state.bnhBenchSma, dates, sma(bench, state.bnhBenchSma), "#b89856", 1, "dot"),
+            ],
+          },
+          {
+            title: "Bond Net New High",
+            traces: [
+              trace("Bond Net New High", dates, packBnh.bnh, "#1565c0", 1.2),
+              trace("SMA " + state.bnhSma, dates, packBnh.sma, "#1a2744", 1, "dot"),
+            ],
+            hlines: [0],
+            shapes: [
+              { type: "rect", xref: "paper", x0: 0, x1: 1, y0: zones.hi, y1: 100, fillcolor: "rgba(140,47,47,0.12)", line: { width: 0 } },
+              { type: "rect", xref: "paper", x0: 0, x1: 1, y0: -100, y1: zones.lo, fillcolor: "rgba(30,122,70,0.12)", line: { width: 0 } },
+            ],
+          },
+        ];
+        if (state.bnhBottom) {
+          panels.push({
+            title: "Компоненты / изменение за 52",
+            traces: [
+              trace("Доля новых максимумов", dates, packBnh.highShare, "#1e7a46", 1.1),
+              trace("Доля новых минимумов", dates, packBnh.lowShare, "#8c2f2f", 1.1),
+              trace("Изменение за 52", dates, packBnh.roc, "#1a3f66", 1.05, "dot"),
+            ],
+            hlines: [0],
+          });
+        }
+        drawPlot(bnhChart.id, panels);
       });
     }
 

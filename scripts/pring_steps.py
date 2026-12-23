@@ -30,6 +30,32 @@ ROOT = Path(__file__).resolve().parents[1]
 MACRO_CSV = ROOT / "data" / "clean" / "macro_monthly.csv"
 OFZ_DAILY_CSV = ROOT / "data" / "clean" / "ofz_daily.csv"
 OFZ_CURVE_CSV = ROOT / "data" / "clean" / "ofz_curve_daily.csv"
+CREDIT_CSV = ROOT / "data" / "clean" / "credit_indices_daily.csv"
+
+# Корзина Bond Net New High. Коды RUCBITR* из запроса на ISS пустые,
+# поэтому рядом лежат живые рейтинговые индексы Мосбиржи.
+BNH_DEFAULT = (
+    "RUGBITR1Y",
+    "RUGBITR3Y",
+    "RUGBITR5Y",
+    "RUGBITR10Y",
+    "RUCBITRAA",
+    "RUCBITRBBB",
+    "RUCBITRBB",
+    "RUABITR",
+)
+BNH_ALIASES = {
+    "RUCBITRAA": ("RUCBITRAA", "RUCBTRAAANS"),
+    "RUCBITRBBB": ("RUCBITRBBB", "RUCBTRBBBNS"),
+    "RUCBITRBB": ("RUCBITRBB", "RUCBTR2B3B", "RUCBTRB2B"),
+}
+BNH_KEYS = tuple(code.lower() for code in BNH_DEFAULT) + (
+    "rucbtraaans",
+    "rucbtrbbbns",
+    "rucbtr2b3b",
+    "rucbtrb2b",
+    "rgbi",
+)
 
 # Ключи, которые клиент рисует на шагах. Порядок не влияет на веса стратегии.
 STEP_KEYS = (
@@ -68,6 +94,64 @@ def _local_market(ticker: str) -> pd.Series:
     indexed = _csv_series(INDICES_CSV, "index", ticker)
     candles = _csv_series(CANDLES_CSV, "ticker", ticker)
     return _positive(overlay_local(indexed, candles))
+
+
+def _local_bond(ticker: str) -> pd.Series:
+    """Локальная история облигационного индекса: общий CSV и кредитный CSV."""
+    indexed = _csv_series(INDICES_CSV, "index", ticker)
+    credit = _csv_series(CREDIT_CSV, "index", ticker)
+    return _positive(overlay_local(indexed, credit))
+
+
+def _index_score(series: pd.Series, window: int) -> pd.Series:
+    """+1 новый максимум окна, -1 новый минимум, иначе 0. Мало точек — пусто."""
+    clean = series.dropna()
+    if clean.shape[0] < window:
+        return pd.Series(dtype=float)
+    roll_max = clean.rolling(window, min_periods=window).max()
+    roll_min = clean.rolling(window, min_periods=window).min()
+    score = pd.Series(0.0, index=clean.index)
+    score = score.mask(clean >= roll_max, 1.0)
+    score = score.mask(clean <= roll_min, -1.0)
+    # Плоский ряд одновременно и максимум, и минимум: это не широтный сигнал.
+    flat = roll_max.eq(roll_min) & roll_max.notna()
+    score = score.mask(flat, 0.0)
+    return score
+
+
+def bond_net_new_high(
+    basket: dict[str, pd.Series],
+    window: int = 252,
+    smooth: int = 10,
+) -> pd.DataFrame:
+    """Bond Net New High = среднее оценок корзины * 100, затем SMA."""
+    scores = []
+    highs = []
+    lows = []
+    for name, series in basket.items():
+        score = _index_score(series, window)
+        if score.empty:
+            continue
+        scores.append(score.rename(name))
+        highs.append((score > 0).astype(float).rename(name))
+        lows.append((score < 0).astype(float).rename(name))
+    if not scores:
+        return pd.DataFrame(columns=["bnh", "sma", "high_share", "low_share", "n"])
+    score_frame = pd.concat(scores, axis=1)
+    high_frame = pd.concat(highs, axis=1)
+    low_frame = pd.concat(lows, axis=1)
+    n = score_frame.notna().sum(axis=1)
+    bnh = score_frame.sum(axis=1, min_count=1) / n.replace(0, pd.NA) * 100.0
+    out = pd.DataFrame(
+        {
+            "bnh": bnh,
+            "sma": bnh.rolling(smooth, min_periods=smooth).mean(),
+            "high_share": high_frame.sum(axis=1, min_count=1) / n.replace(0, pd.NA) * 100.0,
+            "low_share": low_frame.sum(axis=1, min_count=1) / n.replace(0, pd.NA) * 100.0,
+            "n": n,
+        }
+    )
+    return out
 
 
 def _needs_fetch(series: pd.Series, last_needed: str) -> bool:
@@ -455,14 +539,153 @@ def ensure_step_inputs(inputs: dict, fetch_missing: bool = True) -> dict:
         if key not in ("eurrub", "agro", "kbd2y") and not extras[key]:
             warnings.append(f"{key}: ряда нет, шаг покажет предупреждение")
 
+    bnh_notes, bnh_meta = _load_bnh_basket(extras, last_needed, fetch_missing, warnings)
+    notes.extend(bnh_notes)
+
     extras["gldcbr"] = _map_from_series(gold_cbr)
     extras["slvcbr"] = _map_from_series(silver_cbr)
     extras["usdcbr"] = _map_from_series(usd_cbr)
     inputs["extras"] = extras
+    inputs["bnh_meta"] = bnh_meta
+    inputs["bnh_notes"] = bnh_notes
     # Предупреждения шагов не должны раздувать общий список стратегии.
     inputs["warnings"] = warnings[-40:]
-    inputs["step_notes"] = notes[-12:]
+    inputs["step_notes"] = notes[-24:]
     return inputs
+
+
+def _load_bnh_series(
+    ticker: str,
+    extras: dict,
+    last_needed: str,
+    fetch_missing: bool,
+    warnings: list[str],
+    use_cache: bool = True,
+) -> pd.Series:
+    """Догрузить один облигационный индекс. Короткий ряд качается с 2015 года."""
+    key = ticker.lower()
+    # Кэш запрошенного кода нельзя брать повторно: туда уже мог лечь ряд алиаса.
+    cached = _series_from_map(extras.get(key)) if use_cache else pd.Series(dtype=float)
+    local = _local_bond(ticker)
+    series = overlay_local(cached, local)
+    clean = series.dropna()
+    # Индекс может начинаться позже 2015 года. Если хвост свежий и точек хватает
+    # на окно 52 недель, полную историю заново не качаем.
+    stale = clean.empty or pd.Timestamp(clean.index.max()).strftime("%Y-%m-%d") < last_needed
+    short = clean.shape[0] < 260
+    if fetch_missing and (stale or short):
+        start = START if short or clean.empty else (
+            pd.Timestamp(clean.index.max()) - pd.Timedelta(days=12)
+        ).strftime("%Y-%m-%d")
+        try:
+            fresh = _fetch_path(
+                f"/history/engines/stock/markets/index/securities/{ticker}",
+                max(START, start),
+                date.today().isoformat(),
+            )
+            series = _merge(series, fresh)
+        except Exception as exc:  # noqa: BLE001
+            warnings.append(f"{key} ISS: {exc}")
+    series = overlay_local(series, local)
+    return _positive(series)
+
+
+def _probe_bnh_series(
+    ticker: str,
+    extras: dict,
+    last_needed: str,
+    fetch_missing: bool,
+    warnings: list[str],
+) -> pd.Series:
+    """Короткий хвост запрошенного кода: пустой или оборванный ряд не качаем с 2015 года."""
+    local = _local_bond(ticker)
+    series = local
+    if fetch_missing:
+        start = (pd.Timestamp(last_needed) - pd.Timedelta(days=40)).strftime("%Y-%m-%d")
+        try:
+            fresh = _fetch_path(
+                f"/history/engines/stock/markets/index/securities/{ticker}",
+                start,
+                date.today().isoformat(),
+            )
+            series = _merge(series, fresh)
+            if series.dropna().empty:
+                # Хвост пуст: смотрим, не оборвался ли код раньше, без истории с 2015 года.
+                older = _fetch_path(
+                    f"/history/engines/stock/markets/index/securities/{ticker}",
+                    "2022-01-01",
+                    date.today().isoformat(),
+                )
+                series = _merge(series, older)
+        except Exception as exc:  # noqa: BLE001
+            warnings.append(f"{ticker} ISS: {exc}")
+    if series.dropna().shape[0] >= 80 and pd.Timestamp(series.dropna().index.max()).strftime("%Y-%m-%d") >= last_needed:
+        return _load_bnh_series(ticker, extras, last_needed, fetch_missing, warnings)
+    return _positive(series)
+
+
+def _load_bnh_basket(
+    extras: dict,
+    last_needed: str,
+    fetch_missing: bool,
+    warnings: list[str],
+) -> tuple[list[str], dict]:
+    """Собрать корзину Bond Net New High. Недоступный индекс пропускается."""
+    notes: list[str] = []
+    resolved: dict[str, str] = {}
+    loaded_n = 0
+    wanted = list(BNH_DEFAULT) + ["RGBI"]
+    for requested in wanted:
+        candidates = BNH_ALIASES.get(requested, (requested,))
+        chosen = ""
+        series = pd.Series(dtype=float)
+        stale_name = ""
+        for ticker in candidates:
+            if ticker == requested and requested in BNH_ALIASES:
+                # Сначала проверяем сам запрошенный код коротким хвостом, без полной истории.
+                series = _probe_bnh_series(ticker, extras, last_needed, fetch_missing, warnings)
+            else:
+                series = _load_bnh_series(ticker, extras, last_needed, fetch_missing, warnings)
+            extras[ticker.lower()] = _map_from_series(series) if not series.empty else (extras.get(ticker.lower()) or {})
+            clean = series.dropna()
+            if clean.shape[0] < 80:
+                # Короткий хвост пустого или оборванного кода не затирает уже скачанный алиас.
+                if ticker != requested:
+                    series = _load_bnh_series(ticker, extras, last_needed, fetch_missing, warnings)
+                    extras[ticker.lower()] = _map_from_series(series)
+                    clean = series.dropna()
+                if clean.shape[0] < 80:
+                    continue
+            last = pd.Timestamp(clean.index.max()).strftime("%Y-%m-%d")
+            # Ряд, оборвавшийся раньше последнего закрытия IMOEX, в широту не берём.
+            if last < last_needed:
+                stale_name = f"{ticker} оборвался {last}"
+                continue
+            chosen = ticker
+            break
+        if not chosen:
+            extra = f" ({stale_name})" if stale_name else ""
+            notes.append(f"{requested}: индекс недоступен{extra}, корзина Bond Net New High его пропускает.")
+            extras[requested.lower()] = extras.get(requested.lower()) or {}
+            continue
+        extras[requested.lower()] = _map_from_series(series)
+        resolved[requested] = chosen
+        if requested != "RGBI":
+            loaded_n += 1
+        if chosen != requested:
+            why = f"{requested}: {stale_name}, взят {chosen}." if stale_name else f"{requested}: на ISS ряда нет, взят {chosen}."
+            notes.append(why)
+    if loaded_n < 2:
+        notes.append("Индексов облигаций мало, Bond Net New High падает на RGBI.")
+        if extras.get("rgbi"):
+            extras["rgbi"] = extras.get("rgbi")
+    meta = {
+        "default": list(BNH_DEFAULT),
+        "resolved": resolved,
+        "loaded": loaded_n,
+        "wanted": len(BNH_DEFAULT),
+    }
+    return notes, meta
 
 
 def align_step_extras(extras: dict, index: pd.DatetimeIndex) -> dict[str, list]:
@@ -470,7 +693,8 @@ def align_step_extras(extras: dict, index: pd.DatetimeIndex) -> dict[str, list]:
     from scripts.pring_strategy import align_rate
 
     out: dict[str, list] = {}
-    for key in STEP_KEYS:
+    keys = list(STEP_KEYS) + [key for key in BNH_KEYS if key not in STEP_KEYS]
+    for key in keys:
         aligned = align_rate(_series_from_map(extras.get(key)), index)
         out[key] = [None if pd.isna(value) else round(float(value), 4) for value in aligned]
     return out

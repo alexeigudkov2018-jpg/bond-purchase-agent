@@ -945,7 +945,12 @@ def build_payload(inputs: dict | None = None, prefer_rate: str = "ruonia", thres
     if any(not (inputs.get("basket") or {}).get(ticker) for ticker in BF_BASKET):
         inputs = ensure_bf_inputs(inputs, fetch_missing=True)
     extras_now = inputs.get("extras") or {}
-    if not extras_now.get("usdrub") or not extras_now.get("gldrub"):
+    if (
+        not extras_now.get("usdrub")
+        or not extras_now.get("gldrub")
+        or not extras_now.get("rugbitr1y")
+        or not extras_now.get("ruabitr")
+    ):
         from scripts.pring_steps import ensure_step_inputs
 
         inputs = ensure_step_inputs(inputs, fetch_missing=True)
@@ -1023,6 +1028,8 @@ def build_payload(inputs: dict | None = None, prefer_rate: str = "ruonia", thres
         "chart": _chart_points(frame, score),
         "warnings": warnings,
         "step_notes": list(inputs.get("step_notes") or []),
+        "bnh_notes": list(inputs.get("bnh_notes") or []),
+        "bnh_meta": dict(inputs.get("bnh_meta") or {}),
         "inputs": {
             "dates": [d.strftime("%Y-%m-%d") for d in aligned_index],
             "imoex": [round(float(v), 4) for v in imoex.reindex(aligned_index)],

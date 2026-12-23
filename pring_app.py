@@ -10,6 +10,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
+from scripts.pring_steps import BNH_ALIASES, BNH_DEFAULT, bond_net_new_high
 from scripts.pring_strategy import (
     BF_BASKET,
     DEFAULT_BASKET,
@@ -100,7 +101,7 @@ def _step_chart(title: str, frame: pd.DataFrame) -> None:
 
 
 def _render_step(step: str, inputs: dict, pack: dict) -> None:
-    """Экраны 1–7. Шаг 8 оставляет исходные панели стратегии без изменений."""
+    """Экраны 1–7 и шаг 2б. Шаг 8 оставляет исходные панели стратегии без изменений."""
     extras = inputs.get("extras") or {}
     st.subheader(step)
     for note in inputs.get("step_notes") or []:
@@ -136,6 +137,8 @@ def _render_step(step: str, inputs: dict, pack: dict) -> None:
         panel("RUONIA", _series_from_map((inputs.get("rates") or {}).get("ruonia")))
         panel("Ключевая ставка ЦБ", _series_from_map((inputs.get("rates") or {}).get("key")))
         panel("Доходность ОФЗ", series("ofz10y") if not series("ofz10y").empty else series("kbd10y"))
+    elif "Bond Net New High" in step:
+        _render_bnh(inputs)
     elif step.startswith("3."):
         usd = series("usdrub")
         cny = series("cnyrub")
@@ -171,6 +174,151 @@ def _render_step(step: str, inputs: dict, pack: dict) -> None:
     elif step.startswith("7."):
         st.write("Diffusion и Bottom Fisher остаются на шаге 8 вместе с макро-радаром дашборда.")
     st.caption((pack or {}).get("disclaimer") or "")
+
+
+def _bnh_series(inputs: dict, ticker: str) -> tuple[str, pd.Series]:
+    """Взять запрошенный индекс или живой алиас Мосбиржи."""
+    extras = inputs.get("extras") or {}
+    anchor = _series_from_map(extras.get("rgbi") or {})
+    last_needed = None if anchor.dropna().empty else anchor.dropna().index.max()
+    for name in BNH_ALIASES.get(ticker, (ticker,)):
+        series = _series_from_map(extras.get(name.lower()) or {})
+        clean = series.dropna()
+        if clean.shape[0] < 80:
+            continue
+        if last_needed is not None and clean.index.max() < last_needed - pd.Timedelta(days=7):
+            continue
+        return name, series
+    return ticker, _series_from_map(extras.get(ticker.lower()) or {})
+
+
+def _render_bnh(inputs: dict) -> None:
+    """Отдельный шаг широты облигаций. Веса стратегии здесь не участвуют."""
+    extras = inputs.get("extras") or {}
+    for note in inputs.get("bnh_notes") or []:
+        st.warning(note)
+    basket_text = st.text_input("Корзина", ", ".join(BNH_DEFAULT), key="bnh-basket")
+    window = int(st.number_input("Окно, сессий (52 недели = 252)", min_value=20, value=252, key="bnh-window"))
+    smooth = int(st.number_input("SMA", min_value=2, value=10, key="bnh-sma"))
+    hi = float(st.number_input("Зона +", value=20.0, key="bnh-hi"))
+    lo = float(st.number_input("Зона -", value=-20.0, key="bnh-lo"))
+    use_q = st.checkbox("Зоны по квантилям 20/80", value=False, key="bnh-q")
+    bench = st.selectbox("Бенчмарк", ["RGBI", "RUABITR"], key="bnh-bench")
+    bench_sma = int(st.number_input("SMA бенчмарка", min_value=2, value=50, key="bnh-bench-sma"))
+    show_bottom = st.checkbox("Нижняя панель", value=True, key="bnh-bottom")
+
+    names = [part.strip().upper() for part in basket_text.replace(";", ",").split(",") if part.strip()]
+    loaded: dict[str, pd.Series] = {}
+    for name in names:
+        resolved, series = _bnh_series(inputs, name)
+        if series.dropna().shape[0] < window:
+            st.warning(f"{name}: индекс недоступен или короче окна, пропущен.")
+            continue
+        if resolved != name:
+            st.warning(f"{name}: на ISS ряда нет, взят {resolved}.")
+        loaded[resolved] = series
+    if len(loaded) < 2:
+        rgbi = _series_from_map(extras.get("rgbi") or {})
+        if rgbi.dropna().shape[0] >= window:
+            st.warning("Индексов облигаций мало, Bond Net New High падает на RGBI.")
+            loaded = {"RGBI": rgbi}
+    frame = bond_net_new_high(loaded, window=window, smooth=smooth)
+    if frame.empty or frame["bnh"].dropna().empty:
+        st.error("Bond Net New High не посчитан: нет рядов корзины.")
+        return
+    if use_q:
+        lo = float(frame["bnh"].quantile(0.2))
+        hi = float(frame["bnh"].quantile(0.8))
+    last = frame.dropna(subset=["bnh"]).iloc[-1]
+    zone = "перепроданность" if last["bnh"] <= lo else ("перекупленность" if last["bnh"] >= hi else "нейтрально")
+    signal = "нет сигнала"
+    ready = frame.dropna(subset=["bnh", "sma"])
+    if len(ready) >= 3:
+        tail = ready.iloc[-16:]
+        prev = ready.iloc[-2]
+        now = ready.iloc[-1]
+        was_low = bool((tail["bnh"].iloc[:-1] <= lo).any())
+        was_high = bool((tail["bnh"].iloc[:-1] >= hi).any())
+        cross_up = prev["bnh"] <= prev["sma"] and now["bnh"] > now["sma"]
+        cross_down = prev["bnh"] >= prev["sma"] and now["bnh"] < now["sma"]
+        if was_low and now["bnh"] > prev["bnh"] and cross_up:
+            signal = "разворот вверх из -20 (покупка)"
+        elif was_high and now["bnh"] < prev["bnh"] and cross_down:
+            signal = "разворот вниз из +20"
+    improving = last["bnh"] >= (last["sma"] if pd.notna(last["sma"]) else 0)
+    meaning = (
+        "широта облигаций улучшается → давление на ставки вниз → для акций благоприятно."
+        if improving
+        else "широта облигаций ухудшается → давление на ставки вверх → для акций неблагоприятно."
+    )
+    st.markdown(f"**Bond Net New High: {last['bnh']:.1f}, SMA({smooth}): {last['sma']:.1f}, зона: {zone}.**")
+    st.markdown(f"**Сигнал: {signal}.**")
+    st.markdown(f"**Что это значит: {meaning}**")
+    st.caption(f"Дата последнего бара: {frame.index[-1].date()} · загружено индексов: {len(loaded)} из {len(names)}")
+
+    bench_series = _series_from_map(extras.get(bench.lower()) or {})
+    if bench_series.dropna().shape[0] < 40:
+        bench_series = _series_from_map(extras.get("rgbi") or {})
+        st.warning("Бенчмарк недоступен, показан RGBI.")
+    draw_key = f"pring_draw:2b:{bench}"
+    st.session_state.setdefault("pring_draw", {})
+    st.session_state["pring_draw"][draw_key] = {
+        "basket": names,
+        "window": window,
+        "sma": smooth,
+        "hi": hi,
+        "lo": lo,
+        "bench": bench,
+    }
+    try:
+        import plotly.graph_objects as go
+        from plotly.subplots import make_subplots
+    except Exception:
+        st.line_chart(frame[["bnh", "sma"]])
+        return
+    rows = 3 if show_bottom else 2
+    fig = make_subplots(rows=rows, cols=1, shared_xaxes=True, vertical_spacing=0.04)
+    fig.add_trace(go.Scatter(x=bench_series.index, y=bench_series, name=bench, mode="lines", line={"width": 1.15, "color": "#1a2744"}), row=1, col=1)
+    fig.add_trace(
+        go.Scatter(
+            x=bench_series.index,
+            y=bench_series.rolling(bench_sma).mean(),
+            name=f"SMA {bench_sma}",
+            mode="lines",
+            line={"width": 1.0, "dash": "dot", "color": "#b89856"},
+        ),
+        row=1,
+        col=1,
+    )
+    fig.add_trace(go.Scatter(x=frame.index, y=frame["bnh"], name="Bond Net New High", mode="lines", line={"width": 1.2, "color": "#1565c0"}), row=2, col=1)
+    fig.add_trace(go.Scatter(x=frame.index, y=frame["sma"], name=f"SMA {smooth}", mode="lines", line={"width": 1.0, "dash": "dot", "color": "#1a2744"}), row=2, col=1)
+    fig.add_hrect(y0=hi, y1=100, fillcolor="rgba(140,47,47,0.12)", line_width=0, row=2, col=1)
+    fig.add_hrect(y0=-100, y1=lo, fillcolor="rgba(30,122,70,0.12)", line_width=0, row=2, col=1)
+    fig.add_hline(y=0, line_dash="dot", line_color="#b0a48c", row=2, col=1)
+    if show_bottom:
+        fig.add_trace(go.Scatter(x=frame.index, y=frame["high_share"], name="Доля новых максимумов", mode="lines", line={"width": 1.1, "color": "#1e7a46"}), row=3, col=1)
+        fig.add_trace(go.Scatter(x=frame.index, y=frame["low_share"], name="Доля новых минимумов", mode="lines", line={"width": 1.1, "color": "#8c2f2f"}), row=3, col=1)
+        fig.add_trace(
+            go.Scatter(
+                x=frame.index,
+                y=frame["bnh"].diff(52),
+                name="Изменение за 52",
+                mode="lines",
+                line={"width": 1.05, "dash": "dot", "color": "#1a3f66"},
+            ),
+            row=3,
+            col=1,
+        )
+    fig.update_layout(height=150 * rows + 40, margin={"l": 40, "r": 12, "t": 24, "b": 24}, dragmode="zoom")
+    st.plotly_chart(
+        fig,
+        use_container_width=True,
+        config={"editable": True, "displaylogo": False, "modeBarButtonsToAdd": ["drawline", "drawopenpath", "drawrect", "eraseshape"]},
+        key=draw_key,
+    )
+    if st.button("СТЕРЕТЬ", key="erase-bnh"):
+        st.session_state["pring_draw"].pop(draw_key, None)
+        st.caption("Пользовательские рисунки сброшены вместе с перерисовкой графика.")
 
 
 def main() -> None:
@@ -214,6 +362,7 @@ def main() -> None:
         [
             "1. Макро и LEI",
             "2. Деньги и ставки",
+            "2б. Bond Net New High (РФ)",
             "3. Валюты",
             "4. Золото и серебро",
             "5. Сырьё и инфляция (CRB)",

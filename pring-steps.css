@@ -99,6 +99,25 @@
   min-height: 280px;
 }
 
+#tab-indices .pring-bnh-summary {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid #1a2744;
+  background: #fff;
+}
+
+#tab-indices .pring-bnh-summary p {
+  margin: 0;
+  font: 700 16px/1.35 "IBM Plex Sans", "Segoe UI", sans-serif;
+  color: #1a2744;
+}
+
+#tab-indices .pring-step-view #pringBnhBasket {
+  min-width: 42rem;
+  width: 42rem;
+}
+
 #tab-indices .pring-legacy[hidden],
 #tab-indices .pring-step-view[hidden] {
   display: none;
