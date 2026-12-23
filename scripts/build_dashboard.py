@@ -63,6 +63,8 @@ CREDIT_EQUITY_JS = ROOT / "credit-equity.js"
 CREDIT_EQUITY_CSS = ROOT / "credit-equity.css"
 INDICES_STOCKS_JS = ROOT / "indices-stocks.js"
 INDICES_STOCKS_CSS = ROOT / "indices-stocks.css"
+PRING_JS = ROOT / "pring-strategy.js"
+PRING_CSS = ROOT / "pring-strategy.css"
 ZWEIG_RF_JS = ROOT / "zweig-rf.js"
 ZWEIG_RF_CSS = ROOT / "zweig-rf.css"
 BULLISH_PERCENT_JS = ROOT / "bullish-percent.js"
@@ -3202,6 +3204,17 @@ def build_indices_stocks_for_dashboard() -> dict:
     except Exception as exc:  # noqa: BLE001
         print(f"market valuation unavailable: {exc}")
         payload["valuation"] = None
+    try:
+        from scripts.pring_strategy import load_dashboard_payload, write_dashboard_payload
+
+        try:
+            payload["pring"] = write_dashboard_payload(refresh=False, fetch_ofz=False)
+        except Exception as exc:  # noqa: BLE001
+            print(f"pring recompute failed: {exc}")
+            payload["pring"] = load_dashboard_payload()
+    except Exception as exc:  # noqa: BLE001
+        print(f"pring strategy unavailable: {exc}")
+        payload["pring"] = None
     # Drop heavy numeric series from grid cards (SVG already inlined).
     out = dict(payload)
     grid = []
@@ -4114,6 +4127,7 @@ def build() -> None:
     rl_css, rl_js = _inline_risk_ladder_assets()
     ce_css, ce_js = _inline_credit_equity_assets()
     is_css, is_js = _inline_indices_stocks_assets()
+    pr_css, pr_js = _inline_pair(PRING_CSS, PRING_JS, "PRING")
     zw_css, zw_js = _inline_zweig_rf_assets()
     bp_css, bp_js = _inline_bullish_percent_assets()
     sn_css, sn_js = _inline_seasonality_assets()
@@ -4158,6 +4172,8 @@ def build() -> None:
         .replace("__CREDIT_EQUITY_SCRIPT__", ce_js)
         .replace("__INDICES_STOCKS_CSS__", is_css)
         .replace("__INDICES_STOCKS_SCRIPT__", is_js)
+        .replace("__PRING_CSS__", pr_css)
+        .replace("__PRING_SCRIPT__", pr_js)
         .replace("__ZWEIG_RF_CSS__", zw_css)
         .replace("__ZWEIG_RF_SCRIPT__", zw_js)
         .replace("__BULLISH_PERCENT_CSS__", bp_css)
@@ -5241,6 +5257,7 @@ __RRG_AGENT_CSS__
 __RISK_LADDER_CSS__
 __CREDIT_EQUITY_CSS__
 __INDICES_STOCKS_CSS__
+__PRING_CSS__
 __ZWEIG_RF_CSS__
 __BULLISH_PERCENT_CSS__
 __SEASONALITY_CSS__
@@ -6469,6 +6486,7 @@ __SVG_LUPA_CSS__
         Внизу — BPI (бычий % по секторам, P&amp;F). Галерея акций по эшелонам + Au/Ag.
         Карточка бумаги: график, сводка, техника, SCTR и фундамент.
         Оценка рынка — цена IMOEX против собственных квантилей P/E.
+        Стратегия Мартина Принга — KST, Money Flow и Diffusion.
       </p>
     </div>
     <div id="isRoot"></div>
@@ -14894,6 +14912,7 @@ __RRG_AGENT_SCRIPT__
 __RISK_LADDER_SCRIPT__
 __CREDIT_EQUITY_SCRIPT__
 __INDICES_STOCKS_SCRIPT__
+__PRING_SCRIPT__
 __ZWEIG_RF_SCRIPT__
 __SVG_LUPA_SCRIPT__
 __BULLISH_PERCENT_SCRIPT__

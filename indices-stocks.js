@@ -845,6 +845,33 @@
     );
   }
 
+  function bindPring(data) {
+    const openBtn = document.getElementById("isPringOpen");
+    const panel = document.getElementById("isPringPanel");
+    const closeBtn = document.getElementById("isPringClose");
+    if (!openBtn || !panel) return;
+
+    function hide() {
+      panel.hidden = true;
+      openBtn.setAttribute("aria-expanded", "false");
+    }
+
+    function show() {
+      panel.hidden = false;
+      openBtn.setAttribute("aria-expanded", "true");
+      if (window.PringStrategy && typeof window.PringStrategy.mount === "function") {
+        window.PringStrategy.mount(data && data.pring);
+      }
+      panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    openBtn.onclick = function () {
+      if (panel.hidden) show();
+      else hide();
+    };
+    if (closeBtn) closeBtn.onclick = hide;
+  }
+
   function bindValuation(data) {
     const openBtn = document.getElementById("isValuationOpen");
     const panel = document.getElementById("isValuationPanel");
@@ -1357,6 +1384,11 @@
       '<button type="button" class="is-gallery-btn is-val-btn" id="isValuationOpen" aria-expanded="false">' +
       "Оценка рынка · IMOEX" +
       "</button>" +
+      "</div>" +
+      '<button type="button" class="is-pring-btn" id="isPringOpen" aria-expanded="false">' +
+      "Стратегия Мартина Принга" +
+      "</button>" +
+      '<div class="is-btn-group">' +
       '<button type="button" class="is-gallery-btn" id="isGalleryOpen" aria-expanded="false">' +
       "Графики акций · " +
       (counts.equity || 58) +
@@ -1385,6 +1417,13 @@
       '<button type="button" class="is-gallery-close" id="isValuationClose">Закрыть</button>' +
       "</div>" +
       '<div id="isValuationHost"></div>' +
+      "</section>" +
+      '<section class="is-gallery-panel is-pring-panel" id="isPringPanel" hidden>' +
+      '<div class="is-gallery-head">' +
+      "<h3>Стратегия Мартина Принга</h3>" +
+      '<button type="button" class="is-gallery-close" id="isPringClose">Закрыть</button>' +
+      "</div>" +
+      '<div id="isPringHost"></div>' +
       "</section>" +
       '<section class="is-gallery-panel" id="isGalleryPanel" hidden>' +
       '<div class="is-gallery-head">' +
@@ -1429,6 +1468,7 @@
     renderSymbolCard("SBER", data);
     bindIndexMap(data);
     bindValuation(data);
+    bindPring(data);
     bindGallery(data);
     // BPI script mounts into #isBpiHost (loaded after this file).
     if (window.BullishPercent && typeof window.BullishPercent.mount === "function") {

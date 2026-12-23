@@ -197,6 +197,24 @@ jobs:
             echo "warning: data/derived/market_valuation.json missing"
           fi
 
+      - name: Pring strategy IMOEX (soft-fail)
+        run: |
+          export PYTHONPATH=.
+          # Цены IMOEX и корзины берутся из кэша и уже обновлённых CSV.
+          # На ежедневном прогоне дописываются свежие RUONIA и закрытия.
+          python -m scripts.pring_strategy --dashboard || echo "pring soft-fail — using cached data/derived/pring_strategy.json if any"
+          if [ -f data/derived/pring_strategy.json ]; then
+            python - <<'PY'
+          import json
+          from pathlib import Path
+          p = json.loads(Path("data/derived/pring_strategy.json").read_text(encoding="utf-8"))
+          latest = p.get("latest") or {}
+          print("pring as_of=", latest.get("as_of"), "signal=", latest.get("signal"), "score=", latest.get("score"))
+          PY
+          else
+            echo "warning: data/derived/pring_strategy.json missing"
+          fi
+
       - name: Build dashboard HTML
         run: |
           export PYTHONPATH=.
