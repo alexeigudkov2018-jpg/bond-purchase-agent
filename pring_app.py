@@ -551,16 +551,72 @@ def main() -> None:
             if den.dropna().shape[0] < 60:
                 den = imoex.reindex(idx)
         if num.dropna().shape[0] >= 60 and den.dropna().shape[0] >= 60:
-            ratio = num / den.replace(0, pd.NA)
+            ratio = (num / den.replace(0, pd.NA)).astype(float)
             kf = kst_frame(ratio.dropna())
+            ratio_sma = ratio.rolling(50).mean()
             st.caption("Inflation/Deflation Ratio (Composite: MOEXOG + MOEXMM) / RGBI" if inf_num == "COMPOSITE" else f"Inflation/Deflation Ratio ({inf_num}) / {inf_den}")
-            st.line_chart(pd.DataFrame({"Числитель": num, "Знаменатель": den}))
-            st.line_chart(ratio.rename("Ratio"))
-            st.line_chart(kf)
-            if ratio.dropna().shape[0] >= 2 and float(ratio.dropna().iloc[-1]) > float(ratio.dropna().iloc[-2]) and float(kf["kst"].dropna().iloc[-1]) > 0:
-                st.success("Ratio разворачивается вверх и KST Ratio > 0.")
+            try:
+                import plotly.graph_objects as go
+                from plotly.subplots import make_subplots
+            except Exception:
+                go = None
+            if go is None:
+                st.line_chart(pd.DataFrame({"Сырьё": num, "ОФЗ": den}))
+                st.line_chart(pd.DataFrame({"Ratio": ratio, "SMA50": ratio_sma}))
+                st.line_chart(kf)
             else:
-                st.write("Инфляционный импульс не подтверждён.")
+                fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.06, subplot_titles=(
+                    "Сырьё (композит) vs ОФЗ (нормировано, база 100)",
+                    "Отношение Сырьё / ОФЗ (Ratio) + SMA(50)",
+                    "KST Ratio + Signal (нулевая линия)",
+                ))
+                base_num = num / num.dropna().iloc[0] * 100
+                base_den = den / den.dropna().iloc[0] * 100
+                fig.add_trace(go.Scatter(x=base_num.index, y=base_num, name="Сырьё, база 100", line={"color": "#111111", "width": 1.25}), row=1, col=1)
+                fig.add_trace(go.Scatter(x=base_den.index, y=base_den, name="ОФЗ, база 100", opacity=0.8, line={"color": "#d97706", "width": 1.0, "dash": "dot"}), row=1, col=1)
+                fig.add_trace(go.Scatter(x=ratio.index, y=ratio, name="Ratio", line={"color": "#1565c0", "width": 1.25}), row=2, col=1)
+                fig.add_trace(go.Scatter(x=ratio_sma.index, y=ratio_sma, name="SMA(50)", opacity=0.8, line={"color": "#6b7280", "width": 1.0, "dash": "dashdot"}), row=2, col=1)
+                fig.add_trace(go.Scatter(x=kf.index, y=kf["kst"], name="KST Ratio (моментум отношения)", line={"color": "#1a2744", "width": 1.25}), row=3, col=1)
+                fig.add_trace(go.Scatter(x=kf.index, y=kf["signal"], name="Signal (SMA 9)", opacity=0.8, line={"color": "#b91c1c", "width": 1.0, "dash": "dot"}), row=3, col=1)
+                fig.add_hline(y=0, row=3, col=1)
+                fig.add_hrect(y0=20, y1=60, fillcolor="rgba(30,122,70,0.12)", line_width=0, row=3, col=1)
+                fig.add_hrect(y0=-60, y1=-20, fillcolor="rgba(185,28,28,0.12)", line_width=0, row=3, col=1)
+                fig.update_yaxes(title_text="Ratio (сырьё / ОФЗ)", row=2, col=1)
+                fig.update_layout(height=680, dragmode="zoom", legend={"orientation": "h"})
+                st.plotly_chart(fig, use_container_width=True, config={"editable": True, "displaylogo": False})
+                if st.button("СТЕРЕТЬ", key="erase-inflation"):
+                    st.caption("Пользовательские рисунки сброшены вместе с перерисовкой графика.")
+            clean = ratio.dropna()
+            last = float(clean.iloc[-1])
+            ch3 = (last / float(clean.iloc[-64]) - 1) * 100 if len(clean) > 64 else None
+            ch12 = (last / float(clean.iloc[-253]) - 1) * 100 if len(clean) > 253 else None
+            since = clean[clean.index >= "2021-01-01"]
+            peak = float(since.max()) if not since.empty else None
+            drop = (last / peak - 1) * 100 if peak else None
+            k_last = float(kf["kst"].dropna().iloc[-1])
+            s_last = float(kf["signal"].dropna().iloc[-1])
+            crossed = False
+            if kf["kst"].dropna().shape[0] > 1 and kf["signal"].dropna().shape[0] > 1:
+                prev = float(kf["kst"].dropna().iloc[-2] - kf["signal"].dropna().iloc[-2])
+                now_gap = k_last - s_last
+                crossed = prev == 0 or now_gap == 0 or prev * now_gap < 0
+            if k_last > 0 and k_last > s_last:
+                regime = "инфляционный импульс подтверждён"
+            elif len(clean) > 1 and last > float(clean.iloc[-2]):
+                regime = "разворот вверх"
+            else:
+                regime = "инфляционный импульс не подтверждён"
+            stronger = ch3 is not None and ch3 >= 0
+            st.markdown(f"**Ratio сейчас: {last:.4f}, изменение за 3м: {ch3:.2f}%, за 12м: {ch12:.2f}%.**" if ch3 is not None and ch12 is not None else f"**Ratio сейчас: {last:.4f}.**")
+            st.write(f"Максимум с 2021: {peak:.4f}, текущее падение от максимума: {drop:.2f}%.")
+            st.write(f"KST Ratio: {k_last:.2f} ({'выше' if k_last > 0 else 'ниже'} нуля), Signal: {s_last:.2f}, пересечение: {'да' if crossed else 'нет'}.")
+            st.write(f"Режим: {regime}.")
+            st.write("Что это значит: " + ("сырьё сильнее ОФЗ; для сырьевых акций (LKOH, GAZP, GMKN) фон благоприятный." if stronger else "сырьё слабее ОФЗ; для сырьевых акций (LKOH, GAZP, GMKN) фон неблагоприятный."))
+            st.write(f"Дата последнего бара: {clean.index[-1].strftime('%Y-%m-%d')}.")
+            with st.expander("Как читать"):
+                st.write("Панель A: кто растёт быстрее — сырьё или ОФЗ.")
+                st.write("Панель B: отношение сырьё/ОФЗ. Рост = инфляционный импульс, падение = дезинфляционный.")
+                st.write("Панель C: KST Ratio — скорость изменения отношения. Выше нуля и выше Signal = импульс подтверждён.")
 
 
 if __name__ == "__main__":

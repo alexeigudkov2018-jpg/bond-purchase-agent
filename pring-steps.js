@@ -302,13 +302,21 @@
   }
 
   function trace(name, dates, values, color, width, dash) {
+    // Пунктир Signal/SMA рисуем короткими точками, тоньше и чуть прозрачнее.
+    // Значения ряда при этом не сглаживаются повторно.
+    var dashed = !!dash && dash !== "solid";
     return {
       type: "scatter",
       mode: "lines",
       name: name,
       x: dates,
       y: values,
-      line: { color: color, width: width == null ? 1.25 : width, dash: dash || "solid" },
+      opacity: dashed ? 0.8 : 1,
+      line: {
+        color: dashed ? (color === "#b89856" ? "#d97706" : color) : color,
+        width: dashed ? 1.0 : (width == null ? 1.25 : width),
+        dash: dashed ? "dot" : "solid",
+      },
       hovertemplate: "%{x}<br>" + name + ": %{y:.4f}<extra></extra>",
     };
   }
@@ -452,7 +460,7 @@
       ] },
       { title: "KST", traces: [
         trace("KST", dates, kst.kst, "#1a2744", 1.2),
-        trace("Signal", dates, kst.signal, "#b89856", 1, "dot"),
+        trace("Signal", dates, kst.signal, "#d97706", 1, "dot"),
       ], hlines: [0] },
       { title: "ROC " + state.roc, traces: [
         trace("ROC", dates, roc(close, state.roc), "#8c2f2f", 1.15),
@@ -708,7 +716,7 @@
             title: "KST Ratio",
             traces: [
               trace("KST", dates, inflKst.kst, "#1a2744", 1.2),
-              trace("Signal", dates, inflKst.signal, "#b89856", 1, "dot"),
+              trace("Signal", dates, inflKst.signal, "#b91c1c", 1, "dot"),
             ],
             hlines: [0],
             annotations: cross,
@@ -734,7 +742,7 @@
       jobs.push(function () {
         drawPlot(b1.id, [
           { title: "Confidence Ratio", traces: [trace("IMOEX/RGBI", dates, conf, "#1a2744", 1.25)] },
-          { title: "KST", traces: [trace("KST", dates, confKst.kst, "#1a2744", 1.2), trace("Signal", dates, confKst.signal, "#b89856", 1, "dot")], hlines: [0] },
+          { title: "KST", traces: [trace("KST", dates, confKst.kst, "#1a2744", 1.2), trace("Signal", dates, confKst.signal, "#d97706", 1, "dot")], hlines: [0] },
         ]);
       });
       jobs.push(function () {
@@ -749,7 +757,7 @@
       jobs.push(function () {
         drawPlot(b3.id, [
           { title: "IMOEX", traces: [trace("IMOEX", dates, imoex, "#1a2744", 1.25)] },
-          { title: "Special K", traces: [trace("Special K", dates, spk.spk, "#1a2744", 1.2), trace("Signal", dates, spk.signal, "#b89856", 1, "dot")], hlines: [0] },
+          { title: "Special K", traces: [trace("Special K", dates, spk.spk, "#1a2744", 1.2), trace("Signal", dates, spk.signal, "#d97706", 1, "dot")], hlines: [0] },
         ]);
       });
       jobs.push(function () { drawPlot(b4.id, pricePanels(dates, imoex, "IMOEX").slice(1)); });

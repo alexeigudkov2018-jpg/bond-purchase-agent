@@ -129,6 +129,20 @@
   font-size: 12px;
 }
 
+#tab-indices .pring-inf-summary {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: #fffdf8;
+  font: 650 15px/1.35 "IBM Plex Sans", "Segoe UI", sans-serif;
+}
+
+#tab-indices .pring-inf-summary p {
+  margin: 0;
+}
+
 #tab-indices #pringRecalcMetrics {
   padding: 7px 12px;
   border: 1px solid #1a2744;

@@ -449,7 +449,13 @@
     lo -= span * 0.06;
     hi += span * 0.06;
     const lines = series.map(function (s) {
-      return '<path d="' + path(dates, s.values, pad.l, pad.t, w - pad.r, h - pad.b, lo, hi) + '" fill="none" stroke="' + s.color + '" stroke-width="' + (s.width || 1.6) + '" stroke-dasharray="' + (s.dash || "") + '"/>';
+      // Пунктир Signal/SMA: короткий штрих, тонкая линия и лёгкая прозрачность.
+      // Сами значения ряда не меняются.
+      const dashed = !!s.dash;
+      const dash = dashed ? (s.dash === "5 3" ? "2 2" : s.dash) : "";
+      const width = dashed ? 1.0 : (s.width || 1.6);
+      const opacity = dashed ? 0.8 : 1;
+      return '<path d="' + path(dates, s.values, pad.l, pad.t, w - pad.r, h - pad.b, lo, hi) + '" fill="none" stroke="' + s.color + '" stroke-width="' + width + '" stroke-dasharray="' + dash + '" opacity="' + opacity + '"/>';
     }).join("");
     const guides = (opts.hlines || []).map(function (line) {
       const y = pad.t + ((hi - line.value) / (hi - lo)) * (h - pad.t - pad.b);
@@ -869,6 +875,8 @@
       infRoc: state.infRoc || [10, 15, 20, 30],
       infSma: state.infSma || [10, 10, 10, 15],
       infSignal: state.infSignal || 9,
+      infRatioSma: state.infRatioSma || 50,
+      infZone: state.infZone == null ? 20 : state.infZone,
       tickers: state.tickers,
       kstRoc: state.infRoc || state.kstRoc,
       kstSma: state.infSma || state.kstSma,
@@ -952,7 +960,7 @@
       (cr.divergence ? '<p class="is-pring-warn">' + escapeHtml(cr.divergence) + "</p>" : "") +
       chart("Confidence Ratio", dates, [
         { name: "Ratio", values: slice(cr.ratio), color: "#1a2744" },
-        { name: "SMA", values: slice(cr.sma), color: "#b89856", dash: "5 3" },
+        { name: "SMA", values: slice(cr.sma), color: "#d97706", dash: "2 2" },
       ]) +
       chart("ROC Ratio", dates, [
         { name: "ROC", values: slice(cr.roc), color: "#1565c0" },
@@ -975,7 +983,7 @@
       (bf.notes.length ? '<p class="is-pring-warn">' + escapeHtml(bf.notes.slice(0, 6).join(" ")) + "</p>" : "") +
       chart("Bottom Fisher", dates, [
         { name: "Bottom Fisher", values: slice(bf.fisher), color: "#1a2744" },
-        { name: "SMA", values: slice(bf.sma), color: "#b89856", dash: "5 3" },
+        { name: "SMA", values: slice(bf.sma), color: "#d97706", dash: "2 2" },
       ], { hlines: [{ value: extra.bfBuy, color: "#1e7a46" }, { value: extra.bfSell, color: "#8c2f2f" }, { value: 0 }] }) +
       "</details>" +
 
@@ -1007,20 +1015,19 @@
       '<label>ROC KST<input id="pringInfRoc" type="text" value="' + extra.infRoc.join(",") + '"></label>' +
       '<label>SMA KST<input id="pringInfSma" type="text" value="' + extra.infSma.join(",") + '"></label>' +
       '<label>Signal<input id="pringInfSignal" type="number" min="2" value="' + extra.infSignal + '"></label>' +
+      '<label>SMA Ratio<input id="pringInfRatioSma" type="number" min="2" value="' + extra.infRatioSma + '"></label>' +
+      '<label>Зона KST<input id="pringInfZone" type="number" min="1" value="' + extra.infZone + '"></label>' +
       '<button type="button" class="pringExtraRefresh">Обновить</button></div>' +
-      "<p class=\"hint\">" + escapeHtml(inf.num + " / " + inf.den + " · " + inf.label) + "</p>" +
       (inf.notes.length ? '<p class="is-pring-warn">' + escapeHtml(inf.notes.join(" ")) + "</p>" : "") +
-      chart(inf.title || "Inflation/Deflation Ratio", dates, [
-        { name: "Числитель, база 100", values: slice(index100(inf.commodity)), color: "#1a2744" },
-        { name: inf.den + ", база 100", values: slice(index100(inf.denom)), color: "#b89856", dash: "5 3" },
-      ]) +
-      chart("Ratio", dates, [
-        { name: "Ratio", values: slice(inf.ratio), color: "#1565c0" },
-      ]) +
-      chart("KST Ratio", dates, [
-        { name: "KST", values: slice(inf.kst), color: "#1a2744" },
-        { name: "Signal", values: slice(inf.signalKst), color: "#b89856", dash: "5 3" },
-      ], { hlines: [{ value: 0 }] }) +
+      '<div class="pring-plot-bar"><span class="hint">Три панели: кто обгоняет, само отношение и его моментум.</span>' +
+      '<button type="button" class="pring-erase" id="pringInfErase">СТЕРЕТЬ</button></div>' +
+      '<div class="pring-plot" id="pringInfPlot"></div>' +
+      '<div class="pring-inf-summary" id="pringInfSummary"></div>' +
+      '<details class="is-pring-fold" id="pringInfHow"><summary>Как читать</summary>' +
+      "<p>Панель A: кто растёт быстрее — сырьё или ОФЗ.</p>" +
+      "<p>Панель B: отношение сырьё/ОФЗ. Рост = инфляционный импульс, падение = дезинфляционный.</p>" +
+      "<p>Панель C: KST Ratio — скорость изменения отношения. Выше нуля и выше Signal = импульс подтверждён.</p>" +
+      "</details>" +
       "</details>"
     );
   }
@@ -1072,7 +1079,7 @@
       ]) +
       chart("KST", dates, [
         { name: "KST", values: slice(model.kst), color: "#1a2744" },
-        { name: "Signal", values: slice(model.kstSignal), color: "#b89856", dash: "5 3" },
+        { name: "Signal", values: slice(model.kstSignal), color: "#d97706", dash: "2 2" },
       ]) +
       chart("Money Flow · моментум", dates, [
         { name: "Momentum MF", values: slice(model.momMf), color: "#1e7a46" },
@@ -1137,6 +1144,8 @@
       infRoc: ints("pringInfRoc", [10, 15, 20, 30]),
       infSma: ints("pringInfSma", [10, 10, 10, 15]),
       infSignal: num(text("pringInfSignal", "9")) || 9,
+      infRatioSma: num(text("pringInfRatioSma", "50")) || 50,
+      infZone: num(text("pringInfZone", "20")) || 20,
     };
   }
 
@@ -1153,6 +1162,161 @@
       const el = host.querySelector("#" + id);
       if (el) el.open = opened[id];
     });
+  }
+
+  function pctChangeAt(values, bars) {
+    const last = lastFinite(values);
+    if (!last || last.i < bars) return null;
+    const prev = values[last.i - bars];
+    if (prev == null || !prev) return null;
+    return (last.v / prev - 1) * 100;
+  }
+
+  function inflationSummary(dates, inf, extra) {
+    // Сводка читает уже посчитанные ряды. Формулы Ratio и KST не меняются.
+    const ratio = inf.ratio || [];
+    const last = lastFinite(ratio);
+    const ch3 = pctChangeAt(ratio, 63);
+    const ch12 = pctChangeAt(ratio, 252);
+    let peak = null;
+    let peakDate = null;
+    for (let i = 0; i < dates.length; i++) {
+      if (dates[i] < "2021-01-01" || ratio[i] == null) continue;
+      if (peak == null || ratio[i] > peak) {
+        peak = ratio[i];
+        peakDate = dates[i];
+      }
+    }
+    const drop = last && peak ? (last.v / peak - 1) * 100 : null;
+    const kst = lastFinite(inf.kst || []);
+    const signal = lastFinite(inf.signalKst || []);
+    let crossed = false;
+    if (kst && signal && kst.i > 0 && inf.kst[kst.i - 1] != null && inf.signalKst[signal.i - 1] != null) {
+      const prev = inf.kst[kst.i - 1] - inf.signalKst[signal.i - 1];
+      const now = kst.v - signal.v;
+      crossed = prev === 0 || now === 0 || prev * now < 0;
+    }
+    const ratioSma = sma(ratio, extra.infRatioSma || 50);
+    const smaLast = lastFinite(ratioSma);
+    const ratioUp = last && last.i > 0 && ratio[last.i - 1] != null && last.v > ratio[last.i - 1];
+    let regime = "инфляционный импульс не подтверждён";
+    if (kst && signal && kst.v > 0 && kst.v > signal.v) regime = "инфляционный импульс подтверждён";
+    // Один дневной отскок при KST ниже нуля ещё не разворот. Нужен Ratio выше своей SMA.
+    else if (ratioUp && last && smaLast && last.v > smaLast.v) regime = "разворот вверх";
+    const stronger = ch3 != null ? ch3 >= 0 : (last && peak ? last.v >= peak * 0.98 : false);
+    const meaning = stronger
+      ? "сырьё сильнее ОФЗ; для сырьевых акций (LKOH, GAZP, GMKN) фон благоприятный"
+      : "сырьё слабее ОФЗ; для сырьевых акций (LKOH, GAZP, GMKN) фон неблагоприятный";
+    const stamp = last ? dates[last.i] : "—";
+    return (
+      "<p>Ratio сейчас: " + fmt(last && last.v, 4) +
+      ", изменение за 3м: " + fmt(ch3, 2) + "%, за 12м: " + fmt(ch12, 2) + "%.</p>" +
+      "<p>Максимум с 2021: " + fmt(peak, 4) + (peakDate ? " (" + escapeHtml(peakDate) + ")" : "") +
+      ", текущее падение от максимума: " + fmt(drop, 2) + "%.</p>" +
+      "<p>KST Ratio: " + fmt(kst && kst.v, 2) + " (" + (kst && kst.v > 0 ? "выше нуля" : "ниже нуля") +
+      "), Signal: " + fmt(signal && signal.v, 2) + ", пересечение: " + (crossed ? "да" : "нет") + ".</p>" +
+      "<p>Режим: " + regime + ".</p>" +
+      "<p>Что это значит: " + meaning + ".</p>" +
+      "<p>Дата последнего бара: " + escapeHtml(stamp) + ".</p>"
+    );
+  }
+
+  function mountInflationPlot(host, dates, inf, extra) {
+    const summary = host.querySelector("#pringInfSummary");
+    if (summary) summary.innerHTML = inflationSummary(dates, inf, extra);
+    const el = host.querySelector("#pringInfPlot");
+    if (!el) return;
+    if (!window.Plotly) {
+      el.innerHTML = '<p class="is-pring-warn">Plotly не загружен, график отношения недоступен.</p>';
+      return;
+    }
+    const tail = Math.max(0, dates.length - 1300);
+    const x = dates.slice(tail);
+    const cut = function (arr) { return (arr || []).slice(tail); };
+    const commodity = index100(cut(inf.commodity));
+    const bonds = index100(cut(inf.denom));
+    const ratio = cut(inf.ratio);
+    const ratioSma = sma(ratio, extra.infRatioSma || 50);
+    const kst = cut(inf.kst);
+    const signal = cut(inf.signalKst);
+    const zone = extra.infZone == null ? 20 : extra.infZone;
+    // Короткий пунктир не сливается в прямую. Математика рядов та же.
+    const dashLine = function (name, values, color) {
+      return {
+        type: "scatter", mode: "lines", name: name, x: x, y: values,
+        opacity: 0.8,
+        line: { color: color, width: 1.0, dash: "dot" },
+      };
+    };
+    const solid = function (name, values, color) {
+      return {
+        type: "scatter", mode: "lines", name: name, x: x, y: values,
+        line: { color: color, width: 1.25 },
+      };
+    };
+    let kMax = zone;
+    let kMin = -zone;
+    kst.concat(signal).forEach(function (v) {
+      if (v == null) return;
+      if (v > kMax) kMax = v;
+      if (v < kMin) kMin = v;
+    });
+    const traces = [
+      Object.assign(solid("Сырьё, база 100", commodity, "#111111"), { xaxis: "x", yaxis: "y" }),
+      Object.assign(dashLine(inf.den + ", база 100", bonds, "#d97706"), { xaxis: "x", yaxis: "y" }),
+      Object.assign(solid("Ratio", ratio, "#1565c0"), { xaxis: "x", yaxis: "y2" }),
+      // SMA остаётся как есть; лёгкая заливка только показывает расстояние до Ratio.
+      { type: "scatter", mode: "lines", name: "Ratio для заливки", x: x, y: ratio, yaxis: "y2", line: { width: 0 }, showlegend: false, hoverinfo: "skip" },
+      { type: "scatter", mode: "lines", name: "Отклонение от SMA", x: x, y: ratioSma, yaxis: "y2", fill: "tonexty", fillcolor: "rgba(21,101,192,0.08)", line: { width: 0 }, showlegend: false, hoverinfo: "skip" },
+      Object.assign(dashLine("SMA(" + (extra.infRatioSma || 50) + ")", ratioSma, "#6b7280"), { xaxis: "x", yaxis: "y2", line: { color: "#6b7280", width: 1.0, dash: "dashdot" } }),
+      Object.assign(solid("KST Ratio (моментум отношения)", kst, "#1a2744"), { xaxis: "x", yaxis: "y3" }),
+      Object.assign(dashLine("Signal (SMA " + (extra.infSignal || 9) + ")", signal, "#b91c1c"), { xaxis: "x", yaxis: "y3" }),
+    ];
+    const layout = {
+      height: 620,
+      margin: { l: 58, r: 16, t: 28, b: 32 },
+      paper_bgcolor: "#fff",
+      plot_bgcolor: "#fff",
+      hovermode: "x unified",
+      legend: { orientation: "h", y: 1.08, font: { size: 10 } },
+      xaxis: { anchor: "y3" },
+      yaxis: { domain: [0.70, 1], title: { text: "База 100", font: { size: 10 } } },
+      yaxis2: { domain: [0.36, 0.66], title: { text: "Ratio (сырьё / ОФЗ)", font: { size: 10 } } },
+      yaxis3: { domain: [0, 0.32], title: { text: "KST Ratio", font: { size: 10 } }, zeroline: false },
+      annotations: [
+        { text: "Сырьё (композит) vs ОФЗ (нормировано, база 100) · Кто кого обгоняет", xref: "paper", yref: "paper", x: 0, y: 1.02, showarrow: false, font: { size: 11 } },
+        { text: "Отношение Сырьё / ОФЗ (Ratio) + SMA(" + (extra.infRatioSma || 50) + ") · Растёт — инфляционный импульс, падает — дезинфляционный", xref: "paper", yref: "paper", x: 0, y: 0.68, showarrow: false, font: { size: 11 } },
+        { text: "KST Ratio + Signal (нулевая линия)", xref: "paper", yref: "paper", x: 0, y: 0.34, showarrow: false, font: { size: 11 } },
+      ],
+      shapes: [
+        { type: "rect", xref: "paper", yref: "y3", x0: 0, x1: 1, y0: zone, y1: kMax, fillcolor: "rgba(30,122,70,0.12)", line: { width: 0 } },
+        { type: "rect", xref: "paper", yref: "y3", x0: 0, x1: 1, y0: kMin, y1: -zone, fillcolor: "rgba(185,28,28,0.12)", line: { width: 0 } },
+        { type: "line", xref: "paper", yref: "y3", x0: 0, x1: 1, y0: 0, y1: 0, line: { color: "#6b7280", width: 1 } },
+        { type: "line", xref: "paper", yref: "y3", x0: 0, x1: 1, y0: zone, y1: zone, line: { color: "#1e7a46", width: 1, dash: "dot" } },
+        { type: "line", xref: "paper", yref: "y3", x0: 0, x1: 1, y0: -zone, y1: -zone, line: { color: "#b91c1c", width: 1, dash: "dot" } },
+      ],
+    };
+    const config = {
+      editable: true,
+      responsive: true,
+      displaylogo: false,
+      modeBarButtonsToAdd: ["drawline", "drawopenpath", "drawrect", "drawcircle", "eraseshape"],
+    };
+    window.Plotly.newPlot(el, traces, layout, config).then(function (gd) {
+      gd._pringAutoShapes = JSON.parse(JSON.stringify(gd.layout.shapes || []));
+      gd._pringAutoAnnotations = JSON.parse(JSON.stringify(gd.layout.annotations || []));
+    });
+    const erase = host.querySelector("#pringInfErase");
+    if (erase) {
+      erase.onclick = function () {
+        const gd = host.querySelector("#pringInfPlot");
+        if (!gd || !window.Plotly) return;
+        window.Plotly.relayout(gd, {
+          shapes: gd._pringAutoShapes || [],
+          annotations: gd._pringAutoAnnotations || [],
+        });
+      };
+    }
   }
 
   function draw(host, pack, state, metricsPack, metricsDate) {
@@ -1177,6 +1341,7 @@
     const shown = metricsPack || pack.backtest;
     host.innerHTML = render(pack, model, weights, shown, state, extra, extras, metricsDate || pack.metrics_as_of);
     restoreOpen(host, opened);
+    mountInflationPlot(host, model.dates, extras.inf, extra);
     const rate = host.querySelector("#pringRate");
     if (rate) rate.value = state.rate;
     const weekly = host.querySelector("#pringYmWeekly");
