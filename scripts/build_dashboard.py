@@ -65,6 +65,9 @@ INDICES_STOCKS_JS = ROOT / "indices-stocks.js"
 INDICES_STOCKS_CSS = ROOT / "indices-stocks.css"
 PRING_JS = ROOT / "pring-strategy.js"
 PRING_CSS = ROOT / "pring-strategy.css"
+PRING_STEPS_JS = ROOT / "pring-steps.js"
+PRING_STEPS_CSS = ROOT / "pring-steps.css"
+PLOTLY_VENDOR = Path(__file__).resolve().parent / "vendor" / "plotly.min.js"
 ZWEIG_RF_JS = ROOT / "zweig-rf.js"
 ZWEIG_RF_CSS = ROOT / "zweig-rf.css"
 BULLISH_PERCENT_JS = ROOT / "bullish-percent.js"
@@ -2801,6 +2804,36 @@ def build_payload() -> dict:
     }
 
 
+def _inline_plotly_script() -> str:
+    """Plotly нужен шагам Принга: тонкая цена, рисование и кнопка СТЕРЕТЬ."""
+    if not PLOTLY_VENDOR.exists():
+        raise FileNotFoundError(
+            f"нет {PLOTLY_VENDOR.relative_to(ROOT)} — положите plotly.min.js в scripts/vendor/"
+        )
+    source = PLOTLY_VENDOR.read_text(encoding="utf-8")
+    source = source.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    return f"<!-- PLOTLY_SCRIPT_BEGIN -->\n<script>\n{source}\n</script>\n<!-- PLOTLY_SCRIPT_END -->"
+
+
+def _inline_pring_steps(css_block: str, js_block: str) -> tuple[str, str]:
+    """Добавить пошаговые экраны к уже собранной панели Принга."""
+    if not PRING_STEPS_CSS.exists() or not PRING_STEPS_JS.exists():
+        print("pring steps unavailable: нет pring-steps.css / pring-steps.js")
+        return css_block, js_block
+    css = PRING_STEPS_CSS.read_text(encoding="utf-8")
+    js = PRING_STEPS_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = css_block.replace(
+        "/* PRING_CSS_END */",
+        css + "\n/* PRING_CSS_END */",
+    )
+    js_block = js_block.replace(
+        "<!-- PRING_SCRIPT_END -->",
+        "<script>\n" + js + "\n</script>\n<!-- PRING_SCRIPT_END -->",
+    )
+    return css_block, js_block
+
+
 def _inline_lwc_script() -> str:
     """Встраивает standalone Lightweight Charts для file:// без сети."""
     if not LWC_VENDOR.exists():
@@ -4128,6 +4161,7 @@ def build() -> None:
     ce_css, ce_js = _inline_credit_equity_assets()
     is_css, is_js = _inline_indices_stocks_assets()
     pr_css, pr_js = _inline_pair(PRING_CSS, PRING_JS, "PRING")
+    pr_css, pr_js = _inline_pring_steps(pr_css, pr_js)
     zw_css, zw_js = _inline_zweig_rf_assets()
     bp_css, bp_js = _inline_bullish_percent_assets()
     sn_css, sn_js = _inline_seasonality_assets()
@@ -4173,7 +4207,7 @@ def build() -> None:
         .replace("__INDICES_STOCKS_CSS__", is_css)
         .replace("__INDICES_STOCKS_SCRIPT__", is_js)
         .replace("__PRING_CSS__", pr_css)
-        .replace("__PRING_SCRIPT__", pr_js)
+        .replace("__PRING_SCRIPT__", _inline_plotly_script() + "\n" + pr_js)
         .replace("__ZWEIG_RF_CSS__", zw_css)
         .replace("__ZWEIG_RF_SCRIPT__", zw_js)
         .replace("__BULLISH_PERCENT_CSS__", bp_css)

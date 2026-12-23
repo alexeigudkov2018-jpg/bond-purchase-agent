@@ -1237,7 +1237,7 @@
     const host = document.getElementById("isPringHost");
     if (!host || !pack) return;
     const defaults = pack.params || {};
-    draw(host, pack, {
+    const initial = {
       rate: (pack.rate && pack.rate.id) || "ruonia",
       threshold: defaults.threshold || 0.5,
       tickers: pack.basket || [],
@@ -1253,7 +1253,15 @@
       mfSma: defaults.mf_sma || 6,
       diffSma: defaults.diff_sma || 40,
       diffSmooth: defaults.diff_smooth || 10,
-    });
+    };
+    // Шаги открывают отдельные экраны. Исходная панель стратегии остаётся на шаге 8.
+    if (window.PringSteps && typeof window.PringSteps.attach === "function") {
+      window.PringSteps.attach(host, pack, function (legacyHost) {
+        draw(legacyHost, pack, initial);
+      });
+      return;
+    }
+    draw(host, pack, initial);
   }
 
   window.PringStrategy = { mount: mount };

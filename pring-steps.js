@@ -1,0 +1,877 @@
+/* Пошаговый разбор рынка: макро → деньги → валюты → металлы → сырьё →
+   облигации против акций → широта → стратегия Принга.
+   Веса 0.55 / 0.20 / 0.25 здесь не меняются. */
+(function () {
+  "use strict";
+
+  var STEPS = [
+    { id: "1", title: "1. Макро и LEI" },
+    { id: "2", title: "2. Деньги и ставки" },
+    { id: "3", title: "3. Валюты" },
+    { id: "4", title: "4. Золото и серебро" },
+    { id: "5", title: "5. Сырьё и инфляция (CRB)" },
+    { id: "6", title: "6. Облигации vs Акции" },
+    { id: "7", title: "7. Широта рынка" },
+    { id: "8", title: "8. Итог: Стратегия Мартина Принга" },
+  ];
+
+  var state = {
+    step: "1",
+    sma: 50,
+    roc: 52,
+    kstRoc: [10, 15, 20, 30],
+    kstSma: [10, 10, 10, 15],
+    kstSignal: 9,
+    lookback: 20,
+    wBrent: 0.4,
+    wMetal: 0.4,
+    wAgro: 0.2,
+    fxUsd: "usdrub",
+    fxCny: "cnyrub",
+    goldWorld: "xau",
+    goldRf: "gldrub",
+    silver: "xag",
+  };
+
+  var plotSeq = 0;
+
+  function num(v) {
+    if (v == null || v === "") return null;
+    var n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function sma(values, window) {
+    var out = new Array(values.length).fill(null);
+    var sum = 0;
+    var count = 0;
+    for (var i = 0; i < values.length; i++) {
+      var v = values[i];
+      if (v != null) {
+        sum += v;
+        count += 1;
+      }
+      if (i >= window) {
+        var old = values[i - window];
+        if (old != null) {
+          sum -= old;
+          count -= 1;
+        }
+      }
+      if (i >= window - 1 && count === window) out[i] = sum / window;
+    }
+    return out;
+  }
+
+  function roc(values, window) {
+    var out = new Array(values.length).fill(null);
+    for (var i = window; i < values.length; i++) {
+      var prev = values[i - window];
+      if (values[i] != null && prev) out[i] = (values[i] / prev - 1) * 100;
+    }
+    return out;
+  }
+
+  function kstOf(close) {
+    var kst = new Array(close.length).fill(0);
+    var ready = new Array(close.length).fill(true);
+    state.kstRoc.forEach(function (rocN, idx) {
+      var part = sma(roc(close, rocN), state.kstSma[idx] || 10);
+      for (var i = 0; i < close.length; i++) {
+        if (part[i] == null) ready[i] = false;
+        else kst[i] += part[i] * (idx + 1);
+      }
+    });
+    for (var i = 0; i < kst.length; i++) if (!ready[i]) kst[i] = null;
+    return { kst: kst, signal: sma(kst, state.kstSignal) };
+  }
+
+  function specialK(close) {
+    // Дневная формула Special K Мартина Принга. Нужно не меньше 725 точек.
+    var spec = [
+      [10, 10, 1], [15, 10, 2], [20, 10, 3], [30, 15, 4],
+      [40, 50, 1], [65, 65, 2], [75, 75, 3], [100, 100, 4],
+      [195, 130, 1], [265, 130, 2], [390, 130, 3], [530, 195, 4],
+    ];
+    var out = new Array(close.length).fill(0);
+    var ready = new Array(close.length).fill(true);
+    spec.forEach(function (row) {
+      var part = sma(roc(close, row[0]), row[1]);
+      for (var i = 0; i < close.length; i++) {
+        if (part[i] == null) ready[i] = false;
+        else out[i] += part[i] * row[2];
+      }
+    });
+    for (var i = 0; i < out.length; i++) if (!ready[i]) out[i] = null;
+    var signal = sma(sma(out, 100), 100);
+    return { spk: out, signal: signal };
+  }
+
+  function lastFinite(values) {
+    for (var i = values.length - 1; i >= 0; i--) {
+      if (values[i] != null && Number.isFinite(values[i])) return { i: i, v: values[i] };
+    }
+    return null;
+  }
+
+  function filled(values) {
+    var n = 0;
+    (values || []).forEach(function (v) { if (num(v) != null) n += 1; });
+    return n;
+  }
+
+  function ffill(values) {
+    var out = (values || []).map(num);
+    var last = null;
+    for (var i = 0; i < out.length; i++) {
+      if (out[i] != null) last = out[i];
+      else if (last != null) out[i] = last;
+    }
+    return out;
+  }
+
+  function extra(pack, key) {
+    var raw = (((pack || {}).inputs || {}).extras || {})[key] || [];
+    return ffill(raw);
+  }
+
+  function datesOf(pack) {
+    return (((pack || {}).inputs || {}).dates) || [];
+  }
+
+  function fmt(v, digits) {
+    if (v == null || !Number.isFinite(v)) return "—";
+    return v.toFixed(digits == null ? 2 : digits);
+  }
+
+  function pctChange(values, bars) {
+    var last = lastFinite(values);
+    if (!last || last.i < bars) return null;
+    var prev = values[last.i - bars];
+    if (prev == null || !prev) return null;
+    return (last.v / prev - 1) * 100;
+  }
+
+  function escapeHtml(text) {
+    return String(text == null ? "" : text)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  function card(label, value) {
+    return '<article><span class="label">' + escapeHtml(label) + '</span><span class="value">' +
+      escapeHtml(value) + "</span></article>";
+  }
+
+  function leiPack() {
+    var radar = window.MacroRadar;
+    var data = (window.DATA && window.DATA.macroRadar) || {};
+    if (radar && typeof radar.calculateRussianLEI === "function") {
+      try {
+        return radar.calculateRussianLEI(data);
+      } catch (err) {
+        return { series: [], last: null, change1m: null, change6m: null, error: String(err) };
+      }
+    }
+    return { series: [], last: null, change1m: null, change6m: null, error: "MacroRadar недоступен" };
+  }
+
+  function alignLei(lei, dates) {
+    var map = Object.create(null);
+    (lei.series || []).forEach(function (p) { map[p.time] = p.value; });
+    var last = null;
+    return dates.map(function (d) {
+      if (map[d] != null) last = map[d];
+      return last;
+    });
+  }
+
+  function murphyRegime(lei) {
+    if (!lei || lei.change6m == null) return "нет данных";
+    if (lei.change6m <= -4) return "Мёрфи: риск замедления";
+    if (lei.change1m != null && lei.change1m > 0 && lei.change6m > 0) return "Мёрфи: рост LEI";
+    if (lei.change6m < 0) return "Мёрфи: LEI слабеет";
+    return "Мёрфи: нейтрально";
+  }
+
+  function tacticRegime(pack) {
+    var latest = (pack && pack.latest) || {};
+    return latest.signal ? ("тактика: " + latest.signal) : "тактика: нет сигнала";
+  }
+
+  function turns(values, dates, rocValues) {
+    // Разворот ROC через ноль: вверх — зелёная стрелка, вниз — красная.
+    var marks = [];
+    for (var i = 1; i < rocValues.length; i++) {
+      var a = rocValues[i - 1];
+      var b = rocValues[i];
+      if (a == null || b == null) continue;
+      if (a <= 0 && b > 0) marks.push({ i: i, up: true, date: dates[i], y: values[i] });
+      if (a >= 0 && b < 0) marks.push({ i: i, up: false, date: dates[i], y: values[i] });
+    }
+    return marks.slice(-18);
+  }
+
+  function swingPoints(values, wing) {
+    var highs = [];
+    var lows = [];
+    for (var i = wing; i < values.length - wing; i++) {
+      if (values[i] == null) continue;
+      var isHigh = true;
+      var isLow = true;
+      for (var k = 1; k <= wing; k++) {
+        if (values[i - k] == null || values[i + k] == null) { isHigh = false; isLow = false; break; }
+        if (values[i] < values[i - k] || values[i] < values[i + k]) isHigh = false;
+        if (values[i] > values[i - k] || values[i] > values[i + k]) isLow = false;
+      }
+      if (isHigh) highs.push(i);
+      if (isLow) lows.push(i);
+    }
+    return { highs: highs, lows: lows };
+  }
+
+  function studyMarks(values, dates) {
+    // Учебные метки Принга: ложный пробой и тест минимума.
+    var wing = 8;
+    var swings = swingPoints(values, wing);
+    var annotations = [];
+    var shapes = [];
+    var lastHigh = swings.highs.length ? swings.highs[swings.highs.length - 1] : null;
+    var prevHigh = swings.highs.length > 1 ? swings.highs[swings.highs.length - 2] : null;
+    var lastLow = swings.lows.length ? swings.lows[swings.lows.length - 1] : null;
+    var prevLow = swings.lows.length > 1 ? swings.lows[swings.lows.length - 2] : null;
+    if (prevHigh != null) {
+      shapes.push({
+        type: "line", xref: "x", yref: "y",
+        x0: dates[prevHigh], x1: dates[dates.length - 1],
+        y0: values[prevHigh], y1: values[prevHigh],
+        line: { color: "#8a8170", width: 1, dash: "dot" },
+      });
+    }
+    if (prevLow != null) {
+      shapes.push({
+        type: "line", xref: "x", yref: "y",
+        x0: dates[prevLow], x1: dates[dates.length - 1],
+        y0: values[prevLow], y1: values[prevLow],
+        line: { color: "#8a8170", width: 1, dash: "dot" },
+      });
+    }
+    var falseAt = null;
+    for (var h = swings.highs.length - 1; h >= 1; h--) {
+      var hi = swings.highs[h];
+      var prev = swings.highs[h - 1];
+      if (values[hi] == null || values[prev] == null || values[hi] <= values[prev]) continue;
+      var failed = false;
+      for (var i = hi; i < Math.min(values.length, hi + 30); i++) {
+        if (values[i] != null && values[i] < values[prev]) failed = true;
+      }
+      if (failed) { falseAt = hi; break; }
+    }
+    if (falseAt != null) {
+      annotations.push({
+        x: dates[falseAt], y: values[falseAt], xref: "x", yref: "y",
+        text: "False breaks", showarrow: true, arrowhead: 2, ax: 0, ay: -28,
+        font: { size: 11, color: "#8c2f2f" },
+      });
+    }
+    var testAt = null;
+    for (var L = swings.lows.length - 1; L >= 1; L--) {
+      var lo = swings.lows[L];
+      var prevLo = swings.lows[L - 1];
+      if (values[lo] == null || values[prevLo] == null) continue;
+      var near = Math.abs(values[lo] - values[prevLo]) / Math.abs(values[prevLo] || 1) < 0.06;
+      if (near && values[lo] >= values[prevLo] * 0.98) { testAt = lo; break; }
+    }
+    if (testAt != null) {
+      annotations.push({
+        x: dates[testAt], y: values[testAt], xref: "x", yref: "y",
+        text: "test of low", showarrow: true, arrowhead: 2, ax: 0, ay: 28,
+        font: { size: 11, color: "#1a3f66" },
+      });
+    }
+    if (prevLow != null && lastLow != null) {
+      shapes.push({
+        type: "line", xref: "x", yref: "y",
+        x0: dates[prevLow], y0: values[prevLow],
+        x1: dates[lastLow], y1: values[lastLow],
+        line: { color: "#1a2744", width: 1 },
+      });
+    }
+    return { annotations: annotations, shapes: shapes, highs: swings.highs, lows: swings.lows };
+  }
+
+  function trace(name, dates, values, color, width, dash) {
+    return {
+      type: "scatter",
+      mode: "lines",
+      name: name,
+      x: dates,
+      y: values,
+      line: { color: color, width: width == null ? 1.25 : width, dash: dash || "solid" },
+      hovertemplate: "%{x}<br>" + name + ": %{y:.4f}<extra></extra>",
+    };
+  }
+
+  function plotCard(title) {
+    plotSeq += 1;
+    var id = "pringPlot" + plotSeq;
+    return {
+      id: id,
+      html:
+        '<section class="pring-plot-card"><div class="pring-plot-bar"><h4>' + escapeHtml(title) +
+        '</h4><button type="button" class="pring-erase" data-plot="' + id + '">СТЕРЕТЬ</button></div>' +
+        '<div class="pring-plot" id="' + id + '"></div></section>',
+    };
+  }
+
+  function drawPlot(id, panels) {
+    var el = document.getElementById(id);
+    if (!el || !window.Plotly) {
+      if (el) el.innerHTML = '<p class="is-pring-warn">Plotly не загружен, график шага недоступен.</p>';
+      return;
+    }
+    var traces = [];
+    var shapes = [];
+    var annotations = [];
+    var layout = {
+      margin: { l: 48, r: 16, t: 18, b: 28 },
+      paper_bgcolor: "#fff",
+      plot_bgcolor: "#fff",
+      showlegend: true,
+      legend: { orientation: "h", y: 1.12, font: { size: 10 } },
+      hovermode: "x unified",
+      dragmode: "zoom",
+    };
+    var rows = panels.length;
+    panels.forEach(function (panel, idx) {
+      var axis = idx === 0 ? "" : String(idx + 1);
+      var yref = "y" + axis;
+      (panel.traces || []).forEach(function (tr) {
+        tr.xaxis = "x";
+        tr.yaxis = yref;
+        traces.push(tr);
+      });
+      layout["yaxis" + axis] = {
+        domain: [1 - (idx + 1) / rows + 0.02, 1 - idx / rows - 0.01],
+        title: { text: panel.title || "", font: { size: 10 } },
+        zeroline: false,
+        fixedrange: false,
+      };
+      (panel.hlines || []).forEach(function (level) {
+        shapes.push({
+          type: "line", xref: "paper", yref: yref,
+          x0: 0, x1: 1, y0: level, y1: level,
+          line: { color: "#b0a48c", width: 1, dash: "dot" },
+        });
+      });
+      (panel.shapes || []).forEach(function (shape) {
+        var copy = Object.assign({}, shape);
+        copy.yref = yref;
+        shapes.push(copy);
+      });
+      (panel.annotations || []).forEach(function (note) {
+        var copy = Object.assign({}, note);
+        copy.yref = yref;
+        annotations.push(copy);
+      });
+    });
+    layout.xaxis = { anchor: "y" + (rows > 1 ? String(rows) : ""), showgrid: false };
+    layout.shapes = shapes;
+    layout.annotations = annotations;
+    layout.height = Math.max(260, rows * 150);
+    var config = {
+      editable: true,
+      responsive: true,
+      displaylogo: false,
+      scrollZoom: false,
+      modeBarButtonsToAdd: ["drawline", "drawopenpath", "drawrect", "drawcircle", "eraseshape"],
+    };
+    window.Plotly.newPlot(el, traces, layout, config).then(function (gd) {
+      // Автоматические уровни и подписи сохраняем отдельно от рисунков пользователя.
+      gd._pringAutoShapes = JSON.parse(JSON.stringify(gd.layout.shapes || []));
+      gd._pringAutoAnnotations = JSON.parse(JSON.stringify(gd.layout.annotations || []));
+    });
+  }
+
+  function bindErase(root) {
+    root.querySelectorAll(".pring-erase").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var gd = document.getElementById(btn.getAttribute("data-plot"));
+        if (!gd || !window.Plotly) return;
+        window.Plotly.relayout(gd, {
+          shapes: gd._pringAutoShapes || [],
+          annotations: gd._pringAutoAnnotations || [],
+        });
+      });
+    });
+  }
+
+  function controlsHtml(fields) {
+    return '<div class="is-pring-controls">' + fields +
+      '<button type="button" id="pringStepRefresh">Обновить шаг</button></div>';
+  }
+
+  function readControls(root) {
+    function val(id, fallback) {
+      var el = root.querySelector("#" + id);
+      return el && el.value !== "" ? el.value : fallback;
+    }
+    state.sma = Math.max(2, num(val("pringStepSma", state.sma)) || state.sma);
+    state.roc = Math.max(2, num(val("pringStepRoc", state.roc)) || state.roc);
+    state.lookback = Math.max(2, num(val("pringStepLook", state.lookback)) || state.lookback);
+    state.wBrent = num(val("pringStepWBrent", state.wBrent));
+    state.wMetal = num(val("pringStepWMetal", state.wMetal));
+    state.wAgro = num(val("pringStepWAgro", state.wAgro));
+    state.fxUsd = val("pringStepUsd", state.fxUsd);
+    state.fxCny = val("pringStepCny", state.fxCny);
+    state.goldWorld = val("pringStepXau", state.goldWorld);
+    state.goldRf = val("pringStepGold", state.goldRf);
+    state.silver = val("pringStepSilver", state.silver);
+  }
+
+  function commonInputs() {
+    return (
+      '<label>SMA<input id="pringStepSma" type="number" min="2" value="' + state.sma + '"></label>' +
+      '<label>ROC<input id="pringStepRoc" type="number" min="2" value="' + state.roc + '"></label>' +
+      '<label>Окно пробоя<input id="pringStepLook" type="number" min="2" value="' + state.lookback + '"></label>'
+    );
+  }
+
+  function warn(notes) {
+    if (!notes || !notes.length) return "";
+    return '<p class="is-pring-warn">' + escapeHtml(notes.join(" ")) + "</p>";
+  }
+
+  function pricePanels(dates, close, title) {
+    var kst = kstOf(close);
+    return [
+      { title: title, traces: [
+        trace(title, dates, close, "#1a2744", 1.25),
+        trace("SMA " + state.sma, dates, sma(close, state.sma), "#b89856", 1, "dot"),
+      ] },
+      { title: "KST", traces: [
+        trace("KST", dates, kst.kst, "#1a2744", 1.2),
+        trace("Signal", dates, kst.signal, "#b89856", 1, "dot"),
+      ], hlines: [0] },
+      { title: "ROC " + state.roc, traces: [
+        trace("ROC", dates, roc(close, state.roc), "#8c2f2f", 1.15),
+      ], hlines: [0] },
+    ];
+  }
+
+  function indexed(values) {
+    var base = null;
+    for (var i = 0; i < values.length; i++) {
+      if (values[i]) { base = values[i]; break; }
+    }
+    return values.map(function (v) { return v && base ? (v / base) * 100 : null; });
+  }
+
+  function crbSeries(pack) {
+    var notes = [];
+    var brent = extra(pack, "brent");
+    var metal = extra(pack, "moexmm");
+    var agro = extra(pack, "agro");
+    var gold = extra(pack, "gldrub");
+    if (filled(metal) < 60) metal = gold;
+    var parts = [];
+    var weights = [];
+    if (filled(brent) >= 40) { parts.push(indexed(brent)); weights.push(state.wBrent == null ? 0.4 : state.wBrent); }
+    else notes.push("Brent недоступен.");
+    if (filled(metal) >= 40) { parts.push(indexed(metal)); weights.push(state.wMetal == null ? 0.4 : state.wMetal); }
+    else notes.push("Металлы недоступны.");
+    if (filled(agro) >= 40) { parts.push(indexed(agro)); weights.push(state.wAgro == null ? 0.2 : state.wAgro); }
+    else notes.push("Агро-ряд недоступен, вес ушёл в остальные части CRB-прокси.");
+    if (!parts.length) {
+      var og = extra(pack, "moexog");
+      notes.push("CRB-прокси пуст, взят MOEXOG.");
+      return { values: og, notes: notes };
+    }
+    var sumW = weights.reduce(function (a, b) { return a + (b || 0); }, 0) || 1;
+    var out = brent.map(function (_, i) {
+      var acc = 0;
+      var ok = true;
+      parts.forEach(function (part, idx) {
+        if (part[i] == null) ok = false;
+        else acc += part[i] * ((weights[idx] || 0) / sumW);
+      });
+      return ok ? acc : null;
+    });
+    return { values: ffill(out), notes: notes };
+  }
+
+  function ratio(a, b) {
+    return a.map(function (v, i) {
+      if (v == null || b[i] == null || !b[i]) return null;
+      return v / b[i];
+    });
+  }
+
+  function breakoutLabel(close, kst) {
+    var last = lastFinite(close);
+    var k = lastFinite(kst);
+    if (!last || last.i < state.lookback) return "пробой: мало данных";
+    var prior = null;
+    for (var i = last.i - state.lookback; i < last.i; i++) {
+      if (close[i] != null && (prior == null || close[i] > prior)) prior = close[i];
+    }
+    var broke = prior != null && last.v > prior;
+    var kstUp = k && k.v > 0;
+    if (broke && kstUp) return "пробой уровня и KST > 0";
+    if (broke) return "пробой есть, KST не подтверждает";
+    return "пробоя нет";
+  }
+
+  function renderStep(pack, root) {
+    var dates = datesOf(pack);
+    var notes = (pack.step_notes || []).filter(function (note) {
+      var text = String(note || "");
+      if (state.step === "3") return /USD\/RUB|CNY\/RUB|EUR\/RUB/i.test(text);
+      if (state.step === "4") return /Золото|Серебро|золот|серебр|XAU|XAG/.test(text);
+      if (state.step === "5") return /Brent|CRB|Агро|металл/i.test(text);
+      return false;
+    });
+    var html = "";
+    var jobs = [];
+
+    if (state.step === "1") {
+      var lei = leiPack();
+      var leiValues = alignLei(lei, dates);
+      var key = extra(pack, "kbd10y");
+      var spread = extra(pack, "kbdspread");
+      var rate = ffill((((pack.inputs || {}).rates || {}).key) || []);
+      var lastLei = lei.last || lastFinite(leiValues);
+      html += controlsHtml(commonInputs());
+      html += '<div class="pring-step-summary" id="pringLeiSummary">' +
+        card("LEI", fmt(lastLei && (lastLei.value != null ? lastLei.value : lastLei.v), 2)) +
+        card("1m", fmt(lei.change1m, 2) + "%") +
+        card("6m", fmt(lei.change6m, 2) + "%") +
+        card("Ставка ЦБ", fmt(lastFinite(rate) && lastFinite(rate).v, 2)) +
+        card("Спред КБД", fmt(lastFinite(spread) && lastFinite(spread).v, 2)) +
+        card("КБД 10Y", fmt(lastFinite(key) && lastFinite(key).v, 2)) +
+        card("Режим", murphyRegime(lei) + " · " + tacticRegime(pack)) +
+        "</div>";
+      if (lei.error) notes.push(lei.error);
+      if (filled(leiValues) < 40) notes.push("Ряд LEI короткий: проверьте Макро-Радар.");
+      html += warn(notes);
+      var leiChart = plotCard("LEI + SMA + KST + ROC");
+      html += leiChart.html;
+      jobs.push(function () { drawPlot(leiChart.id, pricePanels(dates, leiValues, "LEI")); });
+    }
+
+    if (state.step === "2") {
+      var ruonia = ffill((((pack.inputs || {}).rates || {}).ruonia) || []);
+      var keyRate = ffill((((pack.inputs || {}).rates || {}).key) || []);
+      var ofz = extra(pack, "ofz10y");
+      if (filled(ofz) < 40) {
+        ofz = extra(pack, "kbd10y");
+        notes.push("Доходность ОФЗ 10Y взята из кривой КБД.");
+      }
+      html += controlsHtml(commonInputs());
+      [["RUONIA", ruonia], ["Ключевая ставка ЦБ", keyRate], ["Доходность ОФЗ", ofz]].forEach(function (pair) {
+        if (filled(pair[1]) < 30) notes.push(pair[0] + ": ряда нет.");
+      });
+      html += warn(notes);
+      [["RUONIA", ruonia], ["Ключевая ставка ЦБ", keyRate], ["Доходность ОФЗ", ofz]].forEach(function (pair) {
+        var chart = plotCard(pair[0] + " · KST · ROC · Bond Yield Momentum");
+        html += chart.html;
+        jobs.push(function () {
+          var panels = pricePanels(dates, pair[1], pair[0]);
+          var mom = roc(pair[1], state.roc);
+          panels.push({
+            title: "Bond Yield Momentum",
+            traces: [trace("ROC доходности", dates, mom, "#1a3f66", 1.15)],
+            hlines: [0],
+          });
+          drawPlot(chart.id, panels);
+        });
+      });
+    }
+
+    if (state.step === "3") {
+      var usd = extra(pack, state.fxUsd === "usdrub" ? "usdrub" : state.fxUsd);
+      var cny = extra(pack, "cnyrub");
+      var eur = extra(pack, "eurrub");
+      if (filled(cny) < 40) {
+        notes.push("CNY/RUB недоступен, показан запасной ряд.");
+        cny = filled(eur) >= 40 ? eur : usd;
+      }
+      if (filled(usd) < 40) notes.push("USD/RUB недоступен.");
+      var usdLast = pctChange(usd, 21);
+      var trend = usdLast == null ? "нет данных" : (usdLast > 0.4 ? "рубль слабеет" : (usdLast < -0.4 ? "рубль крепнет" : "рубль без явного тренда"));
+      var risk = usdLast == null ? "нет данных" : (usdLast > 0.4 ? "Risk-Off" : (usdLast < -0.4 ? "Risk-On" : "нейтрально"));
+      html += controlsHtml(
+        commonInputs() +
+        '<label>USD ряд<input id="pringStepUsd" type="text" value="' + escapeHtml(state.fxUsd) + '"></label>' +
+        '<label>CNY ряд<input id="pringStepCny" type="text" value="' + escapeHtml(state.fxCny) + '"></label>'
+      );
+      html += '<div class="pring-step-summary">' + card("Тренд рубля", trend) + card("Валютный режим", risk) + "</div>";
+      html += warn(notes);
+      var usdChart = plotCard("USD/RUB");
+      var cnyChart = plotCard(filled(extra(pack, "cnyrub")) >= 40 ? "CNY/RUB" : "Запасная валютная пара");
+      html += usdChart.html + cnyChart.html;
+      jobs.push(function () { drawPlot(usdChart.id, pricePanels(dates, usd, "USD/RUB")); });
+      jobs.push(function () { drawPlot(cnyChart.id, pricePanels(dates, cny, "CNY/RUB")); });
+    }
+
+    if (state.step === "4") {
+      var xau = extra(pack, "xau");
+      var gld = extra(pack, "gldrub");
+      var xag = extra(pack, "xag");
+      var slv = extra(pack, "slvrub");
+      if (filled(xau) < 40) { xau = gld; notes.push("Мировое золото заменено золотом РФ."); }
+      if (filled(xag) < 40) { xag = slv; notes.push("Мировое серебро заменено серебром РФ."); }
+      if (filled(gld) < 40) notes.push("Золото РФ недоступно.");
+      var goldKst = kstOf(xau);
+      var silverKst = kstOf(filled(xag) >= 40 ? xag : slv);
+      html += controlsHtml(
+        commonInputs() +
+        '<label>Мировое золото<input id="pringStepXau" type="text" value="' + escapeHtml(state.goldWorld) + '"></label>' +
+        '<label>Золото РФ<input id="pringStepGold" type="text" value="' + escapeHtml(state.goldRf) + '"></label>' +
+        '<label>Серебро<input id="pringStepSilver" type="text" value="' + escapeHtml(state.silver) + '"></label>'
+      );
+      html += '<div class="pring-step-summary">' +
+        card("Золото", breakoutLabel(xau, goldKst.kst)) +
+        card("Серебро", breakoutLabel(filled(xag) >= 40 ? xag : slv, silverKst.kst)) +
+        "</div>";
+      html += warn(notes);
+      var g1 = plotCard("Мировое золото");
+      var g2 = plotCard("Золото РФ");
+      var g3 = plotCard("Серебро");
+      var g4 = plotCard("Золото / серебро");
+      html += g1.html + g2.html + g3.html + g4.html;
+      jobs.push(function () { drawPlot(g1.id, pricePanels(dates, xau, "XAU")); });
+      jobs.push(function () { drawPlot(g2.id, pricePanels(dates, gld, "Золото РФ")); });
+      jobs.push(function () { drawPlot(g3.id, pricePanels(dates, filled(xag) >= 40 ? xag : slv, "Серебро")); });
+      jobs.push(function () {
+        var gs = ratio(xau, filled(xag) >= 40 ? xag : slv);
+        drawPlot(g4.id, pricePanels(dates, gs, "Gold/Silver"));
+      });
+    }
+
+    if (state.step === "5") {
+      var crb = crbSeries(pack);
+      notes = notes.concat(crb.notes);
+      var rgbi = extra(pack, "rgbi");
+      var infl = ratio(crb.values, rgbi);
+      var inflKst = kstOf(ffill(infl));
+      var cmdtyRoc = roc(ffill(infl), state.roc);
+      html += controlsHtml(
+        commonInputs() +
+        '<label>Вес Brent<input id="pringStepWBrent" type="number" min="0" max="1" step="0.05" value="' + state.wBrent + '"></label>' +
+        '<label>Вес металлов<input id="pringStepWMetal" type="number" min="0" max="1" step="0.05" value="' + state.wMetal + '"></label>' +
+        '<label>Вес агро<input id="pringStepWAgro" type="number" min="0" max="1" step="0.05" value="' + state.wAgro + '"></label>'
+      );
+      html += warn(notes);
+      var c1 = plotCard("CRB Composite");
+      var c2 = plotCard("Commodity/Bond Ratio + 52-week ROC");
+      var c3 = plotCard("CRB / Inflation-Deflation Ratio / KST Ratio");
+      html += c1.html + c2.html + c3.html;
+      jobs.push(function () { drawPlot(c1.id, pricePanels(dates, crb.values, "CRB")); });
+      jobs.push(function () {
+        var marks = turns(ffill(infl), dates, cmdtyRoc);
+        var arrows = marks.map(function (m) {
+          return {
+            x: m.date, y: cmdtyRoc[m.i], xref: "x", yref: "y",
+            text: m.up ? "▲" : "▼", showarrow: false,
+            font: { size: 14, color: m.up ? "#1e7a46" : "#8c2f2f" },
+            yshift: m.up ? 12 : -12,
+          };
+        });
+        drawPlot(c2.id, [
+          { title: "Commodity/Bond", traces: [trace("CRB/RGBI", dates, infl, "#1a2744", 1.25)] },
+          { title: "ROC " + state.roc, traces: [trace("ROC", dates, cmdtyRoc, "#8c2f2f", 1.15)], hlines: [0], annotations: arrows },
+        ]);
+      });
+      jobs.push(function () {
+        var marks = studyMarks(ffill(infl), dates);
+        var cross = [];
+        var n = Math.min(marks.highs.length, marks.lows.length, 4);
+        for (var i = 0; i < n; i++) {
+          var hi = marks.highs[marks.highs.length - 1 - i];
+          cross.push({
+            x: dates[hi], y: inflKst.kst[hi], xref: "x", yref: "y",
+            ax: 0, ay: -24, text: "", showarrow: true, arrowhead: 2,
+            arrowcolor: "#1a2744",
+          });
+        }
+        drawPlot(c3.id, [
+          { title: "CRB", traces: [trace("CRB", dates, crb.values, "#1a2744", 1.25)] },
+          {
+            title: "Inflation/Deflation Ratio",
+            traces: [trace("CRB/RGBI", dates, infl, "#1565c0", 1.25)],
+            shapes: marks.shapes,
+            annotations: marks.annotations,
+          },
+          {
+            title: "KST Ratio",
+            traces: [
+              trace("KST", dates, inflKst.kst, "#1a2744", 1.2),
+              trace("Signal", dates, inflKst.signal, "#b89856", 1, "dot"),
+            ],
+            hlines: [0],
+            annotations: cross,
+          },
+        ]);
+      });
+    }
+
+    if (state.step === "6") {
+      var imoex = ffill(((pack.inputs || {}).imoex) || []);
+      var bonds = extra(pack, "rgbi");
+      var conf = ratio(imoex, bonds);
+      var confKst = kstOf(ffill(conf));
+      var spk = specialK(imoex);
+      html += controlsHtml(commonInputs());
+      if (filled(bonds) < 40) notes.push("RGBI недоступен, отношение акций к облигациям не построено.");
+      html += warn(notes);
+      var b1 = plotCard("Confidence Ratio IMOEX/RGBI");
+      var b2 = plotCard("Stocks vs Bonds");
+      var b3 = plotCard("Special K");
+      var b4 = plotCard("KST IMOEX");
+      html += b1.html + b2.html + b3.html + b4.html;
+      jobs.push(function () {
+        drawPlot(b1.id, [
+          { title: "Confidence Ratio", traces: [trace("IMOEX/RGBI", dates, conf, "#1a2744", 1.25)] },
+          { title: "KST", traces: [trace("KST", dates, confKst.kst, "#1a2744", 1.2), trace("Signal", dates, confKst.signal, "#b89856", 1, "dot")], hlines: [0] },
+        ]);
+      });
+      jobs.push(function () {
+        drawPlot(b2.id, [{
+          title: "База 100",
+          traces: [
+            trace("IMOEX", dates, indexed(imoex), "#1a2744", 1.25),
+            trace("RGBI", dates, indexed(bonds), "#b89856", 1.15, "dot"),
+          ],
+        }]);
+      });
+      jobs.push(function () {
+        drawPlot(b3.id, [
+          { title: "IMOEX", traces: [trace("IMOEX", dates, imoex, "#1a2744", 1.25)] },
+          { title: "Special K", traces: [trace("Special K", dates, spk.spk, "#1a2744", 1.2), trace("Signal", dates, spk.signal, "#b89856", 1, "dot")], hlines: [0] },
+        ]);
+      });
+      jobs.push(function () { drawPlot(b4.id, pricePanels(dates, imoex, "IMOEX").slice(1)); });
+    }
+
+    if (state.step === "7") {
+      html += controlsHtml(commonInputs());
+      html += '<p class="hint">Diffusion считается по корзине из 16 бумаг. Bottom Fisher — по корзине из 20 бумаг. Полные панели остаются на шаге 8. Макро-радар открывается кнопкой ниже.</p>';
+      html += '<p><button type="button" id="pringOpenRadar">Открыть макро-радар</button></p>';
+      html += warn(notes);
+      var basket = ((pack.inputs || {}).basket) || {};
+      var names = pack.basket || Object.keys(basket);
+      var diff = dates.map(function (_, i) {
+        var up = 0;
+        var n = 0;
+        names.forEach(function (ticker) {
+          var series = ffill(basket[ticker] || []);
+          var avg = sma(series, state.sma);
+          if (series[i] != null && avg[i] != null) {
+            n += 1;
+            if (series[i] > avg[i]) up += 1;
+          }
+        });
+        return n ? (up / n) * 100 : null;
+      });
+      var bfNames = pack.bf_basket || names;
+      var bf = dates.map(function (_, i) {
+        var acc = 0;
+        var n = 0;
+        bfNames.forEach(function (ticker) {
+          var series = ffill(basket[ticker] || []);
+          var k = kstOf(series).kst;
+          if (k[i] != null) { acc += k[i]; n += 1; }
+        });
+        return n ? acc / n : null;
+      });
+      var d1 = plotCard("Diffusion");
+      var d2 = plotCard("Bottom Fisher");
+      html += d1.html + d2.html;
+      jobs.push(function () {
+        drawPlot(d1.id, [{ title: "Diffusion, %", traces: [trace("Diffusion", dates, diff, "#1565c0", 1.25)], hlines: [50] }]);
+      });
+      jobs.push(function () {
+        drawPlot(d2.id, [{ title: "Bottom Fisher", traces: [trace("KST корзины", dates, bf, "#1a2744", 1.25)], hlines: [0] }]);
+      });
+    }
+
+    root.innerHTML = html;
+    bindErase(root);
+    var refresh = root.querySelector("#pringStepRefresh");
+    if (refresh) {
+      refresh.addEventListener("click", function () {
+        readControls(root);
+        renderStep(pack, root);
+      });
+    }
+    var radarBtn = root.querySelector("#pringOpenRadar");
+    if (radarBtn) {
+      radarBtn.addEventListener("click", function () {
+        if (window.MacroRadar && typeof window.MacroRadar.openMacroTab === "function") {
+          window.MacroRadar.openMacroTab();
+        }
+      });
+    }
+    jobs.forEach(function (job) { job(); });
+  }
+
+  function showStep(host, pack, renderLegacy, step) {
+    state.step = step;
+    host.querySelectorAll(".pring-step-btn").forEach(function (btn) {
+      btn.setAttribute("aria-current", btn.getAttribute("data-step") === step ? "true" : "false");
+    });
+    var leiBtn = host.querySelector("#pringLeiKey");
+    if (leiBtn) leiBtn.setAttribute("aria-pressed", step === "1" ? "true" : "false");
+    var view = host.querySelector("#pringStepView");
+    var legacy = host.querySelector("#pringLegacyHost");
+    if (step === "8") {
+      if (view) view.hidden = true;
+      if (legacy) {
+        legacy.hidden = false;
+        if (!legacy.getAttribute("data-ready")) {
+          renderLegacy(legacy);
+          legacy.setAttribute("data-ready", "1");
+        }
+      }
+      return;
+    }
+    if (legacy) legacy.hidden = true;
+    if (view) {
+      view.hidden = false;
+      renderStep(pack, view);
+    }
+  }
+
+  function attach(host, pack, renderLegacy) {
+    if (!host || !pack) return;
+    var nav = STEPS.map(function (step) {
+      return '<button type="button" class="pring-step-btn" data-step="' + step.id + '">' + escapeHtml(step.title) + "</button>";
+    }).join("");
+    host.innerHTML =
+      '<div class="pring-steps">' +
+      '<p class="pring-steps-title">Разбор рынка сверху вниз</p>' +
+      '<button type="button" class="pring-lei-btn" id="pringLeiKey">LEI</button>' +
+      nav +
+      "</div>" +
+      '<div class="pring-step-view" id="pringStepView"></div>' +
+      '<div class="pring-legacy" id="pringLegacyHost" hidden></div>';
+    host.querySelectorAll(".pring-step-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        showStep(host, pack, renderLegacy, btn.getAttribute("data-step"));
+      });
+    });
+    var leiBtn = host.querySelector("#pringLeiKey");
+    if (leiBtn) {
+      leiBtn.addEventListener("click", function () {
+        showStep(host, pack, renderLegacy, "1");
+        var summary = host.querySelector("#pringLeiSummary");
+        if (summary) summary.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+    showStep(host, pack, renderLegacy, state.step || "1");
+  }
+
+  window.PringSteps = { attach: attach };
+})();

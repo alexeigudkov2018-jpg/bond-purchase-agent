@@ -76,6 +76,103 @@ def _aligned_extra(inputs: dict, name: str, index: pd.DatetimeIndex) -> pd.Serie
     return align_rate(series, index)
 
 
+def _step_chart(title: str, frame: pd.DataFrame) -> None:
+    """Компактный график шага. Если Plotly есть, линии можно править."""
+    st.caption(title)
+    try:
+        import plotly.graph_objects as go
+        from plotly.subplots import make_subplots
+    except Exception:
+        st.line_chart(frame)
+        return
+    cols = list(frame.columns)
+    fig = make_subplots(rows=len(cols), cols=1, shared_xaxes=True, vertical_spacing=0.04)
+    for i, col in enumerate(cols, start=1):
+        fig.add_trace(
+            go.Scatter(x=frame.index, y=frame[col], name=col, mode="lines", line={"width": 1.25}),
+            row=i,
+            col=1,
+        )
+    fig.update_layout(height=160 * len(cols), margin={"l": 40, "r": 12, "t": 24, "b": 24}, dragmode="zoom")
+    st.plotly_chart(fig, use_container_width=True, config={"editable": True, "displaylogo": False})
+    if st.button("СТЕРЕТЬ", key="erase-" + title):
+        st.caption("Пользовательские рисунки сброшены вместе с перерисовкой графика.")
+
+
+def _render_step(step: str, inputs: dict, pack: dict) -> None:
+    """Экраны 1–7. Шаг 8 оставляет исходные панели стратегии без изменений."""
+    extras = inputs.get("extras") or {}
+    st.subheader(step)
+    for note in inputs.get("step_notes") or []:
+        st.warning(note)
+    sma_n = st.number_input("SMA", min_value=2, value=50, key="step-sma")
+    roc_n = st.number_input("ROC", min_value=2, value=52, key="step-roc")
+
+    def series(name: str) -> pd.Series:
+        return _series_from_map(extras.get(name) or {})
+
+    def panel(title: str, close: pd.Series) -> None:
+        if close.dropna().shape[0] < 30:
+            st.warning(title + ": ряда нет, показан запасной вариант если он задан.")
+            return
+        frame = pd.DataFrame({"цена": close})
+        frame["SMA"] = close.rolling(int(sma_n)).mean()
+        frame["ROC"] = close.pct_change(int(roc_n)) * 100
+        kst = kst_frame(close.dropna())
+        frame["KST"] = kst["kst"]
+        _step_chart(title, frame.dropna(how="all"))
+
+    if step.startswith("1."):
+        st.write("LEI берётся из того же расчёта, что Макро-Радар: ставка, наклон КБД, RGBI, IMOEX, USD/RUB.")
+        key = series("kbd10y")
+        spread = series("kbdspread")
+        rate = _series_from_map((inputs.get("rates") or {}).get("key"))
+        c1, c2, c3 = st.columns(3)
+        c1.metric("КБД 10Y", _fmt_num(None if key.dropna().empty else float(key.dropna().iloc[-1])))
+        c2.metric("Спред КБД", _fmt_num(None if spread.dropna().empty else float(spread.dropna().iloc[-1])))
+        c3.metric("Ставка ЦБ", _fmt_num(None if rate.dropna().empty else float(rate.dropna().iloc[-1])))
+        st.caption("Значение LEI, изменение 1m/6m и режим Мёрфи считаются на вкладке Макро-Радар дашборда.")
+    elif step.startswith("2."):
+        panel("RUONIA", _series_from_map((inputs.get("rates") or {}).get("ruonia")))
+        panel("Ключевая ставка ЦБ", _series_from_map((inputs.get("rates") or {}).get("key")))
+        panel("Доходность ОФЗ", series("ofz10y") if not series("ofz10y").empty else series("kbd10y"))
+    elif step.startswith("3."):
+        usd = series("usdrub")
+        cny = series("cnyrub")
+        if cny.dropna().shape[0] < 30:
+            st.warning("CNY/RUB недоступен, запасной ряд — EUR/RUB или USD/RUB.")
+            cny = series("eurrub") if series("eurrub").dropna().shape[0] >= 30 else usd
+        panel("USD/RUB", usd)
+        panel("CNY/RUB", cny)
+    elif step.startswith("4."):
+        panel("Мировое золото", series("xau") if not series("xau").empty else series("gldrub"))
+        panel("Золото РФ", series("gldrub"))
+        panel("Серебро", series("xag") if not series("xag").empty else series("slvrub"))
+    elif step.startswith("5."):
+        brent = series("brent")
+        metal = series("moexmm")
+        parts = [s / s.dropna().iloc[0] for s in (brent, metal) if s.dropna().shape[0] >= 30]
+        if not parts:
+            st.warning("CRB-прокси недоступен.")
+        else:
+            crb = sum(parts) / len(parts)
+            panel("CRB Composite", crb * 100)
+            rgbi = series("rgbi")
+            if rgbi.dropna().shape[0] >= 30:
+                ratio = (crb.reindex(rgbi.index).ffill() / rgbi.replace(0, pd.NA)).dropna()
+                panel("Commodity/Bond Ratio + ROC", ratio)
+                panel("Inflation/Deflation Ratio", ratio)
+    elif step.startswith("6."):
+        imoex = _series_from_map(inputs.get("imoex"))
+        rgbi = series("rgbi")
+        if rgbi.dropna().shape[0] >= 30:
+            panel("Confidence Ratio", (imoex / rgbi).dropna())
+        panel("IMOEX", imoex)
+    elif step.startswith("7."):
+        st.write("Diffusion и Bottom Fisher остаются на шаге 8 вместе с макро-радаром дашборда.")
+    st.caption((pack or {}).get("disclaimer") or "")
+
+
 def main() -> None:
     st.set_page_config(page_title="Стратегия Мартина Принга", layout="wide")
     st.title("Стратегия Мартина Принга")
@@ -112,6 +209,23 @@ def main() -> None:
         st.session_state["pring_metrics"] = None
         st.session_state["pring_metrics_at"] = st.session_state["pring_pack"].get("metrics_as_of")
     pack = st.session_state["pring_pack"]
+    step = st.radio(
+        "Разбор рынка сверху вниз",
+        [
+            "1. Макро и LEI",
+            "2. Деньги и ставки",
+            "3. Валюты",
+            "4. Золото и серебро",
+            "5. Сырьё и инфляция (CRB)",
+            "6. Облигации vs Акции",
+            "7. Широта рынка",
+            "8. Итог: Стратегия Мартина Принга",
+        ],
+        horizontal=False,
+    )
+    if not step.startswith("8."):
+        _render_step(step, inputs, pack)
+        return
     params = {
         "kst_roc": [int(x) for x in kst_roc.split(",") if x.strip()],
         "kst_sma": [int(x) for x in kst_sma.split(",") if x.strip()],

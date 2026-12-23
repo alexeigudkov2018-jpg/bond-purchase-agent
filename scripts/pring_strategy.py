@@ -944,6 +944,11 @@ def build_payload(inputs: dict | None = None, prefer_rate: str = "ruonia", thres
         inputs = ensure_extra_inputs(inputs, fetch_missing=True)
     if any(not (inputs.get("basket") or {}).get(ticker) for ticker in BF_BASKET):
         inputs = ensure_bf_inputs(inputs, fetch_missing=True)
+    extras_now = inputs.get("extras") or {}
+    if not extras_now.get("usdrub") or not extras_now.get("gldrub"):
+        from scripts.pring_steps import ensure_step_inputs
+
+        inputs = ensure_step_inputs(inputs, fetch_missing=True)
     imoex = _series_from_map(inputs.get("imoex"))
     imoex = overlay_local(imoex, _csv_series(INDICES_CSV, "index", "IMOEX"))
     raw_basket = {k: _series_from_map(v) for k, v in (inputs.get("basket") or {}).items()}
@@ -987,6 +992,9 @@ def build_payload(inputs: dict | None = None, prefer_rate: str = "ruonia", thres
     for name in ("rgbi", "rgbitr", "moexog", "moexmm", "ofz10y", "brent"):
         aligned = align_rate(_series_from_map(extras_in.get(name)), aligned_index)
         client_extras[name] = [None if pd.isna(v) else round(float(v), 4) for v in aligned]
+    from scripts.pring_steps import align_step_extras
+
+    client_extras.update(align_step_extras(extras_in, aligned_index))
     payload = {
         "ok": True,
         "title": "Стратегия Мартина Принга",
@@ -1014,6 +1022,7 @@ def build_payload(inputs: dict | None = None, prefer_rate: str = "ruonia", thres
         "latest": latest,
         "chart": _chart_points(frame, score),
         "warnings": warnings,
+        "step_notes": list(inputs.get("step_notes") or []),
         "inputs": {
             "dates": [d.strftime("%Y-%m-%d") for d in aligned_index],
             "imoex": [round(float(v), 4) for v in imoex.reindex(aligned_index)],
@@ -1138,6 +1147,9 @@ def write_dashboard_payload(refresh: bool = False, fetch_ofz: bool = True, updat
     inputs["basket"] = basket
     inputs = ensure_extra_inputs(inputs, fetch_missing=True)
     inputs = ensure_bf_inputs(inputs, fetch_missing=True)
+    from scripts.pring_steps import ensure_step_inputs
+
+    inputs = ensure_step_inputs(inputs, fetch_missing=True)
     INPUTS_PATH.write_text(json.dumps(inputs, ensure_ascii=False), encoding="utf-8")
     payload = build_payload(inputs)
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
