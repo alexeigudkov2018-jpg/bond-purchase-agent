@@ -56,7 +56,12 @@ DEFAULT_BASKET = [
     "MOEX",
     "VTBR",
 ]
-HISTORY_ALIAS = {"YDEX": "YNDX"}
+HISTORY_ALIAS = {"YDEX": "YNDX", "T": "TCSG"}
+# Bottom Fisher шумит на короткой корзине. Diffusion и веса стратегии остаются на DEFAULT_BASKET.
+BF_BASKET = [
+    "SBER", "GAZP", "LKOH", "GMKN", "YDEX", "TATN", "NVTK", "ROSN", "SNGS", "SNGSP",
+    "MTSS", "MGNT", "PLZL", "CHMF", "ALRS", "NLMK", "MOEX", "VTBR", "AFLT", "T",
+]
 
 START = "2015-01-01"
 IN_SAMPLE_END = "2020-12-31"
@@ -69,7 +74,7 @@ MF_ROC = 9
 MF_SMA = 6
 DIFF_SMA = 40
 DIFF_SMOOTH = 10
-DEFAULT_THRESHOLD = 0.30
+DEFAULT_THRESHOLD = 0.50
 MAXDD_FLOOR = -0.25
 # Веса зафиксированы прошлым бэктестом 2015–2020. Повторный подбор сетки запрещён.
 LOCKED_WEIGHTS = (0.55, 0.20, 0.25)
@@ -444,7 +449,7 @@ def refresh_inputs(force: bool = False, fetch_ofz: bool = True) -> dict:
         raise RuntimeError("нет цен IMOEX ни в ISS, ни в локальном CSV")
 
     # YNDX хранится отдельно и склеивается с YDEX только при расчёте.
-    tickers_to_load = list(dict.fromkeys(DEFAULT_BASKET + ["YNDX"]))
+    tickers_to_load = list(dict.fromkeys(DEFAULT_BASKET + BF_BASKET + ["YNDX", "TCSG"]))
 
     def _load_one(ticker: str) -> tuple[str, pd.Series, str | None]:
         current = basket.get(ticker, pd.Series(dtype=float))
@@ -638,9 +643,18 @@ def weight_grid() -> list[tuple[float, float, float]]:
 
 
 def positions_from_score(score: pd.Series, threshold: float) -> pd.Series:
+    """Старая двусторонняя схема. В шапке по умолчанию больше не используется."""
     pos = pd.Series(0.0, index=score.index)
     pos[score > threshold] = 1.0
     pos[score < -threshold] = -1.0
+    pos[score.isna()] = np.nan
+    return pos
+
+
+def regime_positions(score: pd.Series, threshold: float) -> pd.Series:
+    """Фильтр режима: LONG только выше порога, иначе защита. Шорта нет."""
+    pos = pd.Series(0.0, index=score.index)
+    pos[score > threshold] = 1.0
     pos[score.isna()] = np.nan
     return pos
 
@@ -706,6 +720,131 @@ def score_series(frame: pd.DataFrame, weights: tuple[float, float, float]) -> pd
     return w_kst * frame["kst_sig"] + w_mf * frame["mf_sig"] + w_diff * frame["diff_sig"]
 
 
+def _regime_metrics(
+    close: pd.Series,
+    position: pd.Series,
+    defense_close: pd.Series | None,
+    defense: str,
+) -> dict:
+    """Доходность режима: в LONG берём IMOEX, в защите — кэш 0% или дневной ход RGBI."""
+    held = position.shift(1)
+    eq_ret = close.pct_change()
+    if defense == "ofz" and defense_close is not None and defense_close.notna().sum() >= 2:
+        def_ret = defense_close.reindex(close.index).ffill().pct_change()
+    else:
+        def_ret = pd.Series(0.0, index=close.index)
+    strat = pd.Series(np.nan, index=close.index)
+    strat[held == 1.0] = eq_ret[held == 1.0]
+    strat[held == 0.0] = def_ret[held == 0.0]
+    valid = held.notna() & strat.notna()
+    strat = strat[valid]
+    held_valid = held[valid]
+    empty = {
+        "cagr": None, "sharpe": None, "maxdd": None, "win_rate": None,
+        "trades": 0, "days": 0, "time_in_stocks": None, "time_in_defense": None,
+    }
+    if strat.empty:
+        return empty
+    equity = (1.0 + strat).cumprod()
+    years = max(len(strat) / 252.0, 1e-9)
+    cagr = float(equity.iloc[-1] ** (1.0 / years) - 1.0) if equity.iloc[-1] > 0 else -1.0
+    vol = float(strat.std(ddof=0))
+    sharpe = float(strat.mean() / vol * math.sqrt(252)) if vol > 0 else 0.0
+    maxdd = float((equity / equity.cummax() - 1.0).min())
+    # Сделка — непрерывный отрезок в акциях. Защитные дни в сделки не входят.
+    trades = []
+    eq_vals = equity.to_numpy()
+    pos_vals = held_valid.fillna(0.0).to_numpy()
+    prev = 0.0
+    start_i = None
+    for i, pos in enumerate(pos_vals):
+        if pos != prev:
+            if prev == 1.0 and start_i is not None:
+                start_eq = eq_vals[start_i - 1] if start_i > 0 else 1.0
+                trades.append(eq_vals[i - 1] / start_eq - 1.0)
+            start_i = i if pos == 1.0 else None
+            prev = pos
+    if prev == 1.0 and start_i is not None:
+        start_eq = eq_vals[start_i - 1] if start_i > 0 else 1.0
+        trades.append(eq_vals[-1] / start_eq - 1.0)
+    wins = sum(1 for x in trades if x > 0)
+    in_stocks = float((held_valid == 1.0).mean())
+    return {
+        "cagr": round(cagr, 4),
+        "sharpe": round(sharpe, 3),
+        "maxdd": round(maxdd, 4),
+        "win_rate": None if not trades else round(wins / len(trades), 4),
+        "trades": len(trades),
+        "days": int(len(strat)),
+        "time_in_stocks": round(in_stocks, 4),
+        "time_in_defense": round(1.0 - in_stocks, 4),
+    }
+
+
+def backtest_regime(
+    frame: pd.DataFrame,
+    rgbi: pd.Series | None,
+    threshold: float = DEFAULT_THRESHOLD,
+) -> dict:
+    """Метрики фильтра режима на зафиксированных весах. Сетку не перебираем."""
+    ready = frame.dropna(subset=["close", "kst_sig", "mf_sig", "diff_sig"]).copy()
+    score = score_series(ready, LOCKED_WEIGHTS)
+    pos = regime_positions(score, threshold)
+    rgbi_aln = None if rgbi is None or rgbi.empty else rgbi.reindex(ready.index).ffill()
+    ofz_ok = rgbi_aln is not None and int(rgbi_aln.notna().sum()) >= 60
+
+    def _slice(defense: str, start: str | None, end: str | None) -> dict:
+        part = ready
+        if start:
+            part = part.loc[start:]
+        if end:
+            part = part.loc[:end]
+        px = None if defense != "ofz" or not ofz_ok else rgbi_aln.loc[part.index]
+        return _regime_metrics(part["close"], pos.loc[part.index], px, defense if ofz_ok or defense == "cash" else "cash")
+
+    def _pair(defense: str) -> dict:
+        return {
+            "in_sample": _slice(defense, None, IN_SAMPLE_END),
+            "out_of_sample": _slice(defense, OUT_SAMPLE_START, None),
+        }
+
+    buy_hold_pos = pd.Series(1.0, index=ready.index)
+    threshold_rows = {}
+    for level in (0.3, 0.5, 0.6):
+        level_pos = regime_positions(score, level)
+        threshold_rows[f"{level:.1f}"] = {}
+        for defense in ("cash", "ofz"):
+            threshold_rows[f"{level:.1f}"][defense] = {}
+            for label, start, end in (
+                ("in_sample", None, IN_SAMPLE_END),
+                ("out_of_sample", OUT_SAMPLE_START, None),
+            ):
+                part = ready.loc[start:end] if start else ready.loc[:end]
+                px = None if defense != "ofz" or not ofz_ok else rgbi_aln.loc[part.index]
+                use = defense if ofz_ok or defense == "cash" else "cash"
+                threshold_rows[f"{level:.1f}"][defense][label] = _regime_metrics(
+                    part["close"], level_pos.loc[part.index], px, use
+                )
+    return {
+        "threshold": threshold,
+        "locked": True,
+        "mode": "regime",
+        "defense_default": "ofz" if ofz_ok else "cash",
+        "rgbi_available": ofz_ok,
+        "selected": {"w_kst": LOCKED_WEIGHTS[0], "w_mf": LOCKED_WEIGHTS[1], "w_diff": LOCKED_WEIGHTS[2]},
+        "cash": _pair("cash"),
+        "ofz": _pair("ofz"),
+        "thresholds": threshold_rows,
+        "buy_hold": {
+            "in_sample": _metrics(ready.loc[:IN_SAMPLE_END, "close"], buy_hold_pos.loc[:IN_SAMPLE_END]),
+            "out_of_sample": _metrics(ready.loc[OUT_SAMPLE_START:, "close"], buy_hold_pos.loc[OUT_SAMPLE_START:]),
+        },
+        "metrics_as_of": pd.Timestamp(ready.index.max()).strftime("%Y-%m-%d") if not ready.empty else None,
+        "top10": [],
+        "grid_size": 0,
+    }
+
+
 def backtest_weights(frame: pd.DataFrame, threshold: float = DEFAULT_THRESHOLD) -> dict:
     """Пересчитать метрики на зафиксированных весах. Сетку больше не перебираем."""
     ready = frame.dropna(subset=["close", "kst_sig", "mf_sig", "diff_sig"]).copy()
@@ -737,18 +876,15 @@ def backtest_weights(frame: pd.DataFrame, threshold: float = DEFAULT_THRESHOLD) 
 
 def _latest_signal(frame: pd.DataFrame, weights: tuple[float, float, float], threshold: float) -> dict:
     score = score_series(frame, weights)
-    pos = positions_from_score(score, threshold)
+    pos = regime_positions(score, threshold)
     last = frame.dropna(subset=["kst_sig", "mf_sig", "diff_sig"]).index.max()
-    label = "NEUTRAL"
     value = float(pos.loc[last]) if pd.notna(pos.loc[last]) else 0.0
-    if value > 0:
-        label = "LONG"
-    elif value < 0:
-        label = "SHORT"
+    label = "LONG (акции)" if value > 0 else "ЗАЩИТА: ОФЗ"
     return {
         "as_of": pd.Timestamp(last).strftime("%Y-%m-%d"),
         "price": round(float(frame.loc[last, "close"]), 2),
         "score": round(float(score.loc[last]), 4),
+        "threshold": threshold,
         "signal": label,
         "kst": round(float(frame.loc[last, "kst"]), 4),
         "kst_signal": round(float(frame.loc[last, "kst_signal"]), 4),
@@ -785,12 +921,29 @@ def prepared_basket(basket: dict[str, pd.Series]) -> dict[str, pd.Series]:
     return out
 
 
+def prepared_bf(basket: dict[str, pd.Series]) -> dict[str, pd.Series]:
+    """Корзина Bottom Fisher. T до ноября 2024 склеивается с TCSG, YDEX — с YNDX."""
+    out = {ticker: basket.get(ticker, pd.Series(dtype=float)) for ticker in BF_BASKET}
+    out["YDEX"] = splice_yandex(
+        basket.get("YNDX", pd.Series(dtype=float)),
+        basket.get("YDEX", pd.Series(dtype=float)),
+    )
+    out["T"] = splice_yandex(
+        basket.get("TCSG", pd.Series(dtype=float)),
+        basket.get("T", pd.Series(dtype=float)),
+    )
+    return out
+
+
 def build_payload(inputs: dict | None = None, prefer_rate: str = "ruonia", threshold: float = DEFAULT_THRESHOLD) -> dict:
     inputs = inputs or load_inputs()
     if not inputs.get("imoex"):
         inputs = refresh_inputs()
-    if not (inputs.get("extras") or {}).get("rgbi"):
+    extras_now = inputs.get("extras") or {}
+    if not extras_now.get("rgbi") or not extras_now.get("moexmm"):
         inputs = ensure_extra_inputs(inputs, fetch_missing=True)
+    if any(not (inputs.get("basket") or {}).get(ticker) for ticker in BF_BASKET):
+        inputs = ensure_bf_inputs(inputs, fetch_missing=True)
     imoex = _series_from_map(inputs.get("imoex"))
     imoex = overlay_local(imoex, _csv_series(INDICES_CSV, "index", "IMOEX"))
     raw_basket = {k: _series_from_map(v) for k, v in (inputs.get("basket") or {}).items()}
@@ -807,15 +960,22 @@ def build_payload(inputs: dict | None = None, prefer_rate: str = "ruonia", thres
     rate_id, rate, rate_notes = choose_rate(rates, prefer_rate)
     frame, warnings = build_indicators(imoex, rate, basket, DEFAULT_BASKET)
     warnings = list(inputs.get("warnings") or []) + rate_notes + warnings
-    bt = backtest_weights(frame, threshold)
+    extras_in = inputs.get("extras") or {}
+    rgbi = _series_from_map(extras_in.get("rgbi"))
+    bt = backtest_regime(frame, rgbi, threshold)
     weights = (bt["selected"]["w_kst"], bt["selected"]["w_mf"], bt["selected"]["w_diff"])
     latest = _latest_signal(frame, weights, threshold)
+    if not bt.get("rgbi_available"):
+        latest["signal"] = "ЗАЩИТА: КЭШ" if latest["signal"].startswith("ЗАЩИТА") else latest["signal"]
+        warnings.append("RGBI недоступен: защита переключена на кэш.")
     score = score_series(frame, weights)
     # Компактные ряды для пересчёта в браузере после смены параметров.
     aligned_index = imoex.dropna().sort_index().index
     client_basket = {}
-    for ticker in DEFAULT_BASKET:
-        series = basket.get(ticker, pd.Series(dtype=float)).reindex(aligned_index)
+    bf_prepared = prepared_bf(raw_basket)
+    for ticker in list(dict.fromkeys(DEFAULT_BASKET + BF_BASKET)):
+        source = bf_prepared.get(ticker, basket.get(ticker, pd.Series(dtype=float)))
+        series = source.reindex(aligned_index)
         client_basket[ticker] = [None if pd.isna(v) else round(float(v), 4) for v in series]
     client_rates = {}
     for name, series in rates.items():
@@ -824,7 +984,7 @@ def build_payload(inputs: dict | None = None, prefer_rate: str = "ruonia", thres
     labels = {"ruonia": "RUONIA", "ofz1y": "ОФЗ 1Y", "key": "ключевая ставка ЦБ"}
     extras_in = inputs.get("extras") or {}
     client_extras = {}
-    for name in ("rgbi", "rgbitr", "moexog", "ofz10y", "brent"):
+    for name in ("rgbi", "rgbitr", "moexog", "moexmm", "ofz10y", "brent"):
         aligned = align_rate(_series_from_map(extras_in.get(name)), aligned_index)
         client_extras[name] = [None if pd.isna(v) else round(float(v), 4) for v in aligned]
     payload = {
@@ -838,6 +998,7 @@ def build_payload(inputs: dict | None = None, prefer_rate: str = "ruonia", thres
             "why": RATE_CHOICE["why"],
         },
         "basket": DEFAULT_BASKET,
+        "bf_basket": BF_BASKET,
         "params": {
             "kst_roc": list(KST_ROC),
             "kst_sma": list(KST_SMA),
@@ -908,7 +1069,7 @@ def ensure_extra_inputs(inputs: dict, fetch_missing: bool = True) -> dict:
             warnings.append(f"{secid}: ряда нет, будет запасной ряд")
         return series
 
-    for secid in ("RGBI", "RGBITR", "MOEXOG"):
+    for secid in ("RGBI", "RGBITR", "MOEXOG", "MOEXMM"):
         extras[secid.lower()] = _map_from_series(_load_index(secid))
 
     ofz10 = overlay_local(_series_from_map(extras.get("ofz10y")), load_ofz_10y())
@@ -923,6 +1084,39 @@ def ensure_extra_inputs(inputs: dict, fetch_missing: bool = True) -> dict:
         warnings.append("Brent недоступен, сырьевой ряд возьмёт MOEXOG")
 
     inputs["extras"] = extras
+    inputs["warnings"] = warnings[-40:]
+    return inputs
+
+
+def ensure_bf_inputs(inputs: dict, fetch_missing: bool = True) -> dict:
+    """Догрузить бумаги Bottom Fisher. Пропуск тикера не роняет стратегию."""
+    basket = dict(inputs.get("basket") or {})
+    warnings = list(inputs.get("warnings") or [])
+    today = date.today().isoformat()
+    wanted = list(dict.fromkeys(BF_BASKET + ["YNDX", "TCSG"]))
+    for ticker in wanted:
+        current = _series_from_map(basket.get(ticker))
+        local_name = "YDEX" if ticker == "YNDX" else ticker
+        if ticker not in ("YNDX", "TCSG"):
+            current = overlay_local(current, _csv_series(PRICES_CSV, "ticker", local_name))
+        short_history = current.empty or pd.Timestamp(current.index.min()) > pd.Timestamp(START) + pd.Timedelta(days=40)
+        # T и TCSG короче рынка по построению: догружаем только если ряда нет.
+        young = ticker in {"T", "TCSG", "YDEX", "YNDX"}
+        if fetch_missing and (current.empty or (short_history and not young) or len(current) < 60):
+            try:
+                fresh = fetch_share(ticker, START, today)
+                if not fresh.empty:
+                    current = fresh if current.empty else pd.concat([current, fresh])
+                    current = current[~current.index.duplicated(keep="last")].sort_index()
+            except Exception as exc:  # noqa: BLE001
+                warnings.append(f"{ticker} ISS: {exc}")
+        if ticker not in ("YNDX", "TCSG"):
+            current = overlay_local(current, _csv_series(PRICES_CSV, "ticker", local_name))
+        basket[ticker] = _map_from_series(current)
+        if current.empty:
+            warnings.append(f"{ticker}: нет цен, Bottom Fisher пропустит бумагу")
+            print(f"pring bf skip {ticker}", flush=True)
+    inputs["basket"] = basket
     inputs["warnings"] = warnings[-40:]
     return inputs
 
@@ -943,6 +1137,7 @@ def write_dashboard_payload(refresh: bool = False, fetch_ofz: bool = True, updat
         basket[ticker] = _map_from_series(series)
     inputs["basket"] = basket
     inputs = ensure_extra_inputs(inputs, fetch_missing=True)
+    inputs = ensure_bf_inputs(inputs, fetch_missing=True)
     INPUTS_PATH.write_text(json.dumps(inputs, ensure_ascii=False), encoding="utf-8")
     payload = build_payload(inputs)
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)

@@ -273,34 +273,151 @@
     };
   }
 
-  function positions(model, weights, threshold) {
+  function scoreAt(model, weights, i) {
+    return weights.w_kst * model.kstSig[i] + weights.w_mf * model.mfSig[i] + weights.w_diff * model.diffSig[i];
+  }
+
+  function positions(model, weights, threshold, state, riskOn) {
+    // По умолчанию стратегия — фильтр режима: LONG выше порога, иначе защита. Шорта нет.
+    const longOnly = !state || state.longOnly !== false;
     return model.kstSig.map(function (k, i) {
       if (k == null || model.mfSig[i] == null || model.diffSig[i] == null) return null;
-      const score = weights.w_kst * k + weights.w_mf * model.mfSig[i] + weights.w_diff * model.diffSig[i];
-        if (score > threshold) return 1;
-        if (score < -threshold) return -1;
+      const score = scoreAt(model, weights, i);
+      if (longOnly) {
+        const riskOk = !state || !state.crFilter || (riskOn && riskOn[i] > 0);
+        return score > threshold && riskOk ? 1 : 0;
+      }
+      if (score > threshold) return 1;
+      if (score < -threshold) return -1;
       return 0;
     });
   }
 
-  function latest(model, weights, threshold) {
+  function latest(model, weights, threshold, state, riskOn) {
     let i = model.close.length - 1;
     while (i >= 0 && (model.kstSig[i] == null || model.mfSig[i] == null || model.diffSig[i] == null)) i -= 1;
     if (i < 0) return null;
-    const score = weights.w_kst * model.kstSig[i] + weights.w_mf * model.mfSig[i] + weights.w_diff * model.diffSig[i];
+    const score = scoreAt(model, weights, i);
+    const longOnly = !state || state.longOnly !== false;
+    const defense = state && state.defense === "cash" ? "cash" : "ofz";
     let signal = "NEUTRAL";
-    if (score > threshold) signal = "LONG";
-    else if (score < -threshold) signal = "SHORT";
+    let tone = "neutral";
+    if (longOnly) {
+      const riskOk = !state || !state.crFilter || (riskOn && riskOn[i] > 0);
+      if (score > threshold && riskOk) {
+        signal = "LONG (акции)";
+        tone = "long";
+      } else {
+        signal = defense === "cash" ? "ЗАЩИТА: КЭШ" : "ЗАЩИТА: ОФЗ";
+        tone = "defense";
+      }
+    } else if (score > threshold) {
+      signal = "LONG";
+      tone = "long";
+    } else if (score < -threshold) {
+      signal = "SHORT";
+      tone = "short";
+    }
     return {
       as_of: model.dates[i],
       price: model.close[i],
       score: score,
+      threshold: threshold,
       signal: signal,
+      tone: tone,
+      defense: defense,
       kst: model.kst[i],
       kst_signal: model.kstSignal[i],
       diffusion: model.diffusion[i],
       mf_regime: model.mfSig[i] > 0 ? "бычий" : "медвежий",
     };
+  }
+
+  function regimeMetrics(close, defensePx, position, dates, defense) {
+    // LONG получает дневной ход IMOEX, защита — 0% или дневной ход RGBI.
+    function pack(fromDate, toDate) {
+      const px = [];
+      const dx = [];
+      const sig = [];
+      for (let i = 0; i < close.length; i++) {
+        if (dates[i] < fromDate || dates[i] > toDate) continue;
+        if (position[i] == null || close[i] == null) continue;
+        px.push(close[i]);
+        dx.push(defensePx ? defensePx[i] : null);
+        sig.push(position[i]);
+      }
+      const rets = [];
+      const helds = [];
+      let lastDef = null;
+      for (let i = 1; i < px.length; i++) {
+        if (!px[i - 1]) continue;
+        const held = sig[i - 1];
+        helds.push(held);
+        if (held === 1) rets.push(px[i] / px[i - 1] - 1);
+        else if (defense === "ofz") {
+          const prev = dx[i - 1] != null ? dx[i - 1] : lastDef;
+          const cur = dx[i] != null ? dx[i] : prev;
+          rets.push(prev && cur ? cur / prev - 1 : 0);
+        } else rets.push(0);
+        if (dx[i] != null) lastDef = dx[i];
+      }
+      if (!rets.length) {
+        return { cagr: null, sharpe: null, maxdd: null, win_rate: null, trades: 0, time_in_stocks: null, time_in_defense: null };
+      }
+      let equity = 1;
+      let peak = 1;
+      let maxdd = 0;
+      let sum = 0;
+      let sum2 = 0;
+      let inStocks = 0;
+      const eq = [];
+      rets.forEach(function (ret, idx) {
+        equity *= 1 + ret;
+        eq.push(equity);
+        peak = Math.max(peak, equity);
+        maxdd = Math.min(maxdd, equity / peak - 1);
+        sum += ret;
+        sum2 += ret * ret;
+        if (helds[idx] === 1) inStocks += 1;
+      });
+      const mean = sum / rets.length;
+      const variance = Math.max(0, sum2 / rets.length - mean * mean);
+      const sharpe = variance > 0 ? (mean / Math.sqrt(variance)) * Math.sqrt(252) : 0;
+      const years = Math.max(rets.length / 252, 1e-9);
+      const cagr = equity > 0 ? Math.pow(equity, 1 / years) - 1 : -1;
+      const trades = [];
+      let prev = 0;
+      let startI = null;
+      for (let i = 0; i < helds.length; i++) {
+        const pos = helds[i] == null ? 0 : helds[i];
+        if (pos !== prev) {
+          if (prev === 1 && startI != null) trades.push(eq[i - 1] / (startI > 0 ? eq[startI - 1] : 1) - 1);
+          startI = pos === 1 ? i : null;
+          prev = pos;
+        }
+      }
+      if (prev === 1 && startI != null) trades.push(eq[eq.length - 1] / (startI > 0 ? eq[startI - 1] : 1) - 1);
+      const wins = trades.filter(function (x) { return x > 0; }).length;
+      const share = inStocks / rets.length;
+      return {
+        cagr: cagr,
+        sharpe: sharpe,
+        maxdd: maxdd,
+        win_rate: trades.length ? wins / trades.length : null,
+        trades: trades.length,
+        time_in_stocks: share,
+        time_in_defense: 1 - share,
+      };
+    }
+    return {
+      in_sample: pack("2015-01-01", "2020-12-31"),
+      out_of_sample: pack("2021-01-01", "2026-12-31"),
+    };
+  }
+
+  function buyHoldMetrics(close, dates) {
+    const ones = close.map(function (px) { return px == null ? null : 1; });
+    return regimeMetrics(close, null, ones, dates, "cash");
   }
 
   function path(xs, ys, x0, y0, x1, y1, lo, hi) {
@@ -339,9 +456,11 @@
       return '<line x1="' + pad.l + '" x2="' + (w - pad.r) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) +
         '" stroke="' + (line.color || "#8a8170") + '" stroke-dasharray="' + (line.dash || "4 3") + '" stroke-width="1"/>';
     }).join("");
+    // Ratio Composite/RGBI меньше 0.1, поэтому ось не округляем до одного знака.
+    const digits = span < 0.05 ? 4 : span < 1 ? 3 : span < 10 ? 2 : 1;
     const yTicks = [hi, (hi + lo) / 2, lo].map(function (v) {
       const y = pad.t + ((hi - v) / (hi - lo)) * (h - pad.t - pad.b);
-      return '<text x="4" y="' + (y + 3) + '" class="is-symbol-axis">' + v.toFixed(1) + "</text>";
+      return '<text x="4" y="' + (y + 3) + '" class="is-symbol-axis">' + v.toFixed(digits) + "</text>";
     }).join("");
     const legend = series.map(function (s) {
       return '<span style="color:' + s.color + '">' + escapeHtml(s.name) + "</span>";
@@ -363,6 +482,19 @@
     return (
       "<tr><td>" + escapeHtml(label) + "</td><td>" + pct(m.cagr) + "</td><td>" + fmt(m.sharpe, 3) +
       "</td><td>" + pct(m.maxdd) + "</td><td>" + pct(m.win_rate) + "</td><td>" + (m.trades == null ? "—" : m.trades) + "</td></tr>"
+    );
+  }
+
+  function regimeRows(defenseLabel, threshold, period, m) {
+    if (!m) {
+      return "<tr><td>" + escapeHtml(defenseLabel) + "</td><td>" + fmt(threshold, 1) + "</td><td>" +
+        escapeHtml(period) + "</td><td colspan=\"7\">метрики не найдены</td></tr>";
+    }
+    return (
+      "<tr><td>" + escapeHtml(defenseLabel) + "</td><td>" + fmt(threshold, 1) + "</td><td>" + escapeHtml(period) +
+      "</td><td>" + pct(m.cagr) + "</td><td>" + fmt(m.sharpe, 3) + "</td><td>" + pct(m.maxdd) +
+      "</td><td>" + pct(m.win_rate) + "</td><td>" + (m.trades == null ? "—" : m.trades) +
+      "</td><td>" + pct(m.time_in_stocks) + "</td><td>" + pct(m.time_in_defense) + "</td></tr>"
     );
   }
 
@@ -439,12 +571,15 @@
     const spring = new Array(model.close.length).fill(0);
     const winter = new Array(model.close.length).fill(0);
     const total = new Array(model.close.length).fill(0);
-    extra.tickers.forEach(function (ticker) {
+    const wanted = extra.bfTickers && extra.bfTickers.length ? extra.bfTickers : extra.tickers;
+    let loaded = 0;
+    wanted.forEach(function (ticker) {
       const raw = ((inputs.basket || {})[ticker] || []).map(num);
       if (filledCount(raw) < 60) {
         notes.push(ticker + ": мало цен для Bottom Fisher");
         return;
       }
+      loaded += 1;
       const pack = kstOf(raw, extra.bfRoc, extra.bfSma, extra.bfSignal);
       for (let i = 1; i < raw.length; i++) {
         if (pack.kst[i] == null || pack.signal[i] == null || pack.kst[i - 1] == null) continue;
@@ -471,7 +606,27 @@
         buy = "пересечение SMA снизу вверх";
       }
     }
-    return { fisher: fisher, sma: fisherSma, notes: notes, buy: buy, last: last ? last.v : null };
+    const requested = wanted.length;
+    let quality = "ok";
+    let qualityText = "Корзина достаточна (" + loaded + " бумаг)";
+    if (loaded < 10) {
+      quality = "bad";
+      qualityText = "Корзина менее 10 бумаг — Bottom Fisher шумен, результаты ненадёжны";
+    } else if (loaded < 15) {
+      quality = "soft";
+      qualityText = "Корзина менее 15 бумаг — возможен повышенный шум";
+    }
+    return {
+      fisher: fisher,
+      sma: fisherSma,
+      notes: notes,
+      buy: buy,
+      last: last ? last.v : null,
+      loaded: loaded,
+      requested: requested,
+      quality: quality,
+      qualityText: qualityText,
+    };
   }
 
   function weeklyLast(dates, values) {
@@ -590,13 +745,67 @@
     };
   }
 
+  function index100(values) {
+    const base = firstBase(values || []);
+    return (values || []).map(function (v) { return v && base ? (v / base) * 100 : null; });
+  }
+
+  function firstBase(values) {
+    for (let i = 0; i < values.length; i++) if (values[i]) return values[i];
+    return null;
+  }
+
+  function compositeCommodity(inputs, extra) {
+    const notes = [];
+    const og = seriesOr(inputs, "moexog");
+    const mm = seriesOr(inputs, "moexmm");
+    const ogOk = filledCount(og) >= 60;
+    const mmOk = filledCount(mm) >= 60;
+    let wOg = extra.infWOg == null ? 0.5 : extra.infWOg;
+    let wMm = extra.infWMm == null ? 0.5 : extra.infWMm;
+    const wSum = wOg + wMm;
+    if (wSum > 0) {
+      wOg /= wSum;
+      wMm /= wSum;
+    } else {
+      wOg = 0.5;
+      wMm = 0.5;
+    }
+    if (!ogOk && !mmOk) return { id: "COMPOSITE", values: og, notes: ["MOEXOG и MOEXMM недоступны."] };
+    if (!ogOk) {
+      notes.push("MOEXOG недоступен, составной ряд взят по MOEXMM.");
+      const base = firstBase(mm);
+      return { id: "MOEXMM", values: mm.map(function (v) { return v && base ? v / base : null; }), notes: notes };
+    }
+    if (!mmOk) {
+      notes.push("MOEXMM недоступен, составной ряд взят по MOEXOG.");
+      const base = firstBase(og);
+      return { id: "MOEXOG", values: og.map(function (v) { return v && base ? v / base : null; }), notes: notes };
+    }
+    const ogBase = firstBase(og);
+    const mmBase = firstBase(mm);
+    // Оба сектора входят с равным весом после нормировки к первой дате.
+    const values = og.map(function (v, i) {
+      if (!v || !mm[i] || !ogBase || !mmBase) return null;
+      return wOg * (v / ogBase) + wMm * (mm[i] / mmBase);
+    });
+    return { id: "COMPOSITE", values: values, notes: notes, rawOg: og, rawMm: mm };
+  }
+
   function inflationModel(inputs, model, extra) {
     const notes = [];
-    const commodity = pickSeries([
-      { id: extra.infNum, values: extra.infNum === "BRENT" ? seriesOr(inputs, "brent") : seriesOr(inputs, extra.infNum.toLowerCase()) },
-      { id: "MOEXOG", values: seriesOr(inputs, "moexog") },
-      { id: "BRENT", values: seriesOr(inputs, "brent").map(function (v) { return v && v > 0 ? v : null; }) },
-    ]);
+    let commodity;
+    if (extra.infNum === "COMPOSITE") {
+      commodity = compositeCommodity(inputs, extra);
+      notes.push.apply(notes, commodity.notes || []);
+    } else {
+      commodity = pickSeries([
+        { id: extra.infNum, values: extra.infNum === "BRENT" ? seriesOr(inputs, "brent") : seriesOr(inputs, extra.infNum.toLowerCase()) },
+        { id: "MOEXOG", values: seriesOr(inputs, "moexog") },
+        { id: "MOEXMM", values: seriesOr(inputs, "moexmm") },
+        { id: "BRENT", values: seriesOr(inputs, "brent").map(function (v) { return v && v > 0 ? v : null; }) },
+      ]);
+    }
     if (filledCount(commodity.values) < 60) notes.push("Сырьевой ряд недоступен.");
     else if (commodity.id !== extra.infNum) notes.push("Сырьевой ряд " + extra.infNum + " недоступен, взят " + commodity.id + ".");
     const denom = pickSeries([
@@ -622,6 +831,11 @@
       notes: notes,
       num: commodity.id,
       den: denom.id,
+      commodity: commodity.values,
+      denom: denom.values,
+      title: commodity.id === "COMPOSITE"
+        ? "Inflation/Deflation Ratio (Composite: MOEXOG + MOEXMM) / " + denom.id
+        : "Inflation/Deflation Ratio (" + commodity.id + ") / " + denom.id,
       signal: signal,
       label: signal > 0
         ? "Ratio разворачивается вверх и KST Ratio > 0 · инфляционные ожидания растут"
@@ -647,8 +861,11 @@
       ymWeekly: state.ymWeekly !== false,
       ymHi: state.ymHi == null ? 40 : state.ymHi,
       ymLo: state.ymLo == null ? -40 : state.ymLo,
-      infNum: state.infNum || "MOEXOG",
+      infNum: state.infNum || "COMPOSITE",
       infDen: state.infDen || "RGBI",
+      infWOg: state.infWOg == null ? 0.5 : state.infWOg,
+      infWMm: state.infWMm == null ? 0.5 : state.infWMm,
+      bfTickers: state.bfTickers || [],
       infRoc: state.infRoc || [10, 15, 20, 30],
       infSma: state.infSma || [10, 10, 10, 15],
       infSignal: state.infSignal || 9,
@@ -660,8 +877,18 @@
   }
 
   function descriptionBlock(pack, weights, metricsPack, state, metricsDate) {
-    const ins = metricsPack && metricsPack.in_sample;
-    const oos = metricsPack && metricsPack.out_of_sample;
+    const bt = metricsPack || pack.backtest || {};
+    const cash = bt.cash || {};
+    const ofz = bt.ofz || {};
+    const buy = bt.buy_hold || {};
+    const thr = bt.thresholds || {};
+    const defenseNow = state.defense === "cash" ? "cash" : "ofz";
+    let thresholdRows = "";
+    ["0.3", "0.5", "0.6"].forEach(function (level) {
+      const block = (thr[level] && thr[level][defenseNow]) || {};
+      thresholdRows += regimeRows(defenseNow === "cash" ? "Кэш" : "ОФЗ", Number(level), "In-sample (2015–2020)", block.in_sample);
+      thresholdRows += regimeRows(defenseNow === "cash" ? "Кэш" : "ОФЗ", Number(level), "Out-of-sample (2021–2026)", block.out_of_sample);
+    });
     return (
       '<details class="is-pring-fold" id="pringDescFold">' +
       "<summary>Описание стратегии и метрики</summary>" +
@@ -675,8 +902,10 @@
       "<li>Pring Money Flow (IMOEX / RUONIA, ROC 9, SMA 6)</li>" +
       "<li>Diffusion (доля акций корзины выше SMA 40, сглаживание 10)</li>" +
       "</ul>" +
-      "<p><b>Правило:</b> LONG при Score &gt; +порог, SHORT при Score &lt; −порог, иначе NEUTRAL. Порог редактируется в панели, по умолчанию 0.3. Сейчас " +
+      "<p><b>Правило:</b> стратегия используется как фильтр режима: LONG при Score &gt; +порог, иначе защита (кэш или ОФЗ). Шорты отключены. Защитный актив выбирается в UI. Порог редактируется, по умолчанию 0.5. Сейчас " +
       fmt(state.threshold, 2) + ".</p>" +
+      "<p><b>Порог:</b> 0.5–0.6 уменьшает число сделок и повышает качество сигналов. Порог 0.3 — более агрессивный режим.</p>" +
+      "<p><b>Сырьевой числитель:</b> составной индекс MOEXOG + MOEXMM, а не только нефтегаз. Знаменатель — RGBI.</p>" +
       "<p><b>Прокси-ставка:</b> RUONIA.</p>" +
       "<p><b>Риски:</b> структурный слом рынка РФ после 2022; шум Diffusion на малой корзине; веса — результат ранее проведённого бэктеста, не гарантия доходности.</p>" +
       "<h4>Веса</h4>" +
@@ -685,10 +914,21 @@
       "<tr><td>Money Flow</td><td>" + fmt(weights.w_mf, 2) + "</td><td>Фильтр режима</td></tr>" +
       "<tr><td>Diffusion</td><td>" + fmt(weights.w_diff, 2) + "</td><td>Подтверждение широты</td></tr>" +
       "</tbody></table>" +
-      "<h4>Метрики бэктеста</h4>" +
-      '<table class="is-pring-table" id="pringMetricsTable"><thead><tr><th>Период</th><th>CAGR</th><th>Sharpe</th><th>MaxDD</th><th>Win Rate</th><th>Сделок</th></tr></thead><tbody>' +
-      metricRows("In-sample (2015–2020)", ins) +
-      metricRows("Out-of-sample (2021–2026)", oos) +
+      "<h4>Метрики фильтра режима</h4>" +
+      '<table class="is-pring-table" id="pringMetricsTable"><thead><tr><th>Защита</th><th>Порог</th><th>Период</th><th>CAGR</th><th>Sharpe</th><th>MaxDD</th><th>Win Rate</th><th>Сделок</th><th>% времени в акциях</th><th>% времени в защите</th></tr></thead><tbody>' +
+      regimeRows("Кэш", state.threshold, "In-sample (2015–2020)", cash.in_sample) +
+      regimeRows("Кэш", state.threshold, "Out-of-sample (2021–2026)", cash.out_of_sample) +
+      regimeRows("ОФЗ", state.threshold, "In-sample (2015–2020)", ofz.in_sample) +
+      regimeRows("ОФЗ", state.threshold, "Out-of-sample (2021–2026)", ofz.out_of_sample) +
+      "</tbody></table>" +
+      "<h4>Пороги 0.3 / 0.5 / 0.6</h4>" +
+      '<table class="is-pring-table"><thead><tr><th>Защита</th><th>Порог</th><th>Период</th><th>CAGR</th><th>Sharpe</th><th>MaxDD</th><th>Win Rate</th><th>Сделок</th><th>% времени в акциях</th><th>% времени в защите</th></tr></thead><tbody>' +
+      thresholdRows +
+      "</tbody></table>" +
+      "<h4>Buy-and-hold IMOEX</h4>" +
+      '<table class="is-pring-table"><thead><tr><th>Период</th><th>CAGR</th><th>Sharpe</th><th>MaxDD</th></tr></thead><tbody>' +
+      "<tr><td>In-sample (2015–2020)</td><td>" + pct(buy.in_sample && buy.in_sample.cagr) + "</td><td>" + fmt(buy.in_sample && buy.in_sample.sharpe, 3) + "</td><td>" + pct(buy.in_sample && buy.in_sample.maxdd) + "</td></tr>" +
+      "<tr><td>Out-of-sample (2021–2026)</td><td>" + pct(buy.out_of_sample && buy.out_of_sample.cagr) + "</td><td>" + fmt(buy.out_of_sample && buy.out_of_sample.sharpe, 3) + "</td><td>" + pct(buy.out_of_sample && buy.out_of_sample.maxdd) + "</td></tr>" +
       "</tbody></table>" +
       '<p class="hint" id="pringMetricsDate">Последний расчёт: ' + escapeHtml(metricsDate || pack.metrics_as_of || pack.updated_at || "—") + "</p>" +
       '<button type="button" id="pringRecalcMetrics">Пересчитать метрики</button>' +
@@ -722,6 +962,7 @@
 
       '<details class="is-pring-fold" id="pringBfFold"><summary>Pring Bottom Fisher</summary>' +
       '<div class="is-pring-controls">' +
+      '<label>Корзина BF<input id="pringBfBasket" type="text" value="' + escapeHtml((extra.bfTickers || []).join(",")) + '"></label>' +
       '<label>ROC KST<input id="pringBfRoc" type="text" value="' + extra.bfRoc.join(",") + '"></label>' +
       '<label>SMA KST<input id="pringBfSma" type="text" value="' + extra.bfSma.join(",") + '"></label>' +
       '<label>Signal<input id="pringBfSignal" type="number" min="2" value="' + extra.bfSignal + '"></label>' +
@@ -729,7 +970,8 @@
       '<label>Покупка<input id="pringBfBuy" type="number" value="' + extra.bfBuy + '"></label>' +
       '<label>Продажа<input id="pringBfSell" type="number" value="' + extra.bfSell + '"></label>' +
       '<button type="button" class="pringExtraRefresh">Обновить</button></div>' +
-      "<p class=\"hint\">Последнее значение " + fmt(bf.last, 1) + " · " + escapeHtml(bf.buy) + "</p>" +
+      "<p class=\"hint\">Загружено " + bf.loaded + " из " + bf.requested + " · последнее значение " + fmt(bf.last, 1) + " · " + escapeHtml(bf.buy) + "</p>" +
+      '<p class="' + (bf.quality === "ok" ? "is-pring-ok" : bf.quality === "soft" ? "is-pring-soft" : "is-pring-warn") + '">' + escapeHtml(bf.qualityText) + "</p>" +
       (bf.notes.length ? '<p class="is-pring-warn">' + escapeHtml(bf.notes.slice(0, 6).join(" ")) + "</p>" : "") +
       chart("Bottom Fisher", dates, [
         { name: "Bottom Fisher", values: slice(bf.fisher), color: "#1a2744" },
@@ -756,9 +998,11 @@
       ], { hlines: [{ value: extra.ymHi, color: "#8c2f2f" }, { value: extra.ymLo, color: "#1e7a46" }, { value: 0 }] }) +
       "</details>" +
 
-      '<details class="is-pring-fold" id="pringInfFold"><summary>Inflation/Deflation Ratio + KST Ratio</summary>' +
+      '<details class="is-pring-fold" id="pringInfFold"><summary>' + escapeHtml(inf.title || "Inflation/Deflation Ratio + KST Ratio") + "</summary>" +
       '<div class="is-pring-controls">' +
-      '<label>Числитель<input id="pringInfNum" type="text" value="' + escapeHtml(extra.infNum) + '"></label>' +
+      '<label>Числитель<select id="pringInfNum"><option value="COMPOSITE">Составной (MOEXOG + MOEXMM)</option><option value="MOEXOG">MOEXOG</option><option value="MOEXMM">MOEXMM</option><option value="BRENT">BRENT</option></select></label>' +
+      '<label>Вес MOEXOG<input id="pringInfWOg" type="number" min="0" max="1" step="0.05" value="' + extra.infWOg + '"></label>' +
+      '<label>Вес MOEXMM<input id="pringInfWMm" type="number" min="0" max="1" step="0.05" value="' + extra.infWMm + '"></label>' +
       '<label>Знаменатель<input id="pringInfDen" type="text" value="' + escapeHtml(extra.infDen) + '"></label>' +
       '<label>ROC KST<input id="pringInfRoc" type="text" value="' + extra.infRoc.join(",") + '"></label>' +
       '<label>SMA KST<input id="pringInfSma" type="text" value="' + extra.infSma.join(",") + '"></label>' +
@@ -766,8 +1010,12 @@
       '<button type="button" class="pringExtraRefresh">Обновить</button></div>' +
       "<p class=\"hint\">" + escapeHtml(inf.num + " / " + inf.den + " · " + inf.label) + "</p>" +
       (inf.notes.length ? '<p class="is-pring-warn">' + escapeHtml(inf.notes.join(" ")) + "</p>" : "") +
-      chart("Inflation/Deflation Ratio", dates, [
-        { name: "Ratio", values: slice(inf.ratio), color: "#1a2744" },
+      chart(inf.title || "Inflation/Deflation Ratio", dates, [
+        { name: "Числитель, база 100", values: slice(index100(inf.commodity)), color: "#1a2744" },
+        { name: inf.den + ", база 100", values: slice(index100(inf.denom)), color: "#b89856", dash: "5 3" },
+      ]) +
+      chart("Ratio", dates, [
+        { name: "Ratio", values: slice(inf.ratio), color: "#1565c0" },
       ]) +
       chart("KST Ratio", dates, [
         { name: "KST", values: slice(inf.kst), color: "#1a2744" },
@@ -778,22 +1026,36 @@
   }
 
   function render(pack, model, weights, metricsPack, state, extra, extras, metricsDate) {
-    const now = latest(model, weights, state.threshold);
-    const cls = now ? now.signal.toLowerCase() : "neutral";
+    // Если RGBI нет, защита по умолчанию уходит в кэш, а шапка это показывает.
+    const rgbiOk = filledCount(seriesOr(pack.inputs, "rgbi")) >= 60;
+    const viewState = Object.assign({}, state);
+    const defenseNotes = [];
+    if (viewState.defense !== "cash" && !rgbiOk) {
+      viewState.defense = "cash";
+      defenseNotes.push("RGBI недоступен: защита переключена на кэш.");
+    }
+    const now = latest(model, weights, state.threshold, viewState, extras.cr.signal);
+    const cls = now ? now.tone : "neutral";
     const tail = Math.max(0, model.dates.length - 1300);
     const dates = model.dates.slice(tail);
     const slice = function (arr) { return arr.slice(tail); };
-    const warn = (pack.warnings || []).concat(model.warnings || []);
+    const warn = (pack.warnings || []).concat(model.warnings || []).concat(defenseNotes);
     return (
       '<div class="is-pring-signal ' + cls + '"><div><div>Сводный сигнал · ' + escapeHtml(now ? now.as_of : "—") +
       '</div><strong>' + escapeHtml(now ? now.signal : "—") + "</strong></div><div>Score " + fmt(now && now.score, 2) +
       " · IMOEX " + fmt(now && now.price, 2) + " · KST " + fmt(now && now.kst, 1) +
+      " · Порог Score: " + fmt(now && now.threshold, 2) +
+      " · защита " + escapeHtml(now && now.defense === "cash" ? "кэш" : "ОФЗ") +
       " · Diffusion " + fmt(now && now.diffusion, 1) + "% · MF " + escapeHtml(now ? now.mf_regime : "—") + "</div></div>" +
       descriptionBlock(pack, weights, metricsPack, state, metricsDate) +
       '<div class="is-pring-controls">' +
       '<label>Прокси-ставка<select id="pringRate"><option value="ruonia">RUONIA</option><option value="ofz1y">ОФЗ 1Y</option><option value="key">Ключевая ставка</option></select></label>' +
-      '<label>Порог Score<input id="pringThreshold" type="number" step="0.05" min="0" max="1" value="' + state.threshold + '"></label>' +
-      '<label>Корзина<input id="pringBasket" type="text" value="' + escapeHtml(state.tickers.join(",")) + '"></label>' +
+      '<label>Порог Score<input id="pringThreshold" type="number" step="0.05" min="0.1" max="0.9" value="' + state.threshold + '"></label>' +
+      '<label>Защитный актив<select id="pringDefense"><option value="ofz">ОФЗ (RGBI)</option><option value="cash">Кэш (0%)</option></select></label>' +
+      '<label><input id="pringLongOnly" type="checkbox"' + (state.longOnly === false ? "" : " checked") + "> Только LONG / защита (без шортов)</label>" +
+      '<label><input id="pringCrFilter" type="checkbox"' + (state.crFilter ? " checked" : "") + "> LONG только при Risk-On</label>" +
+      '<p class="hint">Порог 0.5–0.6 уменьшает число сделок и повышает качество сигналов. Порог 0.3 — более агрессивный режим.</p>' +
+      '<label>Корзина Diffusion<input id="pringBasket" type="text" value="' + escapeHtml(state.tickers.join(",")) + '"></label>' +
       '<label>ROC KST<input id="pringKstRoc" type="text" value="' + state.kstRoc.join(",") + '"></label>' +
       '<label>SMA KST<input id="pringKstSma" type="text" value="' + state.kstSma.join(",") + '"></label>' +
       '<label>Signal<input id="pringSignal" type="number" min="2" value="' + state.kstSignal + '"></label>' +
@@ -839,7 +1101,11 @@
     }
     return {
       rate: text("pringRate", selected || "ruonia"),
-      threshold: num(text("pringThreshold", String(defaults.threshold || 0.3))) || 0.3,
+      threshold: Math.min(0.9, Math.max(0.1, num(text("pringThreshold", String(defaults.threshold || 0.5))) || 0.5)),
+      defense: text("pringDefense", "ofz"),
+      longOnly: !(host.querySelector("#pringLongOnly") && !host.querySelector("#pringLongOnly").checked),
+      crFilter: !!(host.querySelector("#pringCrFilter") && host.querySelector("#pringCrFilter").checked),
+      bfTickers: text("pringBfBasket", (pack.bf_basket || []).join(",")).split(/[^A-Za-z0-9]+/).map(function (t) { return t.toUpperCase(); }).filter(Boolean),
       tickers: text("pringBasket", (pack.basket || []).join(",")).split(/[^A-Za-z0-9]+/).map(function (t) { return t.toUpperCase(); }).filter(Boolean),
       kstRoc: ints("pringKstRoc", defaults.kst_roc || [10, 15, 20, 30]),
       kstSma: ints("pringKstSma", defaults.kst_sma || [10, 10, 10, 15]),
@@ -864,8 +1130,10 @@
       ymWeekly: text("pringYmWeekly", "1") !== "0",
       ymHi: num(text("pringYmHi", "40")),
       ymLo: num(text("pringYmLo", "-40")),
-      infNum: text("pringInfNum", "MOEXOG").toUpperCase(),
+      infNum: text("pringInfNum", "COMPOSITE").toUpperCase(),
       infDen: text("pringInfDen", "RGBI").toUpperCase(),
+      infWOg: num(text("pringInfWOg", "0.5")),
+      infWMm: num(text("pringInfWMm", "0.5")),
       infRoc: ints("pringInfRoc", [10, 15, 20, 30]),
       infSma: ints("pringInfSma", [10, 10, 10, 15]),
       infSignal: num(text("pringInfSignal", "9")) || 9,
@@ -906,16 +1174,17 @@
       ym: yieldModel(pack.inputs, model, extra),
       inf: inflationModel(pack.inputs, model, extra),
     };
-    const shown = metricsPack || {
-      in_sample: pack.backtest && pack.backtest.in_sample,
-      out_of_sample: pack.backtest && pack.backtest.out_of_sample,
-    };
+    const shown = metricsPack || pack.backtest;
     host.innerHTML = render(pack, model, weights, shown, state, extra, extras, metricsDate || pack.metrics_as_of);
     restoreOpen(host, opened);
     const rate = host.querySelector("#pringRate");
     if (rate) rate.value = state.rate;
     const weekly = host.querySelector("#pringYmWeekly");
     if (weekly) weekly.value = extra.ymWeekly ? "1" : "0";
+    const defense = host.querySelector("#pringDefense");
+    if (defense) defense.value = state.defense === "cash" ? "cash" : "ofz";
+    const infNum = host.querySelector("#pringInfNum");
+    if (infNum) infNum.value = extra.infNum || "COMPOSITE";
     const button = host.querySelector("#pringRefresh");
     if (button) {
       button.addEventListener("click", function () {
@@ -937,8 +1206,24 @@
           const nextState = readState(pack, host);
           const nextModel = compute(pack.inputs, nextState);
           const nextWeights = lockedWeights(pack);
-          const pos = positions(nextModel, nextWeights, nextState.threshold);
-          const nextMetrics = metrics(nextModel.close, pos, nextModel.dates);
+          const nextExtra = extraDefaults(nextState);
+          const nextCr = confidenceModel(pack.inputs, nextModel, nextExtra);
+          const pos = positions(nextModel, nextWeights, nextState.threshold, nextState, nextCr.signal);
+          const rgbi = seriesOr(pack.inputs, "rgbi");
+          const defense = nextState.defense === "ofz" && filledCount(rgbi) >= 60 ? "ofz" : "cash";
+          const nextMetrics = {
+            cash: regimeMetrics(nextModel.close, null, pos, nextModel.dates, "cash"),
+            ofz: regimeMetrics(nextModel.close, rgbi, pos, nextModel.dates, defense === "ofz" ? "ofz" : "cash"),
+            buy_hold: buyHoldMetrics(nextModel.close, nextModel.dates),
+            thresholds: {},
+          };
+          [0.3, 0.5, 0.6].forEach(function (level) {
+            const levelPos = positions(nextModel, nextWeights, level, nextState, nextCr.signal);
+            nextMetrics.thresholds[level.toFixed(1)] = {
+              cash: regimeMetrics(nextModel.close, null, levelPos, nextModel.dates, "cash"),
+              ofz: regimeMetrics(nextModel.close, rgbi, levelPos, nextModel.dates, defense === "ofz" ? "ofz" : "cash"),
+            };
+          });
           const stamp = new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }) + " МСК";
           draw(host, pack, nextState, nextMetrics, stamp);
           const fold = host.querySelector("#pringDescFold");
@@ -954,8 +1239,13 @@
     const defaults = pack.params || {};
     draw(host, pack, {
       rate: (pack.rate && pack.rate.id) || "ruonia",
-      threshold: defaults.threshold || 0.3,
+      threshold: defaults.threshold || 0.5,
       tickers: pack.basket || [],
+      bfTickers: pack.bf_basket || [],
+      defense: "ofz",
+      longOnly: true,
+      crFilter: false,
+      infNum: "COMPOSITE",
       kstRoc: defaults.kst_roc || [10, 15, 20, 30],
       kstSma: defaults.kst_sma || [10, 10, 10, 15],
       kstSignal: defaults.kst_signal || 9,

@@ -12,7 +12,10 @@ class PringDashboardTests(unittest.TestCase):
     def test_payload_matches_imoex_close(self):
         payload = json.loads((ROOT / "data" / "derived" / "pring_strategy.json").read_text(encoding="utf-8"))
         self.assertEqual(payload["as_of"], payload["latest"]["as_of"])
-        self.assertIn(payload["latest"]["signal"], {"LONG", "SHORT", "NEUTRAL"})
+        self.assertIn(payload["latest"]["signal"], {"LONG (акции)", "ЗАЩИТА: ОФЗ", "ЗАЩИТА: КЭШ"})
+        self.assertNotIn("SHORT", payload["latest"]["signal"])
+        self.assertEqual(payload["params"]["threshold"], 0.5)
+        self.assertEqual(payload["weights"]["w_kst"], 0.55)
         weights = payload["weights"]
         self.assertAlmostEqual(weights["w_kst"] + weights["w_mf"] + weights["w_diff"], 1.0)
         self.assertEqual(payload["rate"]["id"], "ruonia")
@@ -37,6 +40,10 @@ class PringDashboardTests(unittest.TestCase):
         self.assertIn("Pring Bottom Fisher", pring)
         self.assertIn("Bond Yield Momentum", pring)
         self.assertIn("Inflation/Deflation Ratio", pring)
+        self.assertIn("COMPOSITE", pring)
+        self.assertIn("MOEXMM", pring)
+        self.assertIn("ЗАЩИТА", pring)
+        self.assertIn("bf_basket", pring)
         self.assertNotIn("Подобрать веса", pring)
         self.assertIn("pringRefresh", pring)
         self.assertIn('chart("IMOEX"', pring)

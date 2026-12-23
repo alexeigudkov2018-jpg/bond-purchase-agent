@@ -11,6 +11,7 @@ import pandas as pd
 import streamlit as st
 
 from scripts.pring_strategy import (
+    BF_BASKET,
     DEFAULT_BASKET,
     DEFAULT_THRESHOLD,
     DIFF_SMA,
@@ -31,7 +32,10 @@ from scripts.pring_strategy import (
     kst_frame,
     load_inputs,
     positions_from_score,
+    regime_positions,
+    backtest_regime,
     prepared_basket,
+    prepared_bf,
     roc,
     score_series,
     sma,
@@ -76,15 +80,24 @@ def main() -> None:
     st.set_page_config(page_title="Стратегия Мартина Принга", layout="wide")
     st.title("Стратегия Мартина Принга")
     st.caption("Рынок РФ · IMOEX и корзина Мосбиржи")
-    inputs = load_inputs()
+    @st.cache_data(show_spinner=False)
+    def _cached_inputs() -> dict:
+        return load_inputs()
+
+    inputs = _cached_inputs()
     if not inputs.get("imoex"):
         st.error("Нет data/derived/pring_strategy_inputs.json. Сначала: python -m scripts.pring_strategy --dashboard")
         return
 
     with st.sidebar:
         rate = st.selectbox("Прокси-ставка", ["ruonia", "ofz1y", "key"], format_func=lambda x: {"ruonia": "RUONIA", "ofz1y": "ОФЗ 1Y", "key": "Ключевая ставка"}[x])
-        threshold = st.number_input("Порог Score", min_value=0.05, max_value=0.9, value=DEFAULT_THRESHOLD, step=0.05)
-        tickers = st.text_input("Корзина", ",".join(DEFAULT_BASKET))
+        threshold = st.number_input("Порог Score", min_value=0.1, max_value=0.9, value=DEFAULT_THRESHOLD, step=0.05)
+        st.caption("Порог 0.5–0.6 уменьшает число сделок и повышает качество сигналов. Порог 0.3 — более агрессивный режим.")
+        defense = st.selectbox("Защитный актив при Score <= порога", ["ofz", "cash"], format_func=lambda x: "ОФЗ (RGBI)" if x == "ofz" else "Кэш (0%)")
+        long_only = st.checkbox("Только LONG / защита (без шортов)", value=True)
+        cr_filter = st.checkbox("LONG только при Risk-On", value=False)
+        tickers = st.text_input("Корзина Diffusion", ",".join(DEFAULT_BASKET))
+        bf_tickers = st.text_input("Корзина Bottom Fisher", ",".join(BF_BASKET))
         kst_roc = st.text_input("ROC KST", ",".join(str(x) for x in KST_ROC))
         kst_sma = st.text_input("SMA KST", ",".join(str(x) for x in KST_SMA))
         signal = st.number_input("Signal SMA", min_value=2, value=KST_SIGNAL)
@@ -125,14 +138,38 @@ def main() -> None:
     # Веса берутся только из зафиксированного набора, без подмены дефолтом сетки.
     weights = LOCKED_WEIGHTS
     score = score_series(frame, weights)
-    pos = positions_from_score(score, float(threshold))
     last = frame.dropna(subset=["kst_sig", "mf_sig", "diff_sig"]).iloc[-1]
-    signal_name = "LONG" if pos.iloc[-1] > 0 else "SHORT" if pos.iloc[-1] < 0 else "NEUTRAL"
+    last_score = float(score.dropna().iloc[-1])
+    rgbi = _aligned_extra(inputs, "rgbi", frame.index)
+    defense_used = defense
+    if defense_used == "ofz" and rgbi.dropna().shape[0] < 60:
+        st.warning("RGBI недоступен: защита переключена на кэш.")
+        defense_used = "cash"
+    risk_on = True
+    if cr_filter:
+        # Опциональный фильтр: LONG только если Confidence Ratio в Risk-On.
+        cr_safe = rgbi if rgbi.dropna().shape[0] >= 60 else _aligned_extra(inputs, "rgbitr", frame.index)
+        if cr_safe.dropna().shape[0] >= 60:
+            cr_ratio = imoex.reindex(frame.index) / cr_safe.replace(0, pd.NA)
+            cr_sma = sma(cr_ratio, 50)
+            cr_roc = roc(cr_ratio, 10)
+            risk_on = float(cr_ratio.iloc[-1]) > float(cr_sma.iloc[-1]) and float(cr_roc.iloc[-1]) > 0
+        else:
+            st.warning("Confidence Ratio недоступен, фильтр Risk-On не применён.")
+    if long_only:
+        pos = regime_positions(score, float(threshold))
+        long_ok = last_score > float(threshold) and (risk_on or not cr_filter)
+        signal_name = "LONG (акции)" if long_ok else ("ЗАЩИТА: КЭШ" if defense_used == "cash" else "ЗАЩИТА: ОФЗ")
+    else:
+        pos = positions_from_score(score, float(threshold))
+        signal_name = "LONG" if pos.iloc[-1] > 0 else "SHORT" if pos.iloc[-1] < 0 else "NEUTRAL"
     st.subheader(signal_name)
     st.write(
-        f"Срез {frame.dropna().index[-1].date()} · Score {float(score.dropna().iloc[-1]):.2f} · "
-        f"IMOEX {float(last['close']):.2f} · ставка {rate_id}"
+        f"Срез {frame.dropna().index[-1].date()} · Score {last_score:.2f} · порог {float(threshold):.2f} · "
+        f"защита {'кэш' if defense_used == 'cash' else 'ОФЗ'} · IMOEX {float(last['close']):.2f} · ставка {rate_id}"
     )
+    if cr_filter:
+        st.caption("Фильтр Confidence Ratio включён: LONG только вместе с Risk-On.")
 
     with st.expander("Описание стратегии и метрики", expanded=False):
         st.markdown(
@@ -150,7 +187,9 @@ def main() -> None:
 - Pring Money Flow (IMOEX / RUONIA, ROC 9, SMA 6)
 - Diffusion (доля акций корзины выше SMA 40, сглаживание 10)
 
-**Правило:** LONG при Score > +порог, SHORT при Score < −порог, иначе NEUTRAL. Порог сейчас {threshold:.2f}, по умолчанию 0.3.
+**Правило:** стратегия используется как фильтр режима: LONG при Score > +порог, иначе защита (кэш или ОФЗ). Шорты отключены. Защитный актив выбирается в UI. Порог сейчас {threshold:.2f}, по умолчанию 0.5.
+
+**Сырьевой числитель:** составной индекс MOEXOG + MOEXMM, знаменатель RGBI.
 
 **Прокси-ставка:** RUONIA. {RATE_CHOICE["why"]}
 
@@ -167,28 +206,68 @@ def main() -> None:
             ),
             hide_index=True,
         )
-        metrics = st.session_state.get("pring_metrics") or {
-            "in_sample": (pack.get("backtest") or {}).get("in_sample"),
-            "out_of_sample": (pack.get("backtest") or {}).get("out_of_sample"),
-        }
+        bt = st.session_state.get("pring_metrics") or (pack.get("backtest") or {})
         rows = []
-        for label, key in (("In-sample (2015–2020)", "in_sample"), ("Out-of-sample (2021–2026)", "out_of_sample")):
-            item = metrics.get(key) or {}
-            rows.append(
-                {
+        for defense_key, defense_label in (("cash", "Кэш"), ("ofz", "ОФЗ")):
+            block = bt.get(defense_key) or {}
+            for label, key in (("In-sample (2015–2020)", "in_sample"), ("Out-of-sample (2021–2026)", "out_of_sample")):
+                item = block.get(key) or {}
+                rows.append({
+                    "Защита": defense_label,
+                    "Порог": bt.get("threshold", threshold),
                     "Период": label,
                     "CAGR": _fmt_pct(item.get("cagr")) if item else "метрики не найдены",
-                    "Sharpe": _fmt_num(item.get("sharpe")) if item else "метрики не найдены",
+                    "Sharpe": _fmt_num(item.get("sharpe"), 3) if item else "метрики не найдены",
                     "MaxDD": _fmt_pct(item.get("maxdd")) if item else "метрики не найдены",
                     "Win Rate": _fmt_pct(item.get("win_rate")) if item else "метрики не найдены",
                     "Сделок": item.get("trades") if item else "метрики не найдены",
-                }
-            )
+                    "% времени в акциях": _fmt_pct(item.get("time_in_stocks")) if item else "метрики не найдены",
+                    "% времени в защите": _fmt_pct(item.get("time_in_defense")) if item else "метрики не найдены",
+                })
         st.dataframe(pd.DataFrame(rows), hide_index=True)
+        thr_rows = []
+        for level in ("0.3", "0.5", "0.6"):
+            block = (bt.get("thresholds") or {}).get(level) or {}
+            for defense_key, defense_label in (("cash", "Кэш"), ("ofz", "ОФЗ")):
+                part = block.get(defense_key) or {}
+                for label, key in (("In-sample (2015–2020)", "in_sample"), ("Out-of-sample (2021–2026)", "out_of_sample")):
+                    item = part.get(key) or {}
+                    thr_rows.append({
+                        "Защита": defense_label,
+                        "Порог": float(level),
+                        "Период": label,
+                        "CAGR": _fmt_pct(item.get("cagr")) if item else "метрики не найдены",
+                        "Sharpe": _fmt_num(item.get("sharpe"), 3) if item else "метрики не найдены",
+                        "MaxDD": _fmt_pct(item.get("maxdd")) if item else "метрики не найдены",
+                        "Win Rate": _fmt_pct(item.get("win_rate")) if item else "метрики не найдены",
+                        "Сделок": item.get("trades") if item else "метрики не найдены",
+                    })
+        st.caption("Пороги 0.3 / 0.5 / 0.6 на тех же весах")
+        st.dataframe(pd.DataFrame(thr_rows), hide_index=True)
+        buy = bt.get("buy_hold") or {}
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "Период": "In-sample (2015–2020)",
+                        "CAGR": _fmt_pct((buy.get("in_sample") or {}).get("cagr")),
+                        "Sharpe": _fmt_num((buy.get("in_sample") or {}).get("sharpe"), 3),
+                        "MaxDD": _fmt_pct((buy.get("in_sample") or {}).get("maxdd")),
+                    },
+                    {
+                        "Период": "Out-of-sample (2021–2026)",
+                        "CAGR": _fmt_pct((buy.get("out_of_sample") or {}).get("cagr")),
+                        "Sharpe": _fmt_num((buy.get("out_of_sample") or {}).get("sharpe"), 3),
+                        "MaxDD": _fmt_pct((buy.get("out_of_sample") or {}).get("maxdd")),
+                    },
+                ]
+            ),
+            hide_index=True,
+        )
         st.caption("Последний расчёт: " + str(st.session_state.get("pring_metrics_at") or pack.get("metrics_as_of") or "—"))
         if st.button("Пересчитать метрики"):
             with st.spinner("Считаю метрики на зафиксированных весах…"):
-                st.session_state["pring_metrics"] = _locked_metrics(frame, float(threshold))
+                st.session_state["pring_metrics"] = backtest_regime(frame, rgbi, float(threshold))
                 st.session_state["pring_metrics_at"] = pd.Timestamp.now(tz="Europe/Moscow").strftime("%Y-%m-%d %H:%M МСК")
             st.rerun()
 
@@ -236,17 +315,28 @@ def main() -> None:
         spring = pd.Series(0.0, index=idx)
         winter = pd.Series(0.0, index=idx)
         total = pd.Series(0.0, index=idx)
-        for ticker in names:
-            series = basket.get(ticker, pd.Series(dtype=float)).reindex(idx).ffill()
+        bf_names = [x.strip().upper() for x in bf_tickers.split(",") if x.strip()]
+        bf_map = prepared_bf({k: _series_from_map(v) for k, v in (inputs.get("basket") or {}).items()})
+        loaded = 0
+        for ticker in bf_names:
+            series = bf_map.get(ticker, pd.Series(dtype=float)).reindex(idx).ffill()
             if series.dropna().shape[0] < 60:
                 st.warning(f"{ticker}: мало цен для Bottom Fisher")
                 continue
+            loaded += 1
             kf = kst_frame(series)
             rising = kf["kst"] > kf["kst"].shift(1)
             falling = kf["kst"] < kf["kst"].shift(1)
             spring += ((kf["kst"] > kf["signal"]) & rising).astype(float)
             winter += ((kf["kst"] < kf["signal"]) & falling).astype(float)
             total += kf["kst"].notna().astype(float)
+        st.write(f"Загружено {loaded} из {len(bf_names)}")
+        if loaded < 10:
+            st.warning("Корзина менее 10 бумаг — Bottom Fisher шумен, результаты ненадёжны")
+        elif loaded < 15:
+            st.info("Корзина менее 15 бумаг — возможен повышенный шум")
+        else:
+            st.success(f"Корзина достаточна ({loaded} бумаг)")
         raw = ((winter - spring) / total.replace(0, pd.NA)) * 100.0
         fisher = -raw  # инверсия шкалы для отображения
         fisher_sma = sma(fisher, int(bf_smooth))
@@ -312,9 +402,31 @@ def main() -> None:
                         st.info("Двойная вершина доходности, шея ещё не пробита.")
 
     with st.expander("Inflation/Deflation Ratio + KST Ratio", expanded=False):
-        inf_num = st.text_input("Числитель", "MOEXOG")
+        inf_num = st.selectbox(
+            "Числитель",
+            ["COMPOSITE", "MOEXOG", "MOEXMM", "BRENT"],
+            format_func=lambda x: "Составной (MOEXOG + MOEXMM)" if x == "COMPOSITE" else x,
+        )
+        w_og = st.number_input("Вес MOEXOG", min_value=0.0, max_value=1.0, value=0.5, step=0.05)
+        w_mm = st.number_input("Вес MOEXMM", min_value=0.0, max_value=1.0, value=0.5, step=0.05)
         inf_den = st.text_input("Знаменатель", "RGBI")
-        num = _aligned_extra(inputs, "brent" if inf_num.upper() == "BRENT" else inf_num.lower(), idx)
+        if inf_num == "COMPOSITE":
+            og = _aligned_extra(inputs, "moexog", idx)
+            mm = _aligned_extra(inputs, "moexmm", idx)
+            if og.dropna().shape[0] < 60 and mm.dropna().shape[0] >= 60:
+                st.warning("MOEXOG недоступен, составной ряд взят по MOEXMM.")
+                num = mm / mm.dropna().iloc[0]
+            elif mm.dropna().shape[0] < 60 and og.dropna().shape[0] >= 60:
+                st.warning("MOEXMM недоступен, составной ряд взят по MOEXOG.")
+                num = og / og.dropna().iloc[0]
+            elif og.dropna().shape[0] >= 60 and mm.dropna().shape[0] >= 60:
+                scale = w_og + w_mm if (w_og + w_mm) else 1.0
+                num = (w_og / scale) * (og / og.dropna().iloc[0]) + (w_mm / scale) * (mm / mm.dropna().iloc[0])
+            else:
+                st.warning("MOEXOG и MOEXMM недоступны.")
+                num = og
+        else:
+            num = _aligned_extra(inputs, "brent" if inf_num.upper() == "BRENT" else inf_num.lower(), idx)
         den = imoex.reindex(idx) if inf_den.upper() == "IMOEX" else _aligned_extra(inputs, inf_den.lower(), idx)
         if num.dropna().shape[0] < 60:
             st.warning("Сырьевой ряд недоступен, пробую MOEXOG.")
@@ -327,6 +439,8 @@ def main() -> None:
         if num.dropna().shape[0] >= 60 and den.dropna().shape[0] >= 60:
             ratio = num / den.replace(0, pd.NA)
             kf = kst_frame(ratio.dropna())
+            st.caption("Inflation/Deflation Ratio (Composite: MOEXOG + MOEXMM) / RGBI" if inf_num == "COMPOSITE" else f"Inflation/Deflation Ratio ({inf_num}) / {inf_den}")
+            st.line_chart(pd.DataFrame({"Числитель": num, "Знаменатель": den}))
             st.line_chart(ratio.rename("Ratio"))
             st.line_chart(kf)
             if ratio.dropna().shape[0] >= 2 and float(ratio.dropna().iloc[-1]) > float(ratio.dropna().iloc[-2]) and float(kf["kst"].dropna().iloc[-1]) > 0:

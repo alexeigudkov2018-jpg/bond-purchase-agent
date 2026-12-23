@@ -39,6 +39,9 @@
 #tab-indices .is-pring-signal.long { background: rgba(30, 122, 70, 0.16); color: #145c32; }
 #tab-indices .is-pring-signal.short { background: rgba(140, 47, 47, 0.14); color: #8c2f2f; }
 #tab-indices .is-pring-signal.neutral { background: rgba(97, 97, 97, 0.1); color: #424242; }
+#tab-indices .is-pring-signal.defense { background: rgba(44, 90, 140, 0.14); color: #1a3f66; }
+#tab-indices .is-pring-ok { color: #1e7a46; margin: 0; }
+#tab-indices .is-pring-soft { color: #8a6d1b; margin: 0; }
 
 #tab-indices .is-pring-controls {
   display: flex;

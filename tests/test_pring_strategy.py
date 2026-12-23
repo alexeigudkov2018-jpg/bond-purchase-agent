@@ -13,6 +13,7 @@ from scripts.pring_strategy import (
     build_indicators,
     kst_frame,
     positions_from_score,
+    regime_positions,
     splice_yandex,
     weight_grid,
 )
@@ -76,6 +77,12 @@ class PringFormulaTests(unittest.TestCase):
         self.assertEqual(result["selected"]["w_mf"], 0.20)
         self.assertEqual(result["selected"]["w_diff"], 0.25)
         self.assertEqual(result["top10"], [])
+
+    def test_regime_filter_has_no_short(self):
+        score = pd.Series([0.8, 0.5, 0.2, -0.9, np.nan])
+        pos = regime_positions(score, 0.5)
+        self.assertEqual(list(pos.fillna(9)), [1.0, 0.0, 0.0, 0.0, 9.0])
+        self.assertNotIn(-1.0, set(pos.dropna()))
 
     def test_yandex_splice_has_no_price_jump(self):
         yndx = pd.Series([100.0, 110.0], index=pd.to_datetime(["2024-07-01", "2024-07-02"]))
