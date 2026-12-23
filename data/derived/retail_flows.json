@@ -1,7 +1,7 @@
 {
   "ok": true,
   "as_of": "2026-12-22",
-  "built_at": "2026-12-23T14:31:45Z",
+  "built_at": "2026-12-23T16:20:16Z",
   "moex": {
     "ok": true,
     "news_id": 106675,
@@ -104,7 +104,8 @@
         "weight": 1.3
       }
     ],
-    "source": "https://iss.moex.com/iss/sitenews/{id}.json"
+    "source": "https://iss.moex.com/iss/sitenews/{id}.json",
+    "stale": true
   },
   "cbr": {
     "ok": true,
@@ -218,11 +219,16 @@
     "yur_long_share": 29.690992684413736,
     "fiz_persons": 1508.0,
     "yur_persons": 58.0,
-    "source": "moex_openpositions"
+    "source": "moex_openpositions",
+    "stale": true
   },
   "errors": [
+    "moex: Command '['curl', '-skL', '--max-time', '45', '-A', 'Mozilla/5.0 (compatible; bond-purchase-agent/1.0)', '-o', '/tmp/retail_flows_7ylhdzti.txt', 'https://iss.moex.com/iss/sitenews.json?iss.meta=off&start=100']' returned non-zero exit status 28.",
+    "moex: using cached release",
     "cbr: pypdf is required to read the CBR review",
-    "cbr: using cached review"
+    "cbr: using cached review",
+    "rgbi: Command '['curl', '-skL', '--max-time', '45', '-A', 'Mozilla/5.0 (compatible; bond-purchase-agent/1.0)', '-o', '/tmp/retail_flows_1zaqf942.txt', 'https://iss.moex.com/iss/statistics/engines/futures/markets/forts/openpositions/RGBI.json?iss.meta=off']' returned non-zero exit status 28.",
+    "rgbi: using cached positions"
   ],
   "note": "Месячные потоки розницы и СЧА фондов. Физики и институционалы считаются отдельно.",
   "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией (не ИИР)."
