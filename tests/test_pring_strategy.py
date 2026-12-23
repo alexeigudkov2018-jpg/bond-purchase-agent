@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from scripts.pring_steps import bond_net_new_high
+from scripts.pring_steps import bond_net_new_high, ruble_diffusion
 from scripts.pring_strategy import (
     DEFAULT_BASKET,
     LOCKED_WEIGHTS,
@@ -101,6 +101,14 @@ class PringFormulaTests(unittest.TestCase):
         self.assertAlmostEqual(float(frame["bnh"].iloc[-1]), 0.0)
         self.assertAlmostEqual(float(frame["high_share"].iloc[-1]), 100.0 / 3.0)
         self.assertAlmostEqual(float(frame["low_share"].iloc[-1]), 100.0 / 3.0)
+
+    def test_ruble_diffusion_counts_pairs_above_sma(self):
+        idx = pd.bdate_range("2024-01-01", periods=6)
+        up = pd.Series([1, 2, 3, 4, 5, 6], index=idx, dtype=float)
+        down = pd.Series([6, 5, 4, 3, 2, 1], index=idx, dtype=float)
+        frame = ruble_diffusion({"CNY/RUB": up, "USD/RUB": down}, sma_n=3, smooth=2)
+        # На последнем баре юань выше SMA, доллар ниже, diffusion = 50.
+        self.assertAlmostEqual(float(frame["diffusion"].iloc[-1]), 50.0)
 
 
 if __name__ == "__main__":

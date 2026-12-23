@@ -10,7 +10,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from scripts.pring_steps import BNH_ALIASES, BNH_DEFAULT, bond_net_new_high
+from scripts.pring_steps import BNH_ALIASES, BNH_DEFAULT, RD_PAIRS, bond_net_new_high, ruble_diffusion
 from scripts.pring_strategy import (
     BF_BASKET,
     DEFAULT_BASKET,
@@ -139,6 +139,8 @@ def _render_step(step: str, inputs: dict, pack: dict) -> None:
         panel("Доходность ОФЗ", series("ofz10y") if not series("ofz10y").empty else series("kbd10y"))
     elif "Bond Net New High" in step:
         _render_bnh(inputs)
+    elif "Ruble Diffusion" in step:
+        _render_rd(inputs)
     elif step.startswith("3."):
         usd = series("usdrub")
         cny = series("cnyrub")
@@ -321,6 +323,161 @@ def _render_bnh(inputs: dict) -> None:
         st.caption("Пользовательские рисунки сброшены вместе с перерисовкой графика.")
 
 
+def _render_rd(inputs: dict) -> None:
+    """Диффузия рубля. CNY/RUB — основная пара, USD/RUB — подтверждение."""
+    extras = inputs.get("extras") or {}
+    basket_text = st.text_input(
+        "Корзина",
+        "CNY/RUB, USD/RUB, EUR/RUB, GBP/RUB, JPY/RUB, HKD/RUB, TRY/RUB, KZT/RUB",
+        key="rd-basket",
+    )
+    sma_n = int(st.number_input("SMA пар", min_value=2, value=40, key="rd-sma"))
+    smooth = int(st.number_input("SMA diffusion", min_value=2, value=10, key="rd-smooth"))
+    hi = float(st.number_input("Зона перекупленности", value=80.0, key="rd-hi"))
+    lo = float(st.number_input("Зона перепроданности", value=20.0, key="rd-lo"))
+    roc_n = int(st.number_input("ROC", min_value=2, value=52, key="rd-roc"))
+    show_back = st.checkbox("Показывать фоновые пары", value=False, key="rd-back")
+    for note in inputs.get("rd_notes") or []:
+        background = any(name in note for name in ("EUR/RUB", "GBP/RUB", "JPY/RUB", "HKD/RUB", "TRY/RUB", "KZT/RUB"))
+        if background and not show_back and "недоступна" not in note:
+            continue
+        st.warning(note)
+    key_by_name = {label: key for label, key, _code, _nom in RD_PAIRS}
+    names = [part.strip().upper() for part in basket_text.split(",") if part.strip()]
+    loaded: dict[str, pd.Series] = {}
+    for name in names:
+        if not show_back and name not in ("CNY/RUB", "USD/RUB"):
+            continue
+        key = key_by_name.get(name)
+        series = _series_from_map(extras.get(key) or {}) if key else pd.Series(dtype=float)
+        if series.dropna().shape[0] < sma_n:
+            st.warning(f"{name}: пара недоступна, пропущена.")
+            continue
+        loaded[name] = series
+    if len(loaded) < 2:
+        st.warning("Для Ruble Diffusion нужно минимум две пары, использованы доступные.")
+    frame = ruble_diffusion(loaded, sma_n=sma_n, smooth=smooth)
+    if frame.empty or frame["diffusion"].dropna().empty:
+        st.error("Ruble Diffusion не посчитан.")
+        return
+    last = frame.dropna(subset=["diffusion"]).iloc[-1]
+    zone = "перепроданность" if last["diffusion"] < lo else ("перекупленность" if last["diffusion"] > hi else "нейтрально")
+
+    def _above(name: str):
+        series = loaded.get(name)
+        if series is None or series.dropna().shape[0] < sma_n:
+            return None
+        clean = series.dropna()
+        return bool(clean.iloc[-1] > clean.rolling(sma_n).mean().iloc[-1])
+
+    cny_up = _above("CNY/RUB")
+    usd_up = _above("USD/RUB")
+    diverged = cny_up is not None and usd_up is not None and cny_up != usd_up
+    signal = "нет сигнала"
+    ready = frame.dropna(subset=["diffusion"])
+    if len(ready) >= 2:
+        prev = ready.iloc[-2]
+        now = ready.iloc[-1]
+        # Разворот только с предыдущего бара внутри зоны.
+        if prev["diffusion"] < lo and now["diffusion"] > prev["diffusion"]:
+            signal = "разворот вверх"
+        elif prev["diffusion"] > hi and now["diffusion"] < prev["diffusion"]:
+            signal = "разворот вниз"
+    weak = last["diffusion"] >= (last["sma"] if pd.notna(last["sma"]) else 50)
+    st.markdown(f"**Ruble Diffusion: {last['diffusion']:.1f}, SMA({smooth}): {last['sma']:.1f}, зона: {zone}.**")
+    st.markdown(
+        "**CNY/RUB (основная): "
+        + ("нет данных" if cny_up is None else ("выше" if cny_up else "ниже"))
+        + f" SMA({sma_n}) → рубль "
+        + ("без оценки" if cny_up is None else ("слабеет" if cny_up else "укрепляется"))
+        + " к юаню.**"
+    )
+    st.markdown(
+        "**USD/RUB (дополнительная): "
+        + ("нет данных" if usd_up is None else ("выше" if usd_up else "ниже"))
+        + f" SMA({sma_n}) → "
+        + ("нет сравнения" if cny_up is None or usd_up is None else ("дивергенция с CNY/RUB" if diverged else "подтверждает CNY/RUB"))
+        + ".**"
+    )
+    st.markdown("**Дивергенция CNY/RUB vs USD/RUB: " + ("нет данных" if cny_up is None or usd_up is None else ("есть" if diverged else "нет")) + ".**")
+    st.markdown(f"**Сигнал: {signal}.**")
+    st.markdown(
+        "**Что это значит для акций/сырья: "
+        + (
+            "рубль слабеет к корзине → рублёвая цена сырья выше, экспортёрам легче."
+            if weak
+            else "рубль укрепляется к корзине → рублёвая цена сырья ниже, импорт дешевле."
+        )
+        + "**"
+    )
+    st.caption(f"Дата последнего бара: {frame.dropna(subset=['diffusion']).index[-1].date()} · загружено пар: {len(loaded)} из {2 if not show_back else len(names)}")
+
+    draw_key = "pring_draw:3b:ruble"
+    st.session_state.setdefault("pring_draw", {})
+    st.session_state["pring_draw"][draw_key] = {"basket": names, "sma": sma_n, "smooth": smooth, "back": show_back}
+    try:
+        import plotly.graph_objects as go
+        from plotly.subplots import make_subplots
+    except Exception:
+        st.line_chart(frame[["diffusion", "sma"]])
+        return
+    fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.04)
+    for name, series in loaded.items():
+        main = name == "CNY/RUB"
+        clean = series.dropna()
+        base = float(clean.iloc[0]) if not clean.empty else None
+        fig.add_trace(
+            go.Scatter(
+                x=series.index,
+                y=(series / base * 100.0) if base else series,
+                name=name,
+                mode="lines",
+                line={"width": 1.7 if main else 1.05, "color": "#0b57d0" if main else "#1a2744", "dash": "solid" if main else "dot"},
+            ),
+            row=1,
+            col=1,
+        )
+        fig.add_trace(
+            go.Scatter(
+                x=series.index,
+                y=(series.rolling(sma_n).mean() / base * 100.0) if base else series,
+                name="SMA " + name,
+                mode="lines",
+                line={"width": 1.0, "dash": "dot", "color": "#d97706" if main else "#b89856"},
+            ),
+            row=1,
+            col=1,
+        )
+    fig.add_trace(go.Scatter(x=frame.index, y=frame["diffusion"], name="Ruble Diffusion", mode="lines", line={"width": 1.25, "color": "#1565c0"}), row=2, col=1)
+    fig.add_trace(go.Scatter(x=frame.index, y=frame["sma"], name=f"SMA {smooth}", mode="lines", line={"width": 1.0, "dash": "dot"}), row=2, col=1)
+    fig.add_hrect(y0=hi, y1=100, fillcolor="rgba(140,47,47,0.12)", line_width=0, row=2, col=1)
+    fig.add_hrect(y0=0, y1=lo, fillcolor="rgba(30,122,70,0.12)", line_width=0, row=2, col=1)
+    fig.add_hline(y=50, line_dash="dot", row=2, col=1)
+    # Процентный ROC и KST на ступенчатой diffusion взрываются у нуля.
+    fig.add_trace(
+        go.Scatter(
+            x=frame.index,
+            y=frame["diffusion"].diff(roc_n),
+            name=f"Изменение за {roc_n}",
+            mode="lines",
+            line={"width": 1.15, "color": "#1a2744"},
+        ),
+        row=3,
+        col=1,
+    )
+    fig.add_hline(y=0, line_dash="dot", row=3, col=1)
+    fig.update_layout(height=520, margin={"l": 40, "r": 12, "t": 24, "b": 24}, dragmode="zoom")
+    st.plotly_chart(
+        fig,
+        use_container_width=True,
+        config={"editable": True, "displaylogo": False, "modeBarButtonsToAdd": ["drawline", "drawopenpath", "drawrect", "eraseshape"]},
+        key=draw_key,
+    )
+    if st.button("СТЕРЕТЬ", key="erase-rd"):
+        st.session_state["pring_draw"].pop(draw_key, None)
+        st.caption("Пользовательские рисунки сброшены вместе с перерисовкой графика.")
+
+
 def main() -> None:
     st.set_page_config(page_title="Стратегия Мартина Принга", layout="wide")
     st.title("Стратегия Мартина Принга")
@@ -364,6 +521,7 @@ def main() -> None:
             "2. Деньги и ставки",
             "2б. Bond Net New High (РФ)",
             "3. Валюты",
+            "3б. Ruble Diffusion (РФ)",
             "4. Золото и серебро",
             "5. Сырьё и инфляция (CRB)",
             "6. Облигации vs Акции",

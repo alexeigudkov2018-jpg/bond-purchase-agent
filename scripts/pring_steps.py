@@ -57,6 +57,19 @@ BNH_KEYS = tuple(code.lower() for code in BNH_DEFAULT) + (
     "rgbi",
 )
 
+# Валютная корзина Ruble Diffusion. Номинал ЦБ нужен, чтобы ряд был рублями за 1 единицу.
+RD_PAIRS = (
+    ("CNY/RUB", "cnyrub", "R01375", 1.0),
+    ("USD/RUB", "usdrub", "R01235", 1.0),
+    ("EUR/RUB", "eurrubcbr", "R01239", 1.0),
+    ("GBP/RUB", "gbprub", "R01035", 1.0),
+    ("JPY/RUB", "jpyrub", "R01820", 100.0),
+    ("HKD/RUB", "hkdrub", "R01200", 1.0),
+    ("TRY/RUB", "tryrub", "R01700J", 10.0),
+    ("KZT/RUB", "kztrub", "R01335", 100.0),
+)
+RD_KEYS = tuple(item[1] for item in RD_PAIRS)
+
 # Ключи, которые клиент рисует на шагах. Порядок не влияет на веса стратегии.
 STEP_KEYS = (
     "usdrub",
@@ -208,14 +221,14 @@ def _cbr_xml(url: str) -> ET.Element:
     return ET.fromstring(raw)
 
 
-def fetch_cbr_usd(start: str = START, end: str | None = None) -> pd.Series:
-    """Официальный курс USD ЦБ, руб. за доллар."""
+def fetch_cbr_fx(val_code: str, start: str = START, end: str | None = None, nominal: float = 1.0) -> pd.Series:
+    """Официальный курс ЦБ, руб. за 1 единицу валюты."""
     end = end or date.today().isoformat()
     d1 = datetime.strptime(start, "%Y-%m-%d").strftime("%d/%m/%Y")
     d2 = datetime.strptime(end, "%Y-%m-%d").strftime("%d/%m/%Y")
     root = _cbr_xml(
         "https://www.cbr.ru/scripts/XML_dynamic.asp"
-        f"?date_req1={d1}&date_req2={d2}&VAL_NM_RQ=R01235"
+        f"?date_req1={d1}&date_req2={d2}&VAL_NM_RQ={val_code}"
     )
     points: dict[str, float] = {}
     for node in root.iter():
@@ -223,17 +236,28 @@ def fetch_cbr_usd(start: str = START, end: str | None = None) -> pd.Series:
             continue
         stamp = node.attrib.get("Date") or ""
         value = None
+        node_nominal = nominal
         for child in list(node):
             if child.tag.endswith("Value") and child.text:
                 value = float(child.text.replace(",", "."))
-        if stamp and value:
+            if child.tag.endswith("Nominal") and child.text:
+                try:
+                    node_nominal = float(child.text.replace(",", "."))
+                except ValueError:
+                    node_nominal = nominal
+        if stamp and value and node_nominal:
             day = datetime.strptime(stamp, "%d.%m.%Y").strftime("%Y-%m-%d")
-            points[day] = value
+            points[day] = value / node_nominal
     if not points:
         return pd.Series(dtype=float)
     series = pd.Series(points, dtype=float)
     series.index = pd.to_datetime(series.index)
     return series.sort_index()
+
+
+def fetch_cbr_usd(start: str = START, end: str | None = None) -> pd.Series:
+    """Официальный курс USD ЦБ, руб. за доллар."""
+    return fetch_cbr_fx("R01235", start, end, 1.0)
 
 
 def fetch_cbr_metals(start: str = START, end: str | None = None) -> tuple[pd.Series, pd.Series]:
@@ -541,6 +565,8 @@ def ensure_step_inputs(inputs: dict, fetch_missing: bool = True) -> dict:
 
     bnh_notes, bnh_meta = _load_bnh_basket(extras, last_needed, fetch_missing, warnings)
     notes.extend(bnh_notes)
+    rd_notes, rd_meta = _load_ruble_pairs(extras, loaded, last_needed, fetch_missing, warnings)
+    notes.extend(rd_notes)
 
     extras["gldcbr"] = _map_from_series(gold_cbr)
     extras["slvcbr"] = _map_from_series(silver_cbr)
@@ -548,6 +574,8 @@ def ensure_step_inputs(inputs: dict, fetch_missing: bool = True) -> dict:
     inputs["extras"] = extras
     inputs["bnh_meta"] = bnh_meta
     inputs["bnh_notes"] = bnh_notes
+    inputs["rd_meta"] = rd_meta
+    inputs["rd_notes"] = rd_notes
     # Предупреждения шагов не должны раздувать общий список стратегии.
     inputs["warnings"] = warnings[-40:]
     inputs["step_notes"] = notes[-24:]
@@ -688,12 +716,90 @@ def _load_bnh_basket(
     return notes, meta
 
 
+def ruble_diffusion(
+    basket: dict[str, pd.Series],
+    sma_n: int = 40,
+    smooth: int = 10,
+) -> pd.DataFrame:
+    """Diffusion = доля пар выше своей SMA, затем сглаживание."""
+    flags = []
+    for name, series in basket.items():
+        clean = series.dropna()
+        if clean.shape[0] < sma_n:
+            continue
+        avg = clean.rolling(sma_n, min_periods=sma_n).mean()
+        flags.append((clean > avg).astype(float).rename(name))
+    if not flags:
+        return pd.DataFrame(columns=["diffusion", "sma", "n"])
+    frame = pd.concat(flags, axis=1)
+    n = frame.notna().sum(axis=1)
+    diffusion = frame.sum(axis=1, min_count=1) / n.replace(0, pd.NA) * 100.0
+    return pd.DataFrame(
+        {
+            "diffusion": diffusion,
+            "sma": diffusion.rolling(smooth, min_periods=smooth).mean(),
+            "n": n,
+        }
+    )
+
+
+def _fresh_fx(series: pd.Series, last_needed: str) -> bool:
+    clean = series.dropna()
+    if clean.shape[0] < 80:
+        return False
+    return pd.Timestamp(clean.index.max()).strftime("%Y-%m-%d") >= last_needed
+
+
+def _load_ruble_pairs(
+    extras: dict,
+    loaded: dict,
+    last_needed: str,
+    fetch_missing: bool,
+    warnings: list[str],
+) -> tuple[list[str], dict]:
+    """Собрать валютную корзину. CNY и USD берутся из уже загруженных рядов, фон — из ЦБ."""
+    notes: list[str] = []
+    resolved: dict[str, str] = {}
+    for label, key, code, nominal in RD_PAIRS:
+        market = loaded.get("eurrub" if key == "eurrubcbr" else key, pd.Series(dtype=float))
+        cached = _series_from_map(extras.get(key))
+        # CNY и USD оставляем биржевыми, если ряд свежий. Фон и дыры закрывает ЦБ.
+        prefer_market = key in ("cnyrub", "usdrub") and _fresh_fx(market, last_needed)
+        series = market if prefer_market else overlay_local(cached, market)
+        if fetch_missing and not prefer_market and not _fresh_fx(series, last_needed):
+            short = series.dropna().shape[0] < 80
+            start = START if short else (
+                pd.Timestamp(series.dropna().index.max()) - pd.Timedelta(days=12)
+            ).strftime("%Y-%m-%d")
+            try:
+                fresh = fetch_cbr_fx(code, max(START, start), date.today().isoformat(), nominal)
+                series = fresh if short else _merge(series, fresh)
+            except Exception as exc:  # noqa: BLE001
+                warnings.append(f"{label} ЦБ: {exc}")
+        if not prefer_market and key not in ("cnyrub", "usdrub") and _fresh_fx(series, last_needed):
+            notes.append(f"{label}: официальный курс ЦБ.")
+        elif key in ("cnyrub", "usdrub") and not prefer_market and _fresh_fx(series, last_needed):
+            notes.append(f"{label}: биржевой ряд недоступен, взят курс ЦБ.")
+        extras[key] = _map_from_series(series)
+        if series.dropna().shape[0] >= 80:
+            resolved[label] = key
+        else:
+            notes.append(f"{label}: пара недоступна, Ruble Diffusion её пропускает.")
+    if "CNY/RUB" not in resolved:
+        notes.append("CNY/RUB недоступен, основной сигнал диффузии не строится.")
+    if "USD/RUB" not in resolved:
+        notes.append("USD/RUB недоступен, подтверждение долларом не строится.")
+    meta = {"pairs": [item[0] for item in RD_PAIRS], "resolved": resolved, "loaded": len(resolved)}
+    return notes, meta
+
+
 def align_step_extras(extras: dict, index: pd.DatetimeIndex) -> dict[str, list]:
     """Выровнять ряды шагов на даты IMOEX для браузера."""
     from scripts.pring_strategy import align_rate
 
     out: dict[str, list] = {}
     keys = list(STEP_KEYS) + [key for key in BNH_KEYS if key not in STEP_KEYS]
+    keys += [key for key in RD_KEYS if key not in keys]
     for key in keys:
         aligned = align_rate(_series_from_map(extras.get(key)), index)
         out[key] = [None if pd.isna(value) else round(float(value), 4) for value in aligned]

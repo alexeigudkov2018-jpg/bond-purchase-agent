@@ -9,6 +9,7 @@
     { id: "2", title: "2. Деньги и ставки" },
     { id: "2b", title: "2б. Bond Net New High (РФ)" },
     { id: "3", title: "3. Валюты" },
+    { id: "3b", title: "3б. Ruble Diffusion (РФ)" },
     { id: "4", title: "4. Золото и серебро" },
     { id: "5", title: "5. Сырьё и инфляция (CRB)" },
     { id: "6", title: "6. Облигации vs Акции" },
@@ -48,7 +49,26 @@
     bnhBench: "rgbi",
     bnhBenchSma: 50,
     bnhBottom: true,
+    rdBasket: "CNY/RUB, USD/RUB, EUR/RUB, GBP/RUB, JPY/RUB, HKD/RUB, TRY/RUB, KZT/RUB",
+    rdSma: 40,
+    rdSmooth: 10,
+    rdHi: 80,
+    rdLo: 20,
+    rdBack: false,
+    rdRoc: 52,
   };
+
+  var RD_KEYS = {
+    "CNY/RUB": "cnyrub",
+    "USD/RUB": "usdrub",
+    "EUR/RUB": "eurrubcbr",
+    "GBP/RUB": "gbprub",
+    "JPY/RUB": "jpyrub",
+    "HKD/RUB": "hkdrub",
+    "TRY/RUB": "tryrub",
+    "KZT/RUB": "kztrub",
+  };
+  var RD_CORE = { "CNY/RUB": true, "USD/RUB": true };
 
   var plotSeq = 0;
 
@@ -429,7 +449,7 @@
   }
 
   function saveDrawings(gd, plotId) {
-    if (state.step !== "2b" || !gd) return;
+    if ((state.step !== "2b" && state.step !== "3b") || !gd) return;
     try {
       var autoN = (gd._pringAutoShapes || []).length;
       var shapes = (gd.layout.shapes || []).slice(autoN);
@@ -438,7 +458,7 @@
   }
 
   function restoreDrawings(gd, plotId) {
-    if (state.step !== "2b" || !gd || !window.Plotly) return;
+    if ((state.step !== "2b" && state.step !== "3b") || !gd || !window.Plotly) return;
     try {
       var raw = sessionStorage.getItem(drawStoreKey(plotId));
       if (!raw) return;
@@ -495,6 +515,14 @@
     state.bnhQuantile = !!(q && q.checked);
     var bottom = root.querySelector("#pringBnhBottom");
     state.bnhBottom = !bottom || bottom.checked;
+    state.rdBasket = val("pringRdBasket", state.rdBasket);
+    state.rdSma = Math.max(2, num(val("pringRdSma", state.rdSma)) || state.rdSma);
+    state.rdSmooth = Math.max(2, num(val("pringRdSmooth", state.rdSmooth)) || state.rdSmooth);
+    state.rdHi = num(val("pringRdHi", state.rdHi));
+    state.rdLo = num(val("pringRdLo", state.rdLo));
+    state.rdRoc = Math.max(2, num(val("pringRdRoc", state.rdRoc)) || state.rdRoc);
+    var back = root.querySelector("#pringRdBack");
+    state.rdBack = !!(back && back.checked);
   }
 
   function commonInputs() {
@@ -718,6 +746,88 @@
     return "нейтрально";
   }
 
+  function rdPairName(raw) {
+    var text = String(raw || "").toUpperCase().replace(/\s+/g, "");
+    if (text.indexOf("/") < 0 && text.slice(-3) === "RUB") text = text.slice(0, -3) + "/RUB";
+    return text;
+  }
+
+  function rdAbove(series, avg, i) {
+    if (series[i] == null || avg[i] == null) return null;
+    return series[i] > avg[i] ? 1 : 0;
+  }
+
+  function rubleDiffusion(pack, dates) {
+    var notes = [];
+    var names = String(state.rdBasket || "").split(",").map(rdPairName).filter(Boolean);
+    if (!names.length) names = ["CNY/RUB", "USD/RUB"];
+    var loaded = [];
+    names.forEach(function (name) {
+      if (!state.rdBack && !RD_CORE[name]) return;
+      var key = RD_KEYS[name];
+      if (!key) {
+        notes.push(name + ": пара не входит в загруженную корзину, пропущена.");
+        return;
+      }
+      var series = extra(pack, key);
+      if (filled(series) < state.rdSma) {
+        notes.push(name + ": пара недоступна, пропущена.");
+        return;
+      }
+      loaded.push({ name: name, key: key, values: series, sma: sma(series, state.rdSma) });
+    });
+    if (filled(extra(pack, "cnyrub")) < state.rdSma) notes.push("CNY/RUB недоступен.");
+    if (filled(extra(pack, "usdrub")) < state.rdSma) notes.push("USD/RUB недоступен.");
+    if (loaded.length < 2) notes.push("Для Ruble Diffusion нужно минимум две пары, использованы доступные.");
+    var diffusion = dates.map(function () { return null; });
+    for (var i = 0; i < dates.length; i++) {
+      var up = 0;
+      var n = 0;
+      loaded.forEach(function (pair) {
+        var flag = rdAbove(pair.values, pair.sma, i);
+        if (flag == null) return;
+        up += flag;
+        n += 1;
+      });
+      if (n) diffusion[i] = (up / n) * 100;
+    }
+    return {
+      pairs: loaded,
+      diffusion: diffusion,
+      sma: sma(diffusion, state.rdSmooth),
+      wanted: state.rdBack ? names.length : names.filter(function (name) { return RD_CORE[name]; }).length,
+      notes: notes,
+    };
+  }
+
+  function rdSignal(diff) {
+    var last = lastFinite(diff);
+    if (!last || last.i < 1) return "нет сигнала";
+    var prev = null;
+    for (var i = last.i - 1; i >= 0; i--) {
+      if (diff[i] != null) { prev = { i: i, v: diff[i] }; break; }
+    }
+    if (!prev) return "нет сигнала";
+    // Разворот только с предыдущего бара внутри зоны: выход из <20 вверх или из >80 вниз.
+    if (prev.v < state.rdLo && last.v > prev.v) return "разворот вверх";
+    if (prev.v > state.rdHi && last.v < prev.v) return "разворот вниз";
+    return "нет сигнала";
+  }
+
+  function rdZone(value) {
+    if (value == null) return "нет данных";
+    if (value < state.rdLo) return "перепроданность";
+    if (value > state.rdHi) return "перекупленность";
+    return "нейтрально";
+  }
+
+  function rdSide(pair) {
+    if (!pair) return null;
+    var last = lastFinite(pair.values);
+    if (!last || pair.sma[last.i] == null) return null;
+    return pair.values[last.i] > pair.sma[last.i];
+  }
+
   function bnhMeaning(bnh, smooth) {
     var last = lastFinite(bnh);
     var avg = lastFinite(smooth);
@@ -914,6 +1024,103 @@
       html += usdChart.html + cnyChart.html;
       jobs.push(function () { drawPlot(usdChart.id, pricePanels(dates, usd, "USD/RUB")); });
       jobs.push(function () { drawPlot(cnyChart.id, pricePanels(dates, cny, "CNY/RUB")); });
+    }
+
+    if (state.step === "3b") {
+      (pack.rd_notes || []).forEach(function (note) {
+        // Фоновые пары по умолчанию скрыты, их служебные подписи тоже.
+        if (!state.rdBack && /EUR\/RUB|GBP\/RUB|JPY\/RUB|HKD\/RUB|TRY\/RUB|KZT\/RUB/.test(note) && note.indexOf("недоступна") < 0) return;
+        if (notes.indexOf(note) < 0) notes.push(note);
+      });
+      var rd = rubleDiffusion(pack, dates);
+      rd.notes.forEach(function (note) {
+        if (notes.indexOf(note) < 0) notes.push(note);
+      });
+      var lastDiff = lastFinite(rd.diffusion);
+      var lastSmooth = lastFinite(rd.sma);
+      var cnyPair = null;
+      var usdPair = null;
+      rd.pairs.forEach(function (pair) {
+        if (pair.name === "CNY/RUB") cnyPair = pair;
+        if (pair.name === "USD/RUB") usdPair = pair;
+      });
+      var cnyUp = rdSide(cnyPair);
+      var usdUp = rdSide(usdPair);
+      var diverged = cnyUp != null && usdUp != null && cnyUp !== usdUp;
+      var signal = rdSignal(rd.diffusion);
+      var weak = lastDiff && lastSmooth ? lastDiff.v >= lastSmooth.v : cnyUp;
+      html += controlsHtml(
+        '<label>Корзина<input id="pringRdBasket" type="text" value="' + escapeHtml(state.rdBasket) + '"></label>' +
+        '<label>SMA пар<input id="pringRdSma" type="number" min="2" value="' + state.rdSma + '"></label>' +
+        '<label>SMA diffusion<input id="pringRdSmooth" type="number" min="2" value="' + state.rdSmooth + '"></label>' +
+        '<label>Зона +<input id="pringRdHi" type="number" step="1" value="' + state.rdHi + '"></label>' +
+        '<label>Зона -<input id="pringRdLo" type="number" step="1" value="' + state.rdLo + '"></label>' +
+        '<label>ROC<input id="pringRdRoc" type="number" min="2" value="' + state.rdRoc + '"></label>' +
+        '<label><input id="pringRdBack" type="checkbox"' + (state.rdBack ? " checked" : "") + '> Показывать фоновые пары</label>'
+      );
+      html += warn(notes);
+      var rdChart = plotCard("Ruble Diffusion (РФ)", "pringRdPlot");
+      html += rdChart.html;
+      html += '<div class="pring-rd-summary">' +
+        "<p>Ruble Diffusion: " + fmt(lastDiff && lastDiff.v, 1) +
+        ", SMA(" + state.rdSmooth + "): " + fmt(lastSmooth && lastSmooth.v, 1) +
+        ", зона: " + rdZone(lastDiff && lastDiff.v) + ".</p>" +
+        "<p>CNY/RUB (основная): " + (cnyUp == null ? "нет данных" : (cnyUp ? "выше" : "ниже")) +
+        " SMA(" + state.rdSma + ") → рубль " + (cnyUp == null ? "без оценки" : (cnyUp ? "слабеет" : "укрепляется")) + " к юаню.</p>" +
+        "<p>USD/RUB (дополнительная): " + (usdUp == null ? "нет данных" : (usdUp ? "выше" : "ниже")) +
+        " SMA(" + state.rdSma + ") → " + (usdUp == null || cnyUp == null ? "нет сравнения" : (diverged ? "дивергенция с CNY/RUB" : "подтверждает CNY/RUB")) + ".</p>" +
+        "<p>Дивергенция CNY/RUB vs USD/RUB: " + (cnyUp == null || usdUp == null ? "нет данных" : (diverged ? "есть" : "нет")) + ".</p>" +
+        "<p>Сигнал: " + escapeHtml(signal) + ".</p>" +
+        "<p>Что это значит для акций/сырья: " + (weak
+          ? "рубль слабеет к корзине → рублёвая цена сырья выше, экспортёрам легче."
+          : "рубль укрепляется к корзине → рублёвая цена сырья ниже, импорт дешевле.") + "</p>" +
+        "<p>Дата последнего бара: " + escapeHtml(dates[dates.length - 1] || "—") +
+        ". Загружено пар: " + rd.pairs.length + " из " + rd.wanted + ".</p>" +
+        "</div>";
+      jobs.push(function () {
+        var priceTraces = [];
+        rd.pairs.forEach(function (pair) {
+          var main = pair.name === "CNY/RUB";
+          var usd = pair.name === "USD/RUB";
+          // Пары разного масштаба, поэтому верхняя панель показывает базу 100.
+          var base = null;
+          for (var b = 0; b < pair.values.length; b++) {
+            if (pair.values[b]) { base = pair.values[b]; break; }
+          }
+          var px = pair.values.map(function (v) { return v && base ? (v / base) * 100 : null; });
+          var avg = pair.sma.map(function (v) { return v && base ? (v / base) * 100 : null; });
+          priceTraces.push(trace(pair.name, dates, px, main ? "#0b57d0" : (usd ? "#1a2744" : "#6b6254"), main ? 1.7 : 1.05, usd ? "dot" : "solid"));
+          priceTraces.push(trace("SMA " + pair.name, dates, avg, main ? "#d97706" : "#b89856", 1, "dot"));
+        });
+        // Процентный ROC и KST на ступенчатой diffusion 0–100 взрываются у нуля.
+        // Моментум широты — изменение diffusion в пунктах за выбранное окно.
+        var diffChange = rd.diffusion.map(function (v, i) {
+          if (i < state.rdRoc || v == null || rd.diffusion[i - state.rdRoc] == null) return null;
+          return v - rd.diffusion[i - state.rdRoc];
+        });
+        drawPlot(rdChart.id, [
+          { title: "Валюты к рублю, база 100", traces: priceTraces },
+          {
+            title: "Ruble Diffusion",
+            traces: [
+              trace("Ruble Diffusion", dates, rd.diffusion, "#1565c0", 1.25),
+              trace("SMA " + state.rdSmooth, dates, rd.sma, "#1a2744", 1, "dot"),
+            ],
+            hlines: [50],
+            shapes: [
+              { type: "rect", xref: "paper", x0: 0, x1: 1, y0: state.rdHi, y1: 100, fillcolor: "rgba(140,47,47,0.12)", line: { width: 0 } },
+              { type: "rect", xref: "paper", x0: 0, x1: 1, y0: 0, y1: state.rdLo, fillcolor: "rgba(30,122,70,0.12)", line: { width: 0 } },
+            ],
+          },
+          {
+            title: "Изменение diffusion за " + state.rdRoc,
+            traces: [
+              trace("Изменение за " + state.rdRoc, dates, diffChange, "#1a2744", 1.15),
+            ],
+            hlines: [0],
+          },
+        ]);
+      });
     }
 
     if (state.step === "4") {

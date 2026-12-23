@@ -99,7 +99,8 @@
   min-height: 280px;
 }
 
-#tab-indices .pring-bnh-summary {
+#tab-indices .pring-bnh-summary,
+#tab-indices .pring-rd-summary {
   display: grid;
   gap: 6px;
   padding: 8px 10px;
@@ -107,13 +108,15 @@
   background: #fff;
 }
 
-#tab-indices .pring-bnh-summary p {
+#tab-indices .pring-bnh-summary p,
+#tab-indices .pring-rd-summary p {
   margin: 0;
   font: 700 16px/1.35 "IBM Plex Sans", "Segoe UI", sans-serif;
   color: #1a2744;
 }
 
-#tab-indices .pring-step-view #pringBnhBasket {
+#tab-indices .pring-step-view #pringBnhBasket,
+#tab-indices .pring-step-view #pringRdBasket {
   min-width: 42rem;
   width: 42rem;
 }

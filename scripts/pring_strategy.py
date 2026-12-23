@@ -950,6 +950,7 @@ def build_payload(inputs: dict | None = None, prefer_rate: str = "ruonia", thres
         or not extras_now.get("gldrub")
         or not extras_now.get("rugbitr1y")
         or not extras_now.get("ruabitr")
+        or not extras_now.get("gbprub")
     ):
         from scripts.pring_steps import ensure_step_inputs
 
@@ -1030,6 +1031,8 @@ def build_payload(inputs: dict | None = None, prefer_rate: str = "ruonia", thres
         "step_notes": list(inputs.get("step_notes") or []),
         "bnh_notes": list(inputs.get("bnh_notes") or []),
         "bnh_meta": dict(inputs.get("bnh_meta") or {}),
+        "rd_notes": list(inputs.get("rd_notes") or []),
+        "rd_meta": dict(inputs.get("rd_meta") or {}),
         "inputs": {
             "dates": [d.strftime("%Y-%m-%d") for d in aligned_index],
             "imoex": [round(float(v), 4) for v in imoex.reindex(aligned_index)],
