@@ -1331,6 +1331,12 @@
       gd._pringAutoAnnotations = JSON.parse(JSON.stringify(gd.layout.annotations || []));
       gd._pringMode = "zoom";
       gd._pringRows = 3;
+      if (window.PringSteps && window.PringSteps.applyChartRange) window.PringSteps.applyChartRange(gd);
+      if (gd.on) {
+        gd.on("plotly_relayout", function (ev) {
+          if (window.PringSteps && window.PringSteps.syncRangeFrom) window.PringSteps.syncRangeFrom(gd, ev);
+        });
+      }
       if (window.PringSteps && window.PringSteps.bindTools) {
         window.PringSteps.bindTools(host);
         window.PringSteps.bindErase(host);

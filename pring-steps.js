@@ -32,6 +32,7 @@
     kstSma: [10, 10, 10, 15],
     kstSignal: 9,
     lookback: 20,
+    rangePreset: "1y",
     wBrent: 0.4,
     wMetal: 0.4,
     wAgro: 0.2,
@@ -500,8 +501,12 @@
       gd._pringMode = "zoom";
       gd._pringRows = rows;
       restoreDrawings(gd, id);
+      applyChartRange(gd);
       if (gd.on) {
-        gd.on("plotly_relayout", function () { saveDrawings(gd, id); });
+        gd.on("plotly_relayout", function (ev) {
+          saveDrawings(gd, id);
+          syncRangeFrom(gd, ev);
+        });
         gd.on("plotly_click", function (ev) { placeVertical(gd, id, ev); });
       }
     });
@@ -558,10 +563,138 @@
 
   function resetPlot(gd) {
     if (!gd || !window.Plotly) return;
-    var next = { "xaxis.autorange": true };
-    var rows = gd._pringRows || 1;
-    for (var i = 0; i < rows; i++) next["yaxis" + (i ? String(i + 1) : "") + ".autorange"] = true;
-    window.Plotly.relayout(gd, next);
+    applyChartRange(gd);
+  }
+
+  var rangeLock = false;
+
+  function presetLen(n, preset) {
+    if (preset === "all") return n;
+    if (preset === "6m") return Math.min(n, 130);
+    return Math.min(n, 260);
+  }
+
+  function plotDates(gd) {
+    var trace = gd && gd.data && gd.data[0];
+    return (trace && trace.x) || [];
+  }
+
+  function rangeFor(gd) {
+    var dates = plotDates(gd);
+    if (!dates.length) return null;
+    var len = presetLen(dates.length, state.rangePreset || "1y");
+    return [dates[Math.max(0, dates.length - len)], dates[dates.length - 1]];
+  }
+
+  function axisName(i) {
+    return "y" + (i ? String(i + 1) : "");
+  }
+
+  function visibleYRange(gd, axis, x0, x1) {
+    var lo = null;
+    var hi = null;
+    (gd.data || []).forEach(function (tr) {
+      if ((tr.yaxis || "y") !== axis) return;
+      (tr.x || []).forEach(function (x, i) {
+        if (x < x0 || x > x1) return;
+        var v = tr.y ? tr.y[i] : null;
+        if (v == null || !isFinite(v)) return;
+        if (lo == null || v < lo) lo = v;
+        if (hi == null || v > hi) hi = v;
+      });
+    });
+    if (lo == null || hi == null) return null;
+    if (lo === hi) {
+      lo -= 1;
+      hi += 1;
+    }
+    var pad = (hi - lo) * 0.08;
+    return [lo - pad, hi + pad];
+  }
+
+  function yRangeUpdate(gd, x0, x1) {
+    var next = {};
+    var rows = (gd && gd._pringRows) || 1;
+    for (var i = 0; i < rows; i++) {
+      var axis = axisName(i);
+      var range = visibleYRange(gd, axis, x0, x1);
+      if (!range) continue;
+      var key = axis === "y" ? "yaxis" : "yaxis" + axis.slice(1);
+      next[key + ".range"] = range;
+      next[key + ".autorange"] = false;
+    }
+    return next;
+  }
+
+  function applyChartRange(gd) {
+    if (!gd || !window.Plotly) return;
+    var range = rangeFor(gd);
+    if (!range) return;
+    var next = yRangeUpdate(gd, range[0], range[1]);
+    next["xaxis.range"] = range;
+    next["xaxis.autorange"] = false;
+    rangeLock = true;
+    window.Plotly.relayout(gd, next).then(function () { rangeLock = false; }, function () { rangeLock = false; });
+  }
+
+  function visiblePlots() {
+    var host = document.getElementById("isPringHost") || document;
+    return [].slice.call(host.querySelectorAll(".pring-plot")).filter(function (el) {
+      return el && el.data && el.offsetParent !== null;
+    });
+  }
+
+  function applyRangeAll() {
+    visiblePlots().forEach(applyChartRange);
+  }
+
+  function syncRangeFrom(gd, ev) {
+    if (rangeLock || !ev || !window.Plotly) return;
+    var r0 = ev["xaxis.range[0]"];
+    var r1 = ev["xaxis.range[1]"];
+    if ((r0 == null || r1 == null) && ev["xaxis.range"]) {
+      r0 = ev["xaxis.range"][0];
+      r1 = ev["xaxis.range"][1];
+    }
+    if (r0 == null || r1 == null) {
+      if (ev["xaxis.autorange"]) applyRangeAll();
+      return;
+    }
+    rangeLock = true;
+    var jobs = visiblePlots().filter(function (other) { return other !== gd; }).map(function (other) {
+      var next = yRangeUpdate(other, r0, r1);
+      next["xaxis.range"] = [r0, r1];
+      next["xaxis.autorange"] = false;
+      return window.Plotly.relayout(other, next);
+    });
+    var self = yRangeUpdate(gd, r0, r1);
+    jobs.push(window.Plotly.relayout(gd, self));
+    Promise.all(jobs).then(function () { rangeLock = false; }, function () { rangeLock = false; });
+  }
+
+  function markRangeButtons(root) {
+    if (!root) return;
+    root.querySelectorAll("[data-pring-range]").forEach(function (btn) {
+      var preset = btn.getAttribute("data-pring-range");
+      btn.classList.toggle("active", preset === (state.rangePreset || "1y"));
+    });
+  }
+
+  function bindRange(host) {
+    try {
+      var saved = sessionStorage.getItem("pring-range");
+      if (saved === "6m" || saved === "1y" || saved === "all") state.rangePreset = saved;
+    } catch (err) {}
+    markRangeButtons(host);
+    host.querySelectorAll("[data-pring-range]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var preset = btn.getAttribute("data-pring-range");
+        state.rangePreset = preset === "reset" ? "1y" : preset;
+        try { sessionStorage.setItem("pring-range", state.rangePreset); } catch (err) {}
+        markRangeButtons(host);
+        applyRangeAll();
+      });
+    });
   }
 
   function growPlot(btn) {
@@ -1599,6 +1732,8 @@
         if (!legacy.getAttribute("data-ready")) {
           renderLegacy(legacy);
           legacy.setAttribute("data-ready", "1");
+        } else {
+          applyRangeAll();
         }
       }
       return;
@@ -1631,6 +1766,13 @@
       '<div class="pring-step-rail">' +
       '<button type="button" class="pring-lei-btn" id="pringLeiKey">LEI</button>' +
       nav +
+      "</div>" +
+      '<div class="pring-range" id="pringRangeBar">' +
+      '<button type="button" data-pring-range="6m">6м</button>' +
+      '<button type="button" data-pring-range="1y">1г</button>' +
+      '<button type="button" data-pring-range="all">всё</button>' +
+      '<button type="button" data-pring-range="reset">↺</button>' +
+      '<span>окно истории · оси цены и индикаторов вместе</span>' +
       "</div></div>" +
       '<div class="pring-step-view" id="pringStepView"></div>' +
       '<div class="pring-legacy" id="pringLegacyHost" hidden></div>';
@@ -1661,6 +1803,7 @@
         if (summary) summary.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     }
+    bindRange(host);
     showStep(host, pack, renderLegacy, state.step || "1");
   }
 
@@ -1670,5 +1813,7 @@
     drawPlot: drawPlot,
     bindTools: bindTools,
     bindErase: bindErase,
+    applyChartRange: applyChartRange,
+    syncRangeFrom: syncRangeFrom,
   };
 })();
