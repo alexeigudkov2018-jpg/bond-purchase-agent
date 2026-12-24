@@ -386,14 +386,50 @@
     return STEPS[0];
   }
 
-  function reading(now, confirm, cancel) {
+  function reading(now, confirm, cancel, verdict) {
     return (
       '<div class="pring-reading">' +
+      (verdict ? "<p><b>Решение.</b> " + escapeHtml(verdict) + "</p>" : "") +
       "<p><b>Сейчас.</b> " + escapeHtml(now) + "</p>" +
       "<p><b>Подтверждение.</b> " + escapeHtml(confirm) + "</p>" +
       "<p><b>Отмена.</b> " + escapeHtml(cancel) + "</p>" +
       "</div>"
     );
+  }
+
+  function indexedTogether(values, baseSeries) {
+    // Цена и её средняя индексируются от одной базы, иначе SMA уезжает относительно цены.
+    var base = null;
+    for (var i = 0; i < baseSeries.length; i++) {
+      if (baseSeries[i]) { base = baseSeries[i]; break; }
+    }
+    return values.map(function (v) { return v != null && base ? (v / base) * 100 : null; });
+  }
+
+  function kstAgrees(pack, up) {
+    var k = lastFinite(pack && pack.kst);
+    var s = lastFinite(pack && pack.signal);
+    if (!k || !s) return false;
+    return up ? (k.v > 0 && k.v > s.v) : (k.v < 0 && k.v < s.v);
+  }
+
+  function diffusionFast(basket, names, dates, window) {
+    // SMA каждой бумаги считается один раз, а не заново на каждой дате.
+    var prepared = names.map(function (ticker) {
+      var series = ffill(basket[ticker] || []);
+      return { series: series, avg: sma(series, window) };
+    });
+    return dates.map(function (_, i) {
+      var up = 0;
+      var n = 0;
+      prepared.forEach(function (row) {
+        if (row.series[i] != null && row.avg[i] != null) {
+          n += 1;
+          if (row.series[i] > row.avg[i]) up += 1;
+        }
+      });
+      return n ? (up / n) * 100 : null;
+    });
   }
 
   function sideOf(values, avg) {
@@ -1203,7 +1239,12 @@
           ", за месяц " + fmt(lei.change1m, 2) + "%, за 6 месяцев " + fmt(lei.change6m, 2) +
           "%. Ряд " + sideOf(leiValues, leiAvg) + ". " + kstSide(leiKst) + ".",
         "Рост LEI за 6 месяцев и KST выше нуля и выше Signal.",
-        "LEI ниже своей средней и KST ниже Signal."
+        "LEI ниже своей средней и KST ниже Signal.",
+        lei.change6m > 0 && kstAgrees(leiKst, true)
+          ? "Опережающий фон благоприятный: LEI растёт за 6 месяцев, KST подтверждает."
+          : (sideOf(leiValues, leiAvg) === "ниже своей средней" && kstAgrees(leiKst, false)
+            ? "Опережающий фон неблагоприятный: LEI ниже средней, KST не подтверждает рост."
+            : "Опережающий фон смешанный: LEI и KST ещё не смотрят в одну сторону.")
       );
       jobs.push(function () {
         drawPlot(leiChart.id, [
@@ -1241,7 +1282,12 @@
         "Доходность ОФЗ " + fmt(lastOfz && lastOfz.v, 2) +
           ", изменение за " + state.roc + " сессий " + fmt(lastMom && lastMom.v, 2) + "%.",
         "Доходность ниже своей средней и моментум доходности ниже нуля.",
-        "Доходность выше своей средней и моментум доходности выше нуля."
+        "Доходность выше своей средней и моментум доходности выше нуля.",
+        lastOfz && sma(ofz, state.sma)[lastOfz.i] != null && lastOfz.v < sma(ofz, state.sma)[lastOfz.i] && lastMom && lastMom.v < 0
+          ? "Ставки помогают акциям: доходность ОФЗ ниже средней, моментум доходности отрицательный."
+          : (lastOfz && sma(ofz, state.sma)[lastOfz.i] != null && lastOfz.v > sma(ofz, state.sma)[lastOfz.i] && lastMom && lastMom.v > 0
+            ? "Ставки давят на акции: доходность ОФЗ выше средней, моментум доходности положительный."
+            : "Ставки не дают однозначного фона: доходность и её моментум расходятся.")
       );
       jobs.push(function () {
         drawPlot(rateChart.id, [
@@ -1295,7 +1341,8 @@
       html += reading(
         "Bond Net New High " + fmt(lastBnh && lastBnh.v, 1) + ", зона: " + zoneName + ". Сигнал: " + signal + ".",
         "Индикатор выходит вверх из нижней зоны, а цена облигаций держится выше своей средней.",
-        "Индикатор уходит вниз из верхней зоны, а цена облигаций остаётся ниже своей средней."
+        "Индикатор уходит вниз из верхней зоны, а цена облигаций остаётся ниже своей средней.",
+        bnhMeaning(packBnh.bnh, packBnh.sma).replace("Что это значит: ", "")
       );
       html += '<div class="pring-bnh-summary">'
         "<p>Bond Net New High: " + fmt(lastBnh && lastBnh.v, 1) +
@@ -1363,22 +1410,38 @@
       html += '<div class="pring-step-summary">' + card("Тренд рубля", trend) + card("Валютный режим", risk) + "</div>";
       html += warn(notes);
       var fxChart = plotCard("CNY/RUB и USD/RUB, база 100");
+      var cnyAvg = sma(cny, state.sma);
+      var usdAvg = sma(usd, state.sma);
+      var cnyKst = kstOf(cny);
+      var usdKst = kstOf(usd);
+      var cnyUp = sideOf(cny, cnyAvg) === "выше своей средней";
+      var usdUpFx = sideOf(usd, usdAvg) === "выше своей средней";
       html += fxChart.html;
       html += reading(
-        "За 21 сессию USD/RUB изменился на " + fmt(usdLast, 2) + "%. " + trend + ".",
-        "Обе пары выше своих средних: рубль слабеет сразу к юаню и к доллару.",
-        "Пары расходятся или обе уходят ниже своих средних."
+        "За 21 сессию USD/RUB изменился на " + fmt(usdLast, 2) + "%. " + trend + ". CNY/RUB " + sideOf(cny, cnyAvg) + ", " + kstSide(cnyKst) + ". USD/RUB " + sideOf(usd, usdAvg) + ", " + kstSide(usdKst) + ".",
+        "Обе пары выше своих средних, и KST обеих пар выше нуля и выше Signal: рубль слабеет сразу к юаню и к доллару.",
+        "Пары расходятся или обе уходят ниже своих средних, а KST не подтверждает ослабление рубля.",
+        cnyUp && usdUpFx && kstAgrees(cnyKst, true) && kstAgrees(usdKst, true)
+          ? "Рубль слабеет к юаню и к доллару, KST подтверждает. Для рублёвого сырья и экспортёров фон мягче."
+          : (!cnyUp && !usdUpFx && kstAgrees(cnyKst, false) && kstAgrees(usdKst, false)
+            ? "Рубль крепнет к юаню и к доллару, KST подтверждает. Для рублёвого сырья фон жёстче."
+            : "Валютный сигнал смешанный: CNY/RUB и USD/RUB или их KST расходятся.")
       );
       jobs.push(function () {
-        drawPlot(fxChart.id, [{
-          title: "База 100",
-          traces: [
-            trace("CNY/RUB", dates, indexed(cny), "#0b57d0", 1.6),
-            trace("SMA CNY", dates, indexed(sma(cny, state.sma)), "#d97706", 1.05, "dot"),
-            trace("USD/RUB", dates, indexed(usd), "#1a2744", 1.2, "dot"),
-            trace("SMA USD", dates, indexed(sma(usd, state.sma)), "#b89856", 1, "dot"),
-          ],
-        }]);
+        drawPlot(fxChart.id, [
+          { title: "База 100", traces: [
+            trace("CNY/RUB", dates, indexedTogether(cny, cny), "#0b57d0", 1.6),
+            trace("SMA CNY", dates, indexedTogether(cnyAvg, cny), "#d97706", 1.05, "dot"),
+            trace("USD/RUB", dates, indexedTogether(usd, usd), "#1a2744", 1.2, "dot"),
+            trace("SMA USD", dates, indexedTogether(usdAvg, usd), "#b89856", 1, "dot"),
+          ] },
+          { title: "KST валют", traces: [
+            trace("KST CNY/RUB", dates, cnyKst.kst, "#0b57d0", 1.25),
+            trace("Signal CNY", dates, cnyKst.signal, "#d97706", 1, "dot"),
+            trace("KST USD/RUB", dates, usdKst.kst, "#1a2744", 1.15),
+            trace("Signal USD", dates, usdKst.signal, "#b89856", 1, "dot"),
+          ], hlines: [0] },
+        ]);
       });
     }
 
@@ -1421,7 +1484,12 @@
         "Ruble Diffusion " + fmt(lastDiff && lastDiff.v, 1) + ", SMA " + fmt(lastSmooth && lastSmooth.v, 1) +
           ", зона: " + rdZone(lastDiff && lastDiff.v) + ". Сигнал: " + signal + ".",
         "CNY/RUB и USD/RUB смотрят в одну сторону, а diffusion выходит из крайней зоны.",
-        "Пары расходятся, и diffusion остаётся внутри зоны 20–80."
+        "Пары расходятся, и diffusion остаётся внутри зоны 20–80.",
+        diverged
+          ? "Валютная широта не подтверждена: CNY/RUB и USD/RUB смотрят в разные стороны."
+          : (weak
+            ? "Большинство пар подтверждают ослабление рубля: diffusion не ниже своей средней."
+            : "Большинство пар подтверждают укрепление рубля: diffusion ниже своей средней.")
       );
       html += '<div class="pring-rd-summary">'
         "<p>Ruble Diffusion: " + fmt(lastDiff && lastDiff.v, 1) +
@@ -1509,27 +1577,45 @@
       var metalChart = plotCard("Золото, серебро и их отношение");
       var silver = filled(xag) >= 40 ? xag : slv;
       var gs = ratio(xau, silver);
+      var goldAvg = sma(xau, state.sma);
+      var silverAvg = sma(silver, state.sma);
+      var gsAvg = sma(gs, state.sma);
+      var gsKst = kstOf(ffill(gs));
       html += metalChart.html;
       html += reading(
-        "Золото: " + breakoutLabel(xau, goldKst.kst) + ". Серебро: " + breakoutLabel(silver, silverKst.kst) + ".",
-        "Золото выше своей средней, и отношение золото/серебро не ломает этот фон.",
-        "Золото ниже своей средней, а серебро не подтверждает пробой."
+        "Золото: " + breakoutLabel(xau, goldKst.kst) + ", " + sideOf(xau, goldAvg) + ", " + kstSide(goldKst) +
+          ". Серебро: " + breakoutLabel(silver, silverKst.kst) + ", " + kstSide(silverKst) +
+          ". Золото/серебро " + sideOf(gs, gsAvg) + ".",
+        "Золото выше своей средней, KST золота выше нуля и выше Signal, отношение золото/серебро не ломает этот фон.",
+        "Золото ниже своей средней, KST золота ниже Signal, а серебро не подтверждает пробой.",
+        sideOf(xau, goldAvg) === "выше своей средней" && kstAgrees(goldKst, true)
+          ? "Металлы держат защитный фон: золото выше средней, KST золота подтверждает."
+          : (sideOf(xau, goldAvg) === "ниже своей средней" && kstAgrees(goldKst, false)
+            ? "Защитный фон металлов ослаб: золото ниже средней, KST золота не подтверждает рост."
+            : "Фон металлов смешанный: цена золота и его KST ещё не совпали.")
       );
       jobs.push(function () {
         drawPlot(metalChart.id, [
           { title: "Золото, база 100", traces: [
-            trace("Золото", dates, indexed(xau), "#1a2744", 1.4),
-            trace("SMA золота", dates, indexed(sma(xau, state.sma)), "#b89856", 1.05, "dot"),
-            trace("Золото РФ", dates, indexed(gld), "#8a6d1b", 1.05, "dot"),
+            trace("Золото", dates, indexedTogether(xau, xau), "#1a2744", 1.4),
+            trace("SMA золота", dates, indexedTogether(goldAvg, xau), "#b89856", 1.05, "dot"),
+            trace("Золото РФ", dates, indexedTogether(gld, gld), "#8a6d1b", 1.05, "dot"),
           ] },
           { title: "Серебро, база 100", traces: [
-            trace("Серебро", dates, indexed(silver), "#5c5648", 1.3),
-            trace("SMA серебра", dates, indexed(sma(silver, state.sma)), "#b89856", 1.05, "dot"),
+            trace("Серебро", dates, indexedTogether(silver, silver), "#5c5648", 1.3),
+            trace("SMA серебра", dates, indexedTogether(silverAvg, silver), "#b89856", 1.05, "dot"),
           ] },
           { title: "Золото / серебро", traces: [
             trace("Gold/Silver", dates, gs, "#1565c0", 1.25),
-            trace("SMA отношения", dates, sma(gs, state.sma), "#b89856", 1.05, "dot"),
+            trace("SMA отношения", dates, gsAvg, "#b89856", 1.05, "dot"),
           ] },
+          { title: "KST металлов", traces: [
+            trace("KST золота", dates, goldKst.kst, "#1a2744", 1.25),
+            trace("Signal золота", dates, goldKst.signal, "#d97706", 1, "dot"),
+            trace("KST серебра", dates, silverKst.kst, "#5c5648", 1.1),
+            trace("Signal серебра", dates, silverKst.signal, "#b89856", 1, "dot"),
+            trace("KST золото/серебро", dates, gsKst.kst, "#1565c0", 1.05),
+          ], hlines: [0] },
         ]);
       });
     }
@@ -1554,7 +1640,12 @@
       html += reading(
         "Отношение сырьё/облигации " + fmt(lastInfl && lastInfl.v, 4) + ". " + kstSide(inflKst) + ".",
         "Отношение растёт, KST выше нуля и выше Signal.",
-        "Отношение падает, KST ниже нуля и ниже Signal."
+        "Отношение падает, KST ниже нуля и ниже Signal.",
+        lastInfl && sma(ffill(infl), state.sma)[lastInfl.i] != null && lastInfl.v > sma(ffill(infl), state.sma)[lastInfl.i] && kstAgrees(inflKst, true)
+          ? "Сырьё сильнее облигаций: инфляционный импульс подтверждён KST отношения."
+          : (lastInfl && sma(ffill(infl), state.sma)[lastInfl.i] != null && lastInfl.v < sma(ffill(infl), state.sma)[lastInfl.i] && kstAgrees(inflKst, false)
+            ? "Облигации сильнее сырья: дезинфляционный фон подтверждён KST отношения."
+            : "Сырьё и облигации пока не дают одного сигнала.")
       );
       jobs.push(function () {
         var marks = studyMarks(ffill(infl), dates);
@@ -1599,7 +1690,12 @@
       html += reading(
         "IMOEX/RGBI " + fmt(lastConf && lastConf.v, 4) + ". " + kstSide(confKst) + ".",
         "Отношение выше своей средней и Special K выше своей сигнальной.",
-        "Отношение ниже своей средней и Special K ниже сигнальной."
+        "Отношение ниже своей средней и Special K ниже сигнальной.",
+        lastConf && sma(ffill(conf), state.sma)[lastConf.i] != null && lastConf.v > sma(ffill(conf), state.sma)[lastConf.i] && kstAgrees(confKst, true)
+          ? "Акции сильнее облигаций: Confidence Ratio выше средней, KST отношения подтверждает."
+          : (lastConf && sma(ffill(conf), state.sma)[lastConf.i] != null && lastConf.v < sma(ffill(conf), state.sma)[lastConf.i] && kstAgrees(confKst, false)
+            ? "Облигации сильнее акций: Confidence Ratio ниже средней, KST отношения подтверждает."
+            : "Акции и облигации пока спорят: отношение и его KST не совпали.")
       );
       jobs.push(function () {
         drawPlot(bondChart.id, [
@@ -1626,48 +1722,37 @@
       html += warn(notes);
       var basket = ((pack.inputs || {}).basket) || {};
       var names = pack.basket || Object.keys(basket);
-      var diff = dates.map(function (_, i) {
-        var up = 0;
-        var n = 0;
-        names.forEach(function (ticker) {
-          var series = ffill(basket[ticker] || []);
-          var avg = sma(series, state.sma);
-          if (series[i] != null && avg[i] != null) {
-            n += 1;
-            if (series[i] > avg[i]) up += 1;
-          }
-        });
-        return n ? (up / n) * 100 : null;
-      });
-      var bfNames = pack.bf_basket || names;
-      var bf = dates.map(function (_, i) {
-        var acc = 0;
-        var n = 0;
-        bfNames.forEach(function (ticker) {
-          var series = ffill(basket[ticker] || []);
-          var k = kstOf(series).kst;
-          if (k[i] != null) { acc += k[i]; n += 1; }
-        });
-        return n ? acc / n : null;
-      });
+      var diff = diffusionFast(basket, names, dates, state.sma);
       var imoex7 = ffill(((pack.inputs || {}).imoex) || []);
+      var imoexAvg7 = sma(imoex7, state.sma);
+      var imoexKst7 = kstOf(imoex7);
       var diffSma = sma(diff, 10);
       var fisherPack = bottomFisherStep(pack, dates);
       var lastDiff7 = lastFinite(diffSma);
       var lastBf = lastFinite(fisherPack.fisher);
+      var lastImoex7 = lastFinite(imoex7);
       var d1 = plotCard("IMOEX, Diffusion и Bottom Fisher");
       html += d1.html;
       html += reading(
         "Diffusion SMA " + fmt(lastDiff7 && lastDiff7.v, 1) + "%. Bottom Fisher " + fmt(lastBf && lastBf.v, 1) + ".",
         "IMOEX выше своей средней, diffusion выше 50, Bottom Fisher разворачивается вверх из низкой зоны.",
-        "IMOEX ниже своей средней, а diffusion остаётся ниже 50."
+        "IMOEX ниже своей средней, а diffusion остаётся ниже 50.",
+        lastImoex7 && imoexAvg7[lastImoex7.i] != null && lastImoex7.v > imoexAvg7[lastImoex7.i] && lastDiff7 && lastDiff7.v > 50 && kstAgrees(imoexKst7, true)
+          ? "Широта подтверждает рост IMOEX: индекс выше средней, diffusion выше 50, KST подтверждает."
+          : (lastImoex7 && imoexAvg7[lastImoex7.i] != null && lastImoex7.v < imoexAvg7[lastImoex7.i] && lastDiff7 && lastDiff7.v < 50
+            ? "Широта подтверждает слабость IMOEX: индекс ниже средней, diffusion ниже 50."
+            : "Широта пока не подтверждает движение IMOEX: индекс, diffusion и KST расходятся.")
       );
       jobs.push(function () {
         drawPlot(d1.id, [
           { title: "IMOEX", traces: [
             trace("IMOEX", dates, imoex7, "#1a2744", 1.4),
-            trace("SMA " + state.sma, dates, sma(imoex7, state.sma), "#b89856", 1.05, "dot"),
+            trace("SMA " + state.sma, dates, imoexAvg7, "#b89856", 1.05, "dot"),
           ] },
+          { title: "KST IMOEX", traces: [
+            trace("KST", dates, imoexKst7.kst, "#1a2744", 1.25),
+            trace("Signal", dates, imoexKst7.signal, "#d97706", 1, "dot"),
+          ], hlines: [0] },
           { title: "Diffusion, %", traces: [
             trace("Diffusion", dates, diff, "#1565c0", 1.05),
             trace("SMA 10", dates, diffSma, "#1a2744", 1.25),
@@ -1704,6 +1789,83 @@
     jobs.forEach(function (job) { job(); });
   }
 
+  function checklistHtml(pack) {
+    var dates = datesOf(pack);
+    var rows = [];
+    function add(step, text) {
+      rows.push("<tr><td>" + escapeHtml(step) + "</td><td>" + escapeHtml(text) + "</td></tr>");
+    }
+    var lei = leiPack();
+    var leiValues = alignLei(lei, dates);
+    var leiKst = kstOf(leiValues);
+    add("1. Макро и LEI", lei.change6m > 0 && kstAgrees(leiKst, true)
+      ? "благоприятно: LEI растёт, KST подтверждает"
+      : "смешанно или неблагоприятно: LEI и KST не подтверждают рост вместе");
+    var ofz = extra(pack, "ofz10y");
+    if (filled(ofz) < 40) ofz = extra(pack, "kbd10y");
+    var ofzAvg = sma(ofz, state.sma);
+    var ofzMom = roc(ofz, state.roc);
+    var lastOfz = lastFinite(ofz);
+    var lastMom = lastFinite(ofzMom);
+    add("2. Деньги и ставки", lastOfz && ofzAvg[lastOfz.i] != null && lastMom && lastOfz.v < ofzAvg[lastOfz.i] && lastMom.v < 0
+      ? "благоприятно: доходность ОФЗ снижается"
+      : (lastOfz && ofzAvg[lastOfz.i] != null && lastMom && lastOfz.v > ofzAvg[lastOfz.i] && lastMom.v > 0
+        ? "неблагоприятно: доходность ОФЗ растёт"
+        : "смешанно: доходность и моментум расходятся"));
+    var bnh = bondNetNewHigh(pack, dates);
+    add("2б. Bond Net New High", bnhMeaning(bnh.bnh, bnh.sma).replace("Что это значит: ", ""));
+    var cny = extra(pack, "cnyrub");
+    var usd = extra(pack, "usdrub");
+    var cnyKst = kstOf(cny);
+    var usdKst = kstOf(usd);
+    add("3. Валюты", sideOf(cny, sma(cny, state.sma)) === "выше своей средней" && sideOf(usd, sma(usd, state.sma)) === "выше своей средней" && kstAgrees(cnyKst, true) && kstAgrees(usdKst, true)
+      ? "рубль слабеет к юаню и доллару, KST подтверждает"
+      : "валютный сигнал смешанный или рубль крепнет");
+    var rd = rubleDiffusion(pack, dates);
+    var lastDiff = lastFinite(rd.diffusion);
+    var lastRdSma = lastFinite(rd.sma);
+    add("3б. Ruble Diffusion", lastDiff && lastRdSma && lastDiff.v >= lastRdSma.v
+      ? "корзина подтверждает ослабление рубля"
+      : "корзина не подтверждает ослабление рубля");
+    var xau = extra(pack, "xau");
+    if (filled(xau) < 40) xau = extra(pack, "gldrub");
+    var goldKst = kstOf(xau);
+    add("4. Золото", sideOf(xau, sma(xau, state.sma)) === "выше своей средней" && kstAgrees(goldKst, true)
+      ? "защитный фон: золото выше средней, KST подтверждает"
+      : "защитный фон золота не подтверждён");
+    var crb = crbSeries(pack);
+    var infl = ratio(crb.values, extra(pack, "rgbi"));
+    var inflKst = kstOf(ffill(infl));
+    var lastInfl = lastFinite(infl);
+    add("5. Сырьё и инфляция", lastInfl && sma(ffill(infl), state.sma)[lastInfl.i] != null && lastInfl.v > sma(ffill(infl), state.sma)[lastInfl.i] && kstAgrees(inflKst, true)
+      ? "сырьё сильнее облигаций"
+      : "сырьё не сильнее облигаций");
+    var imoex = ffill(((pack.inputs || {}).imoex) || []);
+    var conf = ratio(imoex, extra(pack, "rgbi"));
+    var confKst = kstOf(ffill(conf));
+    var lastConf = lastFinite(conf);
+    add("6. Облигации vs акции", lastConf && sma(ffill(conf), state.sma)[lastConf.i] != null && lastConf.v > sma(ffill(conf), state.sma)[lastConf.i] && kstAgrees(confKst, true)
+      ? "акции сильнее облигаций"
+      : "акции не сильнее облигаций");
+    var basket = ((pack.inputs || {}).basket) || {};
+    var names = pack.basket || Object.keys(basket);
+    var diff = diffusionFast(basket, names, dates, state.sma);
+    var diffSma = sma(diff, 10);
+    var lastDiff7 = lastFinite(diffSma);
+    var lastImoex = lastFinite(imoex);
+    var imoexAvg = sma(imoex, state.sma);
+    add("7. Широта рынка", lastImoex && imoexAvg[lastImoex.i] != null && lastDiff7 && lastImoex.v > imoexAvg[lastImoex.i] && lastDiff7.v > 50
+      ? "широта подтверждает IMOEX"
+      : "широта не подтверждает рост IMOEX");
+    return (
+      '<div class="pring-checklist">' +
+      "<p><b>Сводка шагов 1–7.</b> Сначала эта цепочка, затем сводный Score. Веса остаются 0.55 / 0.20 / 0.25.</p>" +
+      '<table><thead><tr><th>Шаг</th><th>Вывод для решения</th></tr></thead><tbody>' +
+      rows.join("") +
+      "</tbody></table></div>"
+    );
+  }
+
   function stepIndex(id) {
     for (var i = 0; i < STEPS.length; i++) if (STEPS[i].id === id) return i;
     return 0;
@@ -1734,6 +1896,9 @@
           legacy.setAttribute("data-ready", "1");
         } else {
           applyRangeAll();
+        }
+        if (!legacy.querySelector(".pring-checklist")) {
+          legacy.insertAdjacentHTML("afterbegin", checklistHtml(pack));
         }
       }
       return;
@@ -1815,5 +1980,6 @@
     bindErase: bindErase,
     applyChartRange: applyChartRange,
     syncRangeFrom: syncRangeFrom,
+    checklistHtml: checklistHtml,
   };
 })();

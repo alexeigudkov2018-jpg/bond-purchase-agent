@@ -1393,6 +1393,9 @@
     restoreOpen(host, opened);
     mountLegacyPlots(host);
     mountInflationPlot(host, model.dates, extras.inf, extra);
+    if (window.PringSteps && window.PringSteps.checklistHtml && !host.querySelector(".pring-checklist")) {
+      host.insertAdjacentHTML("afterbegin", window.PringSteps.checklistHtml(pack));
+    }
     const rate = host.querySelector("#pringRate");
     if (rate) rate.value = state.rate;
     const weekly = host.querySelector("#pringYmWeekly");

@@ -59,6 +59,31 @@
   color: #f4efe4;
 }
 
+#tab-indices .pring-checklist {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid #d9d0bc;
+  background: #fffdf8;
+}
+
+#tab-indices .pring-checklist p {
+  margin: 0 0 6px;
+}
+
+#tab-indices .pring-checklist table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 13px/1.35 "IBM Plex Sans", "Segoe UI", sans-serif;
+}
+
+#tab-indices .pring-checklist th,
+#tab-indices .pring-checklist td {
+  border-bottom: 1px solid #e6dcc8;
+  padding: 4px 6px;
+  text-align: left;
+  vertical-align: top;
+}
+
 #tab-indices .pring-step-btn,
 #tab-indices .pring-lei-btn,
 #tab-indices .pring-step-walk button,
