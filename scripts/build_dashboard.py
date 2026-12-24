@@ -2567,6 +2567,8 @@ def build_macro_radar_payload(
 
 def enrich_bonds_for_calculator(rows: list[dict]) -> list[dict]:
     """Добавляет купон, номинал, НКД и дату погашения для калькулятора вложения."""
+    if os.environ.get("SKIP_ISS_CANDLES") == "1":
+        return list(rows)
     import ssl
     import time
     import urllib.request
