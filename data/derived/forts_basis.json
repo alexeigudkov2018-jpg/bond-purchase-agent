@@ -1,10 +1,10 @@
 {
   "ok": true,
-  "as_of": "2026-12-24 08:04 UTC",
+  "as_of": "2026-12-24 21:45 UTC",
   "today": "2026-12-24",
-  "rusfar": 13.75,
-  "rusfar_asof": "2026-12-23",
-  "usd_spot": 82.9025,
+  "rusfar": 13.76,
+  "rusfar_asof": "2026-12-24",
+  "usd_spot": 82.7475,
   "usd_src": "ISS:LAST",
   "macro": [
     {
@@ -12,15 +12,15 @@
       "title": "Индекс IMOEX",
       "spot": {
         "secid": "IMOEX",
-        "px": 2192.77,
+        "px": 2177.26,
         "src": "ISS:CURRENTVALUE"
       },
       "perpetual": {
         "secid": "IMOEXF",
-        "px": 2187.5,
+        "px": 2178.5,
         "src": "LAST",
-        "basis_pct": -0.2403,
-        "funding_ann": -87.71
+        "basis_pct": 0.057,
+        "funding_ann": 20.8
       },
       "quarterly": {
         "secid": "MXH7",
@@ -28,18 +28,18 @@
         "days": 84,
         "trading_days_left": 60,
         "rolled": false,
-        "px": 224375.0,
+        "px": 223550.0,
         "px_src": "LAST",
         "asset": "MIX",
-        "px_cmp": 2243.75,
-        "basis_pct": 2.3249,
-        "implied_ann": 10.102,
-        "spread_rusfar": -3.648
+        "px_cmp": 2235.5,
+        "basis_pct": 2.6749,
+        "implied_ann": 11.623,
+        "spread_rusfar": -2.137
       },
       "verdict": {
-        "code": "hedge",
-        "title": "Хедж-давление / бэквордация",
-        "text": "Вменённая ставка ниже RUSFAR на 3.6 п.п. — крупные игроки страхуют портфели; осторожно с агрессивным шортом."
+        "code": "balanced",
+        "title": "Баланс ликвидности в норме",
+        "text": "Спред к RUSFAR и базис вечного без экстремумов — можно опираться на другие сигналы."
       },
       "errors": []
     },
@@ -48,15 +48,15 @@
       "title": "Юань CNY",
       "spot": {
         "secid": "CNYRUB_TOM",
-        "px": 12.2575,
+        "px": 12.2675,
         "src": "ISS:LAST"
       },
       "perpetual": {
         "secid": "CNYRUBF",
-        "px": 12.265,
+        "px": 12.276,
         "src": "LAST",
-        "basis_pct": 0.0612,
-        "funding_ann": 22.34
+        "basis_pct": 0.0693,
+        "funding_ann": 25.29
       },
       "quarterly": {
         "secid": "CRH7",
@@ -64,18 +64,18 @@
         "days": 84,
         "trading_days_left": 60,
         "rolled": false,
-        "px": 12.483,
+        "px": 12.51,
         "px_src": "LAST",
         "asset": "CNY",
-        "px_cmp": 12.483,
-        "basis_pct": 1.8397,
-        "implied_ann": 7.994,
-        "spread_rusfar": -5.756
+        "px_cmp": 12.51,
+        "basis_pct": 1.9768,
+        "implied_ann": 8.59,
+        "spread_rusfar": -5.17
       },
       "verdict": {
         "code": "hedge",
         "title": "Хедж-давление / бэквордация",
-        "text": "Вменённая ставка ниже RUSFAR на 5.8 п.п. — крупные игроки страхуют портфели; осторожно с агрессивным шортом."
+        "text": "Вменённая ставка ниже RUSFAR на 5.2 п.п. — крупные игроки страхуют портфели; осторожно с агрессивным шортом."
       },
       "errors": []
     },
@@ -84,15 +84,15 @@
       "title": "Доллар USD",
       "spot": {
         "secid": "USD000UTSTOM",
-        "px": 82.9025,
+        "px": 82.7475,
         "src": "ISS:LAST"
       },
       "perpetual": {
         "secid": "USDRUBF",
-        "px": 82.22,
+        "px": 82.1,
         "src": "LAST",
-        "basis_pct": -0.8233,
-        "funding_ann": -300.5
+        "basis_pct": -0.7825,
+        "funding_ann": -285.61
       },
       "quarterly": {
         "secid": "SiH7",
@@ -100,18 +100,18 @@
         "days": 84,
         "trading_days_left": 60,
         "rolled": false,
-        "px": 83070.0,
+        "px": 83238.0,
         "px_src": "LAST",
         "asset": "Si",
-        "px_cmp": 83.07,
-        "basis_pct": 0.202,
-        "implied_ann": 0.878,
-        "spread_rusfar": -12.872
+        "px_cmp": 83.238,
+        "basis_pct": 0.5928,
+        "implied_ann": 2.576,
+        "spread_rusfar": -11.184
       },
       "verdict": {
         "code": "hedge",
         "title": "Хедж-давление / бэквордация",
-        "text": "Вменённая ставка ниже RUSFAR на 12.9 п.п. — крупные игроки страхуют портфели; осторожно с агрессивным шортом."
+        "text": "Вменённая ставка ниже RUSFAR на 11.2 п.п. — крупные игроки страхуют портфели; осторожно с агрессивным шортом."
       },
       "errors": []
     },
@@ -120,15 +120,15 @@
       "title": "Золото",
       "spot": {
         "secid": "GLDRUB_TOM",
-        "px": 9606.0,
+        "px": 9582.5,
         "src": "ISS:LAST"
       },
       "perpetual": {
         "secid": "GLDRUBF",
-        "px": 9621.9,
+        "px": 9615.0,
         "src": "LAST",
-        "basis_pct": 0.1655,
-        "funding_ann": 60.41
+        "basis_pct": 0.3392,
+        "funding_ann": 123.81
       },
       "quarterly": {
         "secid": "GDH7",
@@ -136,13 +136,13 @@
         "days": 85,
         "trading_days_left": 61,
         "rolled": false,
-        "px": 3720.6,
+        "px": 3707.0,
         "px_src": "LAST",
         "asset": "GOLD",
-        "px_cmp": 9916.802661109577,
-        "basis_pct": 3.2355,
-        "implied_ann": 13.894,
-        "spread_rusfar": 0.144
+        "px_cmp": 9862.080193555725,
+        "basis_pct": 2.9176,
+        "implied_ann": 12.529,
+        "spread_rusfar": -1.231
       },
       "verdict": {
         "code": "balanced",
@@ -156,13 +156,13 @@
     {
       "ticker": "GAZP",
       "fut_secid": "GAZPF",
-      "spot": 91.63,
+      "spot": 91.43,
       "spot_src": "ISS:LAST",
-      "fut": 91.72,
+      "fut": 91.48,
       "fut_src": "LAST",
-      "basis_pct": 0.0982,
-      "funding_ann": 35.84,
-      "oi": 656864,
+      "basis_pct": 0.0547,
+      "funding_ann": 19.97,
+      "oi": 647226,
       "verdict": {
         "code": "neutral",
         "skew": "neutral",
@@ -174,33 +174,33 @@
     {
       "ticker": "SBER",
       "fut_secid": "SBERF",
-      "spot": 276.21,
+      "spot": 274.78,
       "spot_src": "ISS:LAST",
-      "fut": 276.56,
+      "fut": 274.96,
       "fut_src": "LAST",
-      "basis_pct": 0.1267,
-      "funding_ann": 46.25,
-      "oi": 239230,
+      "basis_pct": 0.0655,
+      "funding_ann": 23.91,
+      "oi": 237794,
       "verdict": {
-        "code": "mild_long",
-        "skew": "long",
-        "title": "Лёгкий перекос в лонг",
-        "text": "Базис слегка положительный — умеренный аппетит к плечу, без экстремума."
+        "code": "neutral",
+        "skew": "neutral",
+        "title": "Нейтрально",
+        "text": "⚪ Нейтрально — перекоса плечей нет."
       },
       "errors": []
     }
   ],
   "screener": {
     "GAZP": {
-      "basis_pct": 0.0982,
-      "funding_ann": 35.84,
+      "basis_pct": 0.0547,
+      "funding_ann": 19.97,
       "skew": "neutral",
       "fut_secid": "GAZPF"
     },
     "SBER": {
-      "basis_pct": 0.1267,
-      "funding_ann": 46.25,
-      "skew": "long",
+      "basis_pct": 0.0655,
+      "funding_ann": 23.91,
+      "skew": "neutral",
       "fut_secid": "SBERF"
     }
   },

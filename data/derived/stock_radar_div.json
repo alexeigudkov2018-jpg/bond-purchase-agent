@@ -1,6 +1,6 @@
 {
   "as_of": "2026-12-24",
-  "fetched_at": "2026-12-24T08:04:03Z",
+  "fetched_at": "2026-12-24T21:44:47Z",
   "stats": {
     "ok": 0,
     "empty": 0,
@@ -11,7 +11,7 @@
   "items": {
     "LKOH": {
       "ticker": "LKOH",
-      "price": 5264.0,
+      "price": 5236.5,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 12.5,
@@ -23,7 +23,7 @@
     },
     "SBER": {
       "ticker": "SBER",
-      "price": 278.32,
+      "price": 274.78,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 11.2,
@@ -47,7 +47,7 @@
     },
     "GAZP": {
       "ticker": "GAZP",
-      "price": 92.37,
+      "price": 91.43,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 0.0,
@@ -57,21 +57,9 @@
       "iss_status": "none",
       "note": "дивиденд 2025–26 маловероятен"
     },
-    "T": {
-      "ticker": "T",
-      "price": 271.86,
-      "trailing_dps": null,
-      "trailing_yield_pct": null,
-      "forecast_yield_pct": 5.5,
-      "forecast_dps_rub": 15.0,
-      "div_yield_pct": 5.5,
-      "source": "forecast",
-      "iss_status": "none",
-      "note": "Т-Технологии"
-    },
     "YDEX": {
       "ticker": "YDEX",
-      "price": 3217.0,
+      "price": 3172.0,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 0.0,
@@ -81,9 +69,21 @@
       "iss_status": "none",
       "note": "без див."
     },
+    "T": {
+      "ticker": "T",
+      "price": 271.06,
+      "trailing_dps": null,
+      "trailing_yield_pct": null,
+      "forecast_yield_pct": 5.5,
+      "forecast_dps_rub": 15.0,
+      "div_yield_pct": 5.5,
+      "source": "forecast",
+      "iss_status": "none",
+      "note": "Т-Технологии"
+    },
     "TATN": {
       "ticker": "TATN",
-      "price": 552.3,
+      "price": 556.3,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 9.5,
@@ -107,7 +107,7 @@
     },
     "NVTK": {
       "ticker": "NVTK",
-      "price": 914.4,
+      "price": 902.0,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 4.8,
@@ -119,7 +119,7 @@
     },
     "GMKN": {
       "ticker": "GMKN",
-      "price": 100.16,
+      "price": 100.48,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 6.0,
@@ -131,7 +131,7 @@
     },
     "OZON": {
       "ticker": "OZON",
-      "price": 3376.5,
+      "price": 3341.0,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 0.0,
@@ -155,7 +155,7 @@
     },
     "ROSN": {
       "ticker": "ROSN",
-      "price": 313.7,
+      "price": 312.1,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 6.5,
@@ -167,7 +167,7 @@
     },
     "VTBR": {
       "ticker": "VTBR",
-      "price": 52.435,
+      "price": 52.28,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 3.0,
@@ -179,7 +179,7 @@
     },
     "PLZL": {
       "ticker": "PLZL",
-      "price": 801.6,
+      "price": 798.4,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 3.5,
@@ -191,7 +191,7 @@
     },
     "MOEX": {
       "ticker": "MOEX",
-      "price": 162.31,
+      "price": 160.8,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 9.5,
@@ -203,7 +203,7 @@
     },
     "HEAD": {
       "ticker": "HEAD",
-      "price": 2390.0,
+      "price": 2380.0,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 0.0,
@@ -213,9 +213,21 @@
       "iss_status": "none",
       "note": "без див."
     },
+    "IRAO": {
+      "ticker": "IRAO",
+      "price": 2.268,
+      "trailing_dps": null,
+      "trailing_yield_pct": null,
+      "forecast_yield_pct": 9.0,
+      "forecast_dps_rub": 0.25,
+      "div_yield_pct": 9.0,
+      "source": "forecast",
+      "iss_status": "none",
+      "note": "Интер РАО"
+    },
     "CBOM": {
       "ticker": "CBOM",
-      "price": 9.913,
+      "price": 9.893,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": null,
@@ -227,7 +239,7 @@
     },
     "MTSS": {
       "ticker": "MTSS",
-      "price": 168.85,
+      "price": 168.8,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 13.5,
@@ -237,21 +249,9 @@
       "iss_status": "none",
       "note": "МТС"
     },
-    "IRAO": {
-      "ticker": "IRAO",
-      "price": 2.296,
-      "trailing_dps": null,
-      "trailing_yield_pct": null,
-      "forecast_yield_pct": 9.0,
-      "forecast_dps_rub": 0.25,
-      "div_yield_pct": 9.0,
-      "source": "forecast",
-      "iss_status": "none",
-      "note": "Интер РАО"
-    },
     "CHMF": {
       "ticker": "CHMF",
-      "price": 562.2,
+      "price": 556.8,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 12.0,
@@ -261,9 +261,9 @@
       "iss_status": "none",
       "note": "Северсталь"
     },
-    "SVCB": {
-      "ticker": "SVCB",
-      "price": 10.125,
+    "DOMRF": {
+      "ticker": "DOMRF",
+      "price": 2130.0,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": null,
@@ -275,7 +275,7 @@
     },
     "NLMK": {
       "ticker": "NLMK",
-      "price": 60.72,
+      "price": 60.18,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 11.5,
@@ -285,21 +285,9 @@
       "iss_status": "none",
       "note": "НЛМК"
     },
-    "DOMRF": {
-      "ticker": "DOMRF",
-      "price": 2163.0,
-      "trailing_dps": null,
-      "trailing_yield_pct": null,
-      "forecast_yield_pct": null,
-      "forecast_dps_rub": null,
-      "div_yield_pct": null,
-      "source": "none",
-      "iss_status": "none",
-      "note": ""
-    },
     "RUAL": {
       "ticker": "RUAL",
-      "price": 20.05,
+      "price": 20.335,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 0.0,
@@ -309,9 +297,21 @@
       "iss_status": "none",
       "note": "без див."
     },
+    "SVCB": {
+      "ticker": "SVCB",
+      "price": 10.075,
+      "trailing_dps": null,
+      "trailing_yield_pct": null,
+      "forecast_yield_pct": null,
+      "forecast_dps_rub": null,
+      "div_yield_pct": null,
+      "source": "none",
+      "iss_status": "none",
+      "note": ""
+    },
     "PHOR": {
       "ticker": "PHOR",
-      "price": 4719.0,
+      "price": 4742.0,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 11.0,
@@ -321,69 +321,9 @@
       "iss_status": "none",
       "note": "ФосАгро"
     },
-    "AFLT": {
-      "ticker": "AFLT",
-      "price": 31.64,
-      "trailing_dps": null,
-      "trailing_yield_pct": null,
-      "forecast_yield_pct": 0.0,
-      "forecast_dps_rub": 0.0,
-      "div_yield_pct": 0.0,
-      "source": "forecast",
-      "iss_status": "none",
-      "note": "без див."
-    },
-    "RTKM": {
-      "ticker": "RTKM",
-      "price": 38.29,
-      "trailing_dps": null,
-      "trailing_yield_pct": null,
-      "forecast_yield_pct": 8.5,
-      "forecast_dps_rub": 5.0,
-      "div_yield_pct": 8.5,
-      "source": "forecast",
-      "iss_status": "none",
-      "note": "Ростелеком"
-    },
-    "CNRU": {
-      "ticker": "CNRU",
-      "price": 850.0,
-      "trailing_dps": null,
-      "trailing_yield_pct": null,
-      "forecast_yield_pct": null,
-      "forecast_dps_rub": null,
-      "div_yield_pct": null,
-      "source": "none",
-      "iss_status": "none",
-      "note": ""
-    },
-    "MAGN": {
-      "ticker": "MAGN",
-      "price": 18.64,
-      "trailing_dps": null,
-      "trailing_yield_pct": null,
-      "forecast_yield_pct": 10.5,
-      "forecast_dps_rub": 2.5,
-      "div_yield_pct": 10.5,
-      "source": "forecast",
-      "iss_status": "none",
-      "note": "ММК"
-    },
-    "POSI": {
-      "ticker": "POSI",
-      "price": 1245.0,
-      "trailing_dps": null,
-      "trailing_yield_pct": null,
-      "forecast_yield_pct": 0.0,
-      "forecast_dps_rub": 0.0,
-      "div_yield_pct": 0.0,
-      "source": "forecast",
-      "iss_status": "none",
-      "note": "рост без див."
-    },
     "TRNFP": {
       "ticker": "TRNFP",
-      "price": 954.8,
+      "price": 945.6,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 7.5,
@@ -393,21 +333,45 @@
       "iss_status": "none",
       "note": "Транснефть-п"
     },
-    "ENPG": {
-      "ticker": "ENPG",
-      "price": 272.55,
+    "RTKM": {
+      "ticker": "RTKM",
+      "price": 37.99,
       "trailing_dps": null,
       "trailing_yield_pct": null,
-      "forecast_yield_pct": 4.0,
+      "forecast_yield_pct": 8.5,
       "forecast_dps_rub": 5.0,
-      "div_yield_pct": 4.0,
+      "div_yield_pct": 8.5,
       "source": "forecast",
       "iss_status": "none",
-      "note": "ЭН+"
+      "note": "Ростелеком"
     },
-    "MDMG": {
-      "ticker": "MDMG",
-      "price": 1230.6,
+    "AFLT": {
+      "ticker": "AFLT",
+      "price": 31.63,
+      "trailing_dps": null,
+      "trailing_yield_pct": null,
+      "forecast_yield_pct": 0.0,
+      "forecast_dps_rub": 0.0,
+      "div_yield_pct": 0.0,
+      "source": "forecast",
+      "iss_status": "none",
+      "note": "без див."
+    },
+    "MAGN": {
+      "ticker": "MAGN",
+      "price": 18.34,
+      "trailing_dps": null,
+      "trailing_yield_pct": null,
+      "forecast_yield_pct": 10.5,
+      "forecast_dps_rub": 2.5,
+      "div_yield_pct": 10.5,
+      "source": "forecast",
+      "iss_status": "none",
+      "note": "ММК"
+    },
+    "CNRU": {
+      "ticker": "CNRU",
+      "price": 852.0,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": null,
@@ -417,9 +381,33 @@
       "iss_status": "none",
       "note": ""
     },
+    "POSI": {
+      "ticker": "POSI",
+      "price": 1248.8,
+      "trailing_dps": null,
+      "trailing_yield_pct": null,
+      "forecast_yield_pct": 0.0,
+      "forecast_dps_rub": 0.0,
+      "div_yield_pct": 0.0,
+      "source": "forecast",
+      "iss_status": "none",
+      "note": "рост без див."
+    },
+    "ENPG": {
+      "ticker": "ENPG",
+      "price": 268.75,
+      "trailing_dps": null,
+      "trailing_yield_pct": null,
+      "forecast_yield_pct": 4.0,
+      "forecast_dps_rub": 5.0,
+      "div_yield_pct": 4.0,
+      "source": "forecast",
+      "iss_status": "none",
+      "note": "ЭН+"
+    },
     "VKCO": {
       "ticker": "VKCO",
-      "price": 228.2,
+      "price": 225.8,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 0.0,
@@ -431,7 +419,19 @@
     },
     "BSPB": {
       "ticker": "BSPB",
-      "price": 239.82,
+      "price": 235.22,
+      "trailing_dps": null,
+      "trailing_yield_pct": null,
+      "forecast_yield_pct": null,
+      "forecast_dps_rub": null,
+      "div_yield_pct": null,
+      "source": "none",
+      "iss_status": "none",
+      "note": ""
+    },
+    "MDMG": {
+      "ticker": "MDMG",
+      "price": 1225.6,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": null,
@@ -443,7 +443,7 @@
     },
     "ALRS": {
       "ticker": "ALRS",
-      "price": 19.24,
+      "price": 19.28,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 7.5,
@@ -455,7 +455,7 @@
     },
     "FLOT": {
       "ticker": "FLOT",
-      "price": 70.56,
+      "price": 70.1,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": 8.0,
@@ -467,19 +467,7 @@
     },
     "AFKS": {
       "ticker": "AFKS",
-      "price": 6.654,
-      "trailing_dps": null,
-      "trailing_yield_pct": null,
-      "forecast_yield_pct": null,
-      "forecast_dps_rub": null,
-      "div_yield_pct": null,
-      "source": "none",
-      "iss_status": "none",
-      "note": ""
-    },
-    "UGLD": {
-      "ticker": "UGLD",
-      "price": 0.5225,
+      "price": 6.553,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": null,
@@ -491,7 +479,7 @@
     },
     "RAGR": {
       "ticker": "RAGR",
-      "price": 61.34,
+      "price": 60.86,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": null,
@@ -503,7 +491,19 @@
     },
     "RENI": {
       "ticker": "RENI",
-      "price": 63.72,
+      "price": 64.06,
+      "trailing_dps": null,
+      "trailing_yield_pct": null,
+      "forecast_yield_pct": null,
+      "forecast_dps_rub": null,
+      "div_yield_pct": null,
+      "source": "none",
+      "iss_status": "none",
+      "note": ""
+    },
+    "UGLD": {
+      "ticker": "UGLD",
+      "price": 0.5177,
       "trailing_dps": null,
       "trailing_yield_pct": null,
       "forecast_yield_pct": null,
