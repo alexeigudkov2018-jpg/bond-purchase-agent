@@ -5,16 +5,16 @@
   "use strict";
 
   var STEPS = [
-    { id: "1", title: "1. Макро и LEI" },
-    { id: "2", title: "2. Деньги и ставки" },
-    { id: "2b", title: "2б. Bond Net New High (РФ)" },
-    { id: "3", title: "3. Валюты" },
-    { id: "3b", title: "3б. Ruble Diffusion (РФ)" },
-    { id: "4", title: "4. Золото и серебро" },
-    { id: "5", title: "5. Сырьё и инфляция (CRB)" },
-    { id: "6", title: "6. Облигации vs Акции" },
-    { id: "7", title: "7. Широта рынка" },
-    { id: "8", title: "8. Итог: Стратегия Мартина Принга" },
+    { id: "1", title: "1. Макро и LEI", question: "Растёт ли опережающий индикатор?" },
+    { id: "2", title: "2. Деньги и ставки", question: "Куда смотрят ставки и доходность ОФЗ?" },
+    { id: "2b", title: "2б. Bond Net New High (РФ)", question: "Широта облигаций улучшается или ухудшается?" },
+    { id: "3", title: "3. Валюты", question: "Рубль слабеет или крепнет к юаню и доллару?" },
+    { id: "3b", title: "3б. Ruble Diffusion (РФ)", question: "Сколько валютных пар подтверждают движение рубля?" },
+    { id: "4", title: "4. Золото и серебро", question: "Металлы подтверждают защитный или рисковый фон?" },
+    { id: "5", title: "5. Сырьё и инфляция (CRB)", question: "Сырьё сильнее облигаций?" },
+    { id: "6", title: "6. Облигации vs Акции", question: "Акции сильнее облигаций?" },
+    { id: "7", title: "7. Широта рынка", question: "Широта подтверждает движение IMOEX?" },
+    { id: "8", title: "8. Итог: Стратегия Мартина Принга", question: "Что говорит сводный сигнал после шагов 1–7?" },
   ];
 
   var BNH_DEFAULT = "RUGBITR1Y, RUGBITR3Y, RUGBITR5Y, RUGBITR10Y, RUCBITRAA, RUCBITRBBB, RUCBITRBB, RUABITR";
@@ -358,16 +358,56 @@
     };
   }
 
+  function plotShell(title, id) {
+    return (
+      '<section class="pring-plot-card"><div class="pring-plot-bar"><h4>' + escapeHtml(title) + "</h4>" +
+      '<div class="pring-plot-tools">' +
+      '<button type="button" class="pring-tool" data-plot="' + id + '" data-tool="zoom" aria-pressed="true">Масштаб</button>' +
+      '<button type="button" class="pring-tool" data-plot="' + id + '" data-tool="drawline" aria-pressed="false">Линия тренда</button>' +
+      '<button type="button" class="pring-tool" data-plot="' + id + '" data-tool="vline" aria-pressed="false">Вертикаль</button>' +
+      '<button type="button" class="pring-tool" data-plot="' + id + '" data-tool="reset">Сброс</button>' +
+      '<button type="button" class="pring-tool" data-plot="' + id + '" data-tool="grow">Увеличить</button>' +
+      '<button type="button" class="pring-erase" data-plot="' + id + '">СТЕРЕТЬ</button>' +
+      "</div></div>" +
+      '<p class="pring-plot-hint">Масштаб: выделите участок или крутите колесо. Линия тренда: две точки. Вертикаль: один щелчок по дате. Двойной щелчок возвращает весь ряд.</p>' +
+      '<div class="pring-plot" id="' + id + '"></div></section>'
+    );
+  }
+
   function plotCard(title, fixedId) {
     plotSeq += 1;
     var id = fixedId || ("pringPlot" + plotSeq);
-    return {
-      id: id,
-      html:
-        '<section class="pring-plot-card"><div class="pring-plot-bar"><h4>' + escapeHtml(title) +
-        '</h4><button type="button" class="pring-erase" data-plot="' + id + '">СТЕРЕТЬ</button></div>' +
-        '<div class="pring-plot" id="' + id + '"></div></section>',
-    };
+    return { id: id, html: plotShell(title, id) };
+  }
+
+  function stepMeta(id) {
+    for (var i = 0; i < STEPS.length; i++) if (STEPS[i].id === id) return STEPS[i];
+    return STEPS[0];
+  }
+
+  function reading(now, confirm, cancel) {
+    return (
+      '<div class="pring-reading">' +
+      "<p><b>Сейчас.</b> " + escapeHtml(now) + "</p>" +
+      "<p><b>Подтверждение.</b> " + escapeHtml(confirm) + "</p>" +
+      "<p><b>Отмена.</b> " + escapeHtml(cancel) + "</p>" +
+      "</div>"
+    );
+  }
+
+  function sideOf(values, avg) {
+    var last = lastFinite(values);
+    if (!last || !avg || avg[last.i] == null) return "нет данных";
+    return last.v >= avg[last.i] ? "выше своей средней" : "ниже своей средней";
+  }
+
+  function kstSide(pack) {
+    var k = lastFinite(pack && pack.kst);
+    var s = lastFinite(pack && pack.signal);
+    if (!k || !s) return "KST ещё не готов";
+    if (k.v > 0 && k.v > s.v) return "KST выше нуля и выше Signal";
+    if (k.v < 0 && k.v < s.v) return "KST ниже нуля и ниже Signal";
+    return "KST и Signal расходятся";
   }
 
   function drawPlot(id, panels) {
@@ -380,13 +420,15 @@
     var shapes = [];
     var annotations = [];
     var layout = {
-      margin: { l: 48, r: 16, t: 18, b: 28 },
+      margin: { l: 58, r: 18, t: 28, b: 36 },
       paper_bgcolor: "#fff",
       plot_bgcolor: "#fff",
       showlegend: true,
-      legend: { orientation: "h", y: 1.12, font: { size: 10 } },
+      legend: { orientation: "h", y: 1.08, font: { size: 12 } },
       hovermode: "x unified",
       dragmode: "zoom",
+      font: { size: 12, color: "#1a2744" },
+      newshape: { line: { color: "#1a2744", width: 1.6 } },
     };
     var rows = panels.length;
     panels.forEach(function (panel, idx) {
@@ -398,10 +440,12 @@
         traces.push(tr);
       });
       layout["yaxis" + axis] = {
-        domain: [1 - (idx + 1) / rows + 0.02, 1 - idx / rows - 0.01],
-        title: { text: panel.title || "", font: { size: 10 } },
+        domain: [1 - (idx + 1) / rows + 0.03, 1 - idx / rows - 0.02],
+        title: { text: panel.title || "", font: { size: 12 } },
+        tickfont: { size: 11 },
         zeroline: false,
         fixedrange: false,
+        automargin: true,
       };
       (panel.hlines || []).forEach(function (level) {
         shapes.push({
@@ -412,7 +456,7 @@
       });
       (panel.shapes || []).forEach(function (shape) {
         var copy = Object.assign({}, shape);
-        copy.yref = yref;
+        copy.yref = shape.yref === "paper" ? "paper" : yref;
         shapes.push(copy);
       });
       (panel.annotations || []).forEach(function (note) {
@@ -421,24 +465,44 @@
         annotations.push(copy);
       });
     });
-    layout.xaxis = { anchor: "y" + (rows > 1 ? String(rows) : ""), showgrid: false };
+    layout.xaxis = {
+      anchor: "y" + (rows > 1 ? String(rows) : ""),
+      showgrid: false,
+      tickfont: { size: 11 },
+      fixedrange: false,
+    };
     layout.shapes = shapes;
     layout.annotations = annotations;
-    layout.height = Math.max(260, rows * 150);
+    layout.height = Math.max(460, rows * 250);
     var config = {
       editable: true,
+      edits: {
+        annotationPosition: false,
+        annotationTail: false,
+        annotationText: false,
+        axisTitleText: false,
+        colorbarPosition: false,
+        colorbarTitleText: false,
+        legendPosition: false,
+        legendText: false,
+        shapePosition: true,
+        titleText: false,
+      },
       responsive: true,
       displaylogo: false,
-      scrollZoom: false,
-      modeBarButtonsToAdd: ["drawline", "drawopenpath", "drawrect", "drawcircle", "eraseshape"],
+      scrollZoom: true,
+      modeBarButtonsToAdd: ["drawline", "eraseshape"],
     };
     window.Plotly.newPlot(el, traces, layout, config).then(function (gd) {
       // Автоматические уровни и подписи сохраняем отдельно от рисунков пользователя.
       gd._pringAutoShapes = JSON.parse(JSON.stringify(gd.layout.shapes || []));
       gd._pringAutoAnnotations = JSON.parse(JSON.stringify(gd.layout.annotations || []));
+      gd._pringMode = "zoom";
+      gd._pringRows = rows;
       restoreDrawings(gd, id);
       if (gd.on) {
         gd.on("plotly_relayout", function () { saveDrawings(gd, id); });
+        gd.on("plotly_click", function (ev) { placeVertical(gd, id, ev); });
       }
     });
   }
@@ -449,7 +513,7 @@
   }
 
   function saveDrawings(gd, plotId) {
-    if ((state.step !== "2b" && state.step !== "3b") || !gd) return;
+    if (!gd) return;
     try {
       var autoN = (gd._pringAutoShapes || []).length;
       var shapes = (gd.layout.shapes || []).slice(autoN);
@@ -458,7 +522,7 @@
   }
 
   function restoreDrawings(gd, plotId) {
-    if ((state.step !== "2b" && state.step !== "3b") || !gd || !window.Plotly) return;
+    if (!gd || !window.Plotly) return;
     try {
       var raw = sessionStorage.getItem(drawStoreKey(plotId));
       if (!raw) return;
@@ -468,8 +532,81 @@
     } catch (err) {}
   }
 
+  function placeVertical(gd, plotId, ev) {
+    if (!gd || gd._pringMode !== "vline" || !ev || !ev.points || !ev.points.length || !window.Plotly) return;
+    var x = ev.points[0].x;
+    if (x == null) return;
+    var shapes = (gd.layout.shapes || []).concat([{
+      type: "line",
+      xref: "x",
+      yref: "paper",
+      x0: x,
+      x1: x,
+      y0: 0,
+      y1: 1,
+      line: { color: "#8c2f2f", width: 1.3, dash: "dot" },
+    }]);
+    window.Plotly.relayout(gd, { shapes: shapes }).then(function () { saveDrawings(gd, plotId); });
+  }
+
+  function setPlotMode(gd, mode) {
+    if (!gd || !window.Plotly) return;
+    gd._pringMode = mode;
+    var drag = mode === "drawline" ? "drawline" : (mode === "vline" ? false : "zoom");
+    window.Plotly.relayout(gd, { dragmode: drag });
+  }
+
+  function resetPlot(gd) {
+    if (!gd || !window.Plotly) return;
+    var next = { "xaxis.autorange": true };
+    var rows = gd._pringRows || 1;
+    for (var i = 0; i < rows; i++) next["yaxis" + (i ? String(i + 1) : "") + ".autorange"] = true;
+    window.Plotly.relayout(gd, next);
+  }
+
+  function growPlot(btn) {
+    var card = btn.closest(".pring-plot-card");
+    var gd = document.getElementById(btn.getAttribute("data-plot"));
+    if (!card || !gd || !window.Plotly) return;
+    var grown = card.classList.toggle("is-grown");
+    btn.textContent = grown ? "Свернуть" : "Увеличить";
+    var rows = gd._pringRows || 1;
+    var height = grown ? Math.max(520, window.innerHeight - 120) : Math.max(460, rows * 250);
+    window.Plotly.relayout(gd, { height: height }).then(function () { window.Plotly.Plots.resize(gd); });
+  }
+
+  function bindTools(root) {
+    if (!root) return;
+    root.querySelectorAll(".pring-tool").forEach(function (btn) {
+      if (btn.getAttribute("data-bound") === "1") return;
+      btn.setAttribute("data-bound", "1");
+      btn.addEventListener("click", function () {
+        var plotId = btn.getAttribute("data-plot");
+        var tool = btn.getAttribute("data-tool");
+        var gd = document.getElementById(plotId);
+        if (tool === "grow") {
+          growPlot(btn);
+          return;
+        }
+        if (tool === "reset") {
+          resetPlot(gd);
+          return;
+        }
+        var card = btn.closest(".pring-plot-card");
+        if (card) {
+          card.querySelectorAll(".pring-tool[data-tool='zoom'], .pring-tool[data-tool='drawline'], .pring-tool[data-tool='vline']").forEach(function (other) {
+            other.setAttribute("aria-pressed", other === btn ? "true" : "false");
+          });
+        }
+        setPlotMode(gd, tool);
+      });
+    });
+  }
+
   function bindErase(root) {
     root.querySelectorAll(".pring-erase").forEach(function (btn) {
+      if (btn.getAttribute("data-bound") === "1") return;
+      btn.setAttribute("data-bound", "1");
       btn.addEventListener("click", function () {
         var plotId = btn.getAttribute("data-plot");
         var gd = document.getElementById(plotId);
@@ -484,8 +621,8 @@
   }
 
   function controlsHtml(fields) {
-    return '<div class="is-pring-controls">' + fields +
-      '<button type="button" id="pringStepRefresh">Обновить шаг</button></div>';
+    return '<details class="pring-params"><summary>Параметры шага</summary><div class="is-pring-controls">' + fields +
+      '<button type="button" id="pringStepRefresh">Обновить шаг</button></div></details>';
   }
 
   function readControls(root) {
@@ -533,9 +670,22 @@
     );
   }
 
+  function shortNote(note) {
+    var text = String(note || "");
+    if (/ISS|urlopen|timed out/i.test(text)) {
+      var name = text.split(":")[0];
+      if (!name || name.length >= 40 || /https?|не удалось/i.test(name)) name = "Ряд";
+      return name + ": свежая загрузка ISS не удалась, показан сохранённый ряд.";
+    }
+    if (text.length > 180) text = text.slice(0, 170) + "…";
+    return text;
+  }
+
   function warn(notes) {
     if (!notes || !notes.length) return "";
-    return '<p class="is-pring-warn">' + escapeHtml(notes.join(" ")) + "</p>";
+    return '<ul class="pring-notes">' + notes.map(function (note) {
+      return "<li>" + escapeHtml(shortNote(note)) + "</li>";
+    }).join("") + "</ul>";
   }
 
   function pricePanels(dates, close, title) {
@@ -854,8 +1004,33 @@
     return "пробоя нет";
   }
 
+  function bottomFisherStep(pack, dates) {
+    // Та же шкала, что на шаге 8: много зимних бумаг даёт отрицательное значение.
+    var basket = ((pack.inputs || {}).basket) || {};
+    var names = pack.bf_basket || pack.basket || Object.keys(basket);
+    var spring = dates.map(function () { return 0; });
+    var winter = dates.map(function () { return 0; });
+    var total = dates.map(function () { return 0; });
+    names.forEach(function (ticker) {
+      var series = ffill(basket[ticker] || []);
+      if (filled(series) < 60) return;
+      var packK = kstOf(series);
+      for (var i = 1; i < dates.length; i++) {
+        if (packK.kst[i] == null || packK.signal[i] == null || packK.kst[i - 1] == null) continue;
+        total[i] += 1;
+        if (packK.kst[i] > packK.signal[i] && packK.kst[i] > packK.kst[i - 1]) spring[i] += 1;
+        if (packK.kst[i] < packK.signal[i] && packK.kst[i] < packK.kst[i - 1]) winter[i] += 1;
+      }
+    });
+    var fisher = total.map(function (n, i) {
+      return n ? -((winter[i] - spring[i]) / n) * 100 : null;
+    });
+    return { fisher: fisher, sma: sma(fisher, 10) };
+  }
+
   function renderStep(pack, root) {
     var dates = datesOf(pack);
+    var meta = stepMeta(state.step);
     var notes = (pack.step_notes || []).filter(function (note) {
       var text = String(note || "");
       if (state.step === "3") return /USD\/RUB|CNY\/RUB|EUR\/RUB/i.test(text);
@@ -863,7 +1038,7 @@
       if (state.step === "5") return /Brent|CRB|Агро|металл/i.test(text);
       return false;
     });
-    var html = "";
+    var html = '<p class="pring-question">' + escapeHtml(meta.question || "") + "</p>";
     var jobs = [];
 
     if (state.step === "1") {
@@ -886,9 +1061,29 @@
       if (lei.error) notes.push(lei.error);
       if (filled(leiValues) < 40) notes.push("Ряд LEI короткий: проверьте Макро-Радар.");
       html += warn(notes);
-      var leiChart = plotCard("LEI + SMA + KST + ROC");
+      var leiChart = plotCard("LEI и его моментум");
+      var leiAvg = sma(leiValues, state.sma);
+      var leiKst = kstOf(leiValues);
       html += leiChart.html;
-      jobs.push(function () { drawPlot(leiChart.id, pricePanels(dates, leiValues, "LEI")); });
+      html += reading(
+        "LEI " + fmt(lastLei && (lastLei.value != null ? lastLei.value : lastLei.v), 2) +
+          ", за месяц " + fmt(lei.change1m, 2) + "%, за 6 месяцев " + fmt(lei.change6m, 2) +
+          "%. Ряд " + sideOf(leiValues, leiAvg) + ". " + kstSide(leiKst) + ".",
+        "Рост LEI за 6 месяцев и KST выше нуля и выше Signal.",
+        "LEI ниже своей средней и KST ниже Signal."
+      );
+      jobs.push(function () {
+        drawPlot(leiChart.id, [
+          { title: "LEI", traces: [
+            trace("LEI", dates, leiValues, "#1a2744", 1.4),
+            trace("SMA " + state.sma, dates, leiAvg, "#b89856", 1.1, "dot"),
+          ] },
+          { title: "KST", traces: [
+            trace("KST", dates, leiKst.kst, "#1a2744", 1.25),
+            trace("Signal", dates, leiKst.signal, "#d97706", 1, "dot"),
+          ], hlines: [0] },
+        ]);
+      });
     }
 
     if (state.step === "2") {
@@ -904,19 +1099,29 @@
         if (filled(pair[1]) < 30) notes.push(pair[0] + ": ряда нет.");
       });
       html += warn(notes);
-      [["RUONIA", ruonia], ["Ключевая ставка ЦБ", keyRate], ["Доходность ОФЗ", ofz]].forEach(function (pair) {
-        var chart = plotCard(pair[0] + " · KST · ROC · Bond Yield Momentum");
-        html += chart.html;
-        jobs.push(function () {
-          var panels = pricePanels(dates, pair[1], pair[0]);
-          var mom = roc(pair[1], state.roc);
-          panels.push({
-            title: "Bond Yield Momentum",
-            traces: [trace("ROC доходности", dates, mom, "#1a3f66", 1.15)],
-            hlines: [0],
-          });
-          drawPlot(chart.id, panels);
-        });
+      var rateChart = plotCard("Ставки и Bond Yield Momentum");
+      var ofzMom = roc(ofz, state.roc);
+      var lastOfz = lastFinite(ofz);
+      var lastMom = lastFinite(ofzMom);
+      html += rateChart.html;
+      html += reading(
+        "Доходность ОФЗ " + fmt(lastOfz && lastOfz.v, 2) +
+          ", изменение за " + state.roc + " сессий " + fmt(lastMom && lastMom.v, 2) + "%.",
+        "Доходность ниже своей средней и моментум доходности ниже нуля.",
+        "Доходность выше своей средней и моментум доходности выше нуля."
+      );
+      jobs.push(function () {
+        drawPlot(rateChart.id, [
+          { title: "Ставки, %", traces: [
+            trace("RUONIA", dates, ruonia, "#1a2744", 1.25),
+            trace("Ключевая ставка", dates, keyRate, "#8c2f2f", 1.15),
+            trace("Доходность ОФЗ", dates, ofz, "#1565c0", 1.35),
+            trace("SMA ОФЗ " + state.sma, dates, sma(ofz, state.sma), "#b89856", 1.05, "dot"),
+          ] },
+          { title: "Bond Yield Momentum", traces: [
+            trace("ROC доходности", dates, ofzMom, "#1a3f66", 1.2),
+          ], hlines: [0] },
+        ]);
       });
     }
 
@@ -954,7 +1159,12 @@
       html += warn(notes);
       var bnhChart = plotCard("Bond Net New High (РФ)", "pringBnhPlot");
       html += bnhChart.html;
-      html += '<div class="pring-bnh-summary">' +
+      html += reading(
+        "Bond Net New High " + fmt(lastBnh && lastBnh.v, 1) + ", зона: " + zoneName + ". Сигнал: " + signal + ".",
+        "Индикатор выходит вверх из нижней зоны, а цена облигаций держится выше своей средней.",
+        "Индикатор уходит вниз из верхней зоны, а цена облигаций остаётся ниже своей средней."
+      );
+      html += '<div class="pring-bnh-summary">'
         "<p>Bond Net New High: " + fmt(lastBnh && lastBnh.v, 1) +
         ", SMA(" + state.bnhSma + "): " + fmt(lastSma && lastSma.v, 1) +
         ", зона: " + zoneName + ".</p>" +
@@ -1019,11 +1229,24 @@
       );
       html += '<div class="pring-step-summary">' + card("Тренд рубля", trend) + card("Валютный режим", risk) + "</div>";
       html += warn(notes);
-      var usdChart = plotCard("USD/RUB");
-      var cnyChart = plotCard(filled(extra(pack, "cnyrub")) >= 40 ? "CNY/RUB" : "Запасная валютная пара");
-      html += usdChart.html + cnyChart.html;
-      jobs.push(function () { drawPlot(usdChart.id, pricePanels(dates, usd, "USD/RUB")); });
-      jobs.push(function () { drawPlot(cnyChart.id, pricePanels(dates, cny, "CNY/RUB")); });
+      var fxChart = plotCard("CNY/RUB и USD/RUB, база 100");
+      html += fxChart.html;
+      html += reading(
+        "За 21 сессию USD/RUB изменился на " + fmt(usdLast, 2) + "%. " + trend + ".",
+        "Обе пары выше своих средних: рубль слабеет сразу к юаню и к доллару.",
+        "Пары расходятся или обе уходят ниже своих средних."
+      );
+      jobs.push(function () {
+        drawPlot(fxChart.id, [{
+          title: "База 100",
+          traces: [
+            trace("CNY/RUB", dates, indexed(cny), "#0b57d0", 1.6),
+            trace("SMA CNY", dates, indexed(sma(cny, state.sma)), "#d97706", 1.05, "dot"),
+            trace("USD/RUB", dates, indexed(usd), "#1a2744", 1.2, "dot"),
+            trace("SMA USD", dates, indexed(sma(usd, state.sma)), "#b89856", 1, "dot"),
+          ],
+        }]);
+      });
     }
 
     if (state.step === "3b") {
@@ -1061,7 +1284,13 @@
       html += warn(notes);
       var rdChart = plotCard("Ruble Diffusion (РФ)", "pringRdPlot");
       html += rdChart.html;
-      html += '<div class="pring-rd-summary">' +
+      html += reading(
+        "Ruble Diffusion " + fmt(lastDiff && lastDiff.v, 1) + ", SMA " + fmt(lastSmooth && lastSmooth.v, 1) +
+          ", зона: " + rdZone(lastDiff && lastDiff.v) + ". Сигнал: " + signal + ".",
+        "CNY/RUB и USD/RUB смотрят в одну сторону, а diffusion выходит из крайней зоны.",
+        "Пары расходятся, и diffusion остаётся внутри зоны 20–80."
+      );
+      html += '<div class="pring-rd-summary">'
         "<p>Ruble Diffusion: " + fmt(lastDiff && lastDiff.v, 1) +
         ", SMA(" + state.rdSmooth + "): " + fmt(lastSmooth && lastSmooth.v, 1) +
         ", зона: " + rdZone(lastDiff && lastDiff.v) + ".</p>" +
@@ -1144,17 +1373,31 @@
         card("Серебро", breakoutLabel(filled(xag) >= 40 ? xag : slv, silverKst.kst)) +
         "</div>";
       html += warn(notes);
-      var g1 = plotCard("Мировое золото");
-      var g2 = plotCard("Золото РФ");
-      var g3 = plotCard("Серебро");
-      var g4 = plotCard("Золото / серебро");
-      html += g1.html + g2.html + g3.html + g4.html;
-      jobs.push(function () { drawPlot(g1.id, pricePanels(dates, xau, "XAU")); });
-      jobs.push(function () { drawPlot(g2.id, pricePanels(dates, gld, "Золото РФ")); });
-      jobs.push(function () { drawPlot(g3.id, pricePanels(dates, filled(xag) >= 40 ? xag : slv, "Серебро")); });
+      var metalChart = plotCard("Золото, серебро и их отношение");
+      var silver = filled(xag) >= 40 ? xag : slv;
+      var gs = ratio(xau, silver);
+      html += metalChart.html;
+      html += reading(
+        "Золото: " + breakoutLabel(xau, goldKst.kst) + ". Серебро: " + breakoutLabel(silver, silverKst.kst) + ".",
+        "Золото выше своей средней, и отношение золото/серебро не ломает этот фон.",
+        "Золото ниже своей средней, а серебро не подтверждает пробой."
+      );
       jobs.push(function () {
-        var gs = ratio(xau, filled(xag) >= 40 ? xag : slv);
-        drawPlot(g4.id, pricePanels(dates, gs, "Gold/Silver"));
+        drawPlot(metalChart.id, [
+          { title: "Золото, база 100", traces: [
+            trace("Золото", dates, indexed(xau), "#1a2744", 1.4),
+            trace("SMA золота", dates, indexed(sma(xau, state.sma)), "#b89856", 1.05, "dot"),
+            trace("Золото РФ", dates, indexed(gld), "#8a6d1b", 1.05, "dot"),
+          ] },
+          { title: "Серебро, база 100", traces: [
+            trace("Серебро", dates, indexed(silver), "#5c5648", 1.3),
+            trace("SMA серебра", dates, indexed(sma(silver, state.sma)), "#b89856", 1.05, "dot"),
+          ] },
+          { title: "Золото / серебро", traces: [
+            trace("Gold/Silver", dates, gs, "#1565c0", 1.25),
+            trace("SMA отношения", dates, sma(gs, state.sma), "#b89856", 1.05, "dot"),
+          ] },
+        ]);
       });
     }
 
@@ -1172,54 +1415,37 @@
         '<label>Вес агро<input id="pringStepWAgro" type="number" min="0" max="1" step="0.05" value="' + state.wAgro + '"></label>'
       );
       html += warn(notes);
-      var c1 = plotCard("CRB Composite");
-      var c2 = plotCard("Commodity/Bond Ratio + 52-week ROC");
-      var c3 = plotCard("CRB / Inflation-Deflation Ratio / KST Ratio");
-      html += c1.html + c2.html + c3.html;
-      jobs.push(function () { drawPlot(c1.id, pricePanels(dates, crb.values, "CRB")); });
-      jobs.push(function () {
-        var marks = turns(ffill(infl), dates, cmdtyRoc);
-        var arrows = marks.map(function (m) {
-          return {
-            x: m.date, y: cmdtyRoc[m.i], xref: "x", yref: "y",
-            text: m.up ? "▲" : "▼", showarrow: false,
-            font: { size: 14, color: m.up ? "#1e7a46" : "#8c2f2f" },
-            yshift: m.up ? 12 : -12,
-          };
-        });
-        drawPlot(c2.id, [
-          { title: "Commodity/Bond", traces: [trace("CRB/RGBI", dates, infl, "#1a2744", 1.25)] },
-          { title: "ROC " + state.roc, traces: [trace("ROC", dates, cmdtyRoc, "#8c2f2f", 1.15)], hlines: [0], annotations: arrows },
-        ]);
-      });
+      var infChart = plotCard("CRB / Inflation-Deflation Ratio / KST Ratio");
+      var lastInfl = lastFinite(infl);
+      html += infChart.html;
+      html += reading(
+        "Отношение сырьё/облигации " + fmt(lastInfl && lastInfl.v, 4) + ". " + kstSide(inflKst) + ".",
+        "Отношение растёт, KST выше нуля и выше Signal.",
+        "Отношение падает, KST ниже нуля и ниже Signal."
+      );
       jobs.push(function () {
         var marks = studyMarks(ffill(infl), dates);
-        var cross = [];
-        var n = Math.min(marks.highs.length, marks.lows.length, 4);
-        for (var i = 0; i < n; i++) {
-          var hi = marks.highs[marks.highs.length - 1 - i];
-          cross.push({
-            x: dates[hi], y: inflKst.kst[hi], xref: "x", yref: "y",
-            ax: 0, ay: -24, text: "", showarrow: true, arrowhead: 2,
-            arrowcolor: "#1a2744",
-          });
-        }
-        drawPlot(c3.id, [
-          { title: "CRB", traces: [trace("CRB", dates, crb.values, "#1a2744", 1.25)] },
+        drawPlot(infChart.id, [
+          { title: "CRB", traces: [
+            trace("CRB", dates, crb.values, "#1a2744", 1.3),
+            trace("SMA " + state.sma, dates, sma(crb.values, state.sma), "#b89856", 1.05, "dot"),
+          ] },
           {
-            title: "Inflation/Deflation Ratio",
-            traces: [trace("CRB/RGBI", dates, infl, "#1565c0", 1.25)],
+            title: "Commodity/Bond Ratio",
+            traces: [
+              trace("CRB/RGBI", dates, infl, "#1565c0", 1.3),
+              trace("SMA отношения", dates, sma(ffill(infl), state.sma), "#b89856", 1.05, "dot"),
+            ],
             shapes: marks.shapes,
             annotations: marks.annotations,
           },
           {
             title: "KST Ratio",
             traces: [
-              trace("KST", dates, inflKst.kst, "#1a2744", 1.2),
+              trace("KST", dates, inflKst.kst, "#1a2744", 1.25),
               trace("Signal", dates, inflKst.signal, "#b91c1c", 1, "dot"),
             ],
             hlines: [0],
-            annotations: cross,
           },
         ]);
       });
@@ -1234,33 +1460,30 @@
       html += controlsHtml(commonInputs());
       if (filled(bonds) < 40) notes.push("RGBI недоступен, отношение акций к облигациям не построено.");
       html += warn(notes);
-      var b1 = plotCard("Confidence Ratio IMOEX/RGBI");
-      var b2 = plotCard("Stocks vs Bonds");
-      var b3 = plotCard("Special K");
-      var b4 = plotCard("KST IMOEX");
-      html += b1.html + b2.html + b3.html + b4.html;
+      var bondChart = plotCard("Акции, облигации и Special K");
+      var lastConf = lastFinite(conf);
+      html += bondChart.html;
+      html += reading(
+        "IMOEX/RGBI " + fmt(lastConf && lastConf.v, 4) + ". " + kstSide(confKst) + ".",
+        "Отношение выше своей средней и Special K выше своей сигнальной.",
+        "Отношение ниже своей средней и Special K ниже сигнальной."
+      );
       jobs.push(function () {
-        drawPlot(b1.id, [
-          { title: "Confidence Ratio", traces: [trace("IMOEX/RGBI", dates, conf, "#1a2744", 1.25)] },
-          { title: "KST", traces: [trace("KST", dates, confKst.kst, "#1a2744", 1.2), trace("Signal", dates, confKst.signal, "#d97706", 1, "dot")], hlines: [0] },
+        drawPlot(bondChart.id, [
+          { title: "База 100", traces: [
+            trace("IMOEX", dates, indexed(imoex), "#1a2744", 1.4),
+            trace("RGBI", dates, indexed(bonds), "#b89856", 1.2, "dot"),
+          ] },
+          { title: "Confidence Ratio", traces: [
+            trace("IMOEX/RGBI", dates, conf, "#1565c0", 1.3),
+            trace("SMA " + state.sma, dates, sma(ffill(conf), state.sma), "#b89856", 1.05, "dot"),
+          ] },
+          { title: "Special K", traces: [
+            trace("Special K", dates, spk.spk, "#1a2744", 1.25),
+            trace("Signal", dates, spk.signal, "#d97706", 1, "dot"),
+          ], hlines: [0] },
         ]);
       });
-      jobs.push(function () {
-        drawPlot(b2.id, [{
-          title: "База 100",
-          traces: [
-            trace("IMOEX", dates, indexed(imoex), "#1a2744", 1.25),
-            trace("RGBI", dates, indexed(bonds), "#b89856", 1.15, "dot"),
-          ],
-        }]);
-      });
-      jobs.push(function () {
-        drawPlot(b3.id, [
-          { title: "IMOEX", traces: [trace("IMOEX", dates, imoex, "#1a2744", 1.25)] },
-          { title: "Special K", traces: [trace("Special K", dates, spk.spk, "#1a2744", 1.2), trace("Signal", dates, spk.signal, "#d97706", 1, "dot")], hlines: [0] },
-        ]);
-      });
-      jobs.push(function () { drawPlot(b4.id, pricePanels(dates, imoex, "IMOEX").slice(1)); });
     }
 
     if (state.step === "7") {
@@ -1294,19 +1517,42 @@
         });
         return n ? acc / n : null;
       });
-      var d1 = plotCard("Diffusion");
-      var d2 = plotCard("Bottom Fisher");
-      html += d1.html + d2.html;
+      var imoex7 = ffill(((pack.inputs || {}).imoex) || []);
+      var diffSma = sma(diff, 10);
+      var fisherPack = bottomFisherStep(pack, dates);
+      var lastDiff7 = lastFinite(diffSma);
+      var lastBf = lastFinite(fisherPack.fisher);
+      var d1 = plotCard("IMOEX, Diffusion и Bottom Fisher");
+      html += d1.html;
+      html += reading(
+        "Diffusion SMA " + fmt(lastDiff7 && lastDiff7.v, 1) + "%. Bottom Fisher " + fmt(lastBf && lastBf.v, 1) + ".",
+        "IMOEX выше своей средней, diffusion выше 50, Bottom Fisher разворачивается вверх из низкой зоны.",
+        "IMOEX ниже своей средней, а diffusion остаётся ниже 50."
+      );
       jobs.push(function () {
-        drawPlot(d1.id, [{ title: "Diffusion, %", traces: [trace("Diffusion", dates, diff, "#1565c0", 1.25)], hlines: [50] }]);
-      });
-      jobs.push(function () {
-        drawPlot(d2.id, [{ title: "Bottom Fisher", traces: [trace("KST корзины", dates, bf, "#1a2744", 1.25)], hlines: [0] }]);
+        drawPlot(d1.id, [
+          { title: "IMOEX", traces: [
+            trace("IMOEX", dates, imoex7, "#1a2744", 1.4),
+            trace("SMA " + state.sma, dates, sma(imoex7, state.sma), "#b89856", 1.05, "dot"),
+          ] },
+          { title: "Diffusion, %", traces: [
+            trace("Diffusion", dates, diff, "#1565c0", 1.05),
+            trace("SMA 10", dates, diffSma, "#1a2744", 1.25),
+          ], hlines: [50], shapes: [
+            { type: "rect", xref: "paper", x0: 0, x1: 1, y0: 80, y1: 100, fillcolor: "rgba(140,47,47,0.10)", line: { width: 0 } },
+            { type: "rect", xref: "paper", x0: 0, x1: 1, y0: 0, y1: 20, fillcolor: "rgba(30,122,70,0.10)", line: { width: 0 } },
+          ] },
+          { title: "Bottom Fisher", traces: [
+            trace("Bottom Fisher", dates, fisherPack.fisher, "#1a2744", 1.25),
+            trace("SMA 10", dates, fisherPack.sma, "#d97706", 1, "dot"),
+          ], hlines: [-20, 0] },
+        ]);
       });
     }
 
     root.innerHTML = html;
     bindErase(root);
+    bindTools(root);
     var refresh = root.querySelector("#pringStepRefresh");
     if (refresh) {
       refresh.addEventListener("click", function () {
@@ -1325,11 +1571,23 @@
     jobs.forEach(function (job) { job(); });
   }
 
+  function stepIndex(id) {
+    for (var i = 0; i < STEPS.length; i++) if (STEPS[i].id === id) return i;
+    return 0;
+  }
+
   function showStep(host, pack, renderLegacy, step) {
     state.step = step;
+    try { sessionStorage.setItem("pring-step", step); } catch (err) {}
     host.querySelectorAll(".pring-step-btn").forEach(function (btn) {
       btn.setAttribute("aria-current", btn.getAttribute("data-step") === step ? "true" : "false");
     });
+    var now = host.querySelector("#pringStepNow");
+    if (now) now.textContent = (stepIndex(step) + 1) + " / " + STEPS.length;
+    var prev = host.querySelector("#pringStepPrev");
+    var next = host.querySelector("#pringStepNext");
+    if (prev) prev.disabled = stepIndex(step) === 0;
+    if (next) next.disabled = stepIndex(step) === STEPS.length - 1;
     var leiBtn = host.querySelector("#pringLeiKey");
     if (leiBtn) leiBtn.setAttribute("aria-pressed", step === "1" ? "true" : "false");
     var view = host.querySelector("#pringStepView");
@@ -1357,12 +1615,23 @@
     var nav = STEPS.map(function (step) {
       return '<button type="button" class="pring-step-btn" data-step="' + step.id + '">' + escapeHtml(step.title) + "</button>";
     }).join("");
+    try {
+      var saved = sessionStorage.getItem("pring-step");
+      if (saved && stepIndex(saved) >= 0 && STEPS[stepIndex(saved)].id === saved) state.step = saved;
+    } catch (err) {}
     host.innerHTML =
       '<div class="pring-steps">' +
+      '<div class="pring-steps-head">' +
       '<p class="pring-steps-title">Разбор рынка сверху вниз</p>' +
+      '<div class="pring-step-walk">' +
+      '<button type="button" id="pringStepPrev">Назад</button>' +
+      '<span id="pringStepNow">1 / 10</span>' +
+      '<button type="button" id="pringStepNext">Далее</button>' +
+      "</div></div>" +
+      '<div class="pring-step-rail">' +
       '<button type="button" class="pring-lei-btn" id="pringLeiKey">LEI</button>' +
       nav +
-      "</div>" +
+      "</div></div>" +
       '<div class="pring-step-view" id="pringStepView"></div>' +
       '<div class="pring-legacy" id="pringLegacyHost" hidden></div>';
     host.querySelectorAll(".pring-step-btn").forEach(function (btn) {
@@ -1370,6 +1639,20 @@
         showStep(host, pack, renderLegacy, btn.getAttribute("data-step"));
       });
     });
+    var prevBtn = host.querySelector("#pringStepPrev");
+    var nextBtn = host.querySelector("#pringStepNext");
+    if (prevBtn) {
+      prevBtn.addEventListener("click", function () {
+        var i = stepIndex(state.step);
+        if (i > 0) showStep(host, pack, renderLegacy, STEPS[i - 1].id);
+      });
+    }
+    if (nextBtn) {
+      nextBtn.addEventListener("click", function () {
+        var i = stepIndex(state.step);
+        if (i < STEPS.length - 1) showStep(host, pack, renderLegacy, STEPS[i + 1].id);
+      });
+    }
     var leiBtn = host.querySelector("#pringLeiKey");
     if (leiBtn) {
       leiBtn.addEventListener("click", function () {
@@ -1381,5 +1664,11 @@
     showStep(host, pack, renderLegacy, state.step || "1");
   }
 
-  window.PringSteps = { attach: attach };
+  window.PringSteps = {
+    attach: attach,
+    plotShell: plotShell,
+    drawPlot: drawPlot,
+    bindTools: bindTools,
+    bindErase: bindErase,
+  };
 })();

@@ -431,8 +431,17 @@
     return d;
   }
 
+  var legacyPlots = [];
+  var legacySeq = 0;
+
   function chart(title, dates, series, opts) {
     opts = opts || {};
+    if (window.PringSteps && typeof window.PringSteps.plotShell === "function") {
+      legacySeq += 1;
+      const id = "pringLegacy" + legacySeq;
+      legacyPlots.push({ id: id, title: title, dates: dates, series: series, opts: opts });
+      return window.PringSteps.plotShell(title, id);
+    }
     const w = 920;
     const h = 220;
     const pad = { l: 46, r: 12, t: 22, b: 22 };
@@ -1019,9 +1028,9 @@
       '<label>Зона KST<input id="pringInfZone" type="number" min="1" value="' + extra.infZone + '"></label>' +
       '<button type="button" class="pringExtraRefresh">Обновить</button></div>' +
       (inf.notes.length ? '<p class="is-pring-warn">' + escapeHtml(inf.notes.join(" ")) + "</p>" : "") +
-      '<div class="pring-plot-bar"><span class="hint">Три панели: кто обгоняет, само отношение и его моментум.</span>' +
-      '<button type="button" class="pring-erase" id="pringInfErase">СТЕРЕТЬ</button></div>' +
-      '<div class="pring-plot" id="pringInfPlot"></div>' +
+      (window.PringSteps && window.PringSteps.plotShell
+        ? window.PringSteps.plotShell("Inflation/Deflation Ratio", "pringInfPlot")
+        : '<div class="pring-plot-bar"><span class="hint">Три панели: кто обгоняет, само отношение и его моментум.</span><button type="button" class="pring-erase" id="pringInfErase">СТЕРЕТЬ</button></div><div class="pring-plot" id="pringInfPlot"></div>') +
       '<div class="pring-inf-summary" id="pringInfSummary"></div>' +
       '<details class="is-pring-fold" id="pringInfHow"><summary>Как читать</summary>' +
       "<p>Панель A: кто растёт быстрее — сырьё или ОФЗ.</p>" +
@@ -1048,6 +1057,7 @@
     const slice = function (arr) { return arr.slice(tail); };
     const warn = (pack.warnings || []).concat(model.warnings || []).concat(defenseNotes);
     return (
+      '<p class="pring-question">Что говорит сводный сигнал после шагов 1–7?</p>' +
       '<div class="is-pring-signal ' + cls + '"><div><div>Сводный сигнал · ' + escapeHtml(now ? now.as_of : "—") +
       '</div><strong>' + escapeHtml(now ? now.signal : "—") + "</strong></div><div>Score " + fmt(now && now.score, 2) +
       " · IMOEX " + fmt(now && now.price, 2) + " · KST " + fmt(now && now.kst, 1) +
@@ -1055,6 +1065,7 @@
       " · защита " + escapeHtml(now && now.defense === "cash" ? "кэш" : "ОФЗ") +
       " · Diffusion " + fmt(now && now.diffusion, 1) + "% · MF " + escapeHtml(now ? now.mf_regime : "—") + "</div></div>" +
       descriptionBlock(pack, weights, metricsPack, state, metricsDate) +
+      '<details class="pring-params"><summary>Параметры стратегии</summary>' +
       '<div class="is-pring-controls">' +
       '<label>Прокси-ставка<select id="pringRate"><option value="ruonia">RUONIA</option><option value="ofz1y">ОФЗ 1Y</option><option value="key">Ключевая ставка</option></select></label>' +
       '<label>Порог Score<input id="pringThreshold" type="number" step="0.05" min="0.1" max="0.9" value="' + state.threshold + '"></label>' +
@@ -1071,8 +1082,17 @@
       '<label>SMA Diffusion<input id="pringDiffSma" type="number" min="2" value="' + state.diffSma + '"></label>' +
       '<label>Сглаживание<input id="pringDiffSmooth" type="number" min="1" value="' + state.diffSmooth + '"></label>' +
       '<button type="button" id="pringRefresh">Обновить</button>' +
-      "</div>" +
-      (warn.length ? '<p class="is-pring-warn">' + escapeHtml(warn.slice(0, 6).join(" ")) + "</p>" : "") +
+      "</div></details>" +
+      (warn.length ? '<ul class="pring-notes">' + warn.slice(0, 6).map(function (note) {
+        var text = String(note);
+        if (/ISS|urlopen|timed out/i.test(text)) {
+          var name = text.split(":")[0];
+          if (!name || name.length >= 40 || /https?|не удалось/i.test(name)) name = "Ряд";
+          text = name + ": свежая загрузка ISS не удалась, показан сохранённый ряд.";
+        }
+        return "<li>" + escapeHtml(text) + "</li>";
+      }).join("") + "</ul>" : "") +
+      '<div class="pring-reading"><p><b>Как читать итог.</b> Сначала цена IMOEX, затем KST, Money Flow и Diffusion. Веса остаются 0.55 / 0.20 / 0.25. Масштаб, линия тренда и вертикаль ставятся кнопками над графиком.</p></div>' +
       '<div class="is-pring-charts">' +
       chart("IMOEX", dates, [
         { name: "IMOEX", values: slice(model.close), color: "#1a2744", width: 1.8 },
@@ -1296,27 +1316,49 @@
         { type: "line", xref: "paper", yref: "y3", x0: 0, x1: 1, y0: -zone, y1: -zone, line: { color: "#b91c1c", width: 1, dash: "dot" } },
       ],
     };
+    layout.height = 760;
+    layout.dragmode = "zoom";
     const config = {
       editable: true,
+      edits: { axisTitleText: false, titleText: false, annotationText: false, shapePosition: true },
       responsive: true,
       displaylogo: false,
-      modeBarButtonsToAdd: ["drawline", "drawopenpath", "drawrect", "drawcircle", "eraseshape"],
+      scrollZoom: true,
+      modeBarButtonsToAdd: ["drawline", "eraseshape"],
     };
     window.Plotly.newPlot(el, traces, layout, config).then(function (gd) {
       gd._pringAutoShapes = JSON.parse(JSON.stringify(gd.layout.shapes || []));
       gd._pringAutoAnnotations = JSON.parse(JSON.stringify(gd.layout.annotations || []));
+      gd._pringMode = "zoom";
+      gd._pringRows = 3;
+      if (window.PringSteps && window.PringSteps.bindTools) {
+        window.PringSteps.bindTools(host);
+        window.PringSteps.bindErase(host);
+      }
     });
-    const erase = host.querySelector("#pringInfErase");
-    if (erase) {
-      erase.onclick = function () {
-        const gd = host.querySelector("#pringInfPlot");
-        if (!gd || !window.Plotly) return;
-        window.Plotly.relayout(gd, {
-          shapes: gd._pringAutoShapes || [],
-          annotations: gd._pringAutoAnnotations || [],
-        });
-      };
-    }
+  }
+
+  function mountLegacyPlots(host) {
+    const jobs = legacyPlots.slice();
+    legacyPlots = [];
+    legacySeq = 0;
+    if (!window.PringSteps || typeof window.PringSteps.drawPlot !== "function") return;
+    jobs.forEach(function (job) {
+      const traces = job.series.map(function (s) {
+        return {
+          type: "scatter",
+          mode: "lines",
+          name: s.name,
+          x: job.dates,
+          y: s.values,
+          line: { color: s.color, width: s.dash ? 1.1 : (s.width || 1.6), dash: s.dash ? "dot" : "solid" },
+        };
+      });
+      const hlines = (job.opts.hlines || []).map(function (line) { return line.value; });
+      window.PringSteps.drawPlot(job.id, [{ title: job.title, traces: traces, hlines: hlines }]);
+    });
+    window.PringSteps.bindTools(host);
+    window.PringSteps.bindErase(host);
   }
 
   function draw(host, pack, state, metricsPack, metricsDate) {
@@ -1339,8 +1381,11 @@
       inf: inflationModel(pack.inputs, model, extra),
     };
     const shown = metricsPack || pack.backtest;
+    legacyPlots = [];
+    legacySeq = 0;
     host.innerHTML = render(pack, model, weights, shown, state, extra, extras, metricsDate || pack.metrics_as_of);
     restoreOpen(host, opened);
+    mountLegacyPlots(host);
     mountInflationPlot(host, model.dates, extras.inf, extra);
     const rate = host.querySelector("#pringRate");
     if (rate) rate.value = state.rate;
