@@ -1,7 +1,7 @@
 {
   "ok": true,
   "as_of": "2026-12-22",
-  "built_at": "2026-12-24T06:25:04Z",
+  "built_at": "2026-12-24T06:37:20Z",
   "moex": {
     "ok": true,
     "news_id": 106675,
@@ -124,7 +124,8 @@
     "retail_equity_primary_secondary_bln": 22.0,
     "source": "https://www.cbr.ru/analytics/finstab/orfr/",
     "page_url": "https://www.cbr.ru/analytics/fin_stab/orfr/ORFR_2026-11/",
-    "pdf_url": "https://www.cbr.ru/Collection/Collection/File/64600/ORFR_2026-11.pdf"
+    "pdf_url": "https://www.cbr.ru/Collection/Collection/File/64600/ORFR_2026-11.pdf",
+    "stale": true
   },
   "funds": {
     "ok": true,
@@ -198,8 +199,8 @@
       }
     ],
     "equity_nav": 43155932474.92,
-    "cash_nav": 1944583162809.69,
-    "equity_share": 2.1711064886380784,
+    "cash_nav": 1944583162809.6902,
+    "equity_share": 2.171106488638078,
     "equity_flow": 51937667.60453987,
     "cash_flow": 17279764627.117065,
     "errors": [],
@@ -219,7 +220,10 @@
     "yur_persons": 60.0,
     "source": "moex_openpositions"
   },
-  "errors": [],
+  "errors": [
+    "cbr: pypdf is required to read the CBR review",
+    "cbr: using cached review"
+  ],
   "note": "Месячные потоки розницы и СЧА фондов. Физики и институционалы считаются отдельно.",
   "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией (не ИИР)."
 }
