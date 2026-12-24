@@ -89,6 +89,35 @@
   margin: 0 0 6px;
 }
 
+.yd-range {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 0 0 8px;
+}
+
+.yd-range button {
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 8px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: #fffef8;
+  cursor: pointer;
+  color: inherit;
+}
+
+.yd-range button.active {
+  background: #1c1915;
+  color: #f7f1d5;
+  border-color: #1c1915;
+}
+
+.yd-range span {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
 .yd-chart-wrap {
   margin: 4px 0 8px;
 }

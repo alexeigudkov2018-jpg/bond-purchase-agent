@@ -45,7 +45,7 @@
       "<div>" +
       "<p>Эдвард Ярдени (Yardeni Research) смотрит на рынок через сырьевой цикл, оценку акций vs облигаций, " +
       "избыточную ликвидность и ширину участия. Ниже — адаптация под РФ (ЦБ + Мосбиржа). " +
-      "В каждой карточке — график за ~год (250 сессий) или 24 месяца.</p>" +
+      "В каждой карточке график переключается: 6м, 1г или вся доступная история. Сигнал по-прежнему считается по методу Ярдени.</p>" +
       "<h4>1. Индекс Бум-Спада (реальное сырьё / ИПЦ)</h4>" +
       "<ul>" +
       "<li><strong>Что:</strong> корзина 0.5·MOEXMM + 0.5·Brent₽, делённая на индекс ИПЦ; кривая + SMA50.</li>" +
@@ -379,13 +379,89 @@
     );
   }
 
+  let ydRange = "1y";
+
+  function ydWindow(n, monthly) {
+    if (ydRange === "all") return n;
+    if (monthly) return Math.min(n, ydRange === "6m" ? 6 : 12);
+    return Math.min(n, ydRange === "6m" ? 130 : 260);
+  }
+
+  function slicePoints(points, monthly) {
+    const rows = points || [];
+    return rows.slice(Math.max(0, rows.length - ydWindow(rows.length, monthly)));
+  }
+
+  function sliceChart(ch) {
+    const chart = Object.assign({}, ch || {});
+    if (chart.series) {
+      chart.series = slicePoints(chart.series, false);
+      const from = chart.series.length ? chart.series[0].d : "";
+      chart.sma50 = (chart.sma50 || []).filter(function (p) { return !from || p.d >= from; });
+    }
+    if (chart.ep) chart.ep = slicePoints(chart.ep, false);
+    if (chart.kbd) chart.kbd = slicePoints(chart.kbd, false);
+    if (chart.spread) chart.spread = slicePoints(chart.spread, false);
+    if (chart.bars) chart.bars = slicePoints(chart.bars, true);
+    return chart;
+  }
+
   function chartHtml(ind) {
-    const ch = ind.chart || {};
+    const ch = sliceChart(ind.chart || {});
     const kind = ch.kind || "";
     if (kind === "line_sma") return chartLineSma(ch);
     if (kind === "dual_line" || kind === "spread") return chartDualOrSpread(ch);
     if (kind === "bars") return chartBars(ch);
     return '<div class="yd-chart-empty">—</div>';
+  }
+
+  function rangeBarHtml() {
+    return (
+      '<div class="yd-range" id="ydRangeBar">' +
+      '<button type="button" data-yd-range="6m">6м</button>' +
+      '<button type="button" data-yd-range="1y">1г</button>' +
+      '<button type="button" data-yd-range="all">всё</button>' +
+      '<button type="button" data-yd-range="reset">↺</button>' +
+      "<span>окно истории на всех четырёх графиках · наведите курсор для даты</span>" +
+      "</div>"
+    );
+  }
+
+  function bindYardeniCharts(node) {
+    const bar = node.querySelector("#ydRangeBar");
+    if (bar) {
+      bar.querySelectorAll("[data-yd-range]").forEach(function (btn) {
+        const key = btn.getAttribute("data-yd-range");
+        btn.classList.toggle("active", key === ydRange);
+        btn.addEventListener("click", function () {
+          ydRange = key === "reset" ? "1y" : key;
+          renderMacro(node);
+        });
+      });
+    }
+    node.querySelectorAll("svg.yd-chart").forEach(function (svg) {
+      svg.addEventListener("mousemove", function (ev) {
+        const rect = svg.getBoundingClientRect();
+        const vb = (svg.getAttribute("viewBox") || "0 0 320 110").split(/\s+/).map(Number);
+        const x = ((ev.clientX - rect.left) / Math.max(rect.width, 1)) * vb[2];
+        let line = svg.querySelector(".yd-cross");
+        if (!line) {
+          line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+          line.setAttribute("class", "yd-cross");
+          line.setAttribute("y1", "4");
+          line.setAttribute("y2", String(vb[3] - 12));
+          line.setAttribute("stroke", "#5c5648");
+          line.setAttribute("stroke-dasharray", "2 2");
+          svg.appendChild(line);
+        }
+        line.setAttribute("x1", x.toFixed(1));
+        line.setAttribute("x2", x.toFixed(1));
+      });
+      svg.addEventListener("mouseleave", function () {
+        const line = svg.querySelector(".yd-cross");
+        if (line) line.remove();
+      });
+    });
   }
 
   function cardHtml(ind) {
@@ -456,6 +532,7 @@
       "</strong>" +
       esc(v.text || "") +
       "</div>" +
+      rangeBarHtml() +
       '<div class="yd-grid">' +
       cards +
       "</div>" +
@@ -464,6 +541,7 @@
       esc(p.disclaimer || "Не ИИР.") +
       "</p>" +
       "</div>";
+    bindYardeniCharts(node);
   }
 
   function renderAlmanac(host) {

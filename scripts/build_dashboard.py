@@ -6151,7 +6151,7 @@ __SVG_LUPA_CSS__
             <button type="button" class="help-q" data-help="ciGuide" title="Как читать композитный индекс" aria-expanded="false">?</button>
             <button type="button" class="png-btn" data-png="ciChart" data-png-name="composite-imoex">📷 PNG</button>
           </div>
-          <p class="hint">Одна опережающая кривая из ликвидности, оценки, ширины рынка, сырья и фандинга. Зоны: выше 65 — бычий макро-режим, 35–65 — нейтральный, ниже 35 — защитный.</p>
+          <p class="hint">Индекс отвечает на один вопрос: какой сейчас макро-фон для акций. Он сводит ликвидность, оценку против ОФЗ, ширину рынка, сырьё и фандинг в шкалу 0–100. Выше 65 — бычий режим, 35–65 — нейтральный, ниже 35 — защитный.</p>
         </div>
         <div class="ci-actions">
           <button type="button" id="ciWeightsBtn">⚙ Настроить веса</button>

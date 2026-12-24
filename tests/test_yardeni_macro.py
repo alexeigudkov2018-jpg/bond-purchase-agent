@@ -27,6 +27,13 @@ class YardeniThresholdTests(unittest.TestCase):
         bb = yd.indicator_boom_bust(basket, cpi)
         self.assertEqual(bb["chart"]["kind"], "line_sma")
         self.assertGreaterEqual(len(bb["chart"]["series"]), 55)
+        from datetime import date, timedelta
+        start = date(2020, 1, 1)
+        long_basket = [((start + timedelta(days=i)).isoformat(), 100 + i * 0.05) for i in range(400)]
+        long_cpi = [(d, 100.0) for d, _ in long_basket]
+        long_bb = yd.indicator_boom_bust(long_basket, long_cpi)
+        self.assertEqual(len(long_bb["chart"]["series"]), 400)
+        self.assertEqual(long_bb["value"], round(long_basket[-1][1], 2))
 
         m2_hist = [{"month": f"2024-{(i % 12) + 1:02d}", "m2_yoy": 10.0 + i * 0.1} for i in range(24)]
         # fix months to sortable YYYY-MM

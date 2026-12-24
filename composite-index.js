@@ -205,6 +205,94 @@
     return Math.round((b - a) * 100) / 100;
   }
 
+  const RANGE_KEY = "ci-range";
+  const DRAW_KEY = "ci-draw";
+  let rangePreset = "1y";
+  let drawMode = "cross";
+  let pendingLine = null;
+
+  function windowLen(n, preset) {
+    if (preset === "all") return n;
+    if (preset === "6m") return Math.min(n, 130);
+    return Math.min(n, 260);
+  }
+
+  function loadDrawings() {
+    try {
+      const raw = sessionStorage.getItem(DRAW_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveDrawings(items) {
+    try { sessionStorage.setItem(DRAW_KEY, JSON.stringify(items)); } catch (_) {}
+  }
+
+  function ensureTools() {
+    const svg = document.getElementById("ciChart");
+    if (!svg || document.getElementById("ciRangeBar")) return;
+    const bar = document.createElement("div");
+    bar.className = "ci-range";
+    bar.id = "ciRangeBar";
+    bar.innerHTML =
+      '<button type="button" data-ci-range="6m">6м</button>' +
+      '<button type="button" data-ci-range="1y">1г</button>' +
+      '<button type="button" data-ci-range="all">всё</button>' +
+      '<button type="button" data-ci-range="reset">↺</button>' +
+      '<button type="button" data-ci-tool="cross" aria-pressed="true">Перекрестие</button>' +
+      '<button type="button" data-ci-tool="line">Линия</button>' +
+      '<button type="button" data-ci-tool="vline">Вертикаль</button>' +
+      '<button type="button" data-ci-tool="erase">Стереть</button>' +
+      '<span>окно истории · наведите курсор, чтобы видеть дату и оба ряда</span>';
+    svg.parentNode.insertBefore(bar, svg);
+    const reading = document.createElement("div");
+    reading.className = "ci-reading";
+    reading.id = "ciReading";
+    svg.parentNode.insertBefore(reading, svg.nextSibling);
+  }
+
+  function markRangeButtons() {
+    document.querySelectorAll("[data-ci-range]").forEach(function (btn) {
+      const key = btn.getAttribute("data-ci-range");
+      btn.classList.toggle("active", key === rangePreset);
+    });
+    document.querySelectorAll("[data-ci-tool]").forEach(function (btn) {
+      btn.setAttribute("aria-pressed", btn.getAttribute("data-ci-tool") === drawMode ? "true" : "false");
+    });
+  }
+
+  function sliceModel(model, marks) {
+    const n = model.rows.length;
+    const len = windowLen(n, rangePreset);
+    const i0 = Math.max(0, n - len);
+    return {
+      rows: model.rows.slice(i0),
+      composite: model.composite.slice(i0),
+      sma: model.sma.slice(i0),
+      marks: marks.filter(function (m) { return m.i >= i0; }).map(function (m) {
+        return { i: m.i - i0, d: m.d, imoex: m.imoex, composite: m.composite };
+      }),
+    };
+  }
+
+  function readingHtml(last, sma, code) {
+    const above = last != null && sma != null && last >= sma;
+    let decision = "Режим не определён: ряда мало.";
+    if (code === "bull") decision = "Композит выше 65: макро-фон для акций благоприятный.";
+    else if (code === "bear") decision = "Композит ниже 35: макро-давление, приоритет у ОФЗ.";
+    else if (code === "neutral") decision = "Композит между 35 и 65: фон смешанный, решение только по отдельным бумагам.";
+    return (
+      "<p><b>Что определяет.</b> Индекс сводит пять контуров в одну шкалу 0–100: ликвидность и ставки, оценку акций против ОФЗ, ширину рынка, сырьё с валютой и фандинг. Каждый ряд переводится в свой процентиль, затем блоки складываются с весами.</p>" +
+      "<p><b>Решение.</b> " + esc(decision) + "</p>" +
+      "<p><b>Сейчас.</b> Композит " + fmt(last, 1) + ", SMA(20) " + fmt(sma, 1) + ", ряд " + (above ? "выше" : "ниже") + " своей средней.</p>" +
+      "<p><b>Подтверждение.</b> Композит выше 65 и выше SMA(20), либо синяя точка: минимум IMOEX при развороте композита вверх.</p>" +
+      "<p><b>Отмена.</b> Композит уходит ниже 35 или остаётся ниже SMA(20), пока IMOEX не подтверждает разворот.</p>"
+    );
+  }
+
   function draw(svg, model, marks) {
     const rows = model.rows;
     const w = svg.clientWidth || 900;
@@ -289,7 +377,147 @@
       '<path d="' + pathOf(function (i) { return model.sma[i]; }, yComp) + '" fill="none" stroke="#c47b12" stroke-width="1.2"></path>' +
       dots +
       '<text x="' + padL + '" y="' + (h - 6) + '" font-size="10" fill="currentColor">' + esc(rows[0] && rows[0].d) + "</text>" +
-      '<text x="' + (w - padR - 64) + '" y="' + (h - 6) + '" font-size="10" fill="currentColor">' + esc(rows[rows.length - 1] && rows[rows.length - 1].d) + "</text>";
+      '<text x="' + (w - padR - 64) + '" y="' + (h - 6) + '" font-size="10" fill="currentColor">' + esc(rows[rows.length - 1] && rows[rows.length - 1].d) + "</text>" +
+      '<g class="ci-draw"></g><g class="ci-cross"></g>';
+    svg._ci = {
+      rows: rows,
+      composite: model.composite,
+      sma: model.sma,
+      padL: padL,
+      padR: padR,
+      innerW: innerW,
+      n: n,
+      w: w,
+      h: h,
+      topH: topH,
+      botTop: botTop,
+      xAt: xAt,
+      yPrice: yPrice,
+      yComp: yComp,
+    };
+    paintDrawings(svg);
+  }
+
+  function dateIndex(rows, date) {
+    for (let i = 0; i < rows.length; i += 1) if (rows[i].d === date) return i;
+    return -1;
+  }
+
+  function paintDrawings(svg) {
+    const g = svg.querySelector(".ci-draw");
+    const geo = svg._ci;
+    if (!g || !geo) return;
+    const rows = geo.rows;
+    let html = "";
+    loadDrawings().forEach(function (item) {
+      if (item.type === "vline") {
+        const i = dateIndex(rows, item.d);
+        if (i < 0) return;
+        const x = geo.xAt(i).toFixed(1);
+        html += '<line x1="' + x + '" x2="' + x + '" y1="8" y2="' + (geo.h - 18) + '" stroke="#8c2f2f" stroke-dasharray="3 3"></line>';
+        return;
+      }
+      const i0 = dateIndex(rows, item.d0);
+      const i1 = dateIndex(rows, item.d1);
+      if (i0 < 0 || i1 < 0) return;
+      const y0 = item.pane === "comp" ? geo.yComp(item.v0) : geo.yPrice(item.v0);
+      const y1 = item.pane === "comp" ? geo.yComp(item.v1) : geo.yPrice(item.v1);
+      html += '<line x1="' + geo.xAt(i0).toFixed(1) + '" y1="' + y0.toFixed(1) + '" x2="' + geo.xAt(i1).toFixed(1) + '" y2="' + y1.toFixed(1) + '" stroke="#1a2744" stroke-width="1.4"></line>';
+    });
+    g.innerHTML = html;
+  }
+
+  function chartPoint(svg, ev) {
+    const geo = svg._ci;
+    if (!geo) return null;
+    const rect = svg.getBoundingClientRect();
+    const x = ((ev.clientX - rect.left) / Math.max(rect.width, 1)) * geo.w;
+    const y = ((ev.clientY - rect.top) / Math.max(rect.height, 1)) * geo.h;
+    let i = Math.round(((x - geo.padL) / Math.max(geo.innerW, 1)) * geo.n);
+    i = Math.max(0, Math.min(geo.rows.length - 1, i));
+    const pane = y >= geo.botTop ? "comp" : "price";
+    return { i: i, x: geo.xAt(i), y: y, pane: pane, row: geo.rows[i] };
+  }
+
+  function bindChartTools() {
+    const svg = document.getElementById("ciChart");
+    const bar = document.getElementById("ciRangeBar");
+    if (!svg || !bar || bar.dataset.bound === "1") return;
+    bar.dataset.bound = "1";
+    try {
+      const saved = sessionStorage.getItem(RANGE_KEY);
+      if (saved === "6m" || saved === "1y" || saved === "all") rangePreset = saved;
+    } catch (_) {}
+    bar.addEventListener("click", function (ev) {
+      const btn = ev.target.closest("button");
+      if (!btn) return;
+      const preset = btn.getAttribute("data-ci-range");
+      if (preset) {
+        rangePreset = preset === "reset" ? "1y" : preset;
+        try { sessionStorage.setItem(RANGE_KEY, rangePreset); } catch (_) {}
+        render();
+        return;
+      }
+      const tool = btn.getAttribute("data-ci-tool");
+      if (!tool) return;
+      if (tool === "erase") {
+        saveDrawings([]);
+        pendingLine = null;
+        paintDrawings(svg);
+        return;
+      }
+      drawMode = tool;
+      pendingLine = null;
+      markRangeButtons();
+    });
+    svg.addEventListener("mousemove", function (ev) {
+      const geo = svg._ci;
+      const cross = svg.querySelector(".ci-cross");
+      if (!geo || !cross) return;
+      const pt = chartPoint(svg, ev);
+      if (!pt) return;
+      const comp = geo.composite[pt.i];
+      const sma = geo.sma[pt.i];
+      const label = (pt.row && pt.row.d ? pt.row.d : "") +
+        " · IMOEX " + fmt(pt.row && pt.row.imoex, 1) +
+        " · композит " + fmt(comp, 1) +
+        " · SMA " + fmt(sma, 1);
+      cross.innerHTML =
+        '<line x1="' + pt.x.toFixed(1) + '" x2="' + pt.x.toFixed(1) + '" y1="8" y2="' + (geo.h - 18) + '" stroke="#5c5648" stroke-dasharray="2 3"></line>' +
+        '<line x1="' + geo.padL + '" x2="' + (geo.w - geo.padR) + '" y1="' + pt.y.toFixed(1) + '" y2="' + pt.y.toFixed(1) + '" stroke="#5c5648" stroke-dasharray="2 3"></line>' +
+        '<text x="' + Math.min(pt.x + 6, geo.w - 250).toFixed(1) + '" y="16" font-size="11" fill="#1a2744">' + esc(label) + "</text>";
+    });
+    svg.addEventListener("mouseleave", function () {
+      const cross = svg.querySelector(".ci-cross");
+      if (cross) cross.innerHTML = "";
+    });
+    svg.addEventListener("click", function (ev) {
+      const geo = svg._ci;
+      const pt = chartPoint(svg, ev);
+      if (!geo || !pt || !pt.row) return;
+      const items = loadDrawings();
+      if (drawMode === "vline") {
+        items.push({ type: "vline", d: pt.row.d });
+        saveDrawings(items);
+        paintDrawings(svg);
+        return;
+      }
+      if (drawMode !== "line") return;
+      const value = pt.pane === "comp" ? geo.composite[pt.i] : pt.row.imoex;
+      if (value == null) return;
+      if (!pendingLine) {
+        pendingLine = { d0: pt.row.d, v0: value, pane: pt.pane };
+        return;
+      }
+      if (pendingLine.pane !== pt.pane) {
+        pendingLine = { d0: pt.row.d, v0: value, pane: pt.pane };
+        return;
+      }
+      items.push({ type: "line", d0: pendingLine.d0, v0: pendingLine.v0, d1: pt.row.d, v1: value, pane: pt.pane });
+      pendingLine = null;
+      saveDrawings(items);
+      paintDrawings(svg);
+    });
   }
 
   function renderTable(bt) {
@@ -345,8 +573,14 @@
     }
     const note = document.getElementById("ciAction");
     if (note) note.textContent = regimeAction(code) + " Срез " + (p.as_of || "") + ". Синие точки — локальный минимум IMOEX при развороте композита выше SMA(20).";
+    ensureTools();
+    bindChartTools();
+    markRangeButtons();
+    const view = sliceModel(model, marks);
     const svg = document.getElementById("ciChart");
-    if (svg) draw(svg, model, marks);
+    if (svg) draw(svg, view, view.marks);
+    const reading = document.getElementById("ciReading");
+    if (reading) reading.innerHTML = readingHtml(last, model.sma[model.sma.length - 1], code);
     const table = document.getElementById("ciBacktest");
     if (table) table.innerHTML = renderTable(bt);
     const cov = document.getElementById("ciCoverage");

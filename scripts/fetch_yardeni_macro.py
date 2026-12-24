@@ -593,8 +593,11 @@ def indicator_boom_bust(
             real.append((d, 100.0 * v / c))
     if len(real) < 55:
         real = basket
-    real = tail_n(real, 250)
+    real_full = real
+    real = tail_n(real_full, 250)
     s50_full = sma_series(real, 50)
+    chart_real = tail_n(real_full, 1260)
+    chart_sma = sma_series(chart_real, 50)
     chg20 = pct_change(real, 20)
     chg60 = pct_change(real, 60)
     last = real[-1][1]
@@ -627,12 +630,12 @@ def indicator_boom_bust(
         "vs_sma50": None if s50 is None else round(last - s50, 2),
         "above_sma50": above,
         "action": action,
-        "detail": "Корзина 0.5·MOEXMM + 0.5·Brent₽ / индекс ИПЦ · 250 сессий + SMA50.",
+        "detail": "Корзина 0.5·MOEXMM + 0.5·Brent₽ / индекс ИПЦ · сигнал по 250 сессиям, график до 5 лет + SMA50.",
         "chart": {
             "kind": "line_sma",
             "label": "Реальное сырьё / ИПЦ",
-            "series": pack_xy(real, digits=2),
-            "sma50": pack_xy(s50_full, digits=2),
+            "series": pack_xy(chart_real, digits=2),
+            "sma50": pack_xy(chart_sma, digits=2),
         },
     }
 
@@ -645,7 +648,7 @@ def ep_kbd_history(
     """E/P путь: pe_t ≈ pe_now × IMOEX_now / IMOEX_t; спред к КБД 10Y."""
     if pe_now <= 0 or not imoex or not kbd:
         return [], [], []
-    imoex = tail_n(imoex, 260)
+    imoex = tail_n(imoex, 1270)
     im_now = imoex[-1][1]
     if not im_now:
         return [], [], []
@@ -666,7 +669,7 @@ def ep_kbd_history(
         ep_s.append((d, ep))
         kbd_s.append((d, last_k))
         spread_s.append((d, ep - last_k))
-    return tail_n(ep_s, 250), tail_n(kbd_s, 250), tail_n(spread_s, 250)
+    return tail_n(ep_s, 1260), tail_n(kbd_s, 1260), tail_n(spread_s, 1260)
 
 
 def indicator_fed_model(
@@ -811,8 +814,11 @@ def indicator_breadth(ratio: list[tuple[str, float]]) -> dict[str, Any]:
             "action": "Недостаточно истории MCXSM/MOEXBC.",
             "chart": {"kind": "line_sma", "series": [], "sma50": []},
         }
-    ratio = tail_n(ratio, 250)
+    ratio_full = ratio
+    ratio = tail_n(ratio_full, 250)
     s50_full = sma_series(ratio, 50)
+    chart_ratio = tail_n(ratio_full, 1260)
+    chart_sma = sma_series(chart_ratio, 50)
     chg20 = pct_change(ratio, 20)
     chg60 = pct_change(ratio, 60)
     last = ratio[-1][1]
@@ -845,12 +851,12 @@ def indicator_breadth(ratio: list[tuple[str, float]]) -> dict[str, Any]:
         "vs_sma50": None if s50 is None else round(last - s50, 4),
         "above_sma50": above,
         "action": action,
-        "detail": "MCXSM/MOEXBC · 250 сессий + SMA50.",
+        "detail": "MCXSM/MOEXBC · сигнал по 250 сессиям, график до 5 лет + SMA50.",
         "chart": {
             "kind": "line_sma",
             "label": "MCXSM / MOEXBC",
-            "series": pack_xy(ratio, digits=4),
-            "sma50": pack_xy(s50_full, digits=4),
+            "series": pack_xy(chart_ratio, digits=4),
+            "sma50": pack_xy(chart_sma, digits=4),
         },
     }
 
@@ -992,7 +998,7 @@ def build_yardeni_payload() -> dict[str, Any]:
         "note": (
             "Адаптация Yardeni Research под РФ: Boom-Bust (MOEXMM+Brent₽ vs ИПЦ), "
             "Fed Model (E/P vs КБД 10Y), Excess Liquidity (М2−ИПЦ), Breadth (MCXSM/MOEXBC). "
-            "В карточках — ряды ~250 сессий / 24 мес."
+            "Сигнал считается по ~250 сессиям, график можно открыть на 6м, 1г или всей доступной истории."
         ),
     }
 
