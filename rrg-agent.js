@@ -950,7 +950,8 @@
       summary,
       note: pack.note || "",
     };
-    RRG.lastScan = result;
+    // lastScan пишет только runScan: фоновый scanUniverse (радар P/S)
+    // не должен считаться уже отрисованной вкладкой.
     return result;
   }
 
@@ -1808,6 +1809,7 @@
     const result = scanUniverse(pack, opts);
     result.viewLevel = RRG.viewLevel;
     result.viewSector = RRG.viewSector;
+    RRG.lastScan = result;
     renderTable(result);
     renderSummary(result);
     renderChart(result);
@@ -1973,10 +1975,18 @@
     wireUi();
   }
 
+  function summaryPainted() {
+    const summary = document.getElementById("rrgSummary");
+    const body = document.getElementById("rrgTableBody");
+    return !!(summary && summary.children.length && body && body.children.length);
+  }
+
   function ensureRendered() {
     init();
-    if (!RRG.lastScan) runScan();
+    if (!RRG.lastScan || !summaryPainted()) runScan();
     else {
+      renderTable(RRG.lastScan);
+      renderSummary(RRG.lastScan);
       renderChart(RRG.lastScan);
       if (RRG.lastMurphy) {
         renderMurphy(RRG.lastMurphy);
