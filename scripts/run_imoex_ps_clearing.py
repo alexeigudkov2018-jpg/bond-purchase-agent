@@ -42,7 +42,7 @@ def fetch_json(url: str, timeout: int = 55) -> dict:
     for attempt in range(4):
         try:
             proc = subprocess.run(
-                ["curl", "-4", "-k", "-sS", "--max-time", str(timeout), url],
+                ["curl", "-4", "-k", "-sS", "--http1.1", "--max-time", str(timeout), url],
                 capture_output=True,
                 check=False,
             )

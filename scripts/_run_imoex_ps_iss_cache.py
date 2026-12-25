@@ -45,8 +45,14 @@ def _imoex_index_payload() -> dict:
                     stamp = row.get("date") or ""
                     if stamp and close is not None:
                         closes[stamp] = close
-    live = 2180.58
-    day_key = "2026-12-24"
+    snap = CACHE / "imoex_index_live.json"
+    if snap.exists():
+        snap_data = json.loads(snap.read_text(encoding="utf-8"))
+        live = snap_data.get("close", 2180.58)
+        day_key = snap_data.get("date", date.today().isoformat())
+    else:
+        live = 2180.58
+        day_key = "2026-12-24"
     closes[day_key] = live
     ordered = sorted(closes)
     day_pct = (closes[ordered[-1]] / closes[ordered[-2]] - 1.0) * 100.0 if len(ordered) >= 2 else None
