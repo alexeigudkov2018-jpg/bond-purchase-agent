@@ -1,10 +1,10 @@
 {
-  "as_of": "2026-12-22",
-  "fetched_at": "2026-12-22T14:20:34Z",
+  "as_of": "2026-12-25",
+  "fetched_at": "2026-12-25T16:19:35Z",
   "stats": {
     "ok": 0,
     "empty": 0,
-    "soft_fail": 33,
+    "soft_fail": 0,
     "forecast": 30,
     "cache": 0
   },
@@ -18,7 +18,7 @@
       "forecast_dps_rub": 650.0,
       "div_yield_pct": 12.5,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "прогноз DPS Лукойл"
     },
     "SBER": {
@@ -30,7 +30,7 @@
       "forecast_dps_rub": 30.5,
       "div_yield_pct": 11.2,
       "source": "forecast",
-      "iss_status": "network",
+      "iss_status": "none",
       "note": "прогноз DPS / рыночная цена"
     },
     "SBER+SBERP": {
@@ -41,8 +41,8 @@
       "forecast_yield_pct": null,
       "forecast_dps_rub": null,
       "div_yield_pct": null,
-      "source": "soft_fail",
-      "iss_status": "soft_fail",
+      "source": "none",
+      "iss_status": "none",
       "note": ""
     },
     "GAZP": {
@@ -54,7 +54,7 @@
       "forecast_dps_rub": 0.0,
       "div_yield_pct": 0.0,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "дивиденд 2025–26 маловероятен"
     },
     "YDEX": {
@@ -66,20 +66,8 @@
       "forecast_dps_rub": 0.0,
       "div_yield_pct": 0.0,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "без див."
-    },
-    "T": {
-      "ticker": "T",
-      "price": 267.82,
-      "trailing_dps": null,
-      "trailing_yield_pct": null,
-      "forecast_yield_pct": 5.5,
-      "forecast_dps_rub": 15.0,
-      "div_yield_pct": 5.5,
-      "source": "forecast",
-      "iss_status": "soft_fail",
-      "note": "Т-Технологии"
     },
     "TATN": {
       "ticker": "TATN",
@@ -90,7 +78,7 @@
       "forecast_dps_rub": 55.0,
       "div_yield_pct": 9.5,
       "source": "forecast",
-      "iss_status": "network",
+      "iss_status": "none",
       "note": "Татнефть ао"
     },
     "TATN+TATNP": {
@@ -101,9 +89,21 @@
       "forecast_yield_pct": null,
       "forecast_dps_rub": null,
       "div_yield_pct": null,
-      "source": "soft_fail",
-      "iss_status": "soft_fail",
+      "source": "none",
+      "iss_status": "none",
       "note": ""
+    },
+    "T": {
+      "ticker": "T",
+      "price": 267.82,
+      "trailing_dps": null,
+      "trailing_yield_pct": null,
+      "forecast_yield_pct": 5.5,
+      "forecast_dps_rub": 15.0,
+      "div_yield_pct": 5.5,
+      "source": "forecast",
+      "iss_status": "none",
+      "note": "Т-Технологии"
     },
     "NVTK": {
       "ticker": "NVTK",
@@ -114,7 +114,7 @@
       "forecast_dps_rub": 35.0,
       "div_yield_pct": 4.8,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "прогноз DPS"
     },
     "GMKN": {
@@ -126,7 +126,7 @@
       "forecast_dps_rub": 800.0,
       "div_yield_pct": 6.0,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "Норникель (после сплита в руб/акцию ориентир)"
     },
     "OZON": {
@@ -138,7 +138,7 @@
       "forecast_dps_rub": 0.0,
       "div_yield_pct": 0.0,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "без див."
     },
     "X5": {
@@ -150,7 +150,7 @@
       "forecast_dps_rub": 200.0,
       "div_yield_pct": 8.5,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "алиас X5"
     },
     "ROSN": {
@@ -162,7 +162,7 @@
       "forecast_dps_rub": 35.0,
       "div_yield_pct": 6.5,
       "source": "forecast",
-      "iss_status": "network",
+      "iss_status": "none",
       "note": "прогноз DPS"
     },
     "VTBR": {
@@ -174,7 +174,7 @@
       "forecast_dps_rub": 0.1,
       "div_yield_pct": 3.0,
       "source": "forecast",
-      "iss_status": "network",
+      "iss_status": "none",
       "note": "ВТБ низкий payout"
     },
     "PLZL": {
@@ -186,7 +186,7 @@
       "forecast_dps_rub": 60.0,
       "div_yield_pct": 3.5,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "Полюс низкий payout"
     },
     "MOEX": {
@@ -198,7 +198,7 @@
       "forecast_dps_rub": 17.0,
       "div_yield_pct": 9.5,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "Мосбиржа"
     },
     "HEAD": {
@@ -210,7 +210,7 @@
       "forecast_dps_rub": 0.0,
       "div_yield_pct": 0.0,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "без див."
     },
     "IRAO": {
@@ -222,7 +222,7 @@
       "forecast_dps_rub": 0.25,
       "div_yield_pct": 9.0,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "Интер РАО"
     },
     "CBOM": {
@@ -233,8 +233,8 @@
       "forecast_yield_pct": null,
       "forecast_dps_rub": null,
       "div_yield_pct": null,
-      "source": "soft_fail",
-      "iss_status": "soft_fail",
+      "source": "none",
+      "iss_status": "none",
       "note": ""
     },
     "MTSS": {
@@ -246,7 +246,7 @@
       "forecast_dps_rub": 25.0,
       "div_yield_pct": 13.5,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "МТС"
     },
     "CHMF": {
@@ -258,7 +258,7 @@
       "forecast_dps_rub": 150.0,
       "div_yield_pct": 12.0,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "Северсталь"
     },
     "RUAL": {
@@ -270,7 +270,7 @@
       "forecast_dps_rub": 0.0,
       "div_yield_pct": 0.0,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "без див."
     },
     "DOMRF": {
@@ -281,8 +281,8 @@
       "forecast_yield_pct": null,
       "forecast_dps_rub": null,
       "div_yield_pct": null,
-      "source": "soft_fail",
-      "iss_status": "soft_fail",
+      "source": "none",
+      "iss_status": "none",
       "note": ""
     },
     "NLMK": {
@@ -294,7 +294,7 @@
       "forecast_dps_rub": 25.0,
       "div_yield_pct": 11.5,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "НЛМК"
     },
     "SVCB": {
@@ -305,8 +305,8 @@
       "forecast_yield_pct": null,
       "forecast_dps_rub": null,
       "div_yield_pct": null,
-      "source": "soft_fail",
-      "iss_status": "soft_fail",
+      "source": "none",
+      "iss_status": "none",
       "note": ""
     },
     "PHOR": {
@@ -318,7 +318,7 @@
       "forecast_dps_rub": 600.0,
       "div_yield_pct": 11.0,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "ФосАгро"
     },
     "TRNFP": {
@@ -330,20 +330,8 @@
       "forecast_dps_rub": 150.0,
       "div_yield_pct": 7.5,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "Транснефть-п"
-    },
-    "RTKM": {
-      "ticker": "RTKM",
-      "price": 37.67,
-      "trailing_dps": null,
-      "trailing_yield_pct": null,
-      "forecast_yield_pct": 8.5,
-      "forecast_dps_rub": 5.0,
-      "div_yield_pct": 8.5,
-      "source": "forecast",
-      "iss_status": "network",
-      "note": "Ростелеком"
     },
     "AFLT": {
       "ticker": "AFLT",
@@ -354,8 +342,20 @@
       "forecast_dps_rub": 0.0,
       "div_yield_pct": 0.0,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "без див."
+    },
+    "RTKM": {
+      "ticker": "RTKM",
+      "price": 37.67,
+      "trailing_dps": null,
+      "trailing_yield_pct": null,
+      "forecast_yield_pct": 8.5,
+      "forecast_dps_rub": 5.0,
+      "div_yield_pct": 8.5,
+      "source": "forecast",
+      "iss_status": "none",
+      "note": "Ростелеком"
     },
     "CNRU": {
       "ticker": "CNRU",
@@ -365,8 +365,8 @@
       "forecast_yield_pct": null,
       "forecast_dps_rub": null,
       "div_yield_pct": null,
-      "source": "network",
-      "iss_status": "network",
+      "source": "none",
+      "iss_status": "none",
       "note": ""
     },
     "MAGN": {
@@ -378,20 +378,8 @@
       "forecast_dps_rub": 2.5,
       "div_yield_pct": 10.5,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "ММК"
-    },
-    "POSI": {
-      "ticker": "POSI",
-      "price": 1221.0,
-      "trailing_dps": null,
-      "trailing_yield_pct": null,
-      "forecast_yield_pct": 0.0,
-      "forecast_dps_rub": 0.0,
-      "div_yield_pct": 0.0,
-      "source": "forecast",
-      "iss_status": "soft_fail",
-      "note": "рост без див."
     },
     "ENPG": {
       "ticker": "ENPG",
@@ -402,8 +390,20 @@
       "forecast_dps_rub": 5.0,
       "div_yield_pct": 4.0,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "ЭН+"
+    },
+    "POSI": {
+      "ticker": "POSI",
+      "price": 1221.0,
+      "trailing_dps": null,
+      "trailing_yield_pct": null,
+      "forecast_yield_pct": 0.0,
+      "forecast_dps_rub": 0.0,
+      "div_yield_pct": 0.0,
+      "source": "forecast",
+      "iss_status": "none",
+      "note": "рост без див."
     },
     "VKCO": {
       "ticker": "VKCO",
@@ -414,7 +414,7 @@
       "forecast_dps_rub": 0.0,
       "div_yield_pct": 0.0,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "без див."
     },
     "MDMG": {
@@ -425,8 +425,8 @@
       "forecast_yield_pct": null,
       "forecast_dps_rub": null,
       "div_yield_pct": null,
-      "source": "soft_fail",
-      "iss_status": "soft_fail",
+      "source": "none",
+      "iss_status": "none",
       "note": ""
     },
     "BSPB": {
@@ -437,8 +437,8 @@
       "forecast_yield_pct": null,
       "forecast_dps_rub": null,
       "div_yield_pct": null,
-      "source": "network",
-      "iss_status": "network",
+      "source": "none",
+      "iss_status": "none",
       "note": ""
     },
     "ALRS": {
@@ -450,7 +450,7 @@
       "forecast_dps_rub": 5.0,
       "div_yield_pct": 7.5,
       "source": "forecast",
-      "iss_status": "network",
+      "iss_status": "none",
       "note": "АЛРОСА"
     },
     "FLOT": {
@@ -462,7 +462,7 @@
       "forecast_dps_rub": 15.0,
       "div_yield_pct": 8.0,
       "source": "forecast",
-      "iss_status": "soft_fail",
+      "iss_status": "none",
       "note": "Совкомфлот"
     },
     "AFKS": {
@@ -473,8 +473,8 @@
       "forecast_yield_pct": null,
       "forecast_dps_rub": null,
       "div_yield_pct": null,
-      "source": "network",
-      "iss_status": "network",
+      "source": "none",
+      "iss_status": "none",
       "note": ""
     },
     "RAGR": {
@@ -485,8 +485,8 @@
       "forecast_yield_pct": null,
       "forecast_dps_rub": null,
       "div_yield_pct": null,
-      "source": "soft_fail",
-      "iss_status": "soft_fail",
+      "source": "none",
+      "iss_status": "none",
       "note": ""
     },
     "RENI": {
@@ -497,8 +497,8 @@
       "forecast_yield_pct": null,
       "forecast_dps_rub": null,
       "div_yield_pct": null,
-      "source": "soft_fail",
-      "iss_status": "soft_fail",
+      "source": "none",
+      "iss_status": "none",
       "note": ""
     },
     "UGLD": {
@@ -509,8 +509,8 @@
       "forecast_yield_pct": null,
       "forecast_dps_rub": null,
       "div_yield_pct": null,
-      "source": "soft_fail",
-      "iss_status": "soft_fail",
+      "source": "none",
+      "iss_status": "none",
       "note": ""
     }
   },
