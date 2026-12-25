@@ -38,6 +38,8 @@ MACRO_RADAR_JS = ROOT / "macro-radar.js"
 MACRO_RADAR_CSS = ROOT / "macro-radar.css"
 MACRO_HOME_JS = ROOT / "macro-home.js"
 MACRO_HOME_CSS = ROOT / "macro-home.css"
+TREND_PANEL_JS = ROOT / "trend-panel.js"
+TREND_PANEL_CSS = ROOT / "trend-panel.css"
 COMPOSITE_JS = ROOT / "composite-index.js"
 COMPOSITE_CSS = ROOT / "composite-index.css"
 ONLINE_RECURSION_JS = ROOT / "online-recursion.js"
@@ -2795,6 +2797,7 @@ def build_payload() -> dict:
         "macroPulse": build_macro_pulse_for_dashboard(),
         "assetRace": build_asset_race_for_dashboard(),
         "compositeIndex": build_composite_index_for_dashboard(),
+        "trendPanel": build_trend_panel_for_dashboard(),
         "dalioMatrix": build_dalio_matrix_for_dashboard(),
         "economyRf": build_economy_rf_for_dashboard(),
         "almanac_diff": parse_almanac_diff(),
@@ -3346,6 +3349,190 @@ def build_economy_rf_for_dashboard() -> dict:
         return data
     except (OSError, json.JSONDecodeError) as exc:
         return {"ok": False, "hidden": True, "note": f"economy_rf.json: {exc}", "table": []}
+
+
+TREND_PANEL_START = "2021-01-04"
+TREND_PANEL_SMA = 200
+TREND_PANEL_YEAR = 252
+TREND_PANEL_SPECS = (
+    ("IMOEX", "Индекс Мосбиржи", "price", ("IMOEX",), None),
+    ("MCFTR", "Полная доходность акций", "price", ("MCFTR",), None),
+    ("RGBI", "Индекс гособлигаций", "price", ("RGBI",), "rgbi"),
+    ("RUGBITR10Y", "ОФЗ 10 лет, полная доходность", "price", ("RUGBITR10Y", "RGBITR10Y"), "rugbitr10y"),
+    ("KBD10Y", "Доходность ОФЗ 10 лет", "yield", (), "kbd10y"),
+    ("MOEXFN", "Сектор финансов", "price", ("MOEXFN",), None),
+)
+
+
+def _trend_panel_index_map(aliases: tuple[str, ...]) -> dict[str, float]:
+    wanted = {name.upper() for name in aliases}
+    out: dict[str, float] = {}
+    path = CLEAN / "indices_daily.csv"
+    if not path.exists() or not wanted:
+        return out
+    for row in read_csv(path):
+        name = (row.get("index") or "").upper()
+        if name not in wanted:
+            continue
+        stamp = row.get("date") or ""
+        value = _num(row.get("close"))
+        if stamp and value is not None:
+            out[stamp] = float(value)
+    return out
+
+
+def _trend_panel_pring_map(extra_key: str | None) -> dict[str, float]:
+    if not extra_key:
+        return {}
+    path = DERIVED / "pring_strategy_inputs.json"
+    if not path.exists():
+        return {}
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    extras = payload.get("extras") if isinstance(payload, dict) else None
+    series = None
+    if extra_key == "imoex" and isinstance(payload, dict):
+        series = payload.get("imoex")
+    elif isinstance(extras, dict):
+        series = extras.get(extra_key)
+        if extra_key == "kbd10y" and not series:
+            series = extras.get("ofz10y")
+    if not isinstance(series, dict):
+        return {}
+    out: dict[str, float] = {}
+    for stamp, raw in series.items():
+        value = _num(raw)
+        if stamp and value is not None:
+            out[str(stamp)[:10]] = float(value)
+    return out
+
+
+def _trend_panel_sma(values: list[float], window: int) -> list[float | None]:
+    out: list[float | None] = [None] * len(values)
+    if window <= 0:
+        return out
+    running = 0.0
+    for i, value in enumerate(values):
+        running += value
+        if i >= window:
+            running -= values[i - window]
+        if i >= window - 1:
+            out[i] = running / window
+    return out
+
+
+def _trend_panel_card(
+    code: str,
+    title: str,
+    kind: str,
+    aliases: tuple[str, ...],
+    extra_key: str | None,
+) -> dict | None:
+    series = _trend_panel_index_map(aliases)
+    if len(series) < TREND_PANEL_SMA:
+        fallback = _trend_panel_pring_map(extra_key or ("imoex" if code == "IMOEX" else None))
+        if len(fallback) > len(series):
+            series = fallback
+    if extra_key and code == "KBD10Y":
+        series = _trend_panel_pring_map(extra_key)
+        curve_path = CLEAN / "ofz_curve_daily.csv"
+        if curve_path.exists():
+            for row in read_csv(curve_path):
+                stamp = row.get("date") or ""
+                value = _num(row.get("t_10y"))
+                if stamp and value is not None:
+                    series[stamp] = float(value)
+    dates = sorted(series)
+    if len(dates) < TREND_PANEL_SMA:
+        return None
+    values = [series[stamp] for stamp in dates]
+    sma = _trend_panel_sma(values, TREND_PANEL_SMA)
+    start_i = 0
+    for i, stamp in enumerate(dates):
+        if stamp >= TREND_PANEL_START:
+            start_i = i
+            break
+    view_dates = dates[start_i:]
+    view_values = values[start_i:]
+    view_sma = sma[start_i:]
+    if len(view_dates) < 2:
+        return None
+    last = view_values[-1]
+    sma_last = view_sma[-1]
+    lookback = min(TREND_PANEL_YEAR, len(view_values) - 1)
+    prev = view_values[-1 - lookback]
+    if kind == "yield":
+        chg = last - prev
+    else:
+        chg = ((last - prev) / abs(prev) * 100.0) if prev else None
+    side = "flat"
+    if sma_last is not None:
+        if last > sma_last:
+            side = "above"
+        elif last < sma_last:
+            side = "below"
+    digits = 4 if kind == "yield" else 2
+    return {
+        "code": code,
+        "title": title,
+        "kind": kind,
+        "last": round(last, digits),
+        "sma_last": None if sma_last is None else round(sma_last, digits),
+        "chg_1y": None if chg is None else round(chg, 2),
+        "side": side,
+        "as_of": view_dates[-1],
+        "d": view_dates,
+        "v": [round(v, digits) for v in view_values],
+        "s": [None if v is None else round(v, digits) for v in view_sma],
+    }
+
+
+def build_trend_panel_for_dashboard() -> dict:
+    """Шесть рядов режима: цена/доходность против SMA 200 с 2021 года."""
+    cards = []
+    missing = []
+    as_of = ""
+    for code, title, kind, aliases, extra_key in TREND_PANEL_SPECS:
+        card = _trend_panel_card(code, title, kind, aliases, extra_key)
+        if card is None:
+            missing.append(code)
+            continue
+        cards.append(card)
+        if card["as_of"] > as_of:
+            as_of = card["as_of"]
+    if not cards:
+        return {"ok": False, "cards": [], "note": "нет рядов для панели трендов"}
+    note = ""
+    if missing:
+        note = "нет ряда: " + ", ".join(missing)
+    return {
+        "ok": True,
+        "as_of": as_of,
+        "from": TREND_PANEL_START,
+        "sma": TREND_PANEL_SMA,
+        "cards": cards,
+        "note": note,
+    }
+
+
+def _inline_trend_panel_assets() -> tuple[str, str]:
+    if not TREND_PANEL_CSS.exists() or not TREND_PANEL_JS.exists():
+        print("trend panel unavailable: нет trend-panel.css / trend-panel.js")
+        return (
+            "/* TREND_PANEL_CSS_BEGIN */\n/* missing */\n/* TREND_PANEL_CSS_END */",
+            "<!-- TREND_PANEL_SCRIPT_BEGIN -->\n<!-- missing -->\n<!-- TREND_PANEL_SCRIPT_END -->",
+        )
+    css = TREND_PANEL_CSS.read_text(encoding="utf-8")
+    js = TREND_PANEL_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* TREND_PANEL_CSS_BEGIN */\n{css}\n/* TREND_PANEL_CSS_END */"
+    js_block = (
+        "<!-- TREND_PANEL_SCRIPT_BEGIN -->\n<script>\n"
+        f"{js}\n</script>\n<!-- TREND_PANEL_SCRIPT_END -->"
+    )
+    return css_block, js_block
 
 
 def build_composite_index_for_dashboard() -> dict:
@@ -4171,6 +4358,7 @@ def build() -> None:
     yd_css, yd_js = _inline_yardeni_assets()
     mp_css, mp_js = _inline_macro_pulse_assets()
     ci_css, ci_js = _inline_composite_assets()
+    tp_css, tp_js = _inline_trend_panel_assets()
     dm_css, dm_js = _inline_dalio_assets()
     wy_css, wy_js = _inline_wyckoff_assets()
     mv_css, mv_js = _inline_pair(MINERVINI_CSS, MINERVINI_JS, "MINERVINI")
@@ -4224,6 +4412,8 @@ def build() -> None:
         .replace("__MACRO_PULSE_SCRIPT__", mp_js)
         .replace("__COMPOSITE_CSS__", ci_css)
         .replace("__COMPOSITE_SCRIPT__", ci_js)
+        .replace("__TREND_PANEL_CSS__", tp_css)
+        .replace("__TREND_PANEL_SCRIPT__", tp_js)
         .replace("__DALIO_CSS__", dm_css)
         .replace("__DALIO_SCRIPT__", dm_js)
         .replace("__WYCKOFF_CSS__", wy_css)
@@ -5301,6 +5491,7 @@ __FORTS_BASIS_CSS__
 __YARDENI_CSS__
 __MACRO_PULSE_CSS__
 __COMPOSITE_CSS__
+__TREND_PANEL_CSS__
 __DALIO_CSS__
 __WYCKOFF_CSS__
 __MINERVINI_CSS__
@@ -6096,7 +6287,9 @@ __SVG_LUPA_CSS__
     <div class="mh-brief-tools">
       <button type="button" id="mhSocialPost">📱 Пост для соцсетей</button>
       <button type="button" id="mhCoverGen">🎨 Генератор обложки / инфографики</button>
+      <button type="button" id="mhTrendPanelBtn" aria-expanded="false" aria-controls="trendPanelHost">Панель трендов</button>
     </div>
+    <div class="tp-panel" id="trendPanelHost" hidden aria-label="Панель трендов индексов и ОФЗ"></div>
     <div class="mh-briefing" id="mhBriefing" aria-label="Утренний брифинг">
       <article class="mh-brief-card" data-brief="regime">
         <div class="mh-brief-k">Режим рынка</div>
@@ -14957,6 +15150,7 @@ __FORTS_BASIS_SCRIPT__
 __YARDENI_SCRIPT__
 __MACRO_PULSE_SCRIPT__
 __COMPOSITE_SCRIPT__
+__TREND_PANEL_SCRIPT__
 __DALIO_SCRIPT__
 __WYCKOFF_SCRIPT__
 __MINERVINI_SCRIPT__

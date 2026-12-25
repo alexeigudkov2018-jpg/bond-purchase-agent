@@ -41,7 +41,7 @@ jobs:
       - name: Ensure dashboard assets present
         run: |
           missing=0
-          for f in vol-terrain.js vol-terrain.css bond-agent.js bond-agent.css; do
+          for f in vol-terrain.js vol-terrain.css bond-agent.js bond-agent.css trend-panel.js trend-panel.css; do
             if [ ! -f "$f" ]; then
               echo "::error::missing required asset: $f"
               missing=1

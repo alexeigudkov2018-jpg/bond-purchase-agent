@@ -1,0 +1,143 @@
+/* Панель трендов: индексы, ОФЗ и сектор против SMA 200 */
+#tab-macro .tp-panel {
+  margin: 0 0 14px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+#tab-macro .tp-panel[hidden] {
+  display: none;
+}
+#tab-macro .tp-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 10px;
+}
+#tab-macro .tp-head h3 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0.03em;
+}
+#tab-macro .tp-head .hint {
+  margin: 4px 0 0;
+  max-width: 760px;
+}
+#tab-macro .tp-close {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  padding: 6px 12px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+}
+#tab-macro .tp-close:hover {
+  border-color: var(--blue);
+}
+#tab-macro .tp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 1100px) {
+  #tab-macro .tp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  #tab-macro .tp-grid { grid-template-columns: 1fr; }
+}
+#tab-macro .tp-card {
+  padding: 8px 8px 6px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+  min-width: 0;
+}
+#tab-macro .tp-card-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+}
+#tab-macro .tp-code {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+#tab-macro .tp-title {
+  font-size: 12px;
+  color: var(--ink);
+}
+#tab-macro .tp-stat {
+  margin: 2px 0 4px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink);
+}
+#tab-macro .tp-card[data-side="below"] .tp-side { color: var(--down); }
+#tab-macro .tp-card[data-side="above"] .tp-side { color: var(--up); }
+#tab-macro .tp-card[data-kind="yield"][data-side="above"] .tp-side { color: var(--down); }
+#tab-macro .tp-card[data-kind="yield"][data-side="below"] .tp-side { color: var(--up); }
+#tab-macro .tp-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--chart-bg, var(--card));
+}
+#tab-macro .tp-line {
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 1.6;
+}
+#tab-macro .tp-card[data-kind="yield"] .tp-line {
+  stroke: var(--down);
+}
+#tab-macro .tp-sma {
+  fill: none;
+  stroke: var(--rule);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+}
+#tab-macro .tp-gridline {
+  stroke: var(--chart-grid, rgba(160, 125, 58, 0.35));
+  stroke-width: 0.6;
+}
+#tab-macro .tp-axis,
+#tab-macro .tp-ylab,
+#tab-macro .tp-xlab {
+  fill: var(--muted);
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 9px;
+}
+#tab-macro .tp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+#tab-macro .tp-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-top: 2px solid var(--blue);
+}
+#tab-macro .tp-legend .tp-leg-sma::before {
+  border-top: 2px dashed var(--rule);
+}
+#tab-macro .tp-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+#tab-macro #mhTrendPanelBtn[aria-expanded="true"] {
+  border-color: var(--blue);
+  background: var(--chip);
+}
