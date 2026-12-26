@@ -139,6 +139,14 @@
     return { spk: out, signal: sma(sma(out, 100), 100) };
   }
 
+  function sectorLagDays(sectorDate, stockDate) {
+    if (!sectorDate || !stockDate || sectorDate >= stockDate) return 0;
+    var a = new Date(sectorDate + "T00:00:00Z").getTime();
+    var b = new Date(stockDate + "T00:00:00Z").getTime();
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
+    return Math.round((b - a) / 86400000);
+  }
+
   function lastFinite(values) {
     for (var i = values.length - 1; i >= 0; i--) {
       if (values[i] != null && Number.isFinite(values[i])) return values[i];
@@ -299,7 +307,8 @@
         dates: weeklyRs.dates,
         rs: weeklyRs.values,
         ema10: ema(weeklyRs.values, 10),
-        ema65: ema(weeklyRs.values, 65)
+        ema65: ema(weeklyRs.values, 65),
+        lastDate: weeklyRs.dates.length ? weeklyRs.dates[weeklyRs.dates.length - 1] : ""
       };
     }
 
@@ -509,7 +518,10 @@
         : "Для этой бумаги секторный индекс не задан.") + "</p>";
     var sectorLegend = c.sector
       ? (pack.ticker + " / " + c.sector.id + " · неделя. Синяя — сила, золотая — EMA 10, красный пунктир — EMA 65."
-        + (last.ema65 == null ? " EMA 65 появится после 65 недель." : ""))
+        + (last.ema65 == null ? " EMA 65 появится после 65 недель." : "")
+        + (sectorLagDays(c.sector.lastDate, last.date) > 10
+          ? (" Индекс " + c.sector.id + " остановился " + c.sector.lastDate + ".")
+          : ""))
       : (pack.sector ? ("Сектор " + pack.sector + ".") : "Сектор не задан.");
     return (
       '<div class="psk-chips">' + chips + "</div>" +

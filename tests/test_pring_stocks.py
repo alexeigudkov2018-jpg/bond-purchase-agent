@@ -44,6 +44,9 @@ class PringStocksPanelTests(unittest.TestCase):
         ):
             self.assertIn(ticker + ': "' + sector + '"', js)
         self.assertIn('MOEXRE: "недвижимость"', js)
+        self.assertIn("MOEXTL", build)
+        self.assertIn("sectorLagDays", js)
+        self.assertIn("остановился", js)
 
     def test_sber_reading_uses_history_and_moving_averages(self):
         html = (ROOT / "dashboard.html").read_text(encoding="utf-8")
@@ -119,12 +122,12 @@ console.log(JSON.stringify({ verdict: pack.verdict, px: last.px, sma50: last.sma
         html = (ROOT / "dashboard.html").read_text(encoding="utf-8")
         start = html.find('{"kpi"')
         payload, _ = json.JSONDecoder().raw_decode(html[start:])
-        keys = ("SOFL", "PIKK", "LENT", "RASP", "BANE", "TGKA", "IMOEX", "MOEXIT", "MOEXRE", "MOEXCN", "MOEXMM", "MOEXOG", "MOEXEU")
+        keys = ("SOFL", "PIKK", "LENT", "RASP", "BANE", "TGKA", "MTSS", "IMOEX", "MOEXIT", "MOEXRE", "MOEXCN", "MOEXMM", "MOEXOG", "MOEXEU", "MOEXTL")
         slim = {
             "candles": {
                 "history": {key: payload["candles"]["history"].get(key) for key in keys},
-                "bars": {key: payload["candles"]["bars"].get(key) for key in ("SOFL", "PIKK", "LENT", "RASP", "BANE", "TGKA")},
-                "groups": {"equities": {"tickers": ["SOFL", "PIKK", "LENT", "RASP", "BANE", "TGKA"]}},
+                "bars": {key: payload["candles"]["bars"].get(key) for key in ("SOFL", "PIKK", "LENT", "RASP", "BANE", "TGKA", "MTSS")},
+                "groups": {"equities": {"tickers": ["SOFL", "PIKK", "LENT", "RASP", "BANE", "TGKA", "MTSS"]}},
             },
             "indicesStocks": {
                 "as_of": payload["indicesStocks"]["as_of"],
@@ -140,7 +143,7 @@ const ctx = { DATA: data, window: {}, console };
 ctx.window = ctx;
 vm.createContext(ctx);
 vm.runInContext(src, ctx);
-const want = { SOFL: "MOEXIT", PIKK: "MOEXRE", LENT: "MOEXCN", RASP: "MOEXMM", BANE: "MOEXOG", TGKA: "MOEXEU" };
+const want = { SOFL: "MOEXIT", PIKK: "MOEXRE", LENT: "MOEXCN", RASP: "MOEXMM", BANE: "MOEXOG", TGKA: "MOEXEU", MTSS: "MOEXTL" };
 const out = {};
 for (const ticker of Object.keys(want)) {
   const pack = ctx.PringStocks.analyze(ticker);
@@ -178,7 +181,12 @@ console.log(JSON.stringify(out));
         self.assertEqual(reading["SOFL"]["sector"], "MOEXIT")
         self.assertIsNotNone(reading["SOFL"]["ema65"])
         self.assertEqual(reading["PIKK"]["sector"], "MOEXRE")
-        self.assertIsNotNone(reading["PIKK"]["rs"])
+        self.assertIsNotNone(reading["PIKK"]["ema65"])
+        self.assertIsNotNone(reading["LENT"]["ema65"])
+        self.assertIsNotNone(reading["BANE"]["ema65"])
+        self.assertIsNotNone(reading["TGKA"]["ema65"])
+        self.assertEqual(reading["MTSS"]["sector"], "MOEXTL")
+        self.assertIsNotNone(reading["MTSS"]["ema65"])
 
 
 if __name__ == "__main__":

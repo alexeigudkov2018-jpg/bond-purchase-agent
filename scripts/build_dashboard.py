@@ -2367,6 +2367,10 @@ def chart_universe() -> list[str]:
             continue
         names.append(code)
         seen.add(code)
+    # MOEXTL снят с расчёта 2026-03-19, но ряд нужен панели силы телекомов к сектору.
+    if "MOEXTL" not in seen:
+        names.append("MOEXTL")
+        seen.add("MOEXTL")
     return names
 
 
