@@ -45,6 +45,14 @@ STOCK_LIKE = re.compile(r"^[A-Z]{2,6}$")
 
 
 def _urllib_json(url: str, timeout_s: int = 60) -> dict:
+    tmp = Path(f"/tmp/iss_curl_{abs(hash(url)) % 10**9}.json")
+    r = subprocess.run(
+        ["curl", "-sk", "--max-time", str(max(timeout_s, 30)), "-o", str(tmp), url],
+        timeout=timeout_s + 15,
+        capture_output=True,
+    )
+    if r.returncode == 0 and tmp.exists() and tmp.stat().st_size >= 50:
+        return json.loads(tmp.read_text(encoding="utf-8"))
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
