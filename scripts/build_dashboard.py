@@ -69,6 +69,8 @@ PRING_JS = ROOT / "pring-strategy.js"
 PRING_CSS = ROOT / "pring-strategy.css"
 PRING_STEPS_JS = ROOT / "pring-steps.js"
 PRING_STEPS_CSS = ROOT / "pring-steps.css"
+PRING_STOCKS_JS = ROOT / "pring-stocks.js"
+PRING_STOCKS_CSS = ROOT / "pring-stocks.css"
 PLOTLY_VENDOR = Path(__file__).resolve().parent / "vendor" / "plotly.min.js"
 ZWEIG_RF_JS = ROOT / "zweig-rf.js"
 ZWEIG_RF_CSS = ROOT / "zweig-rf.css"
@@ -4351,6 +4353,9 @@ def build() -> None:
     is_css, is_js = _inline_indices_stocks_assets()
     pr_css, pr_js = _inline_pair(PRING_CSS, PRING_JS, "PRING")
     pr_css, pr_js = _inline_pring_steps(pr_css, pr_js)
+    ps_css, ps_js = _inline_pair(PRING_STOCKS_CSS, PRING_STOCKS_JS, "PRING_STOCKS")
+    pr_css = pr_css + "\n" + ps_css
+    pr_js = pr_js + "\n" + ps_js
     zw_css, zw_js = _inline_zweig_rf_assets()
     bp_css, bp_js = _inline_bullish_percent_assets()
     sn_css, sn_js = _inline_seasonality_assets()
@@ -6716,6 +6721,7 @@ __SVG_LUPA_CSS__
         Карточка бумаги: график, сводка, техника, SCTR и фундамент.
         Оценка рынка — цена IMOEX против собственных квантилей P/E.
         Стратегия Мартина Принга — KST, Money Flow и Diffusion.
+        Принг и KST по акции — несколько индикаторов и скользящие.
       </p>
     </div>
     <div id="isRoot"></div>

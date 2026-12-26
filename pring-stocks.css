@@ -1,0 +1,144 @@
+/* Панель Принга по акции · вкладка 12 */
+#tab-indices .is-pring-stock-btn {
+  font: 600 12px/1.2 "IBM Plex Sans", "Segoe UI", sans-serif;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 7px 12px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(29, 62, 110, 0.12);
+  color: inherit;
+  cursor: pointer;
+}
+
+#tab-indices .psk-board {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#tab-indices .psk-controls,
+#tab-indices .psk-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+#tab-indices .psk-controls select,
+#tab-indices .psk-controls button,
+#tab-indices .psk-filters button {
+  font: 600 12px/1.2 "IBM Plex Sans", "Segoe UI", sans-serif;
+  padding: 6px 10px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: #fff8e4;
+  color: inherit;
+  cursor: pointer;
+}
+
+#tab-indices .psk-filters button.active {
+  background: rgba(29, 62, 110, 0.16);
+}
+
+#tab-indices .psk-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#tab-indices .psk-chip {
+  border: 1px solid var(--rule, #d0c6b0);
+  background: #fff8e4;
+  padding: 6px 8px;
+  font-size: 12px;
+  min-width: 118px;
+}
+
+#tab-indices .psk-chip b {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.03em;
+}
+
+#tab-indices .psk-chip.no { background: #f3d2d2; }
+#tab-indices .psk-chip.yes { background: #d7eadc; }
+#tab-indices .psk-chip.wait { background: #f3e2b8; }
+
+#tab-indices .psk-verdict {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: #f8efd0;
+}
+
+#tab-indices .psk-badge {
+  padding: 6px 10px;
+  font-weight: 700;
+  border: 1px solid var(--rule, #d0c6b0);
+  white-space: nowrap;
+}
+
+#tab-indices .psk-verdict--weak .psk-badge { background: #f3d2d2; color: #a62626; }
+#tab-indices .psk-verdict--wait .psk-badge { background: #f3e2b8; color: #8a5a12; }
+#tab-indices .psk-verdict--ok .psk-badge { background: #d7eadc; color: #1b6b3a; }
+
+#tab-indices .psk-panes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+#tab-indices .psk-pane {
+  border: 1px solid var(--rule, #d0c6b0);
+  background: #fffdf4;
+  padding: 8px;
+}
+
+#tab-indices .psk-pane h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+#tab-indices .psk-pane svg {
+  width: 100%;
+  height: 150px;
+  display: block;
+  background: #fffdf6;
+}
+
+#tab-indices .psk-legend,
+#tab-indices .psk-foot,
+#tab-indices .psk-empty {
+  font-size: 11px;
+  color: #5c5346;
+  margin-top: 3px;
+}
+
+#tab-indices .psk-scan-wrap {
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--rule, #d0c6b0);
+}
+
+#tab-indices .psk-scan {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+#tab-indices .psk-scan th,
+#tab-indices .psk-scan td {
+  padding: 5px 8px;
+  border-bottom: 1px solid rgba(184, 152, 86, 0.35);
+  text-align: left;
+}
+
+#tab-indices .psk-scan tbody tr { cursor: pointer; }
+#tab-indices .psk-scan tbody tr.active { background: rgba(29, 62, 110, 0.1); }
+
+@media (max-width: 900px) {
+  #tab-indices .psk-panes { grid-template-columns: 1fr; }
+}
