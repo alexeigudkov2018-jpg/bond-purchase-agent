@@ -214,6 +214,9 @@ CODE_PATHS=(
   data/derived/credit_equity_stack.json
   indices-stocks.js
   indices-stocks.css
+  pring-stocks.js
+  pring-stocks.css
+  tests/test_pring_stocks.py
   scripts/indices_stocks_scan.py
   data/clean/breadth_indices_daily.csv
   data/derived/indices_stocks_scan.json

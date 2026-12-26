@@ -872,6 +872,33 @@
     if (closeBtn) closeBtn.onclick = hide;
   }
 
+  function bindPringStocks() {
+    const openBtn = document.getElementById("isPringStockOpen");
+    const panel = document.getElementById("isPringStockPanel");
+    const closeBtn = document.getElementById("isPringStockClose");
+    if (!openBtn || !panel) return;
+
+    function hide() {
+      panel.hidden = true;
+      openBtn.setAttribute("aria-expanded", "false");
+    }
+
+    function show() {
+      panel.hidden = false;
+      openBtn.setAttribute("aria-expanded", "true");
+      if (window.PringStocks && typeof window.PringStocks.mount === "function") {
+        window.PringStocks.mount();
+      }
+      panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    openBtn.onclick = function () {
+      if (panel.hidden) show();
+      else hide();
+    };
+    if (closeBtn) closeBtn.onclick = hide;
+  }
+
   function bindValuation(data) {
     const openBtn = document.getElementById("isValuationOpen");
     const panel = document.getElementById("isValuationPanel");
@@ -1388,6 +1415,9 @@
       '<button type="button" class="is-pring-btn" id="isPringOpen" aria-expanded="false">' +
       "Стратегия Мартина Принга" +
       "</button>" +
+      '<button type="button" class="is-pring-stock-btn" id="isPringStockOpen" aria-expanded="false">' +
+      "Принг и KST · акции" +
+      "</button>" +
       '<div class="is-btn-group">' +
       '<button type="button" class="is-gallery-btn" id="isGalleryOpen" aria-expanded="false">' +
       "Графики акций · " +
@@ -1424,6 +1454,14 @@
       '<button type="button" class="is-gallery-close" id="isPringClose">Закрыть</button>' +
       "</div>" +
       '<div id="isPringHost"></div>' +
+      "</section>" +
+      '<section class="is-gallery-panel is-pring-stock-panel" id="isPringStockPanel" hidden>' +
+      '<div class="is-gallery-head">' +
+      "<h3>Принг и KST · несколько индикаторов акции</h3>" +
+      '<button type="button" class="is-gallery-close" id="isPringStockClose">Закрыть</button>' +
+      "</div>" +
+      '<p class="is-gallery-note">Одна бумага, несколько панелей: рынок, SMA 50 и SMA 200, короткий, средний и длинный KST, Special K, сила к IMOEX, сила к сектору с EMA 10 и EMA 65, объём. Не является индивидуальной инвестиционной рекомендацией.</p>' +
+      '<div id="isPringStockHost"></div>' +
       "</section>" +
       '<section class="is-gallery-panel" id="isGalleryPanel" hidden>' +
       '<div class="is-gallery-head">' +
@@ -1469,6 +1507,7 @@
     bindIndexMap(data);
     bindValuation(data);
     bindPring(data);
+    bindPringStocks();
     bindGallery(data);
     // BPI script mounts into #isBpiHost (loaded after this file).
     if (window.BullishPercent && typeof window.BullishPercent.mount === "function") {
