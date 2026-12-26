@@ -30,6 +30,20 @@ class PringStocksPanelTests(unittest.TestCase):
         self.assertIn("Принг и KST · акции", host)
         self.assertIn("pring-stocks.js", build)
         self.assertNotIn('data-tab="pring-stocks"', build)
+        for ticker, sector in (
+            ("SOFL", "MOEXIT"),
+            ("BANE", "MOEXOG"),
+            ("BANEP", "MOEXOG"),
+            ("RASP", "MOEXMM"),
+            ("LENT", "MOEXCN"),
+            ("TGKA", "MOEXEU"),
+            ("MSNG", "MOEXEU"),
+            ("PIKK", "MOEXRE"),
+            ("SMLT", "MOEXRE"),
+            ("LSRG", "MOEXRE"),
+        ):
+            self.assertIn(ticker + ': "' + sector + '"', js)
+        self.assertIn('MOEXRE: "недвижимость"', js)
 
     def test_sber_reading_uses_history_and_moving_averages(self):
         html = (ROOT / "dashboard.html").read_text(encoding="utf-8")
@@ -100,6 +114,71 @@ console.log(JSON.stringify({ verdict: pack.verdict, px: last.px, sma50: last.sma
         self.assertIn(reading["verdict"], {"СЛАБОСТЬ", "ЖДАТЬ", "СОГЛАСИЕ БУМАГИ"})
         self.assertIsNotNone(reading["sma50"])
         self.assertIsNotNone(reading["ema65"])
+
+    def test_unmapped_names_now_read_sector_strength(self):
+        html = (ROOT / "dashboard.html").read_text(encoding="utf-8")
+        start = html.find('{"kpi"')
+        payload, _ = json.JSONDecoder().raw_decode(html[start:])
+        keys = ("SOFL", "PIKK", "LENT", "RASP", "BANE", "TGKA", "IMOEX", "MOEXIT", "MOEXRE", "MOEXCN", "MOEXMM", "MOEXOG", "MOEXEU")
+        slim = {
+            "candles": {
+                "history": {key: payload["candles"]["history"].get(key) for key in keys},
+                "bars": {key: payload["candles"]["bars"].get(key) for key in ("SOFL", "PIKK", "LENT", "RASP", "BANE", "TGKA")},
+                "groups": {"equities": {"tickers": ["SOFL", "PIKK", "LENT", "RASP", "BANE", "TGKA"]}},
+            },
+            "indicesStocks": {
+                "as_of": payload["indicesStocks"]["as_of"],
+                "pring": {"latest": payload["indicesStocks"]["pring"]["latest"]},
+            },
+        }
+        node = r"""
+const fs = require("fs");
+const vm = require("vm");
+const data = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const src = fs.readFileSync("pring-stocks.js", "utf8");
+const ctx = { DATA: data, window: {}, console };
+ctx.window = ctx;
+vm.createContext(ctx);
+vm.runInContext(src, ctx);
+const want = { SOFL: "MOEXIT", PIKK: "MOEXRE", LENT: "MOEXCN", RASP: "MOEXMM", BANE: "MOEXOG", TGKA: "MOEXEU" };
+const out = {};
+for (const ticker of Object.keys(want)) {
+  const pack = ctx.PringStocks.analyze(ticker);
+  if (!pack || pack.error) {
+    console.error(ticker + " " + JSON.stringify(pack));
+    process.exit(2);
+  }
+  if (pack.sector !== want[ticker] || !pack.charts.sector || pack.last.rs == null || pack.last.ema10 == null) {
+    console.error(ticker + " sector " + pack.sector + " rs " + (pack.last && pack.last.rs));
+    process.exit(3);
+  }
+  out[ticker] = { sector: pack.sector, ema10: pack.last.ema10, ema65: pack.last.ema65, rs: pack.last.rs };
+}
+console.log(JSON.stringify(out));
+"""
+        fixture = ROOT / "tests" / "_pring_stocks_sector_fixture.json"
+        runner = ROOT / "tests" / "_pring_stocks_sector_runner.js"
+        try:
+            fixture.write_text(json.dumps(slim), encoding="utf-8")
+            runner.write_text(node, encoding="utf-8")
+            proc = subprocess.run(
+                ["node", str(runner), str(fixture)],
+                cwd=ROOT,
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+        finally:
+            if fixture.exists():
+                fixture.unlink()
+            if runner.exists():
+                runner.unlink()
+        self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+        reading = json.loads(proc.stdout.strip().splitlines()[-1])
+        self.assertEqual(reading["SOFL"]["sector"], "MOEXIT")
+        self.assertIsNotNone(reading["SOFL"]["ema65"])
+        self.assertEqual(reading["PIKK"]["sector"], "MOEXRE")
+        self.assertIsNotNone(reading["PIKK"]["rs"])
 
 
 if __name__ == "__main__":

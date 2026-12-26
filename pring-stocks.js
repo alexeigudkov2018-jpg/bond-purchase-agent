@@ -5,20 +5,22 @@
   "use strict";
 
   var SECTOR_OF = {
-    LKOH: "MOEXOG", ROSN: "MOEXOG", GAZP: "MOEXOG", NVTK: "MOEXOG", SIBN: "MOEXOG", SURG: "MOEXOG", SNGS: "MOEXOG", SNGSP: "MOEXOG", TATN: "MOEXOG", TATNP: "MOEXOG",
+    LKOH: "MOEXOG", ROSN: "MOEXOG", GAZP: "MOEXOG", NVTK: "MOEXOG", SIBN: "MOEXOG", SURG: "MOEXOG", SNGS: "MOEXOG", SNGSP: "MOEXOG", TATN: "MOEXOG", TATNP: "MOEXOG", BANE: "MOEXOG", BANEP: "MOEXOG",
     SBER: "MOEXFN", SBERP: "MOEXFN", VTBR: "MOEXFN", T: "MOEXFN", MOEX: "MOEXFN",
-    GMKN: "MOEXMM", CHMF: "MOEXMM", NLMK: "MOEXMM", MAGN: "MOEXMM", PLZL: "MOEXMM", ALRS: "MOEXMM", RUAL: "MOEXMM", MTLR: "MOEXMM",
-    MGNT: "MOEXCN", FIVE: "MOEXCN", X5: "MOEXCN", MVID: "MOEXCN", BELU: "MOEXCN",
+    GMKN: "MOEXMM", CHMF: "MOEXMM", NLMK: "MOEXMM", MAGN: "MOEXMM", PLZL: "MOEXMM", ALRS: "MOEXMM", RUAL: "MOEXMM", MTLR: "MOEXMM", RASP: "MOEXMM",
+    MGNT: "MOEXCN", FIVE: "MOEXCN", X5: "MOEXCN", MVID: "MOEXCN", BELU: "MOEXCN", LENT: "MOEXCN",
     MTSS: "MOEXTL", RTKM: "MOEXTL", RTKMP: "MOEXTL",
     PHOR: "MOEXCH", AKRN: "MOEXCH", ENPG: "MOEXCH",
-    IRAO: "MOEXEU", HYDR: "MOEXEU", FEES: "MOEXEU", UPRO: "MOEXEU", OGKB: "MOEXEU",
+    IRAO: "MOEXEU", HYDR: "MOEXEU", FEES: "MOEXEU", UPRO: "MOEXEU", OGKB: "MOEXEU", TGKA: "MOEXEU", MSNG: "MOEXEU",
     AFLT: "MOEXTN", NMTP: "MOEXTN", FLOT: "MOEXTN", TRNFP: "MOEXTN",
-    YDEX: "MOEXIT", OZON: "MOEXIT", POSI: "MOEXIT", VKCO: "MOEXIT", HEAD: "MOEXIT", ASTR: "MOEXIT", DIAS: "MOEXIT"
+    YDEX: "MOEXIT", OZON: "MOEXIT", POSI: "MOEXIT", VKCO: "MOEXIT", HEAD: "MOEXIT", ASTR: "MOEXIT", DIAS: "MOEXIT", SOFL: "MOEXIT",
+    PIKK: "MOEXRE", SMLT: "MOEXRE", LSRG: "MOEXRE"
   };
 
   var SECTOR_TITLE = {
     MOEXOG: "нефть и газ", MOEXFN: "финансы", MOEXMM: "металлы и добыча", MOEXCN: "потребительский",
-    MOEXTL: "телеком", MOEXCH: "химия", MOEXEU: "электроэнергетика", MOEXTN: "транспорт", MOEXIT: "IT"
+    MOEXTL: "телеком", MOEXCH: "химия", MOEXEU: "электроэнергетика", MOEXTN: "транспорт", MOEXIT: "IT",
+    MOEXRE: "недвижимость"
   };
 
   var SHORT = { roc: [10, 15, 20, 30], sma: [10, 10, 10, 15], signal: 9 };
@@ -350,8 +352,11 @@
     add("6. KST силы", last.rsKst != null && last.rsSig != null && last.rsKst > last.rsSig, last.rsKst == null || last.rsSig == null,
       last.rsKst == null ? "мало истории" : fmt(last.rsKst) + " / " + fmt(last.rsSig));
     var secMissing = !secPack || last.rs == null || last.ema65 == null || last.ema10 == null;
-    add("7. Сила к сектору", !secMissing && last.rs > last.ema65 && last.ema10 > last.ema65, secMissing,
-      secMissing ? "мало истории" : (last.rs > last.ema65 ? "выше EMA 65" : "ниже EMA 65"));
+    var secText = "сектор не задан";
+    if (sector && !secPack) secText = "нет ряда " + sector;
+    else if (secPack && last.ema65 == null) secText = "EMA 65 ещё нет";
+    else if (!secMissing) secText = last.rs > last.ema65 ? "выше EMA 65" : "ниже EMA 65";
+    add("7. Сила к сектору", !secMissing && last.rs > last.ema65 && last.ema10 > last.ema65, secMissing, secText);
     add("8. Объём", last.vo != null && last.vo > 0, last.vo == null, last.vo == null ? "мало истории" : fmt(last.vo));
 
     var known = checks.filter(function (c) { return !c.missing && c.name !== "0. Рынок"; });
@@ -499,10 +504,13 @@
           { values: tail(c.sector.ema10, 156), color: "#B89856" },
           { values: tail(c.sector.ema65, 156), color: "#a62626", dash: true }
         ])
-      : '<p class="psk-empty">Для этой бумаги секторный индекс не задан.</p>';
+      : '<p class="psk-empty">' + (pack.sector
+        ? ("Ряд индекса " + escapeHtml(pack.sector) + " в срезе дашборда отсутствует.")
+        : "Для этой бумаги секторный индекс не задан.") + "</p>";
     var sectorLegend = c.sector
-      ? (pack.ticker + " / " + c.sector.id + " · неделя. Синяя — сила, золотая — EMA 10, красный пунктир — EMA 65.")
-      : "Сектор не задан.";
+      ? (pack.ticker + " / " + c.sector.id + " · неделя. Синяя — сила, золотая — EMA 10, красный пунктир — EMA 65."
+        + (last.ema65 == null ? " EMA 65 появится после 65 недель." : ""))
+      : (pack.sector ? ("Сектор " + pack.sector + ".") : "Сектор не задан.");
     return (
       '<div class="psk-chips">' + chips + "</div>" +
       '<div class="psk-verdict psk-verdict--' + (pack.verdict === "СЛАБОСТЬ" ? "weak" : pack.verdict === "СОГЛАСИЕ БУМАГИ" ? "ok" : "wait") + '">' +
