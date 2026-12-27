@@ -217,6 +217,9 @@ CODE_PATHS=(
   pring-stocks.js
   pring-stocks.css
   tests/test_pring_stocks.py
+  rowland.js
+  rowland.css
+  tests/test_rowland.py
   scripts/indices_stocks_scan.py
   data/clean/breadth_indices_daily.csv
   data/derived/indices_stocks_scan.json

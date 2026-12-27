@@ -90,6 +90,8 @@ WYCKOFF_JS = ROOT / "wyckoff.js"
 WYCKOFF_CSS = ROOT / "wyckoff.css"
 MINERVINI_JS = ROOT / "minervini.js"
 MINERVINI_CSS = ROOT / "minervini.css"
+ROWLAND_JS = ROOT / "rowland.js"
+ROWLAND_CSS = ROOT / "rowland.css"
 ALMANAC_PUBLISH_JS = ROOT / "almanac-publish.js"
 ALMANAC_PUBLISH_CSS = ROOT / "almanac-publish.css"
 SITE_META_JS = ROOT / "site-meta.js"
@@ -4371,6 +4373,7 @@ def build() -> None:
     dm_css, dm_js = _inline_dalio_assets()
     wy_css, wy_js = _inline_wyckoff_assets()
     mv_css, mv_js = _inline_pair(MINERVINI_CSS, MINERVINI_JS, "MINERVINI")
+    rw_css, rw_js = _inline_pair(ROWLAND_CSS, ROWLAND_JS, "ROWLAND")
     ap_css, ap_js = _inline_pair(ALMANAC_PUBLISH_CSS, ALMANAC_PUBLISH_JS, "ALMANAC_PUBLISH")
     sm_css, sm_js = _inline_pair(SITE_META_CSS, SITE_META_JS, "SITE_META")
     lupa_css, lupa_js = _inline_svg_lupa_assets()
@@ -4429,6 +4432,8 @@ def build() -> None:
         .replace("__WYCKOFF_SCRIPT__", wy_js)
         .replace("__MINERVINI_CSS__", mv_css)
         .replace("__MINERVINI_SCRIPT__", mv_js)
+        .replace("__ROWLAND_CSS__", rw_css)
+        .replace("__ROWLAND_SCRIPT__", rw_js)
         .replace("__ALMANAC_PUBLISH_CSS__", ap_css)
         .replace("__ALMANAC_PUBLISH_SCRIPT__", ap_js)
         .replace("__SITE_META_CSS__", sm_css)
@@ -5504,6 +5509,7 @@ __TREND_PANEL_CSS__
 __DALIO_CSS__
 __WYCKOFF_CSS__
 __MINERVINI_CSS__
+__ROWLAND_CSS__
 __ALMANAC_PUBLISH_CSS__
 __SVG_LUPA_CSS__
 </style>
@@ -5588,11 +5594,15 @@ __SVG_LUPA_CSS__
           <button type="button" data-strategy="hatrend" id="btnStratHaTrend">📈 Тренд без шума (Heikin-Ashi + Jurik RSX)</button>
           <button type="button" data-strategy="plummer" id="btnStratPlummer">🌀 Стратегия Тони Пламмера (Циклы, Вибрация и 3-фазный импульс)</button>
           <button type="button" data-strategy="wyckoff" id="btnStratWyckoff">🏛 Стратегия Вайкоффа</button>
+          <button type="button" data-strategy="rowland" id="btnStratRowland">Джон Роуленд (John Rowland)</button>
           <button type="button" data-strategy="trend" id="btnStratTrend">📊 Тренд и Диапазон</button>
           <button type="button" data-strategy="sentiment" id="btnStratSentiment">🧭 Сентимент и Макро</button>
           <button type="button" data-strategy="volume" id="btnStratVolume">🧊 Объёмы и Кластеры</button>
           <button type="button" data-strategy="clear" id="btnClearModes">Очистить всё</button>
           <button type="button" id="btnAllIndicators">⚙ Все индикаторы (ручной выбор)</button>
+        </div>
+        <div id="rowlandPanel" hidden>
+          <div id="rowlandHost"></div>
         </div>
         <div id="manualIndicators">
           <div class="mode-block">
@@ -9242,6 +9252,7 @@ function clearAllIndicators() {
   if (window.ZoneClusters && ZoneClusters.setOn) ZoneClusters.setOn(false);
   if (window.RangeOscillator && RangeOscillator.setOn) RangeOscillator.setOn(false);
   if (window.VolTerrain && VolTerrain.clear) VolTerrain.clear();
+  if (window.Rowland && Rowland.close) Rowland.close();
   restorePriceLeftScale();
   syncBasementVisibility();
   refreshActiveBadges();
@@ -12245,6 +12256,8 @@ function applyStrategy(name) {
   } else if (name === "volume") {
     volRocOn = true;
     if (window.ZoneClusters && ZoneClusters.setOn) ZoneClusters.setOn(true);
+  } else if (name === "rowland") {
+    if (window.Rowland && Rowland.open) Rowland.open();
   }
   setFlagButton("btnGannSwing", gannSwingOn);
   setFlagButton("btnGannFan", gannFanOn);
@@ -12280,6 +12293,7 @@ function applyStrategy(name) {
   if (fairModeEl) fairModeEl.style.display = fairOn ? "flex" : "none";
   if (currentTicker) showTicker(currentTicker);
 }
+window.rowlandBack = function () { clearAllIndicators(); };
 
 document.querySelectorAll("#strategyBar button[data-strategy]").forEach((btn) => {
   if (btn.getAttribute("data-strategy") === "clear") return;
@@ -15164,6 +15178,7 @@ __TREND_PANEL_SCRIPT__
 __DALIO_SCRIPT__
 __WYCKOFF_SCRIPT__
 __MINERVINI_SCRIPT__
+__ROWLAND_SCRIPT__
 __ALMANAC_PUBLISH_SCRIPT__
 </body>
 </html>

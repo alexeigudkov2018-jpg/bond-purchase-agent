@@ -1,0 +1,146 @@
+/* Джон Роуленд: отдельный экран внутри вкладки свечей. */
+#chartWorkspace.rowland-open #studyLayout,
+#chartWorkspace.rowland-open #strategyCard,
+#chartWorkspace.rowland-open #activeBadges,
+#chartWorkspace.rowland-open #fairMode,
+#chartWorkspace.rowland-open #studyOhlcBar,
+#chartWorkspace.rowland-open #manualIndicators {
+  display: none !important;
+}
+
+#rowlandPanel {
+  display: none;
+  margin-top: 10px;
+  padding: 10px 12px 14px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: #fbf8f0;
+}
+
+#chartWorkspace.rowland-open #rowlandPanel {
+  display: block;
+}
+
+#rowlandPanel .rw-head,
+#rowlandPanel .rw-tabs,
+#rowlandPanel .rw-controls,
+#rowlandPanel .rw-draw {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+#rowlandPanel .rw-head {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+#rowlandPanel h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+#rowlandPanel button,
+#rowlandPanel select,
+#rowlandPanel input {
+  font: 600 12px/1.2 "IBM Plex Sans", "Segoe UI", sans-serif;
+  padding: 6px 10px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: #fff8e4;
+  color: inherit;
+}
+
+#rowlandPanel button {
+  cursor: pointer;
+}
+
+#rowlandPanel .rw-tabs button.active,
+#rowlandPanel .rw-draw button.active {
+  background: rgba(29, 62, 110, 0.16);
+}
+
+#rowlandPanel .rw-controls label {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+}
+
+#rowlandPanel .rw-controls input[type="number"] {
+  width: 72px;
+}
+
+#rowlandPanel .rw-verdict {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: #fff;
+}
+
+#rowlandPanel .rw-verdict b {
+  display: block;
+  font-size: 22px;
+  letter-spacing: 0.04em;
+}
+
+#rowlandPanel .rw-verdict.long b { color: #1d6b3a; }
+#rowlandPanel .rw-verdict.wait b { color: #8a6a12; }
+#rowlandPanel .rw-verdict.exit b { color: #a62626; }
+
+#rowlandPanel table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  background: #fff;
+}
+
+#rowlandPanel th,
+#rowlandPanel td {
+  border: 1px solid #e4dcc8;
+  padding: 5px 7px;
+  text-align: left;
+  vertical-align: top;
+}
+
+#rowlandPanel tr.rw-hot td {
+  background: rgba(29, 107, 58, 0.08);
+}
+
+#rowlandPanel .rw-chart {
+  position: relative;
+  margin: 8px 0 4px;
+  border: 1px solid #e4dcc8;
+  background: #fffdf8;
+}
+
+#rowlandPanel .rw-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+#rowlandPanel .rw-chart canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+#rowlandPanel .rw-legend,
+#rowlandPanel .rw-note,
+#rowlandPanel .rw-warn {
+  margin: 2px 0 8px;
+  font-size: 12px;
+  color: #4d4638;
+}
+
+#rowlandPanel .rw-warn {
+  color: #8a3b12;
+}
+
+#rowlandPanel .rw-check {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
