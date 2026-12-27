@@ -1033,6 +1033,9 @@ def build_payload(inputs: dict | None = None, prefer_rate: str = "ruonia", thres
         "bnh_meta": dict(inputs.get("bnh_meta") or {}),
         "rd_notes": list(inputs.get("rd_notes") or []),
         "rd_meta": dict(inputs.get("rd_meta") or {}),
+        "cycle_notes": list(inputs.get("cycle_notes") or []),
+        "cycle_meta": dict(inputs.get("cycle_meta") or {}),
+        "cycle_rf": dict(inputs.get("cycle_rf") or {}),
         "inputs": {
             "dates": [d.strftime("%Y-%m-%d") for d in aligned_index],
             "imoex": [round(float(v), 4) for v in imoex.reindex(aligned_index)],

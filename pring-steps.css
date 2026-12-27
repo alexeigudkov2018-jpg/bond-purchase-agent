@@ -212,6 +212,15 @@
   min-height: 460px;
 }
 
+#tab-indices .pring-meaning {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid #d9d0bc;
+  background: #fffdf8;
+  font: 14px/1.4 "IBM Plex Sans", "Segoe UI", sans-serif;
+  color: #1a2744;
+}
+
 #tab-indices .pring-reading,
 #tab-indices .pring-bnh-summary,
 #tab-indices .pring-rd-summary {

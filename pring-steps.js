@@ -6,14 +6,21 @@
 
   var STEPS = [
     { id: "1", title: "1. Макро и LEI", question: "Растёт ли опережающий индикатор?" },
+    { id: "1b", title: "1б. Шесть стадий цикла", question: "На какой стадии цикла сейчас облигации, акции и сырьё?" },
+    { id: "1c", title: "1в. Барометры Принга", question: "Барометры акций, облигаций и инфляции выше 50?" },
     { id: "2", title: "2. Деньги и ставки", question: "Куда смотрят ставки и доходность ОФЗ?" },
     { id: "2b", title: "2б. Bond Net New High (РФ)", question: "Широта облигаций улучшается или ухудшается?" },
     { id: "3", title: "3. Валюты", question: "Рубль слабеет или крепнет к юаню и доллару?" },
     { id: "3b", title: "3б. Ruble Diffusion (РФ)", question: "Сколько валютных пар подтверждают движение рубля?" },
     { id: "4", title: "4. Золото и серебро", question: "Металлы подтверждают защитный или рисковый фон?" },
     { id: "5", title: "5. Сырьё и инфляция (CRB)", question: "Сырьё сильнее облигаций?" },
+    { id: "5b", title: "5б. Три KST цикла", question: "Длинный KST подтверждает ход акций, ОФЗ и сырья?" },
+    { id: "5c", title: "5в. Food Model", question: "Продовольственная корзина подтверждает или спорит с IMOEX?" },
     { id: "6", title: "6. Облигации vs Акции", question: "Акции сильнее облигаций?" },
+    { id: "6b", title: "6б. Кредитный спред", question: "Кредитные облигации сильнее ОФЗ?" },
     { id: "7", title: "7. Широта рынка", question: "Широта подтверждает движение IMOEX?" },
+    { id: "7b", title: "7б. Сезон секторов", question: "Летние или зимние сектора ведут длинный тренд?" },
+    { id: "7c", title: "7в. Total Return", question: "Полная доходность акций обгоняет денежный рынок?" },
     { id: "8", title: "8. Итог: Стратегия Мартина Принга", question: "Что говорит сводный сигнал после шагов 1–7?" },
   ];
 
@@ -1197,6 +1204,264 @@
     return { fisher: fisher, sma: sma(fisher, 10) };
   }
 
+  var FOOD_BOOK = [
+    { key: "gche", ticker: "GCHE", role: "мясо", group: "producers" },
+    { key: "aqua", ticker: "AQUA", role: "рыба", group: "producers" },
+    { key: "nkhp", ticker: "NKHP", role: "зерно и мука", group: "producers" },
+    { key: "ragr", ticker: "RAGR", role: "агрохолдинг", group: "producers" },
+    { key: "mgnt", ticker: "MGNT", role: "бакалея", group: "grocery" },
+    { key: "lent", ticker: "LENT", role: "бакалея", group: "grocery" },
+    { key: "x5", ticker: "X5", role: "бакалея", group: "grocery" },
+    { key: "belu", ticker: "BELU", role: "напитки", group: "grocery" },
+  ];
+  var SUMMER_KEYS = ["moexog", "moexmm", "moexfn", "moextn", "moexch"];
+  var WINTER_KEYS = ["moexcn", "moexeu", "moexre", "moexit"];
+  var STAGE_TEXT = {
+    I: "Стадия I: растут только облигации. Это раннее восстановление, акции и сырьё ещё слабые.",
+    II: "Стадия II: облигации и акции растут, сырьё ещё слабое. Классическое начало бычьего рынка акций.",
+    III: "Стадия III: растут облигации, акции и сырьё. Широкий рост, инфляционный импульс уже включился.",
+    IV: "Стадия IV: акции и сырьё растут, облигации слабые. Поздний цикл, ставки обычно уже давят.",
+    V: "Стадия V: растёт только сырьё. Акции и облигации слабые, инфляционный шок без поддержки роста.",
+    VI: "Стадия VI: слабые облигации, акции и сырьё. Общий спад, защита важнее поиска лидеров.",
+    VII: "Стадия VII: растут только акции. Узкий рост без облигаций и сырья, цикл ещё не подтверждён широко.",
+    VIII: "Стадия VIII: акции слабые, облигации и сырьё растут. Редкий смешанный режим, акции не подтверждают остальные рынки.",
+  };
+
+  function meaning(text) {
+    return '<p class="pring-meaning"><b>Что это.</b> ' + escapeHtml(text) + "</p>";
+  }
+
+  function kstWith(close, rocN, smaN, signalN) {
+    var kst = new Array(close.length).fill(0);
+    var ready = new Array(close.length).fill(true);
+    rocN.forEach(function (n, idx) {
+      var part = sma(roc(close, n), smaN[idx] || 10);
+      for (var i = 0; i < close.length; i++) {
+        if (part[i] == null) ready[i] = false;
+        else kst[i] += part[i] * (idx + 1);
+      }
+    });
+    for (var i = 0; i < kst.length; i++) if (!ready[i]) kst[i] = null;
+    return { kst: kst, signal: sma(kst, signalN) };
+  }
+
+  function kstLong(close) {
+    // Длинный KST Принга на дневках: 9/12/18/24 месяца.
+    return kstWith(close, [189, 252, 378, 504], [126, 126, 126, 189], 189);
+  }
+
+  function kstMid(close) {
+    // Промежуточный KST фондовой панели: ROC 10/13/15/20.
+    return kstWith(close, [10, 13, 15, 20], [10, 13, 15, 20], 9);
+  }
+
+  function aboveMaFlag(values, window) {
+    var avg = sma(values, window);
+    return values.map(function (v, i) {
+      if (v == null || avg[i] == null) return null;
+      return v > avg[i] ? 1 : 0;
+    });
+  }
+
+  function rocFlag(values, window) {
+    var out = new Array(values.length).fill(null);
+    for (var i = window; i < values.length; i++) {
+      if (values[i] != null && values[i - window]) out[i] = values[i] > values[i - window] ? 1 : 0;
+    }
+    return out;
+  }
+
+  function cycleStageOf(bondUp, stockUp, commUp) {
+    if (bondUp == null || stockUp == null || commUp == null) return null;
+    var key = (bondUp ? "1" : "0") + (stockUp ? "1" : "0") + (commUp ? "1" : "0");
+    return { "100": "I", "110": "II", "111": "III", "011": "IV", "001": "V", "000": "VI", "010": "VII", "101": "VIII" }[key] || null;
+  }
+
+  function stagePack(pack) {
+    var bonds = extra(pack, "rgbitr");
+    if (filled(bonds) < 260) bonds = extra(pack, "rgbi");
+    var stocks = ffill(((pack.inputs || {}).imoex) || []);
+    var comm = crbSeries(pack).values;
+    var b = aboveMaFlag(bonds, 252);
+    var s = aboveMaFlag(stocks, 252);
+    var c = aboveMaFlag(comm, 252);
+    var stages = stocks.map(function (_, i) {
+      if (b[i] == null || s[i] == null || c[i] == null) return null;
+      return cycleStageOf(b[i] === 1, s[i] === 1, c[i] === 1);
+    });
+    var last = null;
+    for (var i = stages.length - 1; i >= 0; i--) {
+      if (stages[i]) { last = { i: i, v: stages[i] }; break; }
+    }
+    return { bonds: bonds, stocks: stocks, comm: comm, stages: stages, last: last, b: b, s: s, c: c };
+  }
+
+  function rfWeights(pack, side, names) {
+    var fitted = (((pack || {}).cycle_rf || {})[side] || {}).weights || {};
+    var out = {};
+    var missing = false;
+    names.forEach(function (name) {
+      if (fitted[name] == null) missing = true;
+      out[name] = fitted[name] == null ? 1 / names.length : Number(fitted[name]);
+    });
+    if (missing) names.forEach(function (name) { out[name] = 1 / names.length; });
+    return out;
+  }
+
+  function weightedScore(flags, weights) {
+    var n = 0;
+    flags[Object.keys(flags)[0]].forEach(function () { n += 1; });
+    var out = new Array(n).fill(null);
+    for (var i = 0; i < n; i++) {
+      var acc = 0;
+      var mass = 0;
+      Object.keys(weights).forEach(function (name) {
+        var flag = flags[name] ? flags[name][i] : null;
+        if (flag == null) return;
+        acc += flag * weights[name];
+        mass += weights[name];
+      });
+      if (mass) out[i] = (acc / mass) * 100;
+    }
+    return out;
+  }
+
+  function barometerPack(pack) {
+    var imoex = ffill(((pack.inputs || {}).imoex) || []);
+    var mcftr = extra(pack, "mcftr");
+    if (filled(mcftr) < 260) mcftr = imoex;
+    var bonds = extra(pack, "rgbitr");
+    if (filled(bonds) < 260) bonds = extra(pack, "rgbi");
+    var comm = crbSeries(pack).values;
+    var cash = ffill((((pack.inputs || {}).rates || {}).ruonia) || []);
+    var cashAvg = sma(cash, 252);
+    var vsCash = mcftr.map(function (v, i) {
+      if (i < 252 || v == null || !mcftr[i - 252] || cashAvg[i] == null) return null;
+      return (v / mcftr[i - 252] - 1) > (cashAvg[i] / 100) ? 1 : 0;
+    });
+    var rateFall = cash.map(function (v, i) {
+      if (v == null || cashAvg[i] == null) return null;
+      return v < cashAvg[i] ? 1 : 0;
+    });
+    var stockFlags = {
+      trend: aboveMaFlag(imoex, 252),
+      momentum: rocFlag(imoex, 252),
+      vs_cash: vsCash,
+      rate: rateFall,
+      vs_bonds: aboveMaFlag(ratio(imoex, bonds), 252),
+      vs_commodities: aboveMaFlag(ratio(imoex, comm), 252),
+    };
+    var bondFlags = {
+      trend: aboveMaFlag(bonds, 252),
+      momentum: rocFlag(bonds, 252),
+      vs_stocks: aboveMaFlag(ratio(bonds, imoex), 252),
+      vs_commodities: aboveMaFlag(ratio(bonds, comm), 252),
+    };
+    var inflFlags = {
+      trend: aboveMaFlag(comm, 252),
+      momentum: rocFlag(comm, 252),
+      vs_stocks: aboveMaFlag(ratio(comm, imoex), 252),
+      vs_bonds: aboveMaFlag(ratio(comm, bonds), 252),
+    };
+    var stockW = rfWeights(pack, "stock", Object.keys(stockFlags));
+    var bondW = rfWeights(pack, "bond", Object.keys(bondFlags));
+    var inflW = rfWeights(pack, "inflation", Object.keys(inflFlags));
+    var stock = weightedScore(stockFlags, stockW);
+    var bond = sma(weightedScore(bondFlags, bondW), 42);
+    var infl = sma(weightedScore(inflFlags, inflW), 42);
+    return {
+      stock: stock, bond: bond, infl: infl,
+      stockW: stockW, bondW: bondW, inflW: inflW,
+      stockFlags: stockFlags, bondFlags: bondFlags, inflFlags: inflFlags,
+    };
+  }
+
+  function foodProxy(pack, group) {
+    var parts = [];
+    FOOD_BOOK.forEach(function (item) {
+      if (group && item.group !== group) return;
+      var series = extra(pack, item.key);
+      if (item.key === "ragr" && filled(series) < 80) series = extra(pack, "agroeq");
+      if (item.key === "x5" && filled(series) < 80) series = extra(pack, "five");
+      if (filled(series) >= 40) parts.push(series);
+    });
+    if (!parts.length) return [];
+    var n = parts[0].length;
+    var out = new Array(n).fill(null);
+    var level = 100;
+    var started = false;
+    for (var i = 0; i < n; i++) {
+      var live = [];
+      parts.forEach(function (series) {
+        if (series[i] != null) live.push(series[i]);
+      });
+      if (!started) {
+        if (live.length) {
+          started = true;
+          out[i] = level;
+        }
+        continue;
+      }
+      var rets = [];
+      parts.forEach(function (series) {
+        if (series[i] != null && series[i - 1]) rets.push(series[i] / series[i - 1] - 1);
+      });
+      if (rets.length) {
+        var avg = rets.reduce(function (a, b) { return a + b; }, 0) / rets.length;
+        level *= 1 + avg;
+      }
+      out[i] = level;
+    }
+    return out;
+  }
+
+  function foodNamesUsed(pack) {
+    return FOOD_BOOK.filter(function (item) {
+      var series = extra(pack, item.key);
+      if (item.key === "ragr" && filled(series) < 80) series = extra(pack, "agroeq");
+      if (item.key === "x5" && filled(series) < 80) series = extra(pack, "five");
+      return filled(series) >= 40;
+    });
+  }
+
+  function sectorBreadth(pack, keys) {
+    var flags = keys.map(function (key) {
+      var series = extra(pack, key);
+      if (filled(series) < 520) return null;
+      var kst = kstLong(series);
+      return kst.kst.map(function (v, i) {
+        if (v == null || kst.signal[i] == null) return null;
+        return v > 0 && v > kst.signal[i] ? 1 : 0;
+      });
+    }).filter(Boolean);
+    if (!flags.length) return [];
+    return flags[0].map(function (_, i) {
+      var up = 0;
+      var n = 0;
+      flags.forEach(function (flag) {
+        if (flag[i] == null) return;
+        n += 1;
+        if (flag[i] === 1) up += 1;
+      });
+      return n ? (up / n) * 100 : null;
+    });
+  }
+
+  function cashReturn(cash, bars) {
+    var out = new Array(cash.length).fill(null);
+    for (var i = bars; i < cash.length; i++) {
+      var acc = 1;
+      var n = 0;
+      for (var j = i - bars + 1; j <= i; j++) {
+        if (cash[j] == null) continue;
+        acc *= 1 + cash[j] / 100 / 252;
+        n += 1;
+      }
+      if (n >= bars * 0.8) out[i] = (acc - 1) * 100;
+    }
+    return out;
+  }
+
   function renderStep(pack, root) {
     var dates = datesOf(pack);
     var meta = stepMeta(state.step);
@@ -1205,6 +1470,9 @@
       if (state.step === "3") return /USD\/RUB|CNY\/RUB|EUR\/RUB/i.test(text);
       if (state.step === "4") return /Золото|Серебро|золот|серебр|XAU|XAG/.test(text);
       if (state.step === "5") return /Brent|CRB|Агро|металл/i.test(text);
+      if (state.step === "5c" || state.step === "1b" || state.step === "1c" || state.step === "5b" || state.step === "6b" || state.step === "7b" || state.step === "7c") {
+        return /Food|пшен|GCHE|AQUA|NKHP|RAGR|MGNT|LENT|X5|BELU|MCFTR|кредит|сектор|калибр/i.test(text);
+      }
       return false;
     });
     var html = '<p class="pring-question">' + escapeHtml(meta.question || "") + "</p>";
@@ -1768,6 +2036,340 @@
       });
     }
 
+    if (state.step === "1b") {
+      var stage = stagePack(pack);
+      var stats = ((pack.cycle_rf || {}).stage_stats || {})[stage.last && stage.last.v] || {};
+      html += meaning("Стадия цикла Принга смотрит, какие из трёх рынков стоят выше своей 12-месячной средней: облигации RGBITR, акции IMOEX и сырьевой прокси CRB. Порядок включения рынков задаёт фазу: сначала облигации, потом акции, потом сырьё. Стадии VII и VIII закрывают две комбинации, которых нет в короткой шестиступенчатой схеме.");
+      html += '<div class="pring-step-summary">' +
+        card("Стадия", stage.last ? stage.last.v : "—") +
+        card("ОФЗ", stage.last && stage.b[stage.last.i] === 1 ? "выше 12м" : "ниже 12м") +
+        card("IMOEX", stage.last && stage.s[stage.last.i] === 1 ? "выше 12м" : "ниже 12м") +
+        card("Сырьё", stage.last && stage.c[stage.last.i] === 1 ? "выше 12м" : "ниже 12м") +
+        card("IMOEX 3м на истории", stats.imoex_3m == null ? "—" : fmt(stats.imoex_3m, 2) + "%") +
+        card("RGBITR 3м на истории", stats.rgbitr_3m == null ? "—" : fmt(stats.rgbitr_3m, 2) + "%") +
+        "</div>";
+      if (!stage.last) notes.push("Для стадии нужны 252 точки RGBITR, IMOEX и CRB.");
+      (pack.cycle_notes || []).forEach(function (note) { if (notes.indexOf(note) < 0) notes.push(note); });
+      html += warn(notes);
+      var stageChart = plotCard("Стадии цикла и три рынка");
+      html += stageChart.html;
+      html += reading(
+        (stage.last ? STAGE_TEXT[stage.last.v] : "Стадия ещё не определена.") +
+          " На истории этой стадии средний ход IMOEX за квартал " + fmt(stats.imoex_3m, 2) +
+          "%, RGBITR " + fmt(stats.rgbitr_3m, 2) + "%, сырья " + fmt(stats.crb_3m, 2) + "%.",
+        "Стадия держится несколько недель, и следующий рынок в цепочке тоже поднимается над 12-месячной средней.",
+        "Рынок, который задаёт стадию, снова уходит под свою 12-месячную среднюю.",
+        stage.last
+          ? (STAGE_TEXT[stage.last.v] + " Для решения это фон, веса стратегии 0.55 / 0.20 / 0.25 не меняются.")
+          : "Стадию пока нельзя назвать: не хватает 12-месячной истории."
+      );
+      jobs.push(function () {
+        var stageNum = stage.stages.map(function (name) {
+          return name ? "I II III IV V VI VII VIII".split(" ").indexOf(name) + 1 : null;
+        });
+        drawPlot(stageChart.id, [
+          { title: "База 100", traces: [
+            trace("RGBITR", dates, indexed(stage.bonds), "#b89856", 1.2),
+            trace("IMOEX", dates, indexed(stage.stocks), "#1a2744", 1.35),
+            trace("CRB", dates, indexed(stage.comm), "#1565c0", 1.15, "dot"),
+          ] },
+          { title: "Стадия, 1=I … 8=VIII", traces: [
+            trace("Стадия", dates, stageNum, "#1a2744", 1.3),
+          ] },
+        ]);
+      });
+    }
+
+    if (state.step === "1c") {
+      var bars = barometerPack(pack);
+      var lastStock = lastFinite(bars.stock);
+      var lastBond = lastFinite(bars.bond);
+      var lastInflB = lastFinite(bars.infl);
+      var rf = pack.cycle_rf || {};
+      html += meaning("Барометр Принга — оценка от 0 до 100. Каждая компонента даёт бычий или медвежий голос: тренд, моментум, сравнение с другим активом, ставка. Выше 50 фон считается благоприятным для этого актива. У облигаций и инфляции берётся 2-месячная средняя, чтобы оценка не дёргалась. Веса Принг не публикует, поэтому здесь они подобраны по Мосбирже: компонента весит больше, если чаще совпадала со следующим кварталом.");
+      html += '<div class="pring-step-summary">' +
+        card("Акции", fmt(lastStock && lastStock.v, 1)) +
+        card("Облигации", fmt(lastBond && lastBond.v, 1)) +
+        card("Инфляция", fmt(lastInflB && lastInflB.v, 1)) +
+        card("Порог", "50") +
+        card("Выборка", (rf.sample || "равные веса")) +
+        "</div>";
+      html += '<p class="hint">Веса акций: ' + escapeHtml(JSON.stringify(bars.stockW)) +
+        ". Веса облигаций: " + escapeHtml(JSON.stringify(bars.bondW)) +
+        ". Веса инфляции: " + escapeHtml(JSON.stringify(bars.inflW)) +
+        ". Веса стратегии остаются 0.55 / 0.20 / 0.25.</p>";
+      if (!rf.ok) notes.push(rf.why || "Калибровка весов РФ недоступна, взяты равные веса.");
+      html += warn(notes);
+      var barChart = plotCard("Барометры акций, облигаций и инфляции");
+      html += barChart.html;
+      var stockOk = lastStock && lastStock.v >= 50;
+      var bondOk = lastBond && lastBond.v >= 50;
+      var inflOk = lastInflB && lastInflB.v >= 50;
+      html += reading(
+        "Барометр акций " + fmt(lastStock && lastStock.v, 1) +
+          ", облигаций " + fmt(lastBond && lastBond.v, 1) +
+          ", инфляции " + fmt(lastInflB && lastInflB.v, 1) + ".",
+        "Нужный барометр держится выше 50, а соседний не спорит с ним.",
+        "Барометр уходит ниже 50 и остаётся там после сглаживания.",
+        stockOk && !inflOk
+          ? "Фон для акций благоприятный: барометр акций выше 50, инфляционный барометр не перегрет."
+          : (!stockOk && bondOk
+            ? "Фон для облигаций лучше, чем для акций: барометр акций ниже 50, облигационный выше 50."
+            : (inflOk && !stockOk
+              ? "Инфляционный фон сильный, акции барометр не поддерживает."
+              : "Барометры смешанные: ни один актив не получил чистого большинства."))
+      );
+      jobs.push(function () {
+        drawPlot(barChart.id, [
+          { title: "Барометры, 0–100", traces: [
+            trace("Акции", dates, bars.stock, "#1a2744", 1.35),
+            trace("Облигации SMA 42", dates, bars.bond, "#b89856", 1.2),
+            trace("Инфляция SMA 42", dates, bars.infl, "#8c2f2f", 1.15),
+          ], hlines: [50] },
+        ]);
+      });
+    }
+
+    if (state.step === "5b") {
+      var imoexK = ffill(((pack.inputs || {}).imoex) || []);
+      var ofzK = extra(pack, "rgbitr");
+      if (filled(ofzK) < 520) ofzK = extra(pack, "rgbi");
+      var crbK = crbSeries(pack).values;
+      var kImoex = kstLong(imoexK);
+      var kOfz = kstLong(ofzK);
+      var kCrb = kstLong(crbK);
+      html += meaning("Длинный KST складывает четыре медленных момента. Если линия выше нуля и выше Signal, долгий тренд актива бычий. Три панели рядом показывают, какой рынок цикл ведёт сейчас: облигации, акции или сырьё.");
+      html += '<div class="pring-step-summary">' +
+        card("IMOEX", kstSide(kImoex)) +
+        card("RGBITR", kstSide(kOfz)) +
+        card("CRB", kstSide(kCrb)) +
+        "</div>";
+      if (filled(kImoex.kst) < 20) notes.push("Длинный KST ещё не готов: нужно около трёх лет истории.");
+      html += warn(notes);
+      var kstChart = plotCard("Три длинных KST");
+      html += kstChart.html;
+      var lead = kstAgrees(kImoex, true) ? "акции" : (kstAgrees(kOfz, true) ? "облигации" : (kstAgrees(kCrb, true) ? "сырьё" : "ни один рынок"));
+      html += reading(
+        "IMOEX: " + kstSide(kImoex) + ". RGBITR: " + kstSide(kOfz) + ". CRB: " + kstSide(kCrb) + ".",
+        "Длинный KST выбранного рынка выше нуля и выше Signal.",
+        "KST пересекает Signal вниз и уходит ниже нуля.",
+        "Длинный тренд сейчас ведёт: " + lead + "."
+      );
+      jobs.push(function () {
+        drawPlot(kstChart.id, [
+          { title: "KST IMOEX", traces: [trace("KST", dates, kImoex.kst, "#1a2744", 1.25), trace("Signal", dates, kImoex.signal, "#d97706", 1, "dot")], hlines: [0] },
+          { title: "KST RGBITR", traces: [trace("KST", dates, kOfz.kst, "#b89856", 1.25), trace("Signal", dates, kOfz.signal, "#d97706", 1, "dot")], hlines: [0] },
+          { title: "KST CRB", traces: [trace("KST", dates, kCrb.kst, "#1565c0", 1.25), trace("Signal", dates, kCrb.signal, "#d97706", 1, "dot")], hlines: [0] },
+        ]);
+      });
+    }
+
+    if (state.step === "5c") {
+      var food = foodProxy(pack);
+      var producers = foodProxy(pack, "producers");
+      var grocery = foodProxy(pack, "grocery");
+      var imoexF = ffill(((pack.inputs || {}).imoex) || []);
+      var foodRs = ratio(food, imoexF);
+      var used = foodNamesUsed(pack);
+      var mktK = kstMid(imoexF);
+      var foodK = kstMid(ffill(foodRs));
+      var ma40 = sma(imoexF, 200);
+      var lastM = lastFinite(mktK.kst);
+      var lastF = lastFinite(foodK.kst);
+      var lastPx = lastFinite(imoexF);
+      var above40 = lastPx && ma40[lastPx.i] != null ? lastPx.v > ma40[lastPx.i] : null;
+      var signal = "нет данных";
+      if (lastM && lastF) {
+        if (lastM.v > lastF.v && above40) signal = "бычий";
+        else if (lastM.v < lastF.v && above40 === false) signal = "медвежий";
+        else signal = "нейтральный";
+      }
+      var moexcn = extra(pack, "moexcn");
+      var wheat = extra(pack, "agro");
+      html += meaning("Food Model Принга сравнивает промежуточный KST рынка с промежуточным KST относительной силы продовольствия. Если рынок сильнее еды и IMOEX выше 40-недельной средней, фон для акций бычий. Если еда сильнее рынка и индекс ниже средней, фон медвежий. Когда сигналы спорят, модель нейтральна. У Принга еда — отдельный индекс. На Мосбирже такого индекса нет, поэтому собран равновзвешенный прокси: мясо GCHE, рыба AQUA, зерно и мука NKHP, агрохолдинг RAGR, бакалея MGNT, LENT и X5, напитки BELU.");
+      html += '<div class="pring-step-summary">' +
+        card("Модель", signal) +
+        card("Бумаг", String(used.length)) +
+        card("KST IMOEX", fmt(lastM && lastM.v, 2)) +
+        card("KST еда/IMOEX", fmt(lastF && lastF.v, 2)) +
+        card("40 недель", above40 == null ? "—" : (above40 ? "IMOEX выше" : "IMOEX ниже")) +
+        "</div>";
+      html += '<p class="hint">В корзине сейчас: ' + escapeHtml(used.map(function (item) { return item.ticker + " · " + item.role; }).join(", ") || "нет рядов") +
+        ". Рядом стоят MOEXCN, отношение бакалеи к производителям и пшеница, если ряд есть.</p>";
+      if (used.length < 3) notes.push("Продовольственных рядов мало, прокси Food Model слабый.");
+      (pack.cycle_notes || []).forEach(function (note) { if (notes.indexOf(note) < 0) notes.push(note); });
+      html += warn(notes);
+      var foodChart = plotCard("Food Model и продовольственная корзина");
+      html += foodChart.html;
+      html += reading(
+        "Сигнал " + signal + ". KST IMOEX " + fmt(lastM && lastM.v, 2) +
+          ", KST отношения еда/IMOEX " + fmt(lastF && lastF.v, 2) + ".",
+        "KST IMOEX выше KST отношения еда/рынок, и IMOEX выше 40-недельной средней.",
+        "KST еды обгоняет KST рынка, а IMOEX уходит ниже 40-недельной средней.",
+        signal === "бычий"
+          ? "Food Model бычья: рынок сильнее продовольственной корзины, 40-недельная средняя подтверждает."
+          : (signal === "медвежий"
+            ? "Food Model медвежья: продовольствие сильнее рынка, индекс ниже 40-недельной средней."
+            : "Food Model нейтральна: моментум рынка, еды и 40-недельная средняя не совпали.")
+      );
+      jobs.push(function () {
+        var tracesFood = [trace("Food proxy", dates, indexed(food), "#1a2744", 1.35)];
+        if (filled(producers) >= 40) tracesFood.push(trace("Производители", dates, indexed(producers), "#8c2f2f", 1.1));
+        if (filled(grocery) >= 40) tracesFood.push(trace("Бакалея", dates, indexed(grocery), "#b89856", 1.1, "dot"));
+        if (filled(moexcn) >= 40) tracesFood.push(trace("MOEXCN", dates, indexed(moexcn), "#1565c0", 1.05, "dot"));
+        var panels = [
+          { title: "База 100", traces: tracesFood.concat([trace("IMOEX", dates, indexed(imoexF), "#5c5648", 1.05, "dot")]) },
+          { title: "Еда / IMOEX", traces: [
+            trace("Food/IMOEX", dates, foodRs, "#1565c0", 1.25),
+            trace("SMA 40н", dates, sma(ffill(foodRs), 200), "#b89856", 1, "dot"),
+          ] },
+          { title: "KST рынка и еды", traces: [
+            trace("KST IMOEX", dates, mktK.kst, "#1a2744", 1.25),
+            trace("KST еда/IMOEX", dates, foodK.kst, "#8c2f2f", 1.15),
+          ], hlines: [0] },
+          { title: "Бакалея / производители", traces: [
+            trace("Бакалея/производители", dates, ratio(grocery, producers), "#1a2744", 1.2),
+          ] },
+        ];
+        if (filled(wheat) >= 40) {
+          panels.push({ title: "Пшеница", traces: [trace("WHEAT", dates, wheat, "#b89856", 1.2)] });
+        }
+        drawPlot(foodChart.id, panels);
+      });
+    }
+
+    if (state.step === "6b") {
+      var credit = extra(pack, "rucbtrns");
+      var hy = extra(pack, "rucbhytr");
+      var ofzC = extra(pack, "rgbitr");
+      if (filled(ofzC) < 80) ofzC = extra(pack, "rgbi");
+      var spread = ratio(credit, ofzC);
+      var spreadK = kstOf(ffill(spread));
+      html += meaning("Кредитный спред здесь — отношение корпоративного индекса RUCBTRNS к ОФЗ RGBITR. Рост отношения значит, что кредитный риск берут охотнее, чем чистый госдолг. KST отношения показывает, ускоряется этот аппетит или гаснет. Это шаг внутри облигационного блока, не отдельная вкладка.");
+      html += '<div class="pring-step-summary">' +
+        card("RUCBTRNS/RGBITR", fmt(lastFinite(spread) && lastFinite(spread).v, 4)) +
+        card("KST", kstSide(spreadK)) +
+        card("HY", filled(hy) >= 40 ? "есть" : "нет") +
+        "</div>";
+      if (filled(credit) < 80) notes.push("RUCBTRNS короткий, кредитный шаг может быть пустым.");
+      html += warn(notes);
+      var credChart = plotCard("Кредит против ОФЗ");
+      html += credChart.html;
+      var lastSpread = lastFinite(spread);
+      var spreadAvg = sma(ffill(spread), state.sma);
+      html += reading(
+        "RUCBTRNS/RGBITR " + fmt(lastSpread && lastSpread.v, 4) + ". " + kstSide(spreadK) + ".",
+        "Отношение выше своей средней и KST выше Signal.",
+        "Отношение ниже средней и KST ниже Signal.",
+        lastSpread && spreadAvg[lastSpread.i] != null && lastSpread.v > spreadAvg[lastSpread.i] && kstAgrees(spreadK, true)
+          ? "Кредитный риск подтверждают: корпоративные бумаги сильнее ОФЗ, KST отношения растёт."
+          : (lastSpread && spreadAvg[lastSpread.i] != null && lastSpread.v < spreadAvg[lastSpread.i] && kstAgrees(spreadK, false)
+            ? "Кредитный риск не подтверждают: ОФЗ сильнее корпоративных бумаг."
+            : "Кредитный спред смешанный: отношение и KST не смотрят в одну сторону.")
+      );
+      jobs.push(function () {
+        var tracesC = [
+          trace("RUCBTRNS", dates, indexed(credit), "#1a2744", 1.3),
+          trace("RGBITR", dates, indexed(ofzC), "#b89856", 1.15, "dot"),
+        ];
+        if (filled(hy) >= 40) tracesC.push(trace("RUCBHYTR", dates, indexed(hy), "#8c2f2f", 1.05));
+        drawPlot(credChart.id, [
+          { title: "База 100", traces: tracesC },
+          { title: "Кредит / ОФЗ", traces: [
+            trace("Отношение", dates, spread, "#1565c0", 1.25),
+            trace("SMA " + state.sma, dates, spreadAvg, "#b89856", 1, "dot"),
+          ] },
+          { title: "KST спреда", traces: [
+            trace("KST", dates, spreadK.kst, "#1a2744", 1.2),
+            trace("Signal", dates, spreadK.signal, "#d97706", 1, "dot"),
+          ], hlines: [0] },
+        ]);
+      });
+    }
+
+    if (state.step === "7b") {
+      var summer = sectorBreadth(pack, SUMMER_KEYS);
+      var winter = sectorBreadth(pack, WINTER_KEYS);
+      var lastSum = lastFinite(summer);
+      var lastWin = lastFinite(winter);
+      var month = dates.length ? Number(String(dates[dates.length - 1]).slice(5, 7)) : 0;
+      var season = month >= 5 && month <= 10 ? "лето" : "зима";
+      html += meaning("Сезонная широта считает, какая доля секторов держит бычий длинный KST. Летняя корзина — нефть, металлы, финансы, транспорт и химия. Зимняя — потребительский сектор, электроэнергетика, недвижимость и IT. Принг смотрит, подтверждает ли сезон лидерство своей группы.");
+      html += '<div class="pring-step-summary">' +
+        card("Сезон", season) +
+        card("Летние, %", fmt(lastSum && lastSum.v, 1)) +
+        card("Зимние, %", fmt(lastWin && lastWin.v, 1)) +
+        "</div>";
+      if (!lastSum || !lastWin) notes.push("Для длинного KST секторов нужна история примерно с 2018 года.");
+      html += warn(notes);
+      var seaChart = plotCard("Летняя и зимняя широта секторов");
+      html += seaChart.html;
+      html += reading(
+        "Сейчас " + season + ". Летняя широта " + fmt(lastSum && lastSum.v, 1) +
+          "%, зимняя " + fmt(lastWin && lastWin.v, 1) + "%.",
+        "В свой сезон ведущая группа держит широту выше 50 и выше другой группы.",
+        "Сезонная группа теряет большинство секторов с бычьим длинным KST.",
+        season === "лето" && lastSum && lastWin && lastSum.v >= 50 && lastSum.v >= lastWin.v
+          ? "Летние сектора подтверждают сезон: их длинный KST шире зимнего."
+          : (season === "зима" && lastSum && lastWin && lastWin.v >= 50 && lastWin.v >= lastSum.v
+            ? "Зимние сектора подтверждают сезон: их длинный KST шире летнего."
+            : "Сезон и широта секторов пока не совпали.")
+      );
+      jobs.push(function () {
+        drawPlot(seaChart.id, [
+          { title: "Доля секторов с бычьим длинным KST, %", traces: [
+            trace("Летние", dates, summer, "#8c2f2f", 1.25),
+            trace("Зимние", dates, winter, "#1565c0", 1.25),
+          ], hlines: [50] },
+        ]);
+      });
+    }
+
+    if (state.step === "7c") {
+      var mcftr = extra(pack, "mcftr");
+      var imoexT = ffill(((pack.inputs || {}).imoex) || []);
+      var usedTr = filled(mcftr) >= 260 ? mcftr : imoexT;
+      var cashT = ffill((((pack.inputs || {}).rates || {}).ruonia) || []);
+      var trRoc = roc(usedTr, 210);
+      var cashR = cashReturn(cashT, 210);
+      var excess = trRoc.map(function (v, i) {
+        if (v == null || cashR[i] == null) return null;
+        return v - cashR[i];
+      });
+      var lastEx = lastFinite(excess);
+      html += meaning("Total Return Принга — изменение полной доходности акций примерно за 10 месяцев минус доходность денежного рынка за тот же срок. MCFTR уже включает дивиденды. Если ряд короткий, берётся IMOEX и это прямо пишется в предупреждении. Плюс значит, что акции за 10 месяцев обогнали кэш.");
+      html += '<div class="pring-step-summary">' +
+        card("Ряд", filled(mcftr) >= 260 ? "MCFTR" : "IMOEX") +
+        card("TR 10м", fmt(lastFinite(trRoc) && lastFinite(trRoc).v, 2) + "%") +
+        card("Кэш 10м", fmt(lastFinite(cashR) && lastFinite(cashR).v, 2) + "%") +
+        card("Избыток", fmt(lastEx && lastEx.v, 2) + "%") +
+        "</div>";
+      if (filled(mcftr) < 260) notes.push("MCFTR короткий, Total Return посчитан по IMOEX без дивидендов.");
+      html += warn(notes);
+      var trChart = plotCard("Total Return против кэша");
+      html += trChart.html;
+      html += reading(
+        "Избыточная доходность за 10 месяцев " + fmt(lastEx && lastEx.v, 2) + "%.",
+        "Избыток выше нуля и не разворачивается вниз.",
+        "Избыток уходит ниже нуля: кэш обогнал полную доходность акций.",
+        lastEx && lastEx.v > 0
+          ? "Акции за 10 месяцев обогнали денежный рынок."
+          : "Денежный рынок за 10 месяцев не слабее полной доходности акций."
+      );
+      jobs.push(function () {
+        drawPlot(trChart.id, [
+          { title: "База 100", traces: [
+            trace(filled(mcftr) >= 260 ? "MCFTR" : "IMOEX", dates, indexed(usedTr), "#1a2744", 1.35),
+          ] },
+          { title: "10 месяцев, %", traces: [
+            trace("Полная доходность", dates, trRoc, "#1a2744", 1.2),
+            trace("Кэш RUONIA", dates, cashR, "#b89856", 1.1, "dot"),
+            trace("Избыток", dates, excess, "#1565c0", 1.25),
+          ], hlines: [0] },
+        ]);
+      });
+    }
+
     root.innerHTML = html;
     bindErase(root);
     bindTools(root);
@@ -1801,6 +2403,18 @@
     add("1. Макро и LEI", lei.change6m > 0 && kstAgrees(leiKst, true)
       ? "благоприятно: LEI растёт, KST подтверждает"
       : "смешанно или неблагоприятно: LEI и KST не подтверждают рост вместе");
+    var stageNow = stagePack(pack);
+    add("1б. Стадии цикла", stageNow.last
+      ? ("стадия " + stageNow.last.v + ": " + (STAGE_TEXT[stageNow.last.v] || ""))
+      : "стадия ещё не определена");
+    var barsNow = barometerPack(pack);
+    var lastBarS = lastFinite(barsNow.stock);
+    var lastBarB = lastFinite(barsNow.bond);
+    var lastBarI = lastFinite(barsNow.infl);
+    add("1в. Барометры", "акции " + fmt(lastBarS && lastBarS.v, 1) +
+      ", облигации " + fmt(lastBarB && lastBarB.v, 1) +
+      ", инфляция " + fmt(lastBarI && lastBarI.v, 1) +
+      (lastBarS && lastBarS.v >= 50 ? "; акции выше 50" : "; акции не выше 50"));
     var ofz = extra(pack, "ofz10y");
     if (filled(ofz) < 40) ofz = extra(pack, "kbd10y");
     var ofzAvg = sma(ofz, state.sma);
@@ -1837,16 +2451,41 @@
     var infl = ratio(crb.values, extra(pack, "rgbi"));
     var inflKst = kstOf(ffill(infl));
     var lastInfl = lastFinite(infl);
+    var imoex = ffill(((pack.inputs || {}).imoex) || []);
     add("5. Сырьё и инфляция", lastInfl && sma(ffill(infl), state.sma)[lastInfl.i] != null && lastInfl.v > sma(ffill(infl), state.sma)[lastInfl.i] && kstAgrees(inflKst, true)
       ? "сырьё сильнее облигаций"
       : "сырьё не сильнее облигаций");
-    var imoex = ffill(((pack.inputs || {}).imoex) || []);
+    var kLeadImoex = kstLong(imoex);
+    var kLeadOfz = kstLong(extra(pack, "rgbitr"));
+    var kLeadCrb = kstLong(crb.values);
+    add("5б. Три KST", kstAgrees(kLeadImoex, true)
+      ? "длинный KST акций бычий"
+      : (kstAgrees(kLeadOfz, true) ? "длинный KST облигаций бычий" : (kstAgrees(kLeadCrb, true) ? "длинный KST сырья бычий" : "длинный KST не подтверждает рост")));
+    var foodNow = foodProxy(pack);
+    var foodRsNow = ratio(foodNow, imoex);
+    var mktMid = kstMid(imoex);
+    var foodMid = kstMid(ffill(foodRsNow));
+    var lastMidM = lastFinite(mktMid.kst);
+    var lastMidF = lastFinite(foodMid.kst);
+    var lastImoexMa = lastFinite(imoex);
+    var ma40Now = sma(imoex, 200);
+    var foodSignal = "нейтральный";
+    if (lastMidM && lastMidF && lastImoexMa && ma40Now[lastImoexMa.i] != null) {
+      if (lastMidM.v > lastMidF.v && lastImoexMa.v > ma40Now[lastImoexMa.i]) foodSignal = "бычий";
+      else if (lastMidM.v < lastMidF.v && lastImoexMa.v < ma40Now[lastImoexMa.i]) foodSignal = "медвежий";
+    }
+    add("5в. Food Model", "сигнал " + foodSignal + ", корзина " + foodNamesUsed(pack).length + " бумаг");
     var conf = ratio(imoex, extra(pack, "rgbi"));
     var confKst = kstOf(ffill(conf));
     var lastConf = lastFinite(conf);
     add("6. Облигации vs акции", lastConf && sma(ffill(conf), state.sma)[lastConf.i] != null && lastConf.v > sma(ffill(conf), state.sma)[lastConf.i] && kstAgrees(confKst, true)
       ? "акции сильнее облигаций"
       : "акции не сильнее облигаций");
+    var credNow = ratio(extra(pack, "rucbtrns"), extra(pack, "rgbitr"));
+    var credKst = kstOf(ffill(credNow));
+    add("6б. Кредитный спред", kstAgrees(credKst, true)
+      ? "кредит сильнее ОФЗ, KST подтверждает"
+      : "кредит не сильнее ОФЗ");
     var basket = ((pack.inputs || {}).basket) || {};
     var names = pack.basket || Object.keys(basket);
     var diff = diffusionFast(basket, names, dates, state.sma);
@@ -1857,6 +2496,19 @@
     add("7. Широта рынка", lastImoex && imoexAvg[lastImoex.i] != null && lastDiff7 && lastImoex.v > imoexAvg[lastImoex.i] && lastDiff7.v > 50
       ? "широта подтверждает IMOEX"
       : "широта не подтверждает рост IMOEX");
+    var sumNow = lastFinite(sectorBreadth(pack, SUMMER_KEYS));
+    var winNow = lastFinite(sectorBreadth(pack, WINTER_KEYS));
+    add("7б. Сезон секторов", "лето " + fmt(sumNow && sumNow.v, 1) + "%, зима " + fmt(winNow && winNow.v, 1) + "%");
+    var trNow = extra(pack, "mcftr");
+    if (filled(trNow) < 260) trNow = imoex;
+    var cashNow = ffill((((pack.inputs || {}).rates || {}).ruonia) || []);
+    var exNow = lastFinite(roc(trNow, 210).map(function (v, i) {
+      var cashPart = cashReturn(cashNow, 210)[i];
+      return v == null || cashPart == null ? null : v - cashPart;
+    }));
+    add("7в. Total Return", exNow && exNow.v > 0
+      ? "акции за 10 месяцев обогнали кэш"
+      : "кэш не слабее полной доходности акций");
     return (
       '<div class="pring-checklist">' +
       "<p><b>Сводка шагов 1–7.</b> Сначала эта цепочка, затем сводный Score. Веса остаются 0.55 / 0.20 / 0.25.</p>" +

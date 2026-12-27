@@ -17,14 +17,17 @@ import pandas as pd
 from scripts.pring_strategy import (
     CANDLES_CSV,
     INDICES_CSV,
+    PRICES_CSV,
     START,
     _csv_series,
     _get,
     _iss_history,
     _map_from_series,
     _series_from_map,
+    fetch_index,
     overlay_local,
 )
+from scripts.pring_cycle import FOOD_NAMES, SUMMER_SECTORS, WINTER_SECTORS, calibrate_cycle, splice_alias
 
 ROOT = Path(__file__).resolve().parents[1]
 MACRO_CSV = ROOT / "data" / "clean" / "macro_monthly.csv"
@@ -85,6 +88,21 @@ STEP_KEYS = (
     "kbdspread",
 )
 
+# Ряды новых шагов цикла, барометров и Food Model. Стратегия их не читает.
+CYCLE_INDEX_KEYS = (
+    "mcftr",
+    "moexcn",
+    "moexfn",
+    "moextn",
+    "moexit",
+    "moexeu",
+    "moexre",
+    "moexch",
+    "rucbtrns",
+    "rucbhytr",
+)
+FOOD_KEYS = tuple(item["ticker"].lower() for item in FOOD_NAMES) + ("agroeq", "five")
+
 
 def _positive(series: pd.Series) -> pd.Series:
     if series.empty:
@@ -98,6 +116,38 @@ def _fetch_path(path: str, start: str, end: str) -> pd.Series:
     if not rows:
         return pd.Series(dtype=float)
     series = pd.Series({row["date"]: row["close"] for row in rows}, dtype=float)
+    series.index = pd.to_datetime(series.index)
+    return _positive(series)
+
+
+def _fetch_candles(path: str, start: str, end: str) -> pd.Series:
+    """Дневные свечи ISS. Страница 500 строк, история акций так грузится быстрее."""
+    rows: list[tuple[str, float]] = []
+    offset = 0
+    while True:
+        url = (
+            f"https://iss.moex.com/iss{path}.json?from={start}&till={end}"
+            f"&interval=24&start={offset}&iss.meta=off"
+        )
+        payload = json.loads(_get(url, timeout=30).decode("utf-8"))
+        block = payload.get("candles") or {}
+        cols = block.get("columns") or []
+        chunk = block.get("data") or []
+        if not chunk:
+            break
+        for item in chunk:
+            rec = dict(zip(cols, item))
+            close = rec.get("close")
+            stamp = str(rec.get("begin") or "")[:10]
+            if close is None or not stamp:
+                continue
+            rows.append((stamp, float(close)))
+        if len(chunk) < 500:
+            break
+        offset += 500
+    if not rows:
+        return pd.Series(dtype=float)
+    series = pd.Series({stamp: value for stamp, value in rows}, dtype=float)
     series.index = pd.to_datetime(series.index)
     return _positive(series)
 
@@ -177,6 +227,14 @@ def _needs_fetch(series: pd.Series, last_needed: str) -> bool:
     return stale or short
 
 
+def _needs_tail(series: pd.Series, last_needed: str) -> bool:
+    """Бумага могла выйти на биржу позже 2015 года. Короткий листинг сам по себе не дыра."""
+    if series.empty or len(series) < 80:
+        return True
+    last = pd.Timestamp(series.index.max()).strftime("%Y-%m-%d")
+    return last < last_needed
+
+
 def _merge(base: pd.Series, fresh: pd.Series) -> pd.Series:
     if fresh.empty:
         return base
@@ -204,11 +262,21 @@ def _load_one(
         ).strftime("%Y-%m-%d")
         start = max(START, start)
         for path in paths:
-            try:
-                fresh = _fetch_path(path, start, date.today().isoformat())
-            except Exception as exc:  # noqa: BLE001
-                warnings.append(f"{key} ISS: {exc}")
-                fresh = pd.Series(dtype=float)
+            fresh = pd.Series(dtype=float)
+            candle_path = path[len("/history"):] + "/candles" if path.startswith("/history/") else ""
+            if candle_path:
+                try:
+                    fresh = _fetch_candles(candle_path, start, date.today().isoformat())
+                except Exception as exc:  # noqa: BLE001
+                    warnings.append(f"{key} candles: {exc}")
+                    fresh = pd.Series(dtype=float)
+            # Пустой WHEAT на свечах не добираем медленной историей: ряд часто снят, а запрос висит.
+            if fresh.empty and key != "agro":
+                try:
+                    fresh = _fetch_path(path, start, date.today().isoformat())
+                except Exception as exc:  # noqa: BLE001
+                    warnings.append(f"{key} ISS: {exc}")
+                    fresh = pd.Series(dtype=float)
             if not fresh.empty:
                 series = _merge(series, fresh)
                 break
@@ -571,15 +639,194 @@ def ensure_step_inputs(inputs: dict, fetch_missing: bool = True) -> dict:
     extras["gldcbr"] = _map_from_series(gold_cbr)
     extras["slvcbr"] = _map_from_series(silver_cbr)
     extras["usdcbr"] = _map_from_series(usd_cbr)
+    cycle_notes, cycle_meta = _load_cycle_extras(extras, last_needed, fetch_missing, warnings)
+    notes.extend(cycle_notes)
     inputs["extras"] = extras
     inputs["bnh_meta"] = bnh_meta
     inputs["bnh_notes"] = bnh_notes
     inputs["rd_meta"] = rd_meta
     inputs["rd_notes"] = rd_notes
+    inputs["cycle_meta"] = cycle_meta
+    inputs["cycle_notes"] = cycle_notes
+    inputs["cycle_rf"] = _cycle_calibration(inputs)
     # Предупреждения шагов не должны раздувать общий список стратегии.
     inputs["warnings"] = warnings[-40:]
     inputs["step_notes"] = notes[-24:]
     return inputs
+
+
+def _local_share(ticker: str) -> pd.Series:
+    prices = _csv_series(PRICES_CSV, "ticker", ticker)
+    candles = _csv_series(CANDLES_CSV, "ticker", ticker)
+    return _positive(overlay_local(prices, candles))
+
+
+def _fetch_share(ticker: str, start: str, end: str) -> pd.Series:
+    try:
+        candles = _fetch_candles(
+            f"/engines/stock/markets/shares/boards/TQBR/securities/{ticker}/candles",
+            start,
+            end,
+        )
+        if not candles.empty:
+            return candles
+    except Exception:
+        candles = pd.Series(dtype=float)
+    return _fetch_path(
+        f"/history/engines/stock/markets/shares/boards/TQBR/securities/{ticker}",
+        start,
+        end,
+    )
+
+
+def _load_cycle_one(
+    key: str,
+    cached: pd.Series,
+    local: pd.Series,
+    last_needed: str,
+    fetch_missing: bool,
+    warnings: list[str],
+    fetch_fn,
+) -> pd.Series:
+    series = overlay_local(cached, local)
+    if fetch_missing and _needs_tail(series, last_needed):
+        short = series.empty or len(series) < 80
+        start = START if short else (
+            pd.Timestamp(series.dropna().index.max()) - pd.Timedelta(days=12)
+        ).strftime("%Y-%m-%d")
+        try:
+            fresh = fetch_fn(max(START, start), date.today().isoformat())
+        except Exception as exc:  # noqa: BLE001
+            warnings.append(f"{key} ISS: {exc}")
+            fresh = pd.Series(dtype=float)
+        if not fresh.empty:
+            series = _merge(series, fresh)
+    return _positive(overlay_local(series, local))
+
+
+def _load_cycle_extras(
+    extras: dict,
+    last_needed: str,
+    fetch_missing: bool,
+    warnings: list[str],
+) -> tuple[list[str], dict]:
+    """Догрузить индексы цикла, кредит и продовольственную корзину."""
+    notes: list[str] = []
+    loaded_food: list[str] = []
+    missing_food: list[str] = []
+
+    index_names = {
+        "mcftr": "MCFTR",
+        "moexcn": "MOEXCN",
+        "moexfn": "MOEXFN",
+        "moextn": "MOEXTN",
+        "moexit": "MOEXIT",
+        "moexeu": "MOEXEU",
+        "moexre": "MOEXRE",
+        "moexch": "MOEXCH",
+        "rucbtrns": "RUCBTRNS",
+        "rucbhytr": "RUCBHYTR",
+    }
+    for key, secid in index_names.items():
+        local = _local_bond(secid) if key.startswith("rucb") else _local_market(secid)
+        extras[key] = _map_from_series(
+            _load_cycle_one(
+                key,
+                _series_from_map(extras.get(key)),
+                local,
+                last_needed,
+                fetch_missing,
+                warnings,
+                lambda start, end, code=secid: (
+                    _fetch_candles(f"/engines/stock/markets/index/securities/{code}/candles", start, end)
+                    if code not in ("RUCBTRNS", "RUCBHYTR")
+                    else fetch_index(code, start, end)
+                ),
+            )
+        )
+
+    food_parts: dict[str, pd.Series] = {}
+    for item in FOOD_NAMES:
+        ticker = item["ticker"]
+        alias = item.get("alias")
+        local = _local_share(ticker)
+        series = _load_cycle_one(
+            ticker.lower(),
+            _series_from_map(extras.get(ticker.lower())),
+            local,
+            last_needed,
+            fetch_missing,
+            warnings,
+            lambda start, end, code=ticker: _fetch_share(code, start, end),
+        )
+        if alias:
+            alias_local = _local_share(alias)
+            alias_series = _load_cycle_one(
+                alias.lower(),
+                _series_from_map(extras.get(alias.lower())),
+                alias_local,
+                last_needed,
+                fetch_missing,
+                warnings,
+                lambda start, end, code=alias: _fetch_share(code, start, end),
+            )
+            extras["agroeq" if alias == "AGRO" else alias.lower()] = _map_from_series(alias_series)
+            series = splice_alias(alias_series, series)
+            if not alias_series.empty and series.index.min() <= alias_series.index.min():
+                notes.append(f"{ticker}: ранняя история склеена с {alias}.")
+        extras[ticker.lower()] = _map_from_series(series)
+        if series.dropna().shape[0] >= 80:
+            loaded_food.append(ticker)
+            food_parts[ticker] = series
+        else:
+            missing_food.append(ticker)
+            notes.append(f"{ticker}: ряда мало, Food Model считает корзину без этой бумаги.")
+
+    if extras.get("agro"):
+        notes.append("Пшеничный фьючерс Мосбиржи доступен и показан рядом с продовольственной корзиной.")
+    else:
+        notes.append("Пшеничный фьючерс пуст. Зерно в Food Model представляет акция NKHP.")
+    if len(loaded_food) < 3:
+        notes.append("Продовольственных бумаг меньше трёх, прокси корзины слабый.")
+    else:
+        notes.append("Food Model: равный вес " + ", ".join(loaded_food) + ".")
+
+    meta = {
+        "food": [
+            {"ticker": item["ticker"], "role": item["role"], "group": item["group"], "alias": item.get("alias")}
+            for item in FOOD_NAMES
+        ],
+        "loaded": loaded_food,
+        "missing": missing_food,
+        "summer": list(SUMMER_SECTORS),
+        "winter": list(WINTER_SECTORS),
+        "n_food": len(loaded_food),
+    }
+    return notes, meta
+
+
+def _cycle_calibration(inputs: dict) -> dict:
+    extras = inputs.get("extras") or {}
+    imoex = _series_from_map(inputs.get("imoex"))
+    bonds = _series_from_map(extras.get("rgbitr"))
+    if bonds.empty:
+        bonds = _series_from_map(extras.get("rgbi"))
+    commodities = _series_from_map(extras.get("brent"))
+    metal = _series_from_map(extras.get("moexmm"))
+    if not commodities.empty and not metal.empty:
+        joined = pd.concat({"b": commodities, "m": metal}, axis=1).sort_index().ffill().dropna()
+        if not joined.empty:
+            commodities = (joined["b"] / joined["b"].iloc[0] * 0.5 + joined["m"] / joined["m"].iloc[0] * 0.5) * 100.0
+    cash = _series_from_map((inputs.get("rates") or {}).get("ruonia"))
+    total = _series_from_map(extras.get("mcftr"))
+    if imoex.empty or bonds.empty or commodities.empty or cash.empty:
+        return {"ok": False, "why": "Для калибровки весов не хватает IMOEX, RGBITR, сырья или RUONIA."}
+    try:
+        fitted = calibrate_cycle(imoex, bonds, commodities, cash, total)
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "why": f"Калибровка весов не собралась: {exc}"}
+    fitted["ok"] = True
+    return fitted
 
 
 def _load_bnh_series(
@@ -800,6 +1047,8 @@ def align_step_extras(extras: dict, index: pd.DatetimeIndex) -> dict[str, list]:
     out: dict[str, list] = {}
     keys = list(STEP_KEYS) + [key for key in BNH_KEYS if key not in STEP_KEYS]
     keys += [key for key in RD_KEYS if key not in keys]
+    keys += [key for key in CYCLE_INDEX_KEYS if key not in keys]
+    keys += [key for key in FOOD_KEYS if key not in keys]
     for key in keys:
         aligned = align_rate(_series_from_map(extras.get(key)), index)
         out[key] = [None if pd.isna(value) else round(float(value), 4) for value in aligned]
