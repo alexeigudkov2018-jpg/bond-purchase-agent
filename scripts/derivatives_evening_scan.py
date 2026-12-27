@@ -16,6 +16,12 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = Path(__file__).resolve().parent
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+from derivatives_funding import build_funding_plus, format_funding_section, scan_perpetuals  # noqa: E402
+
 GOLD_OZ = 31.1034768
 
 CRYPTO_ASSETS = {
@@ -166,31 +172,55 @@ def fetch_forts() -> tuple[dict, dict]:
     )
     md_url = (
         f"{base}?iss.meta=off&iss.only=marketdata&limit=50"
-        "&marketdata.columns=SECID,LAST,SETTLEPRICE,OPENPOSITION,VALTODAY,SYSTIME,TRADEDATE,NUMTRADES"
+        "&marketdata.columns=SECID,LAST,SETTLEPRICE,OPENPOSITION,OPENPOSITIONVALUE,VALTODAY,"
+        "SYSTIME,TRADEDATE,NUMTRADES,SWAPRATE,SWAPRATE_CURR,LAST_RUB"
     )
-    spec_rows = _curl_json(spec_url, cache / "spec.json", max_age_s=7200)["securities"]["data"]
-    md_rows = _curl_json(md_url, cache / "md.json", max_age_s=600)["marketdata"]["data"]
+    spec_payload = _curl_json(spec_url, cache / "spec.json", max_age_s=7200)
+    md_payload = _curl_json(md_url, cache / "md.json", max_age_s=600)
+    spec_cols = spec_payload["securities"]["columns"]
+    spec_rows = spec_payload["securities"]["data"]
+    md_cols = md_payload["marketdata"]["columns"]
+    md_rows = md_payload["marketdata"]["data"]
     spec: dict[str, dict] = {}
     for r in spec_rows:
-        spec[r[0]] = {
-            "SECID": r[0],
-            "ASSETCODE": r[1],
-            "SHORTNAME": r[2],
-            "LASTTRADEDATE": r[3],
-            "LOTVOLUME": int(r[4] or 1),
-            "SECTYPE": r[5],
+        rec = dict(zip(spec_cols, r))
+        sid = rec["SECID"]
+        spec[sid] = {
+            "SECID": sid,
+            "ASSETCODE": rec.get("ASSETCODE"),
+            "SHORTNAME": rec.get("SHORTNAME"),
+            "LASTTRADEDATE": rec.get("LASTTRADEDATE"),
+            "LOTVOLUME": int(rec.get("LOTVOLUME") or 1),
+            "SECTYPE": rec.get("SECTYPE"),
         }
+
+    def _flt(rec: dict, key: str) -> float | None:
+        v = rec.get(key)
+        if v in (None, ""):
+            return None
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return None
+
     md: dict[str, dict] = {}
     for r in md_rows:
-        md[r[0]] = {
-            "SECID": r[0],
-            "LAST": r[1],
-            "SETTLEPRICE": r[2],
-            "OPENPOSITION": int(r[3] or 0),
-            "VALTODAY": float(r[4] or 0),
-            "SYSTIME": r[5],
-            "TRADEDATE": r[6],
-            "NUMTRADES": int(r[7] or 0),
+        rec = dict(zip(md_cols, r))
+        sid = rec["SECID"]
+        opv = _flt(rec, "OPENPOSITIONVALUE")
+        md[sid] = {
+            "SECID": sid,
+            "LAST": rec.get("LAST"),
+            "SETTLEPRICE": rec.get("SETTLEPRICE"),
+            "OPENPOSITION": int(rec.get("OPENPOSITION") or 0),
+            "OPENPOSITIONVALUE": opv if opv is not None else 0,
+            "VALTODAY": _flt(rec, "VALTODAY") or 0,
+            "SYSTIME": rec.get("SYSTIME"),
+            "TRADEDATE": rec.get("TRADEDATE"),
+            "NUMTRADES": int(rec.get("NUMTRADES") or 0),
+            "SWAPRATE": _flt(rec, "SWAPRATE"),
+            "SWAPRATE_CURR": _flt(rec, "SWAPRATE_CURR"),
+            "LAST_RUB": _flt(rec, "LAST_RUB"),
         }
     snap.write_text(json.dumps({"spec": spec, "md": md}, ensure_ascii=False), encoding="utf-8")
     return spec, md
@@ -653,6 +683,19 @@ def main() -> int:
     status_tag = "[B предварительный]" if preliminary else "history CLOSE"
 
     pairs, anomalies = build_pairs(spec, md, spots)
+
+    def _basis_pair(lg: str, sh: str) -> float | None:
+        b, _ = pair_basis(spec, md, spots, lg, sh, tradedate)
+        return b
+
+    perps = scan_perpetuals(spec, md)
+    funding_ideas = build_funding_plus(
+        pairs,
+        spec,
+        md,
+        basis_lookup=_basis_pair,
+    )
+
     n_contracts = len(spec)
     n_priced = sum(1 for s in spec if px(md.get(s, {}))[0] is not None)
     n_liq = len({p["asset"] for p in pairs})
@@ -664,6 +707,8 @@ def main() -> int:
         "preliminary": preliminary,
         "counts": {"contracts": n_contracts, "priced": n_priced, "liq_assets": n_liq, "pairs": n_pairs, "anomalies": len(anomalies)},
         "pairs": pairs,
+        "funding_perps": perps,
+        "funding_ideas": funding_ideas,
         "spots": {k: {"px": v.get("px"), "tradedate": v.get("TRADEDATE"), "systime": v.get("SYSTIME")} for k, v in spots.items()},
     }
     cache = Path(f"/tmp/dr_evening_{tradedate.replace('-', '')}.json")
@@ -767,6 +812,12 @@ def main() -> int:
         lines.append(f"- {a}\n")
     if not anomalies:
         lines.append("—\n")
+
+    lines.append("\n---\n\n")
+    lines.append(
+        format_funding_section(perps, funding_ideas, systime=systime or "", preliminary=preliminary)
+    )
+    lines.append("\n")
 
     lines.append("\n---\n\n## 2.5 Пересчёт утренних и живых\n\n")
     lines.append("Источник: journal + `data/derivatives/2026-11-27-open.md`. skipped M2211/M1111 не включать.\n\n")
