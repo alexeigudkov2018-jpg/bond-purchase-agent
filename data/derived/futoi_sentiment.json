@@ -2609,7 +2609,11 @@
     "as_of": "2026-12-25",
     "n": 278
   },
-  "errors": [],
+  "errors": [
+    "SBMX: Command '['curl', '-sk', '--max-time', '70', '-o', '/tmp/futoi_sentiment_528579278.json', 'https://iss.moex.com/iss/history/engines/stock/markets/shares/securities/SBMX.json?iss.meta=off&from=2025-11-22&till=2026-12-27&start=200&history.columns=TRADEDATE%2CVALUE%2CBOARDID']' returned non-zero exit status 28.",
+    "неполный ряд фондов: SBMX",
+    "funds: using cached ratio"
+  ],
   "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией (не ИИР).",
   "divergences": [
     {
@@ -2700,5 +2704,6 @@
       "inst1": 39.41056893738547,
       "inst2": 21.782445174880284
     }
-  ]
+  ],
+  "stale": true
 }

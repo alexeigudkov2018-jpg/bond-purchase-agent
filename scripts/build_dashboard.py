@@ -1589,7 +1589,21 @@ def _curl_json(url: str, timeout: int = 40, attempts: int = 3) -> dict | None:
     for attempt in range(attempts):
         try:
             proc = subprocess.run(
-                ["curl", "-k", "-sS", "-m", str(timeout), "-A", "AlmanacCollector/0.1", url],
+                [
+                    "curl",
+                    "-4",
+                    "-k",
+                    "-sS",
+                    "-m",
+                    str(timeout),
+                    "-A",
+                    "AlmanacCollector/0.1",
+                    "--resolve",
+                    "iss.moex.com:80:85.118.181.24",
+                    "--resolve",
+                    "iss.moex.com:443:85.118.181.24",
+                    url,
+                ],
                 capture_output=True,
                 text=True,
                 check=False,

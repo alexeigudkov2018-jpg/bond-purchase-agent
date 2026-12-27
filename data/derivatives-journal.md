@@ -1,3 +1,7 @@
+Вечер 27.12: пересчёт [B] SYSTIME 2026-12-27 18:55:42 МСК. Источник: journal + `data/derivatives/2026-11-27-open.md` (утреннего DERIVATIVES 27.12 нет). ISS 518→129→449 пар. Z6 CLOSE 25.12 + NGM/BRF7 клиринг 27.12. Пересчёт: **ВЫХОДИТЬ** M2711-2,M2711-3 · **ДЕРЖАТЬ** M2711-1,M2711-4,M2711-5 · **СОКРАТИТЬ** —. RBZ6 **10966.0** (25.12) / RGBI **109.89** 27.12. Опционы ROPD: путы Si 2.47, BR 2.44; коллы CNY 0.38, LKOH 0.12, NG 0.30, SILV 0.32.
+
+Вечер 26.12: пересчёт [B] SYSTIME 2026-12-26 19:01:08 МСК. Источник: journal + `data/derivatives/2026-11-27-open.md` (утреннего DERIVATIVES 26.12 нет). Z6 CLOSE 25.12 + NGM/BRF7 клиринг 26.12. Пересчёт: **ВЫХОДИТЬ** M2711-2,M2711-3 · **ДЕРЖАТЬ** M2711-1,M2711-4,M2711-5 · **СОКРАТИТЬ** —. RBZ6 **10966.0** (25.12) / RGBI **109.84** 26.12. Опционы ROPD merged: путы Si 2.47, BR 2.44; коллы CNY 0.38, LKOH 0.11, NG 0.30, SILV 0.32.
+
 # Журнал базисных пар (DERIVATIVES RADAR)
 
 Агент **читает** этот файл в начале отчёта и **перезаписывает** в конце.
@@ -13,13 +17,13 @@
 
 | id | status | opened | slot | class | LONG | SHORT | N | basis_in_% | basis_now_% | target_% | stop_% | overnight | verdict | note |
 |---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|---|
-| M2711-1 | OPEN | 2026-11-27 | user | NGM/мини-газ | NRG7 | NRF7 | 300 | -21.65 | -22.85 | -19.92 | -24.26 | ok-overnight | ДЕРЖАТЬ | N=**300** на каждую ногу, заявки исполнены 27.11. **NGM** NRG7 фев'27 / NRF7 янв'27. Вечер 03.12 [B] SYSTIME ~19:31 МСК. |
+| M2711-1 | OPEN | 2026-11-27 | user | NGM/мини-газ | NRG7 | NRF7 | 300 | -21.65 | -22.56 | -19.92 | -24.26 | ok-overnight | ДЕРЖАТЬ | N=**300** на каждую ногу, заявки исполнены 27.11. Вечер 27.12 [B] **ДЕРЖАТЬ** (−22.56%, стоп −24.26%) |
 
 ### OPEN — односторонние (вне трёх строк утреннего пересчёта)
 
 | id | status | opened | slot | class | SECID | side | N | px_in | px_now | target | stop | overnight | note |
 |---|---|---|---|---|---|---|---:|---:|---|---|---|---|
-| U2711-rgbi | OPEN | 2026-11-27 | user | индекс | RBZ6 | LONG | — | — | 11083.0 | — | — | ok | RGBI-12.26 · 27.11: пользователь вышел из всего остального; в лонгах только RBZ6. X5/LK/PD/CNY и парные — нет. Цена входа RBZ6 не названа. RBZ6 вне ленты FORTS — px_now RGBI spot×100 [B]. Вечер 03.12 [B]. |
+| U2711-rgbi | OPEN | 2026-11-27 | user | индекс | RBZ6 | LONG | — | — | 10966.0 | — | — | ok | RGBI-12.26 · 27.11: в лонгах только RBZ6. px_now **[B] 10966.0** (CLOSE 25.12); RGBI индекс **109.89** (27.12). |
 
 ## PLAN — ядро 27.11 (заявка «откроем сегодня»)
 
@@ -28,10 +32,10 @@
 
 | id | status | opened | slot | class | LONG | SHORT | N | basis_in_% | basis_now_% | target_% | stop_% | overnight | note |
 |---|---|---|---|---|---|---|---:|---:|---:|---:|---|---|
-| M2711-2 | PLAN | 2026-11-27 | user | товары | FIH7 | FIZ6 | 1 | -12.96 | -13.63 | -11.92 | -14.52 | ok-overnight | FIXR календарь; бэквордация · 03.12 [B] ДЕРЖАТЬ (коридор) |
-| M2711-3 | PLAN | 2026-11-27 | user | акции | X5Z6 | X5 | 1 | -7.25 | -7.74 | -6.93 | -7.73 | ok-overnight | спот X5; scale /1 · 03.12 [B] ВЫХОДИТЬ (базис хуже стопа −7.73%) |
-| M2711-4 | PLAN | 2026-11-27 | user | акции | LKZ6 | LKOH | 1 | -7.63 | -8.19 | -7.04 | -8.52 | ok-overnight | спот LKOH; scale /10 · 03.12 [B] СОКРАТИТЬ (>50% к стопу) |
-| M2711-5 | PLAN | 2026-11-27 | user | товары | BRZ6 | BRF7 | 1 | -4.99 | -1.67 | -4.79 | -5.69 | ok-overnight | нефть BR (не мини BRM) · 03.12 [B] ВЫХОДИТЬ (цель −4.79% пройдена), пока не вошли |
+| M2711-2 | PLAN | 2026-11-27 | user | товары | FIH7 | FIZ6 | 1 | -12.96 | -20.21 | -11.92 | -14.52 | ok-overnight | FIXR календарь · 27.12 [B] **ВЫХОДИТЬ** (стоп −20.21%, FIZ6 CLOSE 25.12) |
+| M2711-3 | PLAN | 2026-11-27 | user | акции | X5Z6 | X5 | 1 | -7.25 | 3.35 | -6.93 | -7.73 | ok-overnight | X5 **[B] 1925.5** 27.12 · **ВЫХОДИТЬ** (цель +3.35%) |
+| M2711-4 | PLAN | 2026-11-27 | user | акции | LKZ6 | LKOH | 1 | -7.63 | -7.45 | -7.04 | -8.52 | ok-overnight | LKOH **[B] 5258.5** 27.12 · **ДЕРЖАТЬ** (коридор −7.45%) |
+| M2711-5 | PLAN | 2026-11-27 | user | товары | BRZ6 | BRF7 | 1 | -4.99 | -5.07 | -4.79 | -5.69 | ok-overnight | нефть BR · 27.12 [B] **ДЕРЖАТЬ** (коридор −5.07%) |
 
 После входа: смените `PLAN`→`OPEN`, пропишите фактический `basis_in_%` и N.
 
@@ -82,4 +86,28 @@
 8. RUGOLD и RUSILVER — сверка. В ядро индексом-ногой не ставить. Торгуемый спот металла: GLDRUB_TOM и SLVRUB_TOM.
 9. U1111-1/2 закрыты 27.11. Факт портфеля: односторонний LONG RBZ6 (U2711-rgbi). M2211-2…5 skipped. Односторонние не в три строки утреннего пересчёта. skipped не воскрешать.
 10. Мини — отдельный ASSETCODE (NGM, BRM, GOLDM, SILVM и аналоги). Код, который просто кончается на M, мини не является.
-Вечер 03.12: пересчёт [B] SYSTIME 2026-12-03 ~19:31 МСК. Источник ядра: journal + `data/derivatives/2026-11-27-open.md` (утреннего 03.12 нет). Пересчёт: ВЫХОДИТЬ M2711-3, M2711-5 · ДЕРЖАТЬ M2711-1, M2711-2 · СОКРАТИТЬ M2711-4.
+Вечер 25.12: пересчёт [B] SYSTIME 2026-12-25 19:01:53 МСК. Источник: journal + `data/derivatives/2026-11-27-open.md` (утреннего DERIVATIVES 25.12 нет). ISS 523→130→470 пар. Пересчёт: **ВЫХОДИТЬ** M2711-2,3,4 · **ДЕРЖАТЬ** M2711-5 · **СОКРАТИТЬ** M2711-1. RBZ6 proxy **[B] 10966.0**. USD/CNY/GLDRUB/SLVRUB TOM TRADEDATE **25.12**. Опционы (ROPD snapshot): путы BR P/C 2.44, Si 2.51; коллы CNY 0.38, LKOH 0.12, NG 0.31, SILV 0.32. ISS ssl verify off.
+
+Вечер 24.12: пересчёт [B] SYSTIME 2026-12-24 18:57:21 МСК. Источник: journal + `data/derivatives/2026-11-27-open.md` (утреннего DERIVATIVES 24.12 нет). ISS 523→130→470 пар. Пересчёт: **ВЫХОДИТЬ** M2711-2,3,4 · **ДЕРЖАТЬ** — · **СОКРАТИТЬ** M2711-1,5. RBZ6 proxy **[B] 10931.0**. USD/CNY/GLDRUB/SLVRUB TOM TRADEDATE **24.12**. Опционы (ROPD snapshot): путы BR P/C 2.78, Si 2.25; коллы CNY 0.38, LKOH 0.07, NG 0.3, SILV 0.57. ISS ssl verify off.
+
+Вечер 23.12: пересчёт [B] SYSTIME 2026-12-23 18:29:32 МСК. Источник: journal + `data/derivatives/2026-11-27-open.md` (утреннего DERIVATIVES 23.12 нет). ISS 524→131→472 пар. Пересчёт: **ВЫХОДИТЬ** M2711-1…4 · **ДЕРЖАТЬ** M2711-5 · **СОКРАТИТЬ** —. RBZ6 proxy **[B] 10923.0**. USD/CNY/GLDRUB/SLVRUB TOM TRADEDATE **23.12**. Опционы (ROPD snapshot): путы Si put OI 189236, BR 43020; коллы NG P/C 0.29, CNY/LKOH/MIX/RTS/SILV ~0. ISS ssl verify off.
+
+Вечер 22.12: пересчёт [B] SYSTIME 2026-12-22 19:03:11 МСК. Источник: journal + `data/derivatives/2026-11-27-open.md` (утреннего DERIVATIVES 22.12 нет). ISS 521→131→450 пар. Пересчёт: **ВЫХОДИТЬ** M2711-1…5 · **ДЕРЖАТЬ** — · **СОКРАТИТЬ** —. RBZ6 proxy **[B] 10850.0** (RGBI×100). USD/CNY/GLDRUB/SLVRUB TOM **[B] 22.12**. Опционы (ROPD snapshot): путы BR 3.19, Si 2.39; коллы CNY 0.38, LKOH 0.27, MIX 0.67, NG 0.3, SILV 0.55. Ближние Z6 — history CLOSE. ISS ssl verify off.
+
+Вечер 21.12: пересчёт [B] SYSTIME 2026-12-21 19:00:22 МСК. Источник: journal + `data/derivatives/2026-11-27-open.md` (утреннего DERIVATIVES 21.12 нет). ISS 518→129→444 пар. Пересчёт: **ВЫХОДИТЬ** M2711-1…4 · **ДЕРЖАТЬ** — · **СОКРАТИТЬ** M2711-5. RBZ6 proxy **[B] 10739.0** (RGBI×100). USD/CNY/GLDRUB/SLVRUB TOM TRADEDATE **21.12**. Опционы (ROPD snapshot): путы Si 2.72, BR 3.09; коллы CNY 0.38, MIX 0.67, NG 0.33, SILV 0.58. Ближние FIZ6/X5Z6/LKZ6/BRZ6 — history CLOSE. ISS ssl verify off.
+
+Вечер 20.12: пересчёт [B] SYSTIME 2026-12-20 18:35:46 МСК. Источник: journal + `data/derivatives/2026-11-27-open.md` (утреннего DERIVATIVES 20.12 нет). ISS 518→130→448 пар. Пересчёт: **ВЫХОДИТЬ** M2711-1…4 · **ДЕРЖАТЬ** M2711-5 · **СОКРАТИТЬ** —. RBZ6 **[B] 10841.0**. USD/CNY/GLDRUB/SLVRUB TOM TRADEDATE **20.12**. Опционы: путы Si 3.02; коллы CNY 0.38, LKOH 0.42, MIX 0.64, NG 0.35, SILV 0.54. ISS ssl verify off.
+
+Вечер 19.12: пересчёт [B] SYSTIME 2026-12-19 19:01:36 МСК. Источник: journal + `data/derivatives/2026-11-27-open.md` (утреннего DERIVATIVES 19.12 нет). ISS 518→130→448 пар. Пересчёт: **ВЫХОДИТЬ** M2711-2…4 · **ДЕРЖАТЬ** M2711-5 · **СОКРАТИТЬ** M2711-1. RBZ6 **[B] 10843.0**. USD/CNY/GLDRUB/SLVRUB TOM TRADEDATE **19.12**. Опционы: путы Si 3.02; коллы CNY 0.38, LKOH 0.42, MIX 0.64, NG 0.35, SILV 0.54. Ближние FIZ6/X5Z6/LKZ6 CLOSE 17.12. ISS ssl verify off.
+
+Вечер 18.12: пересчёт [B] SYSTIME 2026-12-18 18:54:56 МСК. Источник: journal + `data/derivatives/2026-11-27-open.md` (утреннего DERIVATIVES 18.12 нет; `reports/morning_moex_2026-12-18.md` — акции/облигации). ISS 633→134→660 пар. Пересчёт: **ВЫХОДИТЬ** M2711-2…4 · **ДЕРЖАТЬ** M2711-5 · **СОКРАТИТЬ** M2711-1. RBZ6 **[B] 10839.0**. USD/CNY/GLDRUB/SLVRUB TOM TRADEDATE **18.12**. Опционы: путы Si 3.16; коллы CNY 0.38, LKOH 0.42, MIX 0.64, NG 0.5, SILV 0.23. ISS ssl verify off.
+
+Вечер 17.12: пересчёт [B] SYSTIME 2026-12-17 19:02:20 МСК. Источник: journal + `data/derivatives/2026-11-27-open.md` (утреннего DERIVATIVES 17.12 нет; `reports/morning_moex_2026-12-17.md` — акции/облигации). ISS 671→138→722 пар. Пересчёт: **ВЫХОДИТЬ** M2711-2…5 · **ДЕРЖАТЬ** — · **СОКРАТИТЬ** M2711-1. RBZ6 **[B] 10911.0**. USD/CNY/GLDRUB/SLVRUB TOM TRADEDATE **17.12**. Опционы: коллы CNY 0.38, LKOH 0.42, SILV 0.48, Si/RTS 0.67, NG 0.62. ISS ssl verify off.
+
+Вечер 16.12: пересчёт [B] SYSTIME 2026-12-16 18:58:11 МСК. Источник: journal + `data/derivatives/2026-11-27-open.md` (утреннего DERIVATIVES 16.12 нет). ISS 664→139→708 пар. Пересчёт: **ВЫХОДИТЬ** M2711-1…5 · **ДЕРЖАТЬ** — · **СОКРАТИТЬ** —. RBZ6 **[B] 10930.0**. USD/CNY/GLDRUB/SLVRUB TOM TRADEDATE **16.12**. Опционы: коллы CNY 0.48, LKOH 0.24, SILV 0.44, RTS 0.66. ISS ssl verify off.
+
+Вечер 15.12: пересчёт [B] SYSTIME 2026-12-15 18:57:59 МСК. Источник: journal + `data/derivatives/2026-11-27-open.md` (утреннего DERIVATIVES 15.12 нет; `reports/morning_moex_2026-12-15.md` — акции/облигации, не базис). ISS 669→141→714 пар. Пересчёт: **ВЫХОДИТЬ** M2711-1…5 · **ДЕРЖАТЬ** — · **СОКРАТИТЬ** —. RBZ6 **[B] 10942.0**. USD/CNY/GLDRUB/SLVRUB TOM **[B] 15.12** (LAST 19:01 МСК). Опционы: коллы CNY 0.48, LKOH 0.27, SILV 0.44, Si 0.67, RTS 0.67. ISS ssl verify off.
+
+Вечер 14.12: пересчёт [B] SYSTIME 2026-12-14 19:02:48 МСК. Источник: journal + `data/derivatives/2026-11-27-open.md` (утреннего DERIVATIVES 14.12 нет; общий `reports/morning_moex_2026-12-14.md` — сессия 11.12). Пересчёт: **ВЫХОДИТЬ** M2711-1,3,4,5 · **ДЕРЖАТЬ** — · **СОКРАТИТЬ** M2711-2. RBZ6 **[B] 10962.0**. USD/CNY/GLDRUB/SLVRUB TOM **[B] 14.12** (свежие LAST, TRADEDATE в ответе ISS частично пуст). Опционы: коллы CNY 0.48, LKOH 0.26, SILV 0.44, Si 0.66, NG 0.59, RTS 0.66. ISS ssl verify off.
+
+Вечер 13.12: пересчёт [B] SYSTIME 2026-12-13 19:02:26 МСК (воскресенье, вечерний клиринг). Источник: journal + `data/derivatives/2026-11-27-open.md` (утреннего отчёта 13.12 нет). Пересчёт: **ВЫХОДИТЬ** M2711-1…5 · **ДЕРЖАТЬ** — · **СОКРАТИТЬ** —. RBZ6 **[B] 10997.0**. USD/CNY/GLDRUB/SLVRUB TOM TRADEDATE **13.12** (совпадает с фьючерсом). Опционы: коллы CNY 0.47, LKOH 0.27, SILV 0.44, Si 0.64, NG 0.53, RTS 0.67. ISS ssl verify off.
