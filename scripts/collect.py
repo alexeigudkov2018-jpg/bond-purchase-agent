@@ -201,6 +201,23 @@ def _daily_market_from(prev: date) -> date:
     return start if start <= prev else prev
 
 
+def _iss_next_start(payload: dict, cursor_key: str, page: list, start: int) -> tuple[bool, int]:
+    """Следующий start для ISS. Без блока cursor таблица уже пришла целиком."""
+    if not page:
+        return True, start
+    if cursor_key not in payload:
+        return True, start
+    cursor_row = ((payload.get(cursor_key) or {}).get("data") or [[0, 0, 100]])[0]
+    total = cursor_row[1] if len(cursor_row) > 1 else 0
+    pagesize = (cursor_row[2] if len(cursor_row) > 2 else 100) or 100
+    next_start = start + pagesize
+    if total and next_start >= total:
+        return True, next_start
+    if not total and len(page) < pagesize:
+        return True, next_start
+    return False, next_start
+
+
 def _weekdays(start: date, end: date) -> list[date]:
     days = []
     day = start
@@ -322,12 +339,8 @@ def _history_pages(client, url):
         columns = block.get("columns") or columns
         page = block.get("data") or []
         data.extend(page)
-        cursor = payload.get("history.cursor") or {}
-        cursor_row = (cursor.get("data") or [[0, 0, 100]])[0]
-        total = cursor_row[1] if len(cursor_row) > 1 else 0
-        pagesize = cursor_row[2] if len(cursor_row) > 2 else 100
-        start += pagesize or 100
-        if not page or (total and start >= total) or (not total and len(page) < (pagesize or 100)):
+        done, start = _iss_next_start(payload, "history.cursor", page, start)
+        if done:
             break
     return columns or [], data
 
@@ -504,14 +517,10 @@ def _listing_pages(client, url):
         if block is None:
             raise RuntimeError("в ответе ISS нет securities")
         columns = block.get("columns") or columns
-        data.extend(block.get("data") or [])
-        cursor = payload.get("securities.cursor") or {}
-        cursor_row = (cursor.get("data") or [[0, 0, 100]])[0]
-        total = cursor_row[1] if len(cursor_row) > 1 else 0
-        pagesize = cursor_row[2] if len(cursor_row) > 2 else 100
-        start += pagesize or 100
         page_rows = block.get("data") or []
-        if not page_rows or (total and start >= total) or (not total and len(page_rows) < (pagesize or 100)):
+        data.extend(page_rows)
+        done, start = _iss_next_start(payload, "securities.cursor", page_rows, start)
+        if done:
             break
     return {"securities": {"columns": columns or [], "data": data}}
 
@@ -606,7 +615,6 @@ def _fetch_iss_paged(client, url, path, source, series, stamp, added, errors, ga
             for key in ("history", "dividends"):
                 if key in payload:
                     block = payload[key]
-                    cursor = payload.get(f"{key}.cursor") or {}
                     break
             if block is None:
                 _add_error(errors, {"source": source, "error": f"{series}: в ответе ISS нет history/dividends"})
@@ -614,11 +622,8 @@ def _fetch_iss_paged(client, url, path, source, series, stamp, added, errors, ga
             columns = block.get("columns") or columns
             page = block.get("data") or []
             data.extend(page)
-            cursor_row = (cursor.get("data") or [[0, 0, 100]])[0]
-            total = cursor_row[1] if len(cursor_row) > 1 else 0
-            pagesize = cursor_row[2] if len(cursor_row) > 2 else 100
-            start += pagesize or 100
-            if not page or (total and start >= total) or (not total and len(page) < (pagesize or 100)):
+            done, start = _iss_next_start(payload, f"{key}.cursor", page, start)
+            if done:
                 break
     except Exception as error:  # noqa: BLE001
         _add_error(errors, {"source": source, "error": f"{series}: {error}"})
