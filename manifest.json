@@ -2,11 +2,11 @@
   "files": [
     {
       "file": "data/clean/candles_extra_daily.csv",
-      "rows": 22123,
-      "min_date": "2025-10-21",
-      "max_date": "2026-12-12",
-      "sha256": "4780e80d0e1d7247ef998933fa4d8edd74371cd585f2cb4deb4606140293a90b",
-      "updated_at": "2026-12-20T05:07:11+03:00"
+      "rows": 47424,
+      "min_date": "2010-12-30",
+      "max_date": "2026-12-22",
+      "sha256": "b53fe52bab17d2393f18b1149e6bb61a4efe853517ebd48ed2e53769a4ad7942",
+      "updated_at": "2026-12-27T05:14:55+03:00"
     },
     {
       "file": "data/clean/dividends.csv",
@@ -26,19 +26,19 @@
     },
     {
       "file": "data/clean/indices_daily.csv",
-      "rows": 22357,
+      "rows": 22370,
       "min_date": "2021-01-04",
-      "max_date": "2026-12-18",
-      "sha256": "f4382ab9551e2e49662192e0c0b6e58e9318723abc37d1b30cb6e79b8d07f637",
-      "updated_at": "2026-12-20T05:07:11+03:00"
+      "max_date": "2026-12-25",
+      "sha256": "e1be8e432ae63f18c390fc3cea690fe9635847226975baa01987455b3189e684",
+      "updated_at": "2026-12-27T05:14:55+03:00"
     },
     {
       "file": "data/clean/indices_monthly.csv",
       "rows": 1101,
       "min_date": "2021-01",
       "max_date": "2026-12",
-      "sha256": "6fde8d99e5ef9c0c879e735437319b4430c452490d42e8455522a35c60983e34",
-      "updated_at": "2026-12-20T05:07:11+03:00"
+      "sha256": "2e2a6a79883d3ecb0360dac05e12712764501b353cd45a9129a6fa2864e43e94",
+      "updated_at": "2026-12-27T05:14:55+03:00"
     },
     {
       "file": "data/clean/indices_rotation_daily.csv",
@@ -61,8 +61,8 @@
       "rows": 476,
       "min_date": "1987-05",
       "max_date": "2026-12",
-      "sha256": "afa2bd479f0e5a7a77d6d7267dd1d2407f058328353f29c3e9a8679651e5c791",
-      "updated_at": "2026-12-20T05:09:20+03:00"
+      "sha256": "adf8ce3202f3e06ec3be66f0f804e48fd382b70f8e60147874435b4c4675547c",
+      "updated_at": "2026-12-27T05:27:54+03:00"
     },
     {
       "file": "data/clean/news_events.csv",
@@ -74,11 +74,11 @@
     },
     {
       "file": "data/clean/ofz_curve_daily.csv",
-      "rows": 3,
+      "rows": 4,
       "min_date": "2026-11-23",
-      "max_date": "2026-12-18",
-      "sha256": "ba16cca09e93212cbb77165f1f4d07feba72e5d40615ea57f71122509ecdf5e7",
-      "updated_at": "2026-12-20T05:07:11+03:00"
+      "max_date": "2026-12-25",
+      "sha256": "047632fc4ac59850493a500b1d0a3c77b925e318859d4a7d33a321d561c49465",
+      "updated_at": "2026-12-27T05:14:55+03:00"
     },
     {
       "file": "data/clean/ofz_daily.csv",
@@ -90,27 +90,27 @@
     },
     {
       "file": "data/clean/prices_daily.csv",
-      "rows": 71041,
+      "rows": 71085,
       "min_date": "2021-01-04",
-      "max_date": "2026-12-18",
-      "sha256": "db2116055d46a674e1465b19df7b5ad2c21385f0a9444d363b7e397f0da70155",
-      "updated_at": "2026-12-20T05:07:11+03:00"
+      "max_date": "2026-12-25",
+      "sha256": "12e8362a4e80b490b4420dd98a44e273c6f5347af6ad706403789277319f740e",
+      "updated_at": "2026-12-27T05:14:55+03:00"
     },
     {
       "file": "data/clean/prices_monthly.csv",
       "rows": 3471,
       "min_date": "2021-01",
       "max_date": "2026-12",
-      "sha256": "71070eeebf3dfeb2ac3011849cedae9184996c5e2f6dd20390f255e98d529188",
-      "updated_at": "2026-12-20T05:07:11+03:00"
+      "sha256": "bbf9f281d4a43dd0d915d8f2f1a429467e42dbeeb87aaa1f35ffb7d71817f050",
+      "updated_at": "2026-12-27T05:14:55+03:00"
     },
     {
       "file": "data/clean/weather_monthly.csv",
-      "rows": 6753,
+      "rows": 9004,
       "min_date": "1991-01",
       "max_date": "2026-02",
-      "sha256": "5a246ce7b0712d4a6a24b9e892aa50339be31df6e501d82fe433afbe0b555443",
-      "updated_at": "2026-12-20T05:09:20+03:00"
+      "sha256": "efd0eb04666021f0c37b6df467b3df91b346f4c02e046244daedf747e509c208",
+      "updated_at": "2026-12-27T05:27:54+03:00"
     },
     {
       "file": "data/derived/betas_corr.csv",
@@ -119,6 +119,14 @@
       "max_date": "",
       "sha256": "6f85124f5819ef4a1bf742e607af214d8133f6a4731e2ba6965f6ca09d786971",
       "updated_at": "2026-12-13T06:21:54+03:00"
+    },
+    {
+      "file": "data/derived/bullish_percent.json",
+      "rows": 0,
+      "min_date": "",
+      "max_date": "",
+      "sha256": "5623f4230dab746b2d21c3e5a059aedabd095588bb1d341373ab11d5600eb1e5",
+      "updated_at": "2026-12-27T05:14:55+03:00"
     },
     {
       "file": "data/derived/corr_matrix_22.csv",
@@ -137,12 +145,20 @@
       "updated_at": "2026-12-13T06:21:54+03:00"
     },
     {
+      "file": "data/derived/credit_equity_stack.json",
+      "rows": 0,
+      "min_date": "",
+      "max_date": "",
+      "sha256": "9861972eef5f0cf54222daca951571ca624e4a85a7af895c7dffe88431772684",
+      "updated_at": "2026-12-27T05:14:55+03:00"
+    },
+    {
       "file": "data/derived/drawdowns_global.csv",
       "rows": 19,
       "min_date": "",
       "max_date": "",
-      "sha256": "b2436f69eae6cbeed29bd002fca6953550482cc9280416ecb93cd7d816c58358",
-      "updated_at": "2026-12-20T05:07:11+03:00"
+      "sha256": "8fc6a2cfabccba32941fe7e86a96f913fadb37233fce7b3b4f7386a85b859fe7",
+      "updated_at": "2026-12-27T05:14:55+03:00"
     },
     {
       "file": "data/derived/echelon_vol.csv",
@@ -173,8 +189,8 @@
       "rows": 4,
       "min_date": "",
       "max_date": "",
-      "sha256": "fd46c4c5b43d44a92ca5a1c9d37a1b1dd14a0a3ec27cd02a5e3afd3a19f46fa8",
-      "updated_at": "2026-12-20T05:07:11+03:00"
+      "sha256": "0030636d156fb45f1f4b43b279d3b46f105cd127daa68e017a0ba2a3d0d754dc",
+      "updated_at": "2026-12-27T05:14:55+03:00"
     },
     {
       "file": "data/derived/nsi_monthly.csv",
@@ -189,8 +205,8 @@
       "rows": 0,
       "min_date": "",
       "max_date": "",
-      "sha256": "79ace19c0366b2cd33d315a070805d28ad2b23930306a20854cc8553c69f7c1b",
-      "updated_at": "2026-12-20T05:07:11+03:00"
+      "sha256": "894ee9a30d9f6b5bcc28335c609e6a9993e769b139b4084d68ed7f1f3323fe92",
+      "updated_at": "2026-12-27T05:14:55+03:00"
     },
     {
       "file": "data/derived/plan_flows.csv",
@@ -202,19 +218,19 @@
     },
     {
       "file": "data/derived/rai_daily.csv",
-      "rows": 17722,
+      "rows": 17732,
       "min_date": "2021-01-04",
-      "max_date": "2026-12-18",
-      "sha256": "246d5a121051b9bad9a0685b0d2eac094314ef39e00b8fcf0fa00037ea733eeb",
-      "updated_at": "2026-12-20T05:07:11+03:00"
+      "max_date": "2026-12-25",
+      "sha256": "64f7eaf9cf71f8d8847c107b47a685509f496ce3c8c73f71409da5952b42b708",
+      "updated_at": "2026-12-27T05:14:55+03:00"
     },
     {
       "file": "data/derived/rai_monthly.csv",
       "rows": 66,
       "min_date": "2021-07",
       "max_date": "2026-12",
-      "sha256": "6c9d02c83fdc338fe109373b8fcf7464e9840cda56f5bba422875ae8b2b23641",
-      "updated_at": "2026-12-20T05:07:11+03:00"
+      "sha256": "392e79520409c3b1116c066626e8ab153e2113e21e63816ab22cbf0baa81ee46",
+      "updated_at": "2026-12-27T05:14:55+03:00"
     },
     {
       "file": "data/derived/regime_windows.csv",
@@ -233,6 +249,14 @@
       "updated_at": "2026-12-13T06:21:54+03:00"
     },
     {
+      "file": "data/derived/risk_ladder.json",
+      "rows": 0,
+      "min_date": "",
+      "max_date": "",
+      "sha256": "97e6f3a893b4baf9ce144feb29e1dce1edcd4ca85692620c8d525e738222b4d6",
+      "updated_at": "2026-12-27T05:14:55+03:00"
+    },
+    {
       "file": "data/derived/seasonality.csv",
       "rows": 53,
       "min_date": "",
@@ -245,8 +269,8 @@
       "rows": 0,
       "min_date": "",
       "max_date": "",
-      "sha256": "ff544e9336ccdc9ff1128bc368e017a63f629d7663b4462babc210eaf6ab7f99",
-      "updated_at": "2026-12-20T05:07:11+03:00"
+      "sha256": "a3227ad1a18ed646ae7b5bc6c8db331672a6b09a48494e6d96b6b0f7d8730e47",
+      "updated_at": "2026-12-27T05:14:55+03:00"
     },
     {
       "file": "data/derived/sector_returns.csv",
@@ -277,8 +301,8 @@
       "rows": 0,
       "min_date": "",
       "max_date": "",
-      "sha256": "6e6a1972f3effcb3565e015350e112a83ff8c84e7faafbc46dce1263c2fb7998",
-      "updated_at": "2026-12-20T05:07:11+03:00"
+      "sha256": "e830537ad9c300ea2cdf1d1432eb949f04d2f2e5fb7ce8104a17e447d54241a3",
+      "updated_at": "2026-12-27T05:14:55+03:00"
     },
     {
       "file": "data/derived/valuation_snapshot.csv",
@@ -293,8 +317,8 @@
       "rows": 422,
       "min_date": "1991-01",
       "max_date": "2026-02",
-      "sha256": "ce119fe2adeb25ca68b95727ba5023763f709ce291644fba26368f871274360c",
-      "updated_at": "2026-12-20T05:09:20+03:00"
+      "sha256": "d493bb8395e71ad300d4930704ab0e1a75c6c8e5727414397f13167e8b630e38",
+      "updated_at": "2026-12-27T05:27:54+03:00"
     },
     {
       "file": "data/derived/weather_events.csv",
@@ -309,24 +333,32 @@
       "rows": 6,
       "min_date": "",
       "max_date": "",
-      "sha256": "3a9dea7c640d492857e2c6bd126d8baf6995ee014f77ea44863c5f2c191b8658",
-      "updated_at": "2026-12-20T05:07:11+03:00"
+      "sha256": "9867886caebb5ba4898df2a177cfda476026f9376ef2596f99344a4debb3bf9b",
+      "updated_at": "2026-12-27T05:14:55+03:00"
     },
     {
       "file": "data/derived/yoy_compare.csv",
       "rows": 18,
       "min_date": "2021",
       "max_date": "2026",
-      "sha256": "f81a42a13175bb24dbada78e50a934999124e70abb6f8c2f14d9c2a034ada42f",
-      "updated_at": "2026-12-20T05:07:11+03:00"
+      "sha256": "8915d083750cf52a1ebbc321964601aca8f9c98432856c783cce363d7db6d4dd",
+      "updated_at": "2026-12-27T05:14:55+03:00"
     },
     {
       "file": "data/derived/zigzag_episodes.csv",
       "rows": 400,
       "min_date": "",
       "max_date": "",
-      "sha256": "42bf626844d6b0177505102bae4d88774f2ef37a5f25dd072d55b1b65fd848a3",
-      "updated_at": "2026-12-20T05:07:11+03:00"
+      "sha256": "d11248633dbec8f83c9f8858f27f35ac0627514125d1552131f9494f618cf702",
+      "updated_at": "2026-12-27T05:14:55+03:00"
+    },
+    {
+      "file": "data/derived/zweig_rf.json",
+      "rows": 0,
+      "min_date": "",
+      "max_date": "",
+      "sha256": "f57209184c6bd5284d3393cb3b63ddea485594a70a01e05d1e9c220fff9b68dd",
+      "updated_at": "2026-12-27T05:14:55+03:00"
     }
   ]
 }
