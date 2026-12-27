@@ -84,6 +84,9 @@ class RowlandPanelTests(unittest.TestCase):
           rows: pack.rows.map(r => r.name),
           r1: pack.r1.signal,
           r3: pack.r3.signal,
+          pivotBar: pack.r6.pivotBar,
+          pivots: pack.r6.pivots,
+          last: pack.bars[pack.bars.length - 1],
           missing: scan.missing,
           scanN: scan.rows.length
         }};
@@ -102,6 +105,14 @@ class RowlandPanelTests(unittest.TestCase):
         )
         self.assertIn("HEAD", out["missing"])
         self.assertEqual(out["scanN"], 3)
+        last = out["last"]
+        self.assertEqual(out["pivotBar"]["time"], last["time"])
+        pivot = (last["high"] + last["low"] + last["close"]) / 3
+        self.assertAlmostEqual(out["pivots"]["p"], pivot, places=6)
+        self.assertAlmostEqual(out["pivots"]["r1"], 2 * pivot - last["low"], places=6)
+        self.assertAlmostEqual(out["pivots"]["s1"], 2 * pivot - last["high"], places=6)
+        self.assertAlmostEqual(out["pivots"]["r2"], pivot + (last["high"] - last["low"]), places=6)
+        self.assertAlmostEqual(out["pivots"]["s2"], pivot - (last["high"] - last["low"]), places=6)
 
 
 if __name__ == "__main__":

@@ -572,7 +572,9 @@
       }
     }
     var structSignal = breakCount >= 2 && higherLow ? "ПОДТВЕРЖДЕНО" : "РИСК";
-    var piv = bars.length >= 2 ? pivotsFrom(bars[bars.length - 2]) : null;
+    // После закрытия дневного бара пивоты следующей сессии считаются от этого бара, не от позапрошлого.
+    var pivBar = bars.length ? bars[bars.length - 1] : null;
+    var piv = pivBar ? pivotsFrom(pivBar) : null;
     var pattern = "нет";
     if (lows.length >= 2) {
       var l1 = lows[lows.length - 2];
@@ -620,7 +622,7 @@
       r3: { weekly: weekly, ha: ha, dojiThr: dojiThr, lastDoji: lastDoji, status: haStatus, signal: haSignal, rsi: rsi14, bb: bb },
       r4: { bb: bb, kc: kc, squeeze: squeeze, fired: fired, mom: mom, ema8: ema8, ema21: ema21, ema34: ema34, stackUp: stackUp, stackDn: stackDn, signal: ttmSignal },
       r5: { drop: drop, yearMom: yearMom, broken: broken, hits: phoenixHits, signal: phoenixSignal, ma20: ma20, ma50: ma50, ma200: ma200, rsi: rsi14[i], macd: md.line[i], volOk: volOk },
-      r6: { swings: swings, higherLow: higherLow, lowerHigh: lowerHigh, breakCount: breakCount, signal: structSignal, pivots: piv, pattern: pattern, lastSwing: swings.length ? swings[swings.length - 1] : null }
+      r6: { swings: swings, higherLow: higherLow, lowerHigh: lowerHigh, breakCount: breakCount, signal: structSignal, pivots: piv, pivotBar: pivBar ? { time: pivBar.time, high: pivBar.high, low: pivBar.low, close: pivBar.close } : null, pattern: pattern, lastSwing: swings.length ? swings[swings.length - 1] : null }
     };
   }
 
@@ -687,7 +689,7 @@
     var w = 720;
     var h = spec.h || 168;
     var padL = 36;
-    var padR = 8;
+    var padR = (spec.hlines || []).some(function (hl) { return hl.label; }) ? 64 : 8;
     var padT = 10;
     var padB = 16;
     var xs = spec.x || [];
@@ -751,8 +753,20 @@
     (spec.dots || []).forEach(function (d) {
       body += '<circle cx="' + X(d.i).toFixed(1) + '" cy="' + Y(d.y).toFixed(1) + '" r="2.1" fill="' + d.color + '" />';
     });
+    var labelYs = [];
     (spec.hlines || []).forEach(function (hl) {
-      body += '<line x1="' + padL + '" x2="' + (w - padR) + '" y1="' + Y(hl.y).toFixed(1) + '" y2="' + Y(hl.y).toFixed(1) + '" stroke="' + (hl.color || "#8a6a12") + '" stroke-dasharray="2 3" stroke-opacity="0.75" />';
+      var y = Y(hl.y);
+      // Пивоты сессии рисуем только у правого края: на всей истории узкий день сливается в одну полосу.
+      var x1 = hl.recent ? X(Math.max(0, n - 16)) : padL;
+      body += '<line x1="' + x1.toFixed(1) + '" x2="' + (w - padR) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="' + (hl.color || "#8a6a12") + '" stroke-dasharray="2 3" stroke-opacity="0.75" />';
+      if (hl.label) {
+        var ly = y;
+        labelYs.forEach(function (prev) {
+          if (Math.abs(ly - prev) < 9) ly = prev + 9;
+        });
+        labelYs.push(ly);
+        body += '<text x="' + (w - padR + 3) + '" y="' + (ly + 3).toFixed(1) + '" font-size="9" fill="' + (hl.color || "#8a6a12") + '">' + esc(hl.label) + "</text>";
+      }
     });
     body += '<text x="4" y="' + (padT + 8) + '" font-size="10" fill="#666">' + fmt(ymax, 1) + '</text>';
     body += '<text x="4" y="' + (h - 6) + '" font-size="10" fill="#666">' + fmt(ymin, 1) + '</text>';
@@ -1130,14 +1144,15 @@
     });
     var hlines = [];
     var near = "нет";
+    var pivotText = "нет";
     if (pack.r6.pivots) {
       var pv = pack.r6.pivots;
       hlines = [
-        { y: pv.p, color: "#1D3E6E" },
-        { y: pv.r1, color: "#a62626" },
-        { y: pv.r2, color: "#a62626" },
-        { y: pv.s1, color: "#1d6b3a" },
-        { y: pv.s2, color: "#1d6b3a" }
+        { y: pv.r2, color: "#a62626", label: "R2 " + fmt(pv.r2), recent: true },
+        { y: pv.r1, color: "#a62626", label: "R1 " + fmt(pv.r1), recent: true },
+        { y: pv.p, color: "#1D3E6E", label: "P " + fmt(pv.p), recent: true },
+        { y: pv.s1, color: "#1d6b3a", label: "S1 " + fmt(pv.s1), recent: true },
+        { y: pv.s2, color: "#1d6b3a", label: "S2 " + fmt(pv.s2), recent: true }
       ];
       var lastClose = bars.length ? bars[bars.length - 1].close : null;
       var levels = [["P", pv.p], ["R1", pv.r1], ["R2", pv.r2], ["S1", pv.s1], ["S2", pv.s2]];
@@ -1145,6 +1160,11 @@
         levels.sort(function (a, b) { return Math.abs(a[1] - lastClose) - Math.abs(b[1] - lastClose); });
         near = levels[0][0] + " " + fmt(levels[0][1], 2);
       }
+      var src = pack.r6.pivotBar;
+      pivotText = "от бара " + (src ? src.time : "—") +
+        " H " + fmt(src && src.high) + " L " + fmt(src && src.low) + " C " + fmt(src && src.close) +
+        ": P " + fmt(pv.p) + ", R1 " + fmt(pv.r1) + ", R2 " + fmt(pv.r2) +
+        ", S1 " + fmt(pv.s1) + ", S2 " + fmt(pv.s2);
     }
     var last = pack.r6.lastSwing;
     return '<p class="rw-note">Последний свинг: ' + esc(last ? (last.kind + " " + fmt(last.price, 2) + " " + last.time) : "нет") +
@@ -1152,7 +1172,8 @@
       ". Пробой: " + (pack.r6.breakCount >= 2 ? "2-й" : pack.r6.breakCount === 1 ? "1-й" : "нет") +
       ". Паттерн: " + esc(pack.r6.pattern) +
       ". Ближайший уровень: " + esc(near) +
-      ". Сигнал " + esc(pack.r6.signal) + ".</p>" +
+      ". Сигнал " + esc(pack.r6.signal) +
+      ". Пивоты следующей сессии " + esc(pivotText) + ".</p>" +
       chartBlock("r6", "ZigZag, свинги и pivots", {
         x: bars.map(function (b) { return b.time; }),
         candles: ohlcCandles(bars),
@@ -1164,7 +1185,7 @@
           return i >= 0 && i < bars.length ? { i: i, y: s.price, color: s.kind === "H" ? "#a62626" : "#1d6b3a" } : null;
         }).filter(Boolean),
         hlines: hlines
-      }, "Пунктир — P / R1 / R2 / S1 / S2 предыдущего бара.");
+      }, "Пунктир справа — P / R1 / R2 / S1 / S2 следующей сессии.");
   }
 
   function render() {
