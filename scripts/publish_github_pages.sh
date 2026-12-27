@@ -220,6 +220,9 @@ CODE_PATHS=(
   rowland.js
   rowland.css
   tests/test_rowland.py
+  pivots.js
+  pivots.css
+  tests/test_pivots.py
   scripts/indices_stocks_scan.py
   data/clean/breadth_indices_daily.csv
   data/derived/indices_stocks_scan.json

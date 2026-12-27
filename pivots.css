@@ -1,0 +1,94 @@
+/* Пивоты Fibonacci и DeMark: отдельный экран на вкладке свечей. */
+#chartWorkspace.pivots-open #studyLayout,
+#chartWorkspace.pivots-open #strategyCard,
+#chartWorkspace.pivots-open #activeBadges,
+#chartWorkspace.pivots-open #fairMode,
+#chartWorkspace.pivots-open #studyOhlcBar,
+#chartWorkspace.pivots-open #manualIndicators,
+#chartWorkspace.pivots-open #rowlandPanel {
+  display: none !important;
+}
+
+#pivotPanel {
+  display: none;
+  margin-top: 10px;
+  padding: 10px 12px 14px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: #fbf8f0;
+}
+
+#chartWorkspace.pivots-open #pivotPanel {
+  display: block;
+}
+
+#pivotPanel .pv-head,
+#pivotPanel .pv-controls,
+#pivotPanel .pv-draw {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+#pivotPanel .pv-head {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+#pivotPanel h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+#pivotPanel button,
+#pivotPanel select,
+#pivotPanel input {
+  font: inherit;
+  font-size: 12px;
+}
+
+#pivotPanel button {
+  border: 1px solid #d0c6b0;
+  background: #fffdf8;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+
+#pivotPanel button.active {
+  background: #1D3E6E;
+  color: #fff;
+  border-color: #1D3E6E;
+}
+
+#pivotPanel .pv-note,
+#pivotPanel .pv-warn,
+#pivotPanel .pv-legend {
+  margin: 2px 0 8px;
+  font-size: 12px;
+  color: #4d4638;
+}
+
+#pivotPanel .pv-warn {
+  color: #8a3b12;
+}
+
+#pivotPanel .pv-chart {
+  position: relative;
+  margin: 8px 0 4px;
+  border: 1px solid #e4dcc8;
+  background: #fffdf8;
+}
+
+#pivotPanel .pv-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+#pivotPanel .pv-chart canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}

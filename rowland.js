@@ -25,6 +25,10 @@
     dropPct: 22,
     minHits: 3,
     volMult: 1.5,
+    pivotTf: "D1",
+    pivotPeriod: "month",
+    pivotR3: false,
+    pivotShow: true,
     drawTool: "cursor",
     pending: null
   };
@@ -393,7 +397,7 @@
   }
 
   function paramsKey() {
-    return [state.atrN, state.atrMult, state.dojiThr, state.haConfirm, state.zzMode, state.zzPct, state.zzAtr, state.dropPct, state.volMult].join("|");
+    return [state.atrN, state.atrMult, state.dojiThr, state.haConfirm, state.zzMode, state.zzPct, state.zzAtr, state.dropPct, state.volMult, state.pivotTf, state.pivotPeriod].join("|");
   }
 
   function mark(ok, missing) {
@@ -572,9 +576,11 @@
       }
     }
     var structSignal = breakCount >= 2 && higherLow ? "ПОДТВЕРЖДЕНО" : "РИСК";
-    // После закрытия дневного бара пивоты следующей сессии считаются от этого бара, не от позапрошлого.
-    var pivBar = bars.length ? bars[bars.length - 1] : null;
-    var piv = pivBar ? pivotsFrom(pivBar) : null;
+    // R6: Standard/Floor Trader. D1 берёт прошлый месяц, W1 — прошлый год, пока период не сменили в UI.
+    var pivTf = params.pivotTf || state.pivotTf || "D1";
+    var pivPack = global.Pivots && Pivots.compute ? Pivots.compute(ticker, { tf: pivTf, period: params.pivotPeriod || state.pivotPeriod || "month", method: "standard" }) : null;
+    var piv = pivPack && pivPack.ok ? pivPack.levels : null;
+    var pivBar = pivPack && pivPack.ok ? pivPack.source : null;
     var pattern = "нет";
     if (lows.length >= 2) {
       var l1 = lows[lows.length - 2];
@@ -622,7 +628,7 @@
       r3: { weekly: weekly, ha: ha, dojiThr: dojiThr, lastDoji: lastDoji, status: haStatus, signal: haSignal, rsi: rsi14, bb: bb },
       r4: { bb: bb, kc: kc, squeeze: squeeze, fired: fired, mom: mom, ema8: ema8, ema21: ema21, ema34: ema34, stackUp: stackUp, stackDn: stackDn, signal: ttmSignal },
       r5: { drop: drop, yearMom: yearMom, broken: broken, hits: phoenixHits, signal: phoenixSignal, ma20: ma20, ma50: ma50, ma200: ma200, rsi: rsi14[i], macd: md.line[i], volOk: volOk },
-      r6: { swings: swings, higherLow: higherLow, lowerHigh: lowerHigh, breakCount: breakCount, signal: structSignal, pivots: piv, pivotBar: pivBar ? { time: pivBar.time, high: pivBar.high, low: pivBar.low, close: pivBar.close } : null, pattern: pattern, lastSwing: swings.length ? swings[swings.length - 1] : null }
+      r6: { swings: swings, higherLow: higherLow, lowerHigh: lowerHigh, breakCount: breakCount, signal: structSignal, pivots: piv, pivotPack: pivPack, pivotBar: pivBar ? { time: pivBar.time, start: pivBar.start, high: pivBar.high, low: pivBar.low, close: pivBar.close, open: pivBar.open } : null, pattern: pattern, lastSwing: swings.length ? swings[swings.length - 1] : null }
     };
   }
 
@@ -757,7 +763,7 @@
     (spec.hlines || []).forEach(function (hl) {
       var y = Y(hl.y);
       // Пивоты сессии рисуем только у правого края: на всей истории узкий день сливается в одну полосу.
-      var x1 = hl.recent ? X(Math.max(0, n - 16)) : padL;
+      var x1 = hl.from != null ? X(Math.max(0, Math.min(n - 1, hl.from))) : (hl.recent ? X(Math.max(0, n - 16)) : padL);
       body += '<line x1="' + x1.toFixed(1) + '" x2="' + (w - padR) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="' + (hl.color || "#8a6a12") + '" stroke-dasharray="2 3" stroke-opacity="0.75" />';
       if (hl.label) {
         var ly = y;
@@ -1144,27 +1150,45 @@
     });
     var hlines = [];
     var near = "нет";
-    var pivotText = "нет";
-    if (pack.r6.pivots) {
+    var pivotText = pack.r6.pivotPack && !pack.r6.pivotPack.ok ? (pack.r6.pivotPack.error || "нет пивотов") : "нет";
+    var from = Math.max(0, bars.length - 16);
+    if (pack.r6.pivots && state.pivotShow) {
       var pv = pack.r6.pivots;
-      hlines = [
-        { y: pv.r2, color: "#a62626", label: "R2 " + fmt(pv.r2), recent: true },
-        { y: pv.r1, color: "#a62626", label: "R1 " + fmt(pv.r1), recent: true },
-        { y: pv.p, color: "#1D3E6E", label: "P " + fmt(pv.p), recent: true },
-        { y: pv.s1, color: "#1d6b3a", label: "S1 " + fmt(pv.s1), recent: true },
-        { y: pv.s2, color: "#1d6b3a", label: "S2 " + fmt(pv.s2), recent: true }
-      ];
-      var lastClose = bars.length ? bars[bars.length - 1].close : null;
-      var levels = [["P", pv.p], ["R1", pv.r1], ["R2", pv.r2], ["S1", pv.s1], ["S2", pv.s2]];
-      if (lastClose != null) {
-        levels.sort(function (a, b) { return Math.abs(a[1] - lastClose) - Math.abs(b[1] - lastClose); });
-        near = levels[0][0] + " " + fmt(levels[0][1], 2);
+      var rows = global.Pivots && Pivots.namedLevels ? Pivots.namedLevels({ levels: pv }, state.pivotR3) : [];
+      var srcPack = pack.r6.pivotPack;
+      if (srcPack && srcPack.ok) {
+        var current = srcPack.currentKey;
+        for (var fi = 0; fi < bars.length; fi++) {
+          if (global.Pivots && Pivots.periodKey && Pivots.periodKey(bars[fi].time, state.pivotPeriod) === current) {
+            from = fi;
+            break;
+          }
+        }
       }
+      hlines = rows.map(function (r) {
+        return { y: r.y, color: r.color, label: r.name + " " + fmt(r.y), from: from };
+      });
+      var lastClose = bars.length ? bars[bars.length - 1].close : null;
+      var res = null;
+      var sup = null;
+      rows.forEach(function (r) {
+        if (lastClose == null) return;
+        if (r.y >= lastClose && (!res || r.y < res.y)) res = r;
+        if (r.y <= lastClose && (!sup || r.y > sup.y)) sup = r;
+      });
+      near = (res ? "сопр. " + res.name + " " + fmt(res.y) : "сопр. нет") + ", " + (sup ? "подд. " + sup.name + " " + fmt(sup.y) : "подд. нет");
       var src = pack.r6.pivotBar;
-      pivotText = "от бара " + (src ? src.time : "—") +
-        " H " + fmt(src && src.high) + " L " + fmt(src && src.low) + " C " + fmt(src && src.close) +
-        ": P " + fmt(pv.p) + ", R1 " + fmt(pv.r1) + ", R2 " + fmt(pv.r2) +
-        ", S1 " + fmt(pv.s1) + ", S2 " + fmt(pv.s2);
+      function dist(level) {
+        if (lastClose == null || level == null || !lastClose) return "—";
+        return fmt(((lastClose - level) / lastClose) * 100, 2) + "%";
+      }
+      pivotText = "P " + fmt(pv.p) +
+        ". До P " + dist(pv.p) + ", до R1 " + dist(pv.r1) + ", до S1 " + dist(pv.s1) +
+        ". Источник " + (srcPack && srcPack.sourceKey ? srcPack.sourceKey : "—") +
+        " H " + fmt(src && src.high) + " L " + fmt(src && src.low) + " C " + fmt(src && src.close);
+      if (srcPack && srcPack.warn) pivotText += ". " + srcPack.warn;
+    } else if (pack.r6.pivots && !state.pivotShow) {
+      pivotText = "уровни скрыты";
     }
     var last = pack.r6.lastSwing;
     return '<p class="rw-note">Последний свинг: ' + esc(last ? (last.kind + " " + fmt(last.price, 2) + " " + last.time) : "нет") +
@@ -1173,7 +1197,17 @@
       ". Паттерн: " + esc(pack.r6.pattern) +
       ". Ближайший уровень: " + esc(near) +
       ". Сигнал " + esc(pack.r6.signal) +
-      ". Пивоты следующей сессии " + esc(pivotText) + ".</p>" +
+      ".</p>" +
+      '<div class="rw-controls">' +
+      '<label>Пивоты (Standard/Floor Trader) <select id="rwPivotTf"><option value="D1"' + (state.pivotTf === "D1" ? " selected" : "") + '>D1 · День</option><option value="W1"' + (state.pivotTf === "W1" ? " selected" : "") + ">W1 · Неделя</option></select></label>" +
+      '<label>Период <select id="rwPivotPeriod">' +
+      [["day", "День"], ["week", "Неделя"], ["month", "Месяц"], ["quarter", "Квартал"], ["year", "Год"]].map(function (pair) {
+        return '<option value="' + pair[0] + '"' + (state.pivotPeriod === pair[0] ? " selected" : "") + ">" + pair[1] + "</option>";
+      }).join("") + "</select></label>" +
+      '<label><input id="rwPivotShow" type="checkbox"' + (state.pivotShow ? " checked" : "") + "> Показать уровни</label>" +
+      '<label><input id="rwPivotR3" type="checkbox"' + (state.pivotR3 ? " checked" : "") + "> R3/S3</label>" +
+      "</div>" +
+      '<p class="rw-note">Standard pivots: ' + esc(pivotText) + ". Ближайшие: " + esc(near) + ".</p>" +
       chartBlock("r6", "ZigZag, свинги и pivots", {
         x: bars.map(function (b) { return b.time; }),
         candles: ohlcCandles(bars),
@@ -1185,7 +1219,7 @@
           return i >= 0 && i < bars.length ? { i: i, y: s.price, color: s.kind === "H" ? "#a62626" : "#1d6b3a" } : null;
         }).filter(Boolean),
         hlines: hlines
-      }, "Пунктир справа — P / R1 / R2 / S1 / S2 следующей сессии.");
+      }, "Пунктир — Standard pivots текущего периода, линии продлены вправо.");
   }
 
   function render() {
@@ -1240,6 +1274,23 @@
     if (ha) state.haConfirm = ha.value;
     var zz = host.querySelector("#rwZzMode");
     if (zz) state.zzMode = zz.value;
+    var pivTf = host.querySelector("#rwPivotTf");
+    var tfChanged = false;
+    if (pivTf) {
+      var nextTf = pivTf.value;
+      // Смена D1/W1 подставляет правило StockCharts: месяц или год.
+      if (nextTf !== state.pivotTf && global.Pivots && Pivots.defaultPeriod) {
+        state.pivotPeriod = Pivots.defaultPeriod(nextTf);
+        tfChanged = true;
+      }
+      state.pivotTf = nextTf;
+    }
+    var pivPeriod = host.querySelector("#rwPivotPeriod");
+    if (pivPeriod && !tfChanged) state.pivotPeriod = pivPeriod.value;
+    var pivShow = host.querySelector("#rwPivotShow");
+    if (pivShow) state.pivotShow = pivShow.checked;
+    var pivR3 = host.querySelector("#rwPivotR3");
+    if (pivR3) state.pivotR3 = pivR3.checked;
     cache = {};
     scanCache = null;
   }
@@ -1256,7 +1307,7 @@
         render();
       };
     });
-    ["rwTier", "rwTicker", "rwAtrN", "rwAtrMult", "rwDoji", "rwHaConfirm", "rwZzMode", "rwZzPct", "rwZzAtr", "rwDrop", "rwVol", "rwHits"].forEach(function (id) {
+    ["rwTier", "rwTicker", "rwAtrN", "rwAtrMult", "rwDoji", "rwHaConfirm", "rwZzMode", "rwZzPct", "rwZzAtr", "rwDrop", "rwVol", "rwHits", "rwPivotTf", "rwPivotPeriod", "rwPivotShow", "rwPivotR3"].forEach(function (id) {
       var el = host.querySelector("#" + id);
       if (!el) return;
       el.onchange = function () { readInputs(host); render(); };
@@ -1291,8 +1342,10 @@
 
   function open() {
     state.open = true;
+    if (global.Pivots && Pivots.close) Pivots.close();
     if (state.ticker !== "IMOEX" && allStocks().indexOf(state.ticker) < 0) state.ticker = "IMOEX";
     var ws = workspace();
+    if (ws) ws.classList.remove("pivots-open");
     if (ws) ws.classList.add("rowland-open");
     var panel = document.getElementById("rowlandPanel");
     if (panel) panel.hidden = false;

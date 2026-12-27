@@ -72,6 +72,7 @@ class RowlandPanelTests(unittest.TestCase):
         ctx.DATA = {json.dumps(payload)};
         ctx.globalThis = ctx;
         vm.createContext(ctx);
+        vm.runInContext(fs.readFileSync({json.dumps(str(ROOT / "pivots.js"))}, 'utf8'), ctx);
         vm.runInContext(fs.readFileSync({json.dumps(str(ROOT / "rowland.js"))}, 'utf8'), ctx);
         const pack = ctx.Rowland.analyze('SBER');
         const scan = ctx.Rowland.scanUniverse();
@@ -86,6 +87,7 @@ class RowlandPanelTests(unittest.TestCase):
           r3: pack.r3.signal,
           pivotBar: pack.r6.pivotBar,
           pivots: pack.r6.pivots,
+          sourceKey: pack.r6.pivotPack && pack.r6.pivotPack.sourceKey,
           last: pack.bars[pack.bars.length - 1],
           missing: scan.missing,
           scanN: scan.rows.length
@@ -106,13 +108,14 @@ class RowlandPanelTests(unittest.TestCase):
         self.assertIn("HEAD", out["missing"])
         self.assertEqual(out["scanN"], 3)
         last = out["last"]
-        self.assertEqual(out["pivotBar"]["time"], last["time"])
-        pivot = (last["high"] + last["low"] + last["close"]) / 3
+        self.assertNotEqual(out["sourceKey"], last["time"][:7])
+        src = out["pivotBar"]
+        pivot = (src["high"] + src["low"] + src["close"]) / 3
         self.assertAlmostEqual(out["pivots"]["p"], pivot, places=6)
-        self.assertAlmostEqual(out["pivots"]["r1"], 2 * pivot - last["low"], places=6)
-        self.assertAlmostEqual(out["pivots"]["s1"], 2 * pivot - last["high"], places=6)
-        self.assertAlmostEqual(out["pivots"]["r2"], pivot + (last["high"] - last["low"]), places=6)
-        self.assertAlmostEqual(out["pivots"]["s2"], pivot - (last["high"] - last["low"]), places=6)
+        self.assertAlmostEqual(out["pivots"]["r1"], 2 * pivot - src["low"], places=6)
+        self.assertAlmostEqual(out["pivots"]["s1"], 2 * pivot - src["high"], places=6)
+        self.assertAlmostEqual(out["pivots"]["r3"], src["high"] + 2 * (pivot - src["low"]), places=6)
+        self.assertAlmostEqual(out["pivots"]["s3"], src["low"] - 2 * (src["high"] - pivot), places=6)
 
 
 if __name__ == "__main__":

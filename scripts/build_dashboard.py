@@ -92,6 +92,8 @@ MINERVINI_JS = ROOT / "minervini.js"
 MINERVINI_CSS = ROOT / "minervini.css"
 ROWLAND_JS = ROOT / "rowland.js"
 ROWLAND_CSS = ROOT / "rowland.css"
+PIVOTS_JS = ROOT / "pivots.js"
+PIVOTS_CSS = ROOT / "pivots.css"
 ALMANAC_PUBLISH_JS = ROOT / "almanac-publish.js"
 ALMANAC_PUBLISH_CSS = ROOT / "almanac-publish.css"
 SITE_META_JS = ROOT / "site-meta.js"
@@ -4374,6 +4376,7 @@ def build() -> None:
     wy_css, wy_js = _inline_wyckoff_assets()
     mv_css, mv_js = _inline_pair(MINERVINI_CSS, MINERVINI_JS, "MINERVINI")
     rw_css, rw_js = _inline_pair(ROWLAND_CSS, ROWLAND_JS, "ROWLAND")
+    pv_css, pv_js = _inline_pair(PIVOTS_CSS, PIVOTS_JS, "PIVOTS")
     ap_css, ap_js = _inline_pair(ALMANAC_PUBLISH_CSS, ALMANAC_PUBLISH_JS, "ALMANAC_PUBLISH")
     sm_css, sm_js = _inline_pair(SITE_META_CSS, SITE_META_JS, "SITE_META")
     lupa_css, lupa_js = _inline_svg_lupa_assets()
@@ -4434,6 +4437,8 @@ def build() -> None:
         .replace("__MINERVINI_SCRIPT__", mv_js)
         .replace("__ROWLAND_CSS__", rw_css)
         .replace("__ROWLAND_SCRIPT__", rw_js)
+        .replace("__PIVOTS_CSS__", pv_css)
+        .replace("__PIVOTS_SCRIPT__", pv_js)
         .replace("__ALMANAC_PUBLISH_CSS__", ap_css)
         .replace("__ALMANAC_PUBLISH_SCRIPT__", ap_js)
         .replace("__SITE_META_CSS__", sm_css)
@@ -5509,6 +5514,7 @@ __TREND_PANEL_CSS__
 __DALIO_CSS__
 __WYCKOFF_CSS__
 __MINERVINI_CSS__
+__PIVOTS_CSS__
 __ROWLAND_CSS__
 __ALMANAC_PUBLISH_CSS__
 __SVG_LUPA_CSS__
@@ -5598,11 +5604,16 @@ __SVG_LUPA_CSS__
           <button type="button" data-strategy="trend" id="btnStratTrend">📊 Тренд и Диапазон</button>
           <button type="button" data-strategy="sentiment" id="btnStratSentiment">🧭 Сентимент и Макро</button>
           <button type="button" data-strategy="volume" id="btnStratVolume">🧊 Объёмы и Кластеры</button>
+          <button type="button" id="btnFibPivots">Fibonacci Pivot Points</button>
+          <button type="button" id="btnDemarkPivots">DeMark Pivot Points</button>
           <button type="button" data-strategy="clear" id="btnClearModes">Очистить всё</button>
           <button type="button" id="btnAllIndicators">⚙ Все индикаторы (ручной выбор)</button>
         </div>
         <div id="rowlandPanel" hidden>
           <div id="rowlandHost"></div>
+        </div>
+        <div id="pivotPanel" hidden>
+          <div id="pivotHost"></div>
         </div>
         <div id="manualIndicators">
           <div class="mode-block">
@@ -9253,6 +9264,7 @@ function clearAllIndicators() {
   if (window.RangeOscillator && RangeOscillator.setOn) RangeOscillator.setOn(false);
   if (window.VolTerrain && VolTerrain.clear) VolTerrain.clear();
   if (window.Rowland && Rowland.close) Rowland.close();
+  if (window.Pivots && Pivots.close) Pivots.close();
   restorePriceLeftScale();
   syncBasementVisibility();
   refreshActiveBadges();
@@ -12226,6 +12238,7 @@ function setFlagButton(id, on) {
 }
 
 function applyStrategy(name) {
+  if (window.Pivots && Pivots.close) Pivots.close();
   clearAllIndicators();
   activeStrategy = name;
   if (name === "gann") {
@@ -12294,6 +12307,20 @@ function applyStrategy(name) {
   if (currentTicker) showTicker(currentTicker);
 }
 window.rowlandBack = function () { clearAllIndicators(); };
+window.pivotBack = function () { clearAllIndicators(); };
+function bindPivotButton(id, method) {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+  btn.addEventListener("click", () => {
+    const open = btn.classList.contains("active");
+    clearAllIndicators();
+    if (open) return;
+    if (window.Pivots && Pivots.open) Pivots.open(method);
+    btn.classList.add("active");
+  });
+}
+bindPivotButton("btnFibPivots", "fib");
+bindPivotButton("btnDemarkPivots", "demark");
 
 document.querySelectorAll("#strategyBar button[data-strategy]").forEach((btn) => {
   if (btn.getAttribute("data-strategy") === "clear") return;
@@ -15178,6 +15205,7 @@ __TREND_PANEL_SCRIPT__
 __DALIO_SCRIPT__
 __WYCKOFF_SCRIPT__
 __MINERVINI_SCRIPT__
+__PIVOTS_SCRIPT__
 __ROWLAND_SCRIPT__
 __ALMANAC_PUBLISH_SCRIPT__
 </body>
