@@ -392,7 +392,7 @@ def load_share_bars():
     """Сырые свечи ISS, если они уже лежат в raw. Сеть здесь не вызывается."""
     bars = []
     for path in sorted((RAW / "moex_iss" / "shares").glob("*_*.json")):
-        if "security" in path.name:
+        if "security" in path.name or path.name.startswith("tqbr_"):
             continue
         payload = json.loads(path.read_text(encoding="utf-8"))
         fetched = fetched_at_for(path)
@@ -492,6 +492,8 @@ def _num_cell(value):
 def _write_indices(today: date):
     chosen = {}
     for path in sorted((RAW / "moex_iss" / "indices").glob("*_*.json")):
+        if path.name.startswith("sndx_"):
+            continue
         payload = json.loads(path.read_text(encoding="utf-8"))
         fetched = fetched_at_for(path)
         for row in parse_iss_history(payload):

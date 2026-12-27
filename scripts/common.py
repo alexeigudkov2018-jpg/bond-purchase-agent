@@ -6,6 +6,7 @@ import csv
 import hashlib
 import io
 import json
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -29,6 +30,11 @@ DOCS = ROOT / "docs"
 DIGEST = ROOT / "digest"
 MSK = ZoneInfo("Europe/Moscow")
 UA = "AlmanacCollector/0.1 (research; almanac volume 2; pause>=1s)"
+HTTP_TIMEOUT = 25
+HTTP_RETRIES = 3
+ISS_MAX_CONNECTIONS = 5
+RETRY_STATUS = {429, 500, 502, 503, 504}
+_SAVE_LOCK = threading.Lock()
 
 
 def now_msk() -> datetime:
@@ -127,20 +133,43 @@ class HttpClient:
     def __init__(self, pause_seconds: float = 1.0):
         self.pause_seconds = pause_seconds
         self._last = 0.0
+        self._pause_lock = threading.Lock()
+        self._robots_lock = threading.Lock()
+        self._sema = threading.BoundedSemaphore(ISS_MAX_CONNECTIONS)
+        self._local = threading.local()
         self._robots: dict[str, tuple[RobotFileParser | None, float]] = {}
+
+    def _session(self) -> requests.Session:
+        session = getattr(self._local, "session", None)
+        if session is None:
+            session = requests.Session()
+            session.headers.update({"User-Agent": UA})
+            self._local.session = session
+        return session
+
+    def _retryable(self, error: Exception) -> bool:
+        if isinstance(error, (requests.Timeout, requests.ConnectionError, requests.exceptions.SSLError, requests.exceptions.ChunkedEncodingError)):
+            return True
+        if isinstance(error, requests.HTTPError) and error.response is not None:
+            return error.response.status_code in RETRY_STATUS
+        return False
 
     def check_robots(self, url: str) -> tuple[bool, str]:
         if _public_market_api(url):
             return True, "п. 0.6: публичный ISS/Stooq не блокируется по robots.txt; пауза и User-Agent сохраняются"
         parsed = urlparse(url)
         base = f"{parsed.scheme}://{parsed.netloc}"
-        parser, delay = self._robots.get(base, (None, 0.0))
-        if parser is None and base not in self._robots:
+        with self._robots_lock:
+            parser, delay = self._robots.get(base, (None, 0.0))
+            missing = base not in self._robots
+        if parser is None and missing:
             parser, delay, reason = self._load_robots(base)
             if parser is False:
                 return False, reason
-            self._robots[base] = (parser, delay)
-        parser, delay = self._robots[base]
+            with self._robots_lock:
+                self._robots[base] = (parser, delay)
+        with self._robots_lock:
+            parser, delay = self._robots[base]
         wait = max(self.pause_seconds, delay or 0.0)
         if parser is None:
             return True, "robots.txt нет, ограничение не задано"
@@ -178,39 +207,44 @@ class HttpClient:
         if not allowed:
             raise PermissionError(reason)
         last_error = None
-        for attempt in range(3):
-            self._pause(pause)
-            try:
-                response = requests.get(url, headers={"User-Agent": UA}, timeout=90)
-                response.raise_for_status()
-                return response.content
-            except Exception as error:  # noqa: BLE001 — повтор по правилу 0.6
-                last_error = error
-                time.sleep(2**attempt)
+        with self._sema:
+            for attempt in range(HTTP_RETRIES):
+                self._pause(pause)
+                try:
+                    response = self._session().get(url, timeout=HTTP_TIMEOUT)
+                    response.raise_for_status()
+                    return response.content
+                except Exception as error:  # noqa: BLE001 — повтор только для timeout/429/5xx
+                    last_error = error
+                    if attempt + 1 >= HTTP_RETRIES or not self._retryable(error):
+                        break
+                    time.sleep(2**attempt)
         raise RuntimeError(f"не удалось скачать {url}: {last_error}")
 
     def _pause(self, pause: float | None = None) -> None:
         wait = self.pause_seconds if pause is None else pause
-        elapsed = time.monotonic() - self._last
-        if self._last and elapsed < wait:
-            time.sleep(wait - elapsed)
-        self._last = time.monotonic()
+        with self._pause_lock:
+            elapsed = time.monotonic() - self._last
+            if self._last and elapsed < wait:
+                time.sleep(wait - elapsed)
+            self._last = time.monotonic()
 
 
 def save_raw(path: Path, payload: bytes, url: str) -> bool:
     """Вернуть True, только если файл создан. Существующий raw не трогаем."""
     fetches = LOGS / "fetches.csv"
-    if path.exists():
-        return False
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(payload)
-    append_unique(
-        fetches,
-        ["path", "url", "fetched_at"],
-        [{"path": str(path.relative_to(ROOT)), "url": url, "fetched_at": iso_now()}],
-        ["path"],
-    )
-    return True
+    with _SAVE_LOCK:
+        if path.exists():
+            return False
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(payload)
+        append_unique(
+            fetches,
+            ["path", "url", "fetched_at"],
+            [{"path": str(path.relative_to(ROOT)), "url": url, "fetched_at": iso_now()}],
+            ["path"],
+        )
+        return True
 
 
 def fetched_at_for(path: Path) -> str:

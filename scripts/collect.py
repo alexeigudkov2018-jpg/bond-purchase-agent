@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
+from threading import Lock
 
-from scripts.common import RAW, REFERENCE, ROOT, HttpClient, read_csv, save_raw
+from scripts.common import CLEAN, RAW, REFERENCE, ROOT, HttpClient, read_csv, save_raw
 
 HISTORY_START = date(2021, 1, 4)
 SUN_START = date(2015, 1, 1)
@@ -13,6 +15,9 @@ WEATHER_START = date(1991, 1, 1)
 NEWS_START = date(2021, 12, 1)
 FUNDAMENTALS_FROM = 2019
 ISS = "https://iss.moex.com"
+MAX_WORKERS = 4
+BOARD_SESSION_LIMIT = 15
+_STATE_LOCK = Lock()
 STATIONS = (
     ("27612", "Москва"),
     ("26063", "Санкт-Петербург"),
@@ -74,7 +79,7 @@ def jobs_for(mode: str, today: date) -> dict:
             cbr_macro=True,
             brent=True,
             metals=True,
-            market_from=prev,
+            market_from=_daily_market_from(prev),
             market_to=prev,
         )
     elif mode == "weekly":
@@ -178,32 +183,110 @@ def _active_tickers():
     return [row["ticker"] for row in read_csv(REFERENCE / "universe.csv") if row.get("status") == "active" and row.get("ticker")]
 
 
+def _daily_market_from(prev: date) -> date:
+    """Догон пропущенных сессий от последней даты prices_daily.csv до прошлого будня."""
+    last = ""
+    for row in read_csv(CLEAN / "prices_daily.csv"):
+        stamp = row.get("date") or ""
+        if stamp > last:
+            last = stamp
+    if not last:
+        return prev
+    last_day = date.fromisoformat(last)
+    if last_day >= prev:
+        return prev
+    start = last_day + timedelta(days=1)
+    while start.weekday() >= 5:
+        start += timedelta(days=1)
+    return start if start <= prev else prev
+
+
+def _weekdays(start: date, end: date) -> list[date]:
+    days = []
+    day = start
+    while day <= end:
+        if day.weekday() < 5:
+            days.append(day)
+        day += timedelta(days=1)
+    return days
+
+
+def _pool_map(func, items):
+    if not items:
+        return []
+    workers = min(MAX_WORKERS, len(items))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(func, items))
+
+
+def _mark_added(added, path, value) -> None:
+    with _STATE_LOCK:
+        added[str(path.relative_to(ROOT))] = value
+
+
+def _add_error(errors, item) -> None:
+    with _STATE_LOCK:
+        errors.append(item)
+
+
+def _add_gap(gaps, item) -> None:
+    with _STATE_LOCK:
+        gaps.append(item)
+
+
 def _fetch(client, url, path, source, series, stamp, added, errors, gaps, pause=None):
     if path.exists():
-        added[str(path.relative_to(ROOT))] = 0
+        _mark_added(added, path, 0)
         return True
     try:
         payload = client.get(url, pause=pause)
     except PermissionError as error:
-        gaps.append({"date": stamp, "series": series, "source": source, "reason": str(error)})
+        _add_gap(gaps, {"date": stamp, "series": series, "source": source, "reason": str(error)})
         return False
     except Exception as error:  # noqa: BLE001 — один источник не останавливает остальные
-        errors.append({"source": source, "error": f"{series}: {error}"})
+        _add_error(errors, {"source": source, "error": f"{series}: {error}"})
         return False
     created = save_raw(path, payload, url)
-    added[str(path.relative_to(ROOT))] = 1 if created else 0
+    _mark_added(added, path, 1 if created else 0)
     return True
 
 
 def _fetch_iss_market(client, start: date, end: date, run_day: date, added, errors, gaps):
     stamp = run_day.isoformat()
+    sessions = _weekdays(start, end)
+    if sessions and len(sessions) <= BOARD_SESSION_LIMIT:
+        _fetch_iss_boards(client, sessions, run_day, added, errors, gaps)
+    else:
+        _fetch_iss_history_by_ticker(client, start, end, run_day, added, errors, gaps)
+    _fetch_ofz_by_day(client, start, end, run_day, added, errors, gaps)
+    curve_url = f"{ISS}/iss/engines/stock/zcyc.json?iss.meta=off"
+    _fetch(client, curve_url, RAW / "moex_iss" / "bonds" / f"zcyc_{stamp}.json", "S1", "zcyc", stamp, added, errors, gaps)
+    _add_gap(
+        gaps,
+        {
+            "date": stamp,
+            "series": "zcyc_history",
+            "source": "S1",
+            "reason": "эндпоинт zcyc отдаёт текущую кривую; отдельной истории с 2021-01-04 в задании нет",
+        },
+    )
+
+
+def _fetch_iss_history_by_ticker(client, start: date, end: date, run_day: date, added, errors, gaps):
+    stamp = run_day.isoformat()
     window = f"from={start.isoformat()}&till={end.isoformat()}&iss.meta=off"
     tickers = _active_tickers()
-    for index, ticker in enumerate(tickers, start=1):
+
+    def fetch_share(item):
+        index, ticker = item
         print(f"iss shares {index}/{len(tickers)} {ticker}", flush=True)
         url = f"{ISS}/iss/history/engines/stock/markets/shares/boards/TQBR/securities/{ticker}.json?{window}"
         _fetch_iss_paged(client, url, RAW / "moex_iss" / "shares" / f"{ticker}_{stamp}.json", "S1", ticker, stamp, added, errors, gaps)
-    for index, code in enumerate(RAI_AND_EXTRA, start=1):
+
+    _pool_map(fetch_share, list(enumerate(tickers, start=1)))
+
+    def fetch_index(item):
+        index, code = item
         print(f"iss index {index}/{len(RAI_AND_EXTRA)} {code}", flush=True)
         path = RAW / "moex_iss" / "indices" / f"{code}_{stamp}.json"
         url = f"{ISS}/iss/history/engines/stock/markets/index/boards/SNDX/securities/{code}.json?{window}"
@@ -213,25 +296,146 @@ def _fetch_iss_market(client, start: date, end: date, run_day: date, added, erro
             alt_url = f"{ISS}/iss/history/engines/stock/markets/index/securities/{code}.json?{window}"
             _fetch_iss_paged(client, alt_url, alt, "S1", f"{code}_all", stamp, added, errors, gaps)
             if _history_rows(alt) == 0:
-                gaps.append(
+                _add_gap(
+                    gaps,
                     {
                         "date": stamp,
                         "series": code,
                         "source": "S1",
                         "reason": "история индекса пуста и на доске SNDX, и без доски",
-                    }
+                    },
                 )
-    _fetch_ofz_by_day(client, start, end, run_day, added, errors, gaps)
-    curve_url = f"{ISS}/iss/engines/stock/zcyc.json?iss.meta=off"
-    _fetch(client, curve_url, RAW / "moex_iss" / "bonds" / f"zcyc_{stamp}.json", "S1", "zcyc", stamp, added, errors, gaps)
-    gaps.append(
-        {
-            "date": stamp,
-            "series": "zcyc_history",
-            "source": "S1",
-            "reason": "эндпоинт zcyc отдаёт текущую кривую; отдельной истории с 2021-01-04 в задании нет",
-        }
-    )
+
+    _pool_map(fetch_index, list(enumerate(RAI_AND_EXTRA, start=1)))
+
+
+def _history_pages(client, url):
+    columns = None
+    data = []
+    start = 0
+    while True:
+        page_url = f"{url}{'&' if '?' in url else '?'}start={start}&iss.meta=off"
+        payload = json.loads(client.get(page_url))
+        block = payload.get("history")
+        if block is None:
+            raise RuntimeError("в ответе ISS нет history")
+        columns = block.get("columns") or columns
+        page = block.get("data") or []
+        data.extend(page)
+        cursor = payload.get("history.cursor") or {}
+        cursor_row = (cursor.get("data") or [[0, 0, 100]])[0]
+        total = cursor_row[1] if len(cursor_row) > 1 else 0
+        pagesize = cursor_row[2] if len(cursor_row) > 2 else 100
+        start += pagesize or 100
+        if not page or (total and start >= total) or (not total and len(page) < (pagesize or 100)):
+            break
+    return columns or [], data
+
+
+def _split_history(columns, data):
+    if "SECID" not in columns:
+        return {}
+    index = columns.index("SECID")
+    grouped = {}
+    for row in data:
+        grouped.setdefault(row[index], []).append(row)
+    return grouped
+
+
+def _save_history(path, columns, rows, url, added):
+    if path.exists():
+        _mark_added(added, path, 0)
+        return
+    body = json.dumps({"history": {"columns": columns, "data": rows}}, ensure_ascii=False).encode("utf-8")
+    created = save_raw(path, body, url)
+    _mark_added(added, path, 1 if created else 0)
+
+
+def _fetch_iss_boards(client, sessions: list[date], run_day: date, added, errors, gaps):
+    stamp = run_day.isoformat()
+    tickers = set(_active_tickers())
+    share_columns = None
+    share_rows = {ticker: [] for ticker in tickers}
+    index_columns = None
+    index_rows = {code: [] for code in RAI_AND_EXTRA}
+
+    def fetch_share_day(day: date):
+        url = f"{ISS}/iss/history/engines/stock/markets/shares/boards/TQBR/securities.json?date={day.isoformat()}"
+        print(f"iss tqbr board {day.isoformat()}", flush=True)
+        try:
+            return day, url, _history_pages(client, url), None
+        except Exception as error:  # noqa: BLE001
+            return day, url, ([], []), error
+
+    def fetch_index_day(day: date):
+        url = f"{ISS}/iss/history/engines/stock/markets/index/boards/SNDX/securities.json?date={day.isoformat()}"
+        print(f"iss sndx board {day.isoformat()}", flush=True)
+        try:
+            return day, url, _history_pages(client, url), None
+        except Exception as error:  # noqa: BLE001
+            return day, url, ([], []), error
+
+    share_pages = _pool_map(fetch_share_day, sessions)
+    share_failed = False
+    for _day, url, (columns, data), error in share_pages:
+        if error is not None:
+            share_failed = True
+            _add_error(errors, {"source": "S1", "error": f"tqbr_board {_day.isoformat()}: {error}"})
+            continue
+        share_columns = columns or share_columns
+        grouped = _split_history(columns, data)
+        board_path = RAW / "moex_iss" / "shares" / f"tqbr_{stamp}_{_day.isoformat()}.json"
+        _save_history(board_path, columns, data, url, added)
+        for ticker in tickers:
+            share_rows[ticker].extend(grouped.get(ticker) or [])
+    if share_failed and not any(share_rows.values()):
+        _fetch_iss_history_by_ticker(client, sessions[0], sessions[-1], run_day, added, errors, gaps)
+        share_rows = None
+
+    index_pages = _pool_map(fetch_index_day, sessions)
+    for _day, url, (columns, data), error in index_pages:
+        if error is not None:
+            _add_error(errors, {"source": "S1", "error": f"sndx_board {_day.isoformat()}: {error}"})
+            continue
+        index_columns = columns or index_columns
+        grouped = _split_history(columns, data)
+        board_path = RAW / "moex_iss" / "indices" / f"sndx_{stamp}_{_day.isoformat()}.json"
+        _save_history(board_path, columns, data, url, added)
+        for code in RAI_AND_EXTRA:
+            index_rows[code].extend(grouped.get(code) or [])
+
+    if share_rows is not None:
+        for ticker in sorted(tickers):
+            path = RAW / "moex_iss" / "shares" / f"{ticker}_{stamp}.json"
+            _save_history(path, share_columns or [], share_rows[ticker], f"{ISS}/iss/history/engines/stock/markets/shares/boards/TQBR/securities.json", added)
+            if not share_rows[ticker]:
+                _add_gap(
+                    gaps,
+                    {
+                        "date": stamp,
+                        "series": ticker,
+                        "source": "S1",
+                        "reason": "в снимке доски TQBR нет строк бумаги за окно daily",
+                    },
+                )
+    window = f"from={sessions[0].isoformat()}&till={sessions[-1].isoformat()}&iss.meta=off"
+    for code in RAI_AND_EXTRA:
+        path = RAW / "moex_iss" / "indices" / f"{code}_{stamp}.json"
+        _save_history(path, index_columns or [], index_rows[code], f"{ISS}/iss/history/engines/stock/markets/index/boards/SNDX/securities.json", added)
+        if _history_rows(path) == 0:
+            alt = RAW / "moex_iss" / "indices" / f"{code}_all_{stamp}.json"
+            alt_url = f"{ISS}/iss/history/engines/stock/markets/index/securities/{code}.json?{window}"
+            _fetch_iss_paged(client, alt_url, alt, "S1", f"{code}_all", stamp, added, errors, gaps)
+            if _history_rows(alt) == 0:
+                _add_gap(
+                    gaps,
+                    {
+                        "date": stamp,
+                        "series": code,
+                        "source": "S1",
+                        "reason": "история индекса пуста и на доске SNDX, и без доски",
+                    },
+                )
 
 
 def _fetch_ofz_by_day(client, start: date, end: date, run_day: date, added, errors, gaps):
@@ -246,7 +450,7 @@ def _fetch_ofz_by_day(client, start: date, end: date, run_day: date, added, erro
                 print(f"iss ofz {month}", flush=True)
                 failed = _fetch_ofz_month(client, day.replace(day=1), start, end, path, errors)
                 if path.exists():
-                    added[str(path.relative_to(ROOT))] = 1
+                    _mark_added(added, path, 1)
                 for failed_day in failed:
                     gaps.append(
                         {
@@ -273,7 +477,7 @@ def _fetch_ofz_month(client, month_start: date, series_start: date, series_end: 
             try:
                 payload = json.loads(client.get(url))
             except Exception as error:  # noqa: BLE001
-                errors.append({"source": "S1", "error": f"ofz {day.isoformat()}: {error}"})
+                _add_error(errors, {"source": "S1", "error": f"ofz {day.isoformat()}: {error}"})
                 failed.append(day.isoformat())
             else:
                 block = payload.get("history") or {}
@@ -289,46 +493,95 @@ def _fetch_ofz_month(client, month_start: date, series_start: date, series_end: 
     return failed
 
 
+def _listing_pages(client, url):
+    columns = None
+    data = []
+    start = 0
+    while True:
+        page_url = f"{url}{'&' if '?' in url else '?'}start={start}&iss.meta=off"
+        payload = json.loads(client.get(page_url))
+        block = payload.get("securities")
+        if block is None:
+            raise RuntimeError("в ответе ISS нет securities")
+        columns = block.get("columns") or columns
+        data.extend(block.get("data") or [])
+        cursor = payload.get("securities.cursor") or {}
+        cursor_row = (cursor.get("data") or [[0, 0, 100]])[0]
+        total = cursor_row[1] if len(cursor_row) > 1 else 0
+        pagesize = cursor_row[2] if len(cursor_row) > 2 else 100
+        start += pagesize or 100
+        page_rows = block.get("data") or []
+        if not page_rows or (total and start >= total) or (not total and len(page_rows) < (pagesize or 100)):
+            break
+    return {"securities": {"columns": columns or [], "data": data}}
+
+
 def _fetch_iss_reference(client, run_day: date, added, errors, gaps):
     stamp = run_day.isoformat()
+    listing_url = f"{ISS}/iss/engines/stock/markets/shares/boards/TQBR/securities.json"
+    listing_path = RAW / "moex_iss" / "shares" / f"tqbr_listing_{stamp}.json"
+    listing = None
+    if listing_path.exists():
+        _mark_added(added, listing_path, 0)
+        listing = json.loads(listing_path.read_text(encoding="utf-8"))
+    else:
+        try:
+            listing = _listing_pages(client, listing_url)
+            created = save_raw(listing_path, json.dumps(listing, ensure_ascii=False).encode("utf-8"), listing_url)
+            _mark_added(added, listing_path, 1 if created else 0)
+        except Exception as error:  # noqa: BLE001
+            _add_error(errors, {"source": "S1", "error": f"tqbr_listing: {error}"})
+    grouped = {}
+    if listing:
+        columns = (listing.get("securities") or {}).get("columns") or []
+        grouped = _split_history(columns, (listing.get("securities") or {}).get("data") or [])
+        for ticker in _active_tickers():
+            path = RAW / "moex_iss" / "shares" / f"security_{ticker}_{stamp}.json"
+            rows = grouped.get(ticker) or []
+            if path.exists():
+                _mark_added(added, path, 0)
+                continue
+            body = json.dumps({"securities": {"columns": columns, "data": rows}}, ensure_ascii=False).encode("utf-8")
+            created = save_raw(path, body, listing_url)
+            _mark_added(added, path, 1 if created else 0)
+            if not rows:
+                _add_gap(
+                    gaps,
+                    {
+                        "date": stamp,
+                        "series": f"{ticker}_security",
+                        "source": "S1",
+                        "reason": "в листинге доски TQBR нет статуса бумаги",
+                    },
+                )
     dividend_gap = False
     for ticker in _active_tickers():
-        _fetch(
-            client,
-            f"{ISS}/iss/securities/{ticker}.json?iss.meta=off",
-            RAW / "moex_iss" / "shares" / f"security_{ticker}_{stamp}.json",
-            "S1",
-            f"{ticker}_security",
-            stamp,
-            added,
-            errors,
-            gaps,
-        )
         if dividend_gap:
             continue
         path = RAW / "moex_iss" / "dividends" / f"{ticker}_{stamp}.json"
         url = f"{ISS}/iss/securities/{ticker}/dividends.json?iss.meta=off"
         if path.exists():
-            added[str(path.relative_to(ROOT))] = 0
+            _mark_added(added, path, 0)
             continue
         try:
             payload = json.loads(client.get(url))
         except Exception as error:  # noqa: BLE001
-            errors.append({"source": "S1", "error": f"{ticker}_dividends: {error}"})
+            _add_error(errors, {"source": "S1", "error": f"{ticker}_dividends: {error}"})
             continue
         if "dividends" not in payload:
             dividend_gap = True
-            gaps.append(
+            _add_gap(
+                gaps,
                 {
                     "date": stamp,
                     "series": "dividends",
                     "source": "S1",
                     "reason": "ISS /securities/{ticker}/dividends.json не содержит блок dividends",
-                }
+                },
             )
             continue
         created = save_raw(path, json.dumps(payload, ensure_ascii=False).encode("utf-8"), url)
-        added[str(path.relative_to(ROOT))] = 1 if created else 0
+        _mark_added(added, path, 1 if created else 0)
 
 
 def _history_rows(path) -> int:
@@ -340,7 +593,7 @@ def _history_rows(path) -> int:
 
 def _fetch_iss_paged(client, url, path, source, series, stamp, added, errors, gaps):
     if path.exists():
-        added[str(path.relative_to(ROOT))] = 0
+        _mark_added(added, path, 0)
         return
     columns = None
     data = []
@@ -356,22 +609,23 @@ def _fetch_iss_paged(client, url, path, source, series, stamp, added, errors, ga
                     cursor = payload.get(f"{key}.cursor") or {}
                     break
             if block is None:
-                errors.append({"source": source, "error": f"{series}: в ответе ISS нет history/dividends"})
+                _add_error(errors, {"source": source, "error": f"{series}: в ответе ISS нет history/dividends"})
                 return
             columns = block.get("columns") or columns
-            data.extend(block.get("data") or [])
+            page = block.get("data") or []
+            data.extend(page)
             cursor_row = (cursor.get("data") or [[0, 0, 100]])[0]
             total = cursor_row[1] if len(cursor_row) > 1 else 0
             pagesize = cursor_row[2] if len(cursor_row) > 2 else 100
             start += pagesize or 100
-            if not block.get("data") or start >= total:
+            if not page or (total and start >= total) or (not total and len(page) < (pagesize or 100)):
                 break
     except Exception as error:  # noqa: BLE001
-        errors.append({"source": source, "error": f"{series}: {error}"})
+        _add_error(errors, {"source": source, "error": f"{series}: {error}"})
         return
     body = json.dumps({"history": {"columns": columns, "data": data}}, ensure_ascii=False).encode("utf-8")
     created = save_raw(path, body, url)
-    added[str(path.relative_to(ROOT))] = 1 if created else 0
+    _mark_added(added, path, 1 if created else 0)
 
 
 def _fetch_cbr_macro(client, start: date, end: date, run_day: date, added, errors, gaps):
@@ -437,55 +691,25 @@ def _fetch_metals(client, start: date, end: date, run_day: date, added, errors, 
 
 def _fetch_solar(client, run_day: date, added, errors, gaps):
     stamp = run_day.isoformat()
-    _fetch(
-        client,
-        "https://www.sidc.be/SILSO/DATA/SN_m_tot_V2.0.csv",
-        RAW / "solar" / f"silso_m_{stamp}.csv",
-        "S5",
-        "silso_ssn",
-        stamp,
-        added,
-        errors,
-        gaps,
+    jobs = (
+        ("https://www.sidc.be/SILSO/DATA/SN_m_tot_V2.0.csv", RAW / "solar" / f"silso_m_{stamp}.csv", "silso_ssn"),
+        ("https://www.sidc.be/SILSO/DATA/SN_ms_tot_V2.0.csv", RAW / "solar" / f"silso_ms_{stamp}.csv", "silso_smooth"),
+        ("https://services.swpc.noaa.gov/json/solar-cycle/observed-solar-cycle-indices.json", RAW / "solar" / f"noaa_{stamp}.json", "noaa"),
+        ("https://kp.gfz-potsdam.de/app/files/Kp_ap_Ap_SN_F107_since_1932.txt", RAW / "solar" / f"gfz_{stamp}.txt", "gfz"),
     )
-    _fetch(
-        client,
-        "https://www.sidc.be/SILSO/DATA/SN_ms_tot_V2.0.csv",
-        RAW / "solar" / f"silso_ms_{stamp}.csv",
-        "S5",
-        "silso_smooth",
-        stamp,
-        added,
-        errors,
-        gaps,
-    )
-    _fetch(
-        client,
-        "https://services.swpc.noaa.gov/json/solar-cycle/observed-solar-cycle-indices.json",
-        RAW / "solar" / f"noaa_{stamp}.json",
-        "S5",
-        "noaa",
-        stamp,
-        added,
-        errors,
-        gaps,
-    )
-    _fetch(
-        client,
-        "https://kp.gfz-potsdam.de/app/files/Kp_ap_Ap_SN_F107_since_1932.txt",
-        RAW / "solar" / f"gfz_{stamp}.txt",
-        "S5",
-        "gfz",
-        stamp,
-        added,
-        errors,
-        gaps,
-    )
+
+    def fetch_one(item):
+        url, path, series = item
+        _fetch(client, url, path, "S5", series, stamp, added, errors, gaps)
+
+    _pool_map(fetch_one, jobs)
 
 
 def _fetch_weather(client, run_day: date, added, errors, gaps):
     stamp = run_day.isoformat()
-    for station, _name in STATIONS:
+
+    def fetch_station(item):
+        station, _name = item
         _fetch(
             client,
             f"https://bulk.meteostat.net/v2/daily/{station}.csv.gz",
@@ -497,6 +721,8 @@ def _fetch_weather(client, run_day: date, added, errors, gaps):
             errors,
             gaps,
         )
+
+    _pool_map(fetch_station, STATIONS)
 
 
 def _fetch_news(client, run_day: date, added, errors, gaps):
