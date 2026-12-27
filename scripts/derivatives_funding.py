@@ -79,7 +79,9 @@ def scan_perpetuals(spec: dict[str, dict], md: dict[str, dict]) -> list[dict[str
                 "systime": m.get("SYSTIME"),
             }
         )
-    out.sort(key=lambda x: abs(x["swaprate"] or 0), reverse=True)
+    out.sort(
+        key=lambda x: (0 if (x["swaprate"] or 0) != 0 else 1, -abs(x["swaprate"] or 0), -int(x["oi"] or 0)),
+    )
     return out
 
 
