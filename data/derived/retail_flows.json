@@ -1,7 +1,7 @@
 {
   "ok": true,
   "as_of": "2026-12-24",
-  "built_at": "2026-12-28T06:52:58Z",
+  "built_at": "2026-12-28T07:03:46Z",
   "moex": {
     "ok": true,
     "news_id": 106675,
@@ -104,7 +104,8 @@
         "weight": 1.3
       }
     ],
-    "source": "https://iss.moex.com/iss/sitenews/{id}.json"
+    "source": "https://iss.moex.com/iss/sitenews/{id}.json",
+    "stale": true
   },
   "cbr": {
     "ok": true,
@@ -221,6 +222,8 @@
     "source": "moex_openpositions"
   },
   "errors": [
+    "moex: Command '['curl', '-skL', '--max-time', '45', '-A', 'Mozilla/5.0 (compatible; bond-purchase-agent/1.0)', '-o', '/tmp/retail_flows_8lz3o_uh.txt', 'https://iss.moex.com/iss/sitenews.json?iss.meta=off&start=400']' returned non-zero exit status 56.",
+    "moex: using cached release",
     "cbr: pypdf is required to read the CBR review",
     "cbr: using cached review"
   ],
