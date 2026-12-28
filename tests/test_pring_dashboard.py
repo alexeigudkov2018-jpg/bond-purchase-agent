@@ -61,6 +61,8 @@ class PringDashboardTests(unittest.TestCase):
         self.assertIn("Показывать фоновые пары", steps)
         self.assertIn("1б. Шесть стадий цикла", steps)
         self.assertIn("1в. Барометры Принга", steps)
+        self.assertIn("1г. Financial Velocity / ВВП", steps)
+        self.assertIn("Куда течёт", steps)
         self.assertIn("5б. Три KST цикла", steps)
         self.assertIn("5в. Food Model", steps)
         self.assertIn("6б. Кредитный спред", steps)
@@ -103,6 +105,9 @@ class PringDashboardTests(unittest.TestCase):
         self.assertNotIn('data-tab="pring"', html)
         workflow = (ROOT / ".github" / "workflows" / "update-dashboard.yml").read_text(encoding="utf-8")
         self.assertIn("scripts.pring_strategy --dashboard", workflow)
+        self.assertIn("git pull --rebase origin main", workflow)
+        self.assertIn("scripts.aggregate_moex_turnover", workflow)
+        self.assertIn("scripts.financial_velocity", workflow)
 
 
 if __name__ == "__main__":

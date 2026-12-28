@@ -14,8 +14,10 @@ on:
       - "data/derived/**.json"
       - "scripts/build_dashboard.py"
       - "scripts/financial_velocity.py"
+      - "scripts/aggregate_moex_turnover.py"
       - "financial-velocity.*"
       - "macro-home.js"
+      - "pring-steps.js"
 
 concurrency:
   group: update-market-terminal
@@ -220,6 +222,11 @@ jobs:
             echo "warning: data/derived/pring_strategy.json missing"
           fi
 
+      - name: MOEX board turnover (soft-fail)
+        run: |
+          export PYTHONPATH=.
+          python -m scripts.aggregate_moex_turnover || echo "moex_turnover soft-fail — using cached data/clean/moex_turnover_daily.csv / prices_daily"
+
       - name: Financial velocity Pring (soft-fail)
         run: |
           export PYTHONPATH=.
@@ -273,8 +280,32 @@ jobs:
           git add -A
           if git diff --quiet && git diff --staged --quiet; then
             echo "No quote/HTML changes to commit"
-          else
-            stamp="$(TZ=Europe/Moscow date '+%Y-%m-%d %H:%M МСК')"
-            git commit -m "chore: daily quotes ${stamp} [skip ci]"
-            git push
+            exit 0
+          fi
+          stamp="$(TZ=Europe/Moscow date '+%Y-%m-%d %H:%M МСК')"
+          git commit -m "chore: daily quotes ${stamp} [skip ci]"
+          # Параллельный агент может успеть запушить main раньше.
+          # При rebase --theirs = коммит этой сборки (dashboard/data этой джобы).
+          ok=0
+          for i in 1 2 3; do
+            echo "push attempt ${i}/3"
+            if ! git pull --rebase origin main; then
+              echo "rebase conflict: keep this job's dashboard.html, index.html, data/"
+              git checkout --theirs -- dashboard.html index.html data/ || true
+              git add -- dashboard.html index.html data/ || true
+              if ! GIT_EDITOR=true git rebase --continue; then
+                git rebase --abort || true
+                sleep $((i * 8))
+                continue
+              fi
+            fi
+            if git push origin HEAD:main; then
+              ok=1
+              break
+            fi
+            sleep $((i * 8))
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::error::git push rejected after 3 rebase attempts (fetch first / race)"
+            exit 1
           fi
