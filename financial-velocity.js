@@ -126,7 +126,7 @@
       w +
       " " +
       h +
-      '" role="img" aria-label="Financial Velocity vs GDP M2">' +
+      '" role="img" aria-label="Financial Velocity: насколько рынки обгоняют экономику">' +
       '<rect class="fv-phase-band" x="' +
       bandX +
       '" y="' +
@@ -201,12 +201,12 @@
     svg +=
       '<text class="fv-ylabel" x="4" y="' +
       (pad.t + 8) +
-      '">Fin net %</text>' +
+      '">FV %</text>' +
       '<text class="fv-ylabel-r" x="' +
       (w - 4) +
       '" y="' +
       (pad.t + 8) +
-      '" text-anchor="end">V / ВВП %</text>' +
+      '" text-anchor="end">экономика %</text>' +
       '<text class="fv-xlab" x="' +
       pad.l +
       '" y="' +
@@ -225,9 +225,9 @@
       '<div class="fv-chart-wrap">' +
       svg +
       '<div class="fv-chart-leg">' +
-      '<span class="fv-leg-fin">Financial Velocity net (18м ROC − ВВП г/г)</span>' +
-      '<span class="fv-leg-macro">Macro V г/г (сглаж.)</span>' +
-      '<span class="fv-leg-gdp">ВВП г/г (номинал)</span>' +
+      '<span class="fv-leg-fin">Financial Velocity — рынки минус экономика</span>' +
+      '<span class="fv-leg-macro">Оборот денег в экономике г/г</span>' +
+      '<span class="fv-leg-gdp">Рост экономики г/г (ВВП)</span>' +
       "</div></div>"
     );
   }
@@ -235,12 +235,12 @@
   function howtoHtml() {
     return (
       '<details class="fv-howto"><summary>? Модель Мартина Принга и цепочка инфляции (РФ)</summary><div>' +
-      "<p><strong>A. Financial Velocity / ВВП</strong> — SMA6 среднего 18м ROC RGBITR + MCFTR (или IMOEX) + MOEXMM, минус темп номинального ВВП. Опережающий фильтр цикла, не вес стратегии 0.55/0.20/0.25.</p>" +
-      "<p><strong>B. V = GDP / M2</strong> — классическая скорость обращения: номинальный ВВП к M2 ЦБ, на графике г/г %.</p>" +
-      "<p><strong>C. Цепочка инфляции</strong> (Pring Turner): золото (RUGOLD) → сырьё (MOEXMM) → PPI → ИПЦ. Кто ведёт — тот раньше в цикле.</p>" +
-      "<p><strong>D. Сырьё vs ИПЦ</strong> — ROC12 MOEXMM минус ИПЦ г/г. Низкий спред часто предшествует подъёму инфляции.</p>" +
-      "<p><strong>E. М2 как тормоз</strong> — подпись, не отдельный вес: если М2 г/г ниже ИПЦ, денежная масса душит инфляционную волну.</p>" +
-      "<p>Обороты: VALUE индексов ISS (IMOEX≈TQBR, RGBITR≈TQOB, RUCBITR≈TQCB) + LQDT. Фазы: (I) Fin↑ при слабом ВВП; (II) синхронный рост; (III) Fin вниз; (IV) сжатие.</p>" +
+      "<p><strong>A. Financial Velocity — рынки vs экономика</strong> — насколько облигации, акции и сырьё растут быстрее экономики. Это ранний фильтр цикла, не вес стратегии 0.55/0.20/0.25.</p>" +
+      "<p><strong>B. Оборот денег в экономике</strong> — сколько раз деньги «прокручиваются»: экономика к денежной массе, на графике изменение за год.</p>" +
+      "<p><strong>C. Цепочка инфляции</strong>: золото → сырьё → оптовые цены → цены в магазинах. Кто растёт первым — тот раньше в цикле.</p>" +
+      "<p><strong>D. Сырьё vs инфляция</strong> — сырьё минус рост цен. Если сырьё сильно отстало, инфляция часто потом ускоряется.</p>" +
+      "<p><strong>E. Денежная масса как тормоз</strong> — подпись, не отдельный вес: если денег в стране прибывает медленнее, чем растут цены, волна инфляции душится.</p>" +
+      "<p>Обороты: акции, ОФЗ, корп. облигации, денежный рынок. Фазы: (I) рынки вверх при слабой экономике; (II) оба в плюсе; (III) рынки уже вниз; (IV) сжатие.</p>" +
       '<p class="fv-disc">Не ИИР.</p></div></details>'
     );
   }
@@ -275,13 +275,13 @@
     };
     return (
       '<div class="fv-split">' +
-      "<span>TQBR " +
+      "<span>акции " +
       fmtBn(s.tqbr) +
-      "</span><span>TQOB " +
+      "</span><span>ОФЗ " +
       fmtBn(s.tqob) +
-      "</span><span>TQCB " +
+      "</span><span>корп. облигации " +
       fmtBn(s.tqcb) +
-      "</span><span>ДР " +
+      "</span><span>денежный рынок " +
       fmtBn(s.mm) +
       "</span>" +
       (s.as_of ? "<span>оборот " + esc(s.as_of) + "</span>" : "") +
@@ -305,8 +305,8 @@
     const last = (p.series && p.series[p.series.length - 1]) || {};
     node.innerHTML =
       '<div class="fv-card">' +
-      '<div class="fv-head"><h3>Financial Velocity vs GDP / M2 (Модель Мартина Принга)</h3>' +
-      '<span class="fv-meta">срез M2: ' +
+      '<div class="fv-head"><h3>Financial Velocity: насколько рынки обгоняют экономику (Принг)</h3>' +
+      '<span class="fv-meta">срез денежной массы: ' +
       esc(asOf) +
       " · " +
       esc(gdpYear) +
@@ -319,13 +319,13 @@
       esc(v.headline || PHASE_LABEL[phase] || "Фаза —") +
       "</strong>" +
       esc(v.phase_text || p.phase_text || "") +
-      '<p class="fv-hint"><b>Куда течёт ликвидность:</b> ' +
+      '<p class="fv-hint"><b>Где больше торгуют:</b> ' +
       esc(v.destination || "—") +
       " — " +
       esc(v.liquidity_hint || "") +
-      " · Fin net " +
+      " · Financial Velocity " +
       esc(fmtSigned(last.fin_pring_net, 1)) +
-      " · Macro V " +
+      " · оборот денег " +
       esc(fmtSigned(last.v_macro_yoy_smooth, 1)) +
       "</p></div>" +
       splitHtml(v) +

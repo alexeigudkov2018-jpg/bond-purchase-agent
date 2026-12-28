@@ -8,7 +8,7 @@
     { id: "1", title: "1. Макро и LEI", question: "Растёт ли опережающий индикатор?" },
     { id: "1b", title: "1б. Шесть стадий цикла", question: "На какой стадии цикла сейчас облигации, акции и сырьё?" },
     { id: "1c", title: "1в. Барометры Принга", question: "Барометры акций, облигаций и инфляции выше 50?" },
-    { id: "1g", title: "1г. Financial Velocity / ВВП", question: "Ликвидность уже в рынках или ещё в реальном секторе?" },
+    { id: "1g", title: "1г. Financial Velocity — рынки vs экономика", question: "Рынки уже обгоняют экономику или ещё отстают?" },
     { id: "2", title: "2. Деньги и ставки", question: "Куда смотрят ставки и доходность ОФЗ?" },
     { id: "2b", title: "2б. Bond Net New High (РФ)", question: "Широта облигаций улучшается или ухудшается?" },
     { id: "3", title: "3. Валюты", question: "Рубль слабеет или крепнет к юаню и доллару?" },
@@ -2135,22 +2135,22 @@
       var fv = (window.DATA && window.DATA.financialVelocity) || {};
       var vv = fv.verdict || {};
       var ser = fv.series || [];
-      html += meaning("Financial Velocity по Прингу — сколько ликвидности вливают в три рынка (облигации RGBITR, акции MCFTR/IMOEX, сырьё MOEXMM) относительно роста ВВП. Macro V = ВВП/M2 — совпадающая скорость обращения денег. Цепочка золото→сырьё→PPI→ИПЦ и подпись «М2 тормозит ИПЦ» не входят в веса стратегии 0.55/0.20/0.25.");
+      html += meaning("Financial Velocity (Принг) — насколько облигации, акции и сырьё разгоняются быстрее, чем растёт экономика. Рядом оборот денег в экономике: ВВП к денежной массе. Цепочка золото→сырьё→оптовые цены→ИПЦ и подпись «денежная масса тормозит инфляцию» не входят в веса стратегии 0.55/0.20/0.25.");
       html += '<div class="pring-step-summary">' +
         card("Фаза", String(vv.phase_id || "—")) +
         card("Куда течёт", vv.destination || "—") +
         card("Цепочка", (vv.inflation_chain && vv.inflation_chain.stage) || "—") +
-        card("М2 тормоз", (vv.m2_brake && vv.m2_brake.braking) ? "да" : ((vv.m2_brake && vv.m2_brake.braking === false) ? "нет" : "—")) +
+        card("Деньги тормозят инфляцию", (vv.m2_brake && vv.m2_brake.braking) ? "да" : ((vv.m2_brake && vv.m2_brake.braking === false) ? "нет" : "—")) +
         "</div>";
       if (fv.error) notes.push(String(fv.error));
       (fv.notes || []).forEach(function (n) { notes.push(String(n)); });
       html += warn(notes);
-      var fvChart = plotCard("Financial Velocity net и Macro V");
+      var fvChart = plotCard("Financial Velocity и оборот денег в экономике");
       html += fvChart.html;
       html += reading(
         (vv.headline || vv.phase_text || "Ряд ещё копится.") + " " + (vv.liquidity_hint || ""),
-        "Fin Velocity разворачивается вверх при слабом ВВП — импульс ликвидности (фаза I) или оба ряда в плюсе (фаза II).",
-        "Fin Velocity ломается вниз при ещё живом ВВП — опережающее торможение (фаза III).",
+        "Financial Velocity идёт вверх при слабой экономике — импульс (фаза I) или оба в плюсе (фаза II).",
+        "Financial Velocity ломается вниз, а экономика ещё жива — опережающее торможение (фаза III).",
         (vv.inflation_chain && vv.inflation_chain.text) || "Цепочка инфляции без полного ряда."
       );
       var months = ser.map(function (r) { return r.month; });
@@ -2159,9 +2159,9 @@
       jobs.push(function () {
         if (!months.length) return;
         drawPlot(fvChart.id, [
-          { title: "Fin net % и Macro V г/г", traces: [
-            trace("Fin Velocity net", months, finN, "#5c6bc0", 1.35),
-            trace("Macro V г/г", months, macN, "#00897b", 1.15, "dot"),
+          { title: "Financial Velocity и оборот денег, % г/г", traces: [
+            trace("Financial Velocity", months, finN, "#5c6bc0", 1.35),
+            trace("Оборот денег в экономике г/г", months, macN, "#00897b", 1.15, "dot"),
           ], hlines: [0] },
         ]);
       });
@@ -2455,8 +2455,8 @@
     var fvNow = (window.DATA && window.DATA.financialVelocity) || {};
     var fvV = fvNow.verdict || {};
     add("1г. Financial Velocity", fvV.headline
-      ? (fvV.headline + (fvV.destination ? " · ликвидность: " + fvV.destination : ""))
-      : "ряд velocity ещё не готов");
+      ? (fvV.headline + (fvV.destination ? " · где торгуют: " + fvV.destination : ""))
+      : "ряд Financial Velocity ещё не готов");
     var ofz = extra(pack, "ofz10y");
     if (filled(ofz) < 40) ofz = extra(pack, "kbd10y");
     var ofzAvg = sma(ofz, state.sma);

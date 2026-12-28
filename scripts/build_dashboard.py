@@ -6534,7 +6534,7 @@ __SVG_LUPA_CSS__
 
     <div id="mpMacroHost" aria-label="Макро-пульс РФ"></div>
 
-    <div id="fvMacroHost" aria-label="Financial Velocity vs GDP / M2"></div>
+    <div id="fvMacroHost" aria-label="Financial Velocity: насколько рынки обгоняют экономику"></div>
 
     <div id="fbMacroHost" aria-label="Базис и фандинг FORTS"></div>
   </div>

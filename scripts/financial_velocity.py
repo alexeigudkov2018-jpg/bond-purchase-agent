@@ -302,32 +302,43 @@ def _classify_phase(fin_slope: float | None, gdp_yoy: float | None, fin_level_sl
     if fin_slope > 0.05 and gdp_yoy >= 0:
         return 2, "Синхронное расширение: ликвидность и экономика в плюсе"
     if (fin_slope < -0.05 or (fin_level_slope is not None and fin_level_slope < -0.05)) and gdp_yoy > -1:
-        return 3, "Опережающее торможение: финансовая скорость разворачивается вниз"
+        return 3, "Опережающее торможение: Financial Velocity разворачивается вниз"
     return 4, "Сжатие цикла: ликвидность и рост экономики слабеют"
 
 
 def _destination(tqbr: float, tqob: float, tqcb: float, mm: float, fin_ratio: float | None) -> tuple[str, str]:
-    parts = [("акции TQBR", tqbr), ("ОФЗ TQOB", tqob), ("корп. TQCB", tqcb), ("денежный рынок LQDT", mm)]
-    parts = [(n, v) for n, v in parts if v and v > 0]
+    parts = [
+        ("акции", "акциями", tqbr),
+        ("ОФЗ", "ОФЗ", tqob),
+        ("корп. облигации", "корп. облигациями", tqcb),
+        ("денежный рынок", "на денежном рынке", mm),
+    ]
+    parts = [(n, inst, v) for n, inst, v in parts if v and v > 0]
+    mix = "акции, ОФЗ, корп. облигации, денежный рынок"
     if not parts:
         if fin_ratio is not None and fin_ratio > 0.25:
-            return "финрынки", "Обороты бордов ещё не подтянулись; по Fin/M2 ликвидность сидит в финансовых рынках."
-        return "реальный сектор / кэш", "Обороты бордов слабые относительно M2 — деньги скорее в реальном секторе и кэше."
-    top_n, top_v = max(parts, key=lambda x: x[1])
-    total = sum(v for _, v in parts) or 1.0
+            return "финрынки", (
+                "Обороты ещё не подтянулись; по доле биржи в деньгах страны "
+                "деньги уже на финансовых рынках."
+            )
+        return "реальный сектор / кэш", (
+            "Обороты слабые относительно всех денег в стране — деньги скорее в банках, кэше и реальном секторе."
+        )
+    top_n, top_inst, top_v = max(parts, key=lambda x: x[2])
+    total = sum(v for _, _, v in parts) or 1.0
     share = 100.0 * top_v / total
     if fin_ratio is not None and fin_ratio < 0.02:
         return "реальный сектор / кэш", (
-            f"Fin/M2 низкий. Среди биржевых оборотов лидирует {top_n} ({share:.0f}%), "
-            "но относительно денежной массы это всё ещё кэш / реальный сектор."
+            f"Доля биржи в деньгах страны низкая. На бирже больше всего торгуют {top_inst} ({share:.0f}%), "
+            "но относительно всех денег страны это всё ещё кэш и реальный сектор."
         )
+    ratio_clause = (
+        "Доля биржи в деньгах страны высокая: деньги перетекают на финансовые рынки."
+        if (fin_ratio or 0) > 0.25
+        else "Доля биржи в деньгах страны умеренная: часть денег остаётся в банках и вне биржи."
+    )
     return top_n, (
-        f"Среди биржевых оборотов лидирует {top_n} ({share:.0f}% суммы TQBR+TQOB+TQCB+ДР). "
-        + (
-            "Высокий Fin/M2: ликвидность перетекает в финансовые рынки."
-            if (fin_ratio or 0) > 0.25
-            else "Fin/M2 умеренный: часть денег остаётся вне биржи."
-        )
+        f"На бирже больше всего торгуют {top_inst} ({share:.0f}% оборота: {mix}). " + ratio_clause
     )
 
 
@@ -396,19 +407,19 @@ def _commodity_cpi(comm_roc12: float | None, cpi: float | None) -> dict[str, Any
 
 def _m2_brake(m2_yoy: float | None, cpi: float | None) -> dict[str, Any]:
     if m2_yoy is None or cpi is None:
-        return {"m2_yoy": m2_yoy, "cpi_yoy": cpi, "braking": None, "text": "Нет М2 г/г или ИПЦ."}
+        return {"m2_yoy": m2_yoy, "cpi_yoy": cpi, "braking": None, "text": "Нет денежной массы г/г или инфляции."}
     gap = m2_yoy - cpi
     if gap < 0:
         text = (
-            f"М2 г/г {m2_yoy:+.1f}% ниже ИПЦ {cpi:+.1f}%: денежная масса тормозит волну инфляции "
-            "(не отдельный вес стратегии, только подпись к цепочке)."
+            f"Денежная масса г/г {m2_yoy:+.1f}% ниже инфляции {cpi:+.1f}%: денег прибывает медленнее, чем растут цены — "
+            "волна душится (подпись, не вес стратегии)."
         )
         braking = True
     elif gap < 5:
-        text = f"М2 г/г {m2_yoy:+.1f}% почти вровень с ИПЦ {cpi:+.1f}% — тормоз слабый."
+        text = f"Денежная масса г/г {m2_yoy:+.1f}% почти вровень с инфляцией {cpi:+.1f}% — тормоз слабый."
         braking = False
     else:
-        text = f"М2 г/г {m2_yoy:+.1f}% заметно выше ИПЦ {cpi:+.1f}% — фонтан открыт, тормоза нет."
+        text = f"Денежная масса г/г {m2_yoy:+.1f}% заметно выше инфляции {cpi:+.1f}% — фонтан открыт, тормоза нет."
         braking = False
     return {"m2_yoy": round(m2_yoy, 2), "cpi_yoy": round(cpi, 2), "gap": round(gap, 2), "braking": braking, "text": text}
 
@@ -544,7 +555,7 @@ def build_series() -> tuple[pd.DataFrame, dict[str, Any]]:
     if not used_iss_cap:
         notes.append("Капа IMOEX: ISS CAPITALIZATION пуста, proxy close/100.")
     if boards["tqob"].sum() == 0:
-        notes.append("TQOB: VALUE RGBITR ещё не в кэше — в сумме оборотов пока акции/fallback.")
+        notes.append("Обороты ОФЗ ещё не в кэше — в сумме пока только акции.")
 
     meta = {
         "updated_at": datetime.now(timezone(timedelta(hours=3))).strftime("%Y-%m-%d %H:%M МСК"),
@@ -554,12 +565,12 @@ def build_series() -> tuple[pd.DataFrame, dict[str, Any]]:
         "phase_text": phase_text,
         "stocks_leg": stocks_label,
         "notes": notes + [
-            "A. Fin Velocity = SMA6(mean ROC18 RGBITR + MCFTR/IMOEX + MOEXMM) − ВВП г/г.",
-            "B. V_macro = номинальный ВВП / M2 ЦБ, на графике г/г % сглаженный.",
-            "C. Цепочка: ROC6 золота (RUGOLD) → ROC6 MOEXMM → PPI (WB) → ИПЦ ЦБ.",
-            "D. Commodity/CPI = ROC12(MOEXMM) − ИПЦ г/г.",
-            "E. Тормоз М2: М2 г/г − ИПЦ г/г, без веса в стратегии 0.55/0.20/0.25.",
-            "Fin/M2 = (TQBR+TQOB+TQCB+LQDT + капа IMOEX) / M2.",
+            "A. Financial Velocity — насколько облигации, акции и сырьё растут быстрее экономики.",
+            "B. Оборот денег в экономике — номинальный ВВП к денежной массе, на графике изменение за год.",
+            "C. Цепочка: золото → сырьё → оптовые цены → ИПЦ.",
+            "D. Сырьё vs ИПЦ — годовой ход сырья минус инфляция.",
+            "E. Денежная масса как тормоз: если она растёт медленнее инфляции, волна душится. Не входит в веса 0.55/0.20/0.25.",
+            "Доля биржи в деньгах страны = оборот (акции + ОФЗ + корп. облигации + денежный рынок) + капитализация IMOEX, делённые на денежную массу.",
         ],
     }
     return frame, meta
@@ -729,7 +740,7 @@ def build_dashboard_payload(*, refresh: bool | None = None) -> dict[str, Any]:
     headlines = {
         1: "Фаза I: ликвидность уже в рынках, экономика ещё слабая — опережающий импульс по Прингу.",
         2: "Фаза II: рынки и ВВП вместе в плюсе — синхронное расширение цикла.",
-        3: "Фаза III: финансовая скорость уже вниз, ВВП ещё держится — торможение опережает экономику.",
+        3: "Фаза III: Financial Velocity уже вниз, экономика ещё держится — рынки тормозят раньше ВВП.",
         4: "Фаза IV: сжатие — и ликвидность, и рост слабые.",
         0: "Фазы пока нет: не хватает ВВП или моментума рынков.",
     }
@@ -757,17 +768,17 @@ def build_dashboard_payload(*, refresh: bool | None = None) -> dict[str, Any]:
         "table": [
             {
                 "id": "A",
-                "title": "Financial Velocity / ВВП",
+                "title": "Financial Velocity — рынки vs экономика",
                 "text": meta.get("phase_text") or "",
             },
             {
                 "id": "B",
-                "title": "V = GDP / M2",
-                "text": f"Macro V г/г {last.get('v_macro_yoy_smooth') if last.get('v_macro_yoy_smooth') is not None else '—'} (срез {last.get('month')}).",
+                "title": "Оборот денег в экономике (ВВП / денежная масса)",
+                "text": f"Изменение за год: {last.get('v_macro_yoy_smooth') if last.get('v_macro_yoy_smooth') is not None else '—'} (срез {last.get('month')}).",
             },
             {"id": "C", "title": "Цепочка инфляции", "text": chain.get("text") or ""},
-            {"id": "D", "title": "Сырьё vs ИПЦ", "text": comm_cpi.get("text") or ""},
-            {"id": "E", "title": "М2 как тормоз ИПЦ", "text": brake.get("text") or ""},
+            {"id": "D", "title": "Сырьё vs инфляция", "text": comm_cpi.get("text") or ""},
+            {"id": "E", "title": "Денежная масса как тормоз инфляции", "text": brake.get("text") or ""},
         ],
         "formulas": {
             "v_macro": "GDP_nominal_year_bn / M2_bn",

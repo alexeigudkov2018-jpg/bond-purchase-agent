@@ -59,3 +59,20 @@ def test_inflation_and_m2_brake() -> None:
     assert low["spread"] is not None and low["spread"] < -8
     brake = _m2_brake(4.0, 8.0)
     assert brake["braking"] is True
+    assert "денежная масса" in brake["text"].lower() or "Денежная масса" in brake["text"]
+
+
+def test_destination_plain_russian() -> None:
+    from scripts.financial_velocity import _destination
+
+    name, hint = _destination(1200, 780, 170, 0, 0.05)
+    assert name == "акции"
+    assert "TQBR" not in hint
+    assert "Fin/M2" not in hint
+    assert "акциями" in hint
+    assert "Доля биржи в деньгах страны" in hint
+    assert "56%" in hint or "оборот" in hint
+    ofz, ofz_hint = _destination(100, 800, 50, 10, 0.30)
+    assert ofz == "ОФЗ"
+    assert "TQOB" not in ofz_hint
+    assert "высокая" in ofz_hint
