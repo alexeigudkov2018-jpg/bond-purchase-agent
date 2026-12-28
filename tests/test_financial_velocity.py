@@ -48,3 +48,14 @@ def test_classify_phase_import() -> None:
 
     assert _classify_phase(0.5, 1.0, None)[0] == 1
     assert _classify_phase(0.2, 3.0, None)[0] == 2
+
+
+def test_inflation_and_m2_brake() -> None:
+    from scripts.financial_velocity import _commodity_cpi, _inflation_chain, _m2_brake
+
+    chain = _inflation_chain(20.0, 1.0, 4.0, 5.0)
+    assert chain["stage"] == "золото ведёт"
+    low = _commodity_cpi(-2.0, 10.0)
+    assert low["spread"] is not None and low["spread"] < -8
+    brake = _m2_brake(4.0, 8.0)
+    assert brake["braking"] is True

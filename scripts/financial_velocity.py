@@ -162,6 +162,113 @@ def _monthly_stock_turnover_bn() -> pd.Series:
     return pd.Series({k: v / 1e9 for k, v in acc.items()}).sort_index()
 
 
+def _monthly_boards() -> dict[str, pd.Series]:
+    """Обороты TQBR/TQOB/TQCB/ДР и капа IMOEX; fallback — prices_daily."""
+    empty = {
+        "tqbr": pd.Series(dtype=float),
+        "tqob": pd.Series(dtype=float),
+        "tqcb": pd.Series(dtype=float),
+        "mm": pd.Series(dtype=float),
+        "total": pd.Series(dtype=float),
+        "cap": pd.Series(dtype=float),
+    }
+    try:
+        from scripts.aggregate_moex_turnover import monthly_from_csv
+
+        months = monthly_from_csv()
+    except Exception as exc:  # noqa: BLE001
+        print(f"turnover csv: {exc}")
+        months = {}
+    if months:
+        def col(name: str) -> pd.Series:
+            pts = {
+                pd.Timestamp(f"{k}-01"): float(v.get(name) or 0)
+                for k, v in months.items()
+            }
+            return pd.Series(pts).sort_index()
+
+        return {
+            "tqbr": col("tqbr_bn"),
+            "tqob": col("tqob_bn"),
+            "tqcb": col("tqcb_bn"),
+            "mm": col("mm_bn"),
+            "total": col("total_bn"),
+            "cap": col("cap_bn"),
+        }
+    stock = _monthly_stock_turnover_bn()
+    empty["tqbr"] = stock
+    empty["total"] = stock
+    return empty
+
+
+def _cpi_yoy_series() -> pd.Series:
+    try:
+        from scripts.fetch_yardeni_macro import fetch_cpi_history_html
+
+        rows = fetch_cpi_history_html()
+    except Exception as exc:  # noqa: BLE001
+        print(f"cpi: {exc}")
+        return pd.Series(dtype=float)
+    pts = {}
+    for row in rows:
+        m = row.get("month")
+        v = row.get("cpi_yoy")
+        if m and v is not None:
+            pts[pd.Timestamp(str(m) + "-01")] = float(v)
+    return pd.Series(pts).sort_index()
+
+
+def _ppi_yoy_series() -> pd.Series:
+    """PPI г/г, World Bank wholesale prices; soft-fail."""
+    cache = CLEAN / "ppi_yoy_annual.csv"
+    pts: dict[pd.Timestamp, float] = {}
+    if cache.exists():
+        for row in csv.DictReader(cache.open(encoding="utf-8")):
+            try:
+                y = int(row["year"])
+                pts[pd.Timestamp(f"{y}-01-01")] = float(row["ppi_yoy"])
+            except (KeyError, TypeError, ValueError):
+                continue
+        if pts:
+            return pd.Series(pts).sort_index()
+    url = (
+        "https://api.worldbank.org/v2/country/RUS/indicator/FP.WPI.TOTL.ZG"
+        "?format=json&per_page=80&date=2010:2030"
+    )
+    try:
+        payload = json.loads(_curl(url, 40).decode("utf-8"))
+        rows = payload[1] if isinstance(payload, list) and len(payload) > 1 else []
+    except Exception as exc:  # noqa: BLE001
+        print(f"ppi: {exc}")
+        return pd.Series(dtype=float)
+    out_rows = []
+    for row in rows:
+        if not row or row.get("value") is None:
+            continue
+        year = int(row["date"])
+        val = float(row["value"])
+        pts[pd.Timestamp(f"{year}-01-01")] = val
+        out_rows.append({"year": year, "ppi_yoy": round(val, 3), "source": "worldbank_wpi"})
+    if out_rows:
+        CLEAN.mkdir(parents=True, exist_ok=True)
+        with cache.open("w", encoding="utf-8", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=["year", "ppi_yoy", "source"])
+            w.writeheader()
+            w.writerows(sorted(out_rows, key=lambda r: r["year"]))
+    return pd.Series(pts).sort_index()
+
+
+def _ffill_annual_to_months(annual: pd.Series, months: list[pd.Timestamp]) -> pd.Series:
+    if annual.empty:
+        return pd.Series(dtype=float)
+    pts = {}
+    for stamp in months:
+        match = annual[annual.index.year <= stamp.year]
+        if not match.empty:
+            pts[stamp] = float(match.iloc[-1])
+    return pd.Series(pts).sort_index()
+
+
 def _roc_pct(series: pd.Series, months: int) -> pd.Series:
     prev = series.shift(months)
     out = (series / prev - 1.0) * 100.0
@@ -199,8 +306,122 @@ def _classify_phase(fin_slope: float | None, gdp_yoy: float | None, fin_level_sl
     return 4, "Сжатие цикла: ликвидность и рост экономики слабеют"
 
 
+def _destination(tqbr: float, tqob: float, tqcb: float, mm: float, fin_ratio: float | None) -> tuple[str, str]:
+    parts = [("акции TQBR", tqbr), ("ОФЗ TQOB", tqob), ("корп. TQCB", tqcb), ("денежный рынок LQDT", mm)]
+    parts = [(n, v) for n, v in parts if v and v > 0]
+    if not parts:
+        if fin_ratio is not None and fin_ratio > 0.25:
+            return "финрынки", "Обороты бордов ещё не подтянулись; по Fin/M2 ликвидность сидит в финансовых рынках."
+        return "реальный сектор / кэш", "Обороты бордов слабые относительно M2 — деньги скорее в реальном секторе и кэше."
+    top_n, top_v = max(parts, key=lambda x: x[1])
+    total = sum(v for _, v in parts) or 1.0
+    share = 100.0 * top_v / total
+    if fin_ratio is not None and fin_ratio < 0.02:
+        return "реальный сектор / кэш", (
+            f"Fin/M2 низкий. Среди биржевых оборотов лидирует {top_n} ({share:.0f}%), "
+            "но относительно денежной массы это всё ещё кэш / реальный сектор."
+        )
+    return top_n, (
+        f"Среди биржевых оборотов лидирует {top_n} ({share:.0f}% суммы TQBR+TQOB+TQCB+ДР). "
+        + (
+            "Высокий Fin/M2: ликвидность перетекает в финансовые рынки."
+            if (fin_ratio or 0) > 0.25
+            else "Fin/M2 умеренный: часть денег остаётся вне биржи."
+        )
+    )
+
+
+def _inflation_chain(gold_roc: float | None, comm_roc: float | None, ppi: float | None, cpi: float | None) -> dict[str, Any]:
+    """Pring Turner: золото → сырьё → PPI → CPI."""
+    out: dict[str, Any] = {
+        "gold_roc6": gold_roc,
+        "comm_roc6": comm_roc,
+        "ppi_yoy": ppi,
+        "cpi_yoy": cpi,
+        "stage": "нет данных",
+        "text": "Не хватает золота, сырья или ИПЦ, чтобы прочитать цепочку.",
+    }
+    if gold_roc is None or comm_roc is None or cpi is None:
+        return out
+    gold_up = gold_roc > 2
+    comm_up = comm_roc > 2
+    cpi_up = cpi > 6
+    ppi_up = ppi is not None and ppi > cpi
+    if gold_up and not comm_up and not cpi_up:
+        out["stage"] = "золото ведёт"
+        out["text"] = (
+            "Цепочка инфляции: золото уже разогналось, сырьё и ИПЦ ещё тихие. "
+            "По Прингу-Тёрнеру это ранний инфляционный импульс — ещё не в потребительских ценах."
+        )
+    elif gold_up and comm_up and not cpi_up:
+        out["stage"] = "сырьё догоняет"
+        out["text"] = (
+            "Золото и сырьевая корзина в плюсе, ИПЦ ещё не догнал. "
+            "Инфляционное давление идёт по цепочке в реальный сектор."
+        )
+    elif comm_up and cpi_up:
+        out["stage"] = "ИПЦ догоняет"
+        out["text"] = (
+            "Сырьё и ИПЦ уже высокие"
+            + (" PPI выше ИПЦ — производители ещё передают цены." if ppi_up else ".")
+            + " Поздняя фаза инфляционной волны."
+        )
+    elif not gold_up and not comm_up:
+        out["stage"] = "охлаждение"
+        out["text"] = "Золото и сырьё без импульса — инфляционная цепочка остывает."
+    else:
+        out["stage"] = "смешанно"
+        out["text"] = "Звенья цепочки спорят: золото / сырьё / ИПЦ не в одном направлении."
+    return out
+
+
+def _commodity_cpi(comm_roc12: float | None, cpi: float | None) -> dict[str, Any]:
+    if comm_roc12 is None or cpi is None:
+        return {"spread": None, "text": "Нет ряда сырьё vs ИПЦ."}
+    spread = comm_roc12 - cpi
+    if spread < -8:
+        text = (
+            f"Momentum сырья ({comm_roc12:+.1f}%) сильно ниже ИПЦ ({cpi:+.1f}%). "
+            "По Chart 5 Принга такой низ часто предшествует подъёму инфляции."
+        )
+    elif spread > 8:
+        text = (
+            f"Сырьё ({comm_roc12:+.1f}%) обгоняет ИПЦ ({cpi:+.1f}%) — инфляционное давление уже в ценах активов, "
+            "потребительская инфляция может ещё догнать."
+        )
+    else:
+        text = f"Сырьё и ИПЦ рядом (спред {spread:+.1f} п.п.) — инфляционный импульс не выделен."
+    return {"spread": round(spread, 2), "text": text}
+
+
+def _m2_brake(m2_yoy: float | None, cpi: float | None) -> dict[str, Any]:
+    if m2_yoy is None or cpi is None:
+        return {"m2_yoy": m2_yoy, "cpi_yoy": cpi, "braking": None, "text": "Нет М2 г/г или ИПЦ."}
+    gap = m2_yoy - cpi
+    if gap < 0:
+        text = (
+            f"М2 г/г {m2_yoy:+.1f}% ниже ИПЦ {cpi:+.1f}%: денежная масса тормозит волну инфляции "
+            "(не отдельный вес стратегии, только подпись к цепочке)."
+        )
+        braking = True
+    elif gap < 5:
+        text = f"М2 г/г {m2_yoy:+.1f}% почти вровень с ИПЦ {cpi:+.1f}% — тормоз слабый."
+        braking = False
+    else:
+        text = f"М2 г/г {m2_yoy:+.1f}% заметно выше ИПЦ {cpi:+.1f}% — фонтан открыт, тормоза нет."
+        braking = False
+    return {"m2_yoy": round(m2_yoy, 2), "cpi_yoy": round(cpi, 2), "gap": round(gap, 2), "braking": braking, "text": text}
+
+
 def build_series() -> tuple[pd.DataFrame, dict[str, Any]]:
     notes: list[str] = []
+    try:
+        from scripts.aggregate_moex_turnover import ensure_turnover
+
+        ensure_turnover()
+    except Exception as exc:  # noqa: BLE001
+        notes.append(f"ISS обороты: {exc}")
+
     m2 = fetch_m2_monthly_bn()
     gdp_a = fetch_gdp_annual_bn()
     if gdp_a.empty:
@@ -209,44 +430,72 @@ def build_series() -> tuple[pd.DataFrame, dict[str, Any]]:
     if not gdp_a.empty:
         pts: dict[pd.Timestamp, float] = {}
         for stamp in m2.index:
-            match = gdp_a[gdp_a.index.year == stamp.year]
+            match = gdp_a[gdp_a.index.year <= stamp.year]
             if not match.empty:
                 pts[stamp] = float(match.iloc[-1])
         gdp_m = pd.Series(pts).sort_index()
 
-    stock_to = _monthly_stock_turnover_bn()
+    boards = _monthly_boards()
+    stock_fb = _monthly_stock_turnover_bn()
     imoex_m = _load_index_monthly("IMOEX")
+    mcftr_m = _load_index_monthly("MCFTR")
     rgbitr_m = _load_index_monthly("RGBITR")
+    moexmm_m = _load_index_monthly("MOEXMM")
     rugold_m = _load_index_monthly("RUGOLD")
     if rugold_m.empty:
         rugold_m = _load_index_monthly("MOEXMM")
 
-    months = sorted(set(m2.index) | set(stock_to.index) | set(imoex_m.index))
+    stocks_m = mcftr_m if not mcftr_m.empty else imoex_m
+    comm_m = moexmm_m if not moexmm_m.empty else rugold_m
+    cpi = _cpi_yoy_series()
+    ppi_a = _ppi_yoy_series()
+
+    months = sorted(
+        set(m2.index)
+        | set(boards["total"].index)
+        | set(stock_fb.index)
+        | set(imoex_m.index)
+    )
     months = [m for m in months if m >= pd.Timestamp(START_MONTH + "-01")]
     if not months:
         raise RuntimeError("no overlapping months from 2021")
+    ppi_m = _ffill_annual_to_months(ppi_a, months)
 
+    used_iss_cap = bool(len(boards["cap"].dropna()))
     rows: list[dict[str, Any]] = []
     for month in months:
         m2_v = float(m2.get(month, np.nan))
         gdp_bn = float(gdp_m.get(month, np.nan)) if not gdp_m.empty else np.nan
         v_macro = (gdp_bn / m2_v) if np.isfinite(m2_v) and m2_v > 0 and np.isfinite(gdp_bn) else np.nan
-        to_bn = float(stock_to.get(month, 0) or 0)
-        cap_bn = float(imoex_m.get(month, np.nan))
-        if np.isfinite(cap_bn):
-            cap_bn = cap_bn / 100.0
-        else:
-            cap_bn = np.nan
-        fin_ratio = ((to_bn + cap_bn) / m2_v) if np.isfinite(m2_v) and m2_v > 0 else np.nan
+        tqbr = float(boards["tqbr"].get(month, 0) or 0)
+        if tqbr <= 0:
+            tqbr = float(stock_fb.get(month, 0) or 0)
+        tqob = float(boards["tqob"].get(month, 0) or 0)
+        tqcb = float(boards["tqcb"].get(month, 0) or 0)
+        mm = float(boards["mm"].get(month, 0) or 0)
+        to_bn = tqbr + tqob + tqcb + mm
+        if to_bn <= 0:
+            to_bn = tqbr
+        cap_bn = float(boards["cap"].get(month, np.nan))
+        if not np.isfinite(cap_bn) or cap_bn <= 0:
+            px = float(imoex_m.get(month, np.nan))
+            cap_bn = px / 100.0 if np.isfinite(px) else np.nan
+        fin_ratio = ((to_bn + (cap_bn if np.isfinite(cap_bn) else 0)) / m2_v) if np.isfinite(m2_v) and m2_v > 0 else np.nan
         rows.append(
             {
                 "month": month.strftime("%Y-%m"),
                 "m2_bn": round(m2_v, 2) if np.isfinite(m2_v) else "",
                 "gdp_nominal_bn": round(gdp_bn, 1) if np.isfinite(gdp_bn) else "",
                 "v_macro": round(v_macro, 4) if np.isfinite(v_macro) else "",
-                "stock_turnover_bn": round(to_bn, 2),
+                "stock_turnover_bn": round(tqbr, 2),
+                "tqbr_bn": round(tqbr, 2),
+                "tqob_bn": round(tqob, 2),
+                "tqcb_bn": round(tqcb, 2),
+                "mm_bn": round(mm, 2),
                 "imoex_proxy_bn": round(cap_bn, 2) if np.isfinite(cap_bn) else "",
                 "fin_liquidity_ratio": round(fin_ratio, 4) if np.isfinite(fin_ratio) else "",
+                "cpi_yoy": round(float(cpi.get(month)), 2) if month in cpi.index and np.isfinite(cpi.get(month)) else "",
+                "ppi_yoy": round(float(ppi_m.get(month)), 2) if month in ppi_m.index else "",
             }
         )
 
@@ -254,8 +503,10 @@ def build_series() -> tuple[pd.DataFrame, dict[str, Any]]:
     frame["v_macro_yoy"] = _roc_pct(frame["v_macro"].replace("", np.nan).astype(float), 12)
     frame["v_macro_yoy_smooth"] = _sma(frame["v_macro_yoy"], 3)
     frame["gdp_yoy"] = _roc_pct(frame["gdp_nominal_bn"].replace("", np.nan).astype(float), 12)
+    frame["m2_yoy"] = _roc_pct(frame["m2_bn"].replace("", np.nan).astype(float), 12)
 
-    comp_in = {"RGBITR": rgbitr_m, "IMOEX": imoex_m, "RUGOLD": rugold_m}
+    stocks_label = "MCFTR" if not mcftr_m.empty else "IMOEX"
+    comp_in = {"RGBITR": rgbitr_m, stocks_label: stocks_m, "MOEXMM": comm_m}
     pring = _pring_composite_roc(comp_in)
     pring_net = pring.copy()
     if not frame.empty and not pring.empty:
@@ -269,8 +520,16 @@ def build_series() -> tuple[pd.DataFrame, dict[str, Any]]:
     pring_net_map = {idx.strftime("%Y-%m"): round(float(v), 3) for idx, v in pring_net.dropna().items()}
     frame["fin_pring_composite"] = frame["month"].map(pring_map)
     frame["fin_pring_net"] = frame["month"].map(pring_net_map)
+    gold_roc = _sma(_roc_pct(rugold_m, 6), 3)
+    comm_roc6 = _sma(_roc_pct(comm_m, 6), 3)
+    comm_roc12 = _roc_pct(comm_m, 12)
+    gold_map = {idx.strftime("%Y-%m"): round(float(v), 2) for idx, v in gold_roc.dropna().items()}
+    comm6_map = {idx.strftime("%Y-%m"): round(float(v), 2) for idx, v in comm_roc6.dropna().items()}
+    comm12_map = {idx.strftime("%Y-%m"): round(float(v), 2) for idx, v in comm_roc12.dropna().items()}
+    frame["gold_roc6"] = frame["month"].map(gold_map)
+    frame["comm_roc6"] = frame["month"].map(comm6_map)
+    frame["comm_roc12"] = frame["month"].map(comm12_map)
 
-    # фаза на последней полной строке
     last = frame.dropna(subset=["fin_pring_composite"], how="all").iloc[-1] if len(frame) else None
     phase_id, phase_text = 0, "нет данных"
     if last is not None and len(frame) >= 4:
@@ -282,17 +541,25 @@ def build_series() -> tuple[pd.DataFrame, dict[str, Any]]:
         gy = float(gdp_s.iloc[-1]) if not gdp_s.empty else None
         phase_id, phase_text = _classify_phase(fin_slope, gy, fin_lvl_slope)
 
+    if not used_iss_cap:
+        notes.append("Капа IMOEX: ISS CAPITALIZATION пуста, proxy close/100.")
+    if boards["tqob"].sum() == 0:
+        notes.append("TQOB: VALUE RGBITR ещё не в кэше — в сумме оборотов пока акции/fallback.")
+
     meta = {
         "updated_at": datetime.now(timezone(timedelta(hours=3))).strftime("%Y-%m-%d %H:%M МСК"),
         "as_of_m2": str(frame["month"].dropna().iloc[-1]) if len(frame) else None,
         "as_of_gdp": str(gdp_a.index.max().year) if not gdp_a.empty else None,
         "phase_id": phase_id,
         "phase_text": phase_text,
+        "stocks_leg": stocks_label,
         "notes": notes + [
-            "V_macro = номинальный ВВП (год, млрд ₽) / M2 (млрд ₽), годовая скорость обращения.",
-            "Fin_liquidity = (оборот акций TQBR-универса + proxy кап. IMOEX/100) / M2.",
-            "Fin_pring_composite = SMA6(среднее 18м ROC RGBITR, IMOEX, RUGOLD).",
-            "Fin_pring_net = Fin_pring_composite − темп ВВП г/г.",
+            "A. Fin Velocity = SMA6(mean ROC18 RGBITR + MCFTR/IMOEX + MOEXMM) − ВВП г/г.",
+            "B. V_macro = номинальный ВВП / M2 ЦБ, на графике г/г % сглаженный.",
+            "C. Цепочка: ROC6 золота (RUGOLD) → ROC6 MOEXMM → PPI (WB) → ИПЦ ЦБ.",
+            "D. Commodity/CPI = ROC12(MOEXMM) − ИПЦ г/г.",
+            "E. Тормоз М2: М2 г/г − ИПЦ г/г, без веса в стратегии 0.55/0.20/0.25.",
+            "Fin/M2 = (TQBR+TQOB+TQCB+LQDT + капа IMOEX) / M2.",
         ],
     }
     return frame, meta
@@ -308,11 +575,21 @@ def write_csv(frame: pd.DataFrame, meta: dict[str, Any]) -> Path:
         "v_macro_yoy",
         "v_macro_yoy_smooth",
         "gdp_yoy",
+        "m2_yoy",
         "stock_turnover_bn",
+        "tqbr_bn",
+        "tqob_bn",
+        "tqcb_bn",
+        "mm_bn",
         "imoex_proxy_bn",
         "fin_liquidity_ratio",
         "fin_pring_composite",
         "fin_pring_net",
+        "cpi_yoy",
+        "ppi_yoy",
+        "gold_roc6",
+        "comm_roc6",
+        "comm_roc12",
     ]
     with OUT_CSV.open("w", encoding="utf-8", newline="") as fh:
         fh.write(f"# updated_at={meta.get('updated_at')} phase={meta.get('phase_id')}\n")
@@ -412,28 +689,94 @@ def build_dashboard_payload(*, refresh: bool | None = None) -> dict[str, Any]:
                 "fin_pring_net": _f(row.get("fin_pring_net")),
                 "fin_liquidity_ratio": _f(row.get("fin_liquidity_ratio")),
                 "fin_pring_composite": _f(row.get("fin_pring_composite")),
+                "tqbr_bn": _f(row.get("tqbr_bn") or row.get("stock_turnover_bn")),
+                "tqob_bn": _f(row.get("tqob_bn")),
+                "tqcb_bn": _f(row.get("tqcb_bn")),
+                "mm_bn": _f(row.get("mm_bn")),
+                "gold_roc6": _f(row.get("gold_roc6")),
+                "comm_roc6": _f(row.get("comm_roc6")),
+                "comm_roc12": _f(row.get("comm_roc12")),
+                "cpi_yoy": _f(row.get("cpi_yoy")),
+                "ppi_yoy": _f(row.get("ppi_yoy")),
+                "m2_yoy": _f(row.get("m2_yoy")),
             }
         )
     last = series[-1] if series else {}
-    liquidity_hint = (
-        "Ликвидность уходит в финансовые рынки (высокий Fin/M2)."
-        if (last.get("fin_liquidity_ratio") or 0) > 0.25
-        else "Преимущественно реальный сектор / кэш (низкий Fin/M2)."
+    last_to = last
+    for row in reversed(series):
+        if (row.get("tqbr_bn") or 0) + (row.get("tqob_bn") or 0) + (row.get("tqcb_bn") or 0) + (row.get("mm_bn") or 0) > 0:
+            last_to = row
+            break
+    dest_id, dest_text = _destination(
+        last_to.get("tqbr_bn") or 0,
+        last_to.get("tqob_bn") or 0,
+        last_to.get("tqcb_bn") or 0,
+        last_to.get("mm_bn") or 0,
+        last.get("fin_liquidity_ratio"),
     )
+    last_cpi = last
+    for row in reversed(series):
+        if row.get("cpi_yoy") is not None:
+            last_cpi = row
+            break
+    gold_v = last_cpi.get("gold_roc6")
+    if gold_v is None:
+        gold_v = last_cpi.get("comm_roc6")
+    chain = _inflation_chain(gold_v, last_cpi.get("comm_roc6"), last_cpi.get("ppi_yoy"), last_cpi.get("cpi_yoy"))
+    comm_cpi = _commodity_cpi(last_cpi.get("comm_roc12"), last_cpi.get("cpi_yoy"))
+    brake = _m2_brake(last.get("m2_yoy") if last.get("m2_yoy") is not None else last_cpi.get("m2_yoy"), last_cpi.get("cpi_yoy"))
+    phase_id = int(meta.get("phase_id") or 0)
+    headlines = {
+        1: "Фаза I: ликвидность уже в рынках, экономика ещё слабая — опережающий импульс по Прингу.",
+        2: "Фаза II: рынки и ВВП вместе в плюсе — синхронное расширение цикла.",
+        3: "Фаза III: финансовая скорость уже вниз, ВВП ещё держится — торможение опережает экономику.",
+        4: "Фаза IV: сжатие — и ликвидность, и рост слабые.",
+        0: "Фазы пока нет: не хватает ВВП или моментума рынков.",
+    }
     return {
         **meta,
         "series": series,
         "verdict": {
-            "phase_id": meta.get("phase_id"),
+            "phase_id": phase_id,
             "phase_text": meta.get("phase_text"),
-            "liquidity_hint": liquidity_hint,
+            "headline": headlines.get(phase_id, headlines[0]),
+            "liquidity_hint": dest_text,
+            "destination": dest_id,
             "as_of": last.get("month"),
+            "split": {
+                "tqbr": last_to.get("tqbr_bn"),
+                "tqob": last_to.get("tqob_bn"),
+                "tqcb": last_to.get("tqcb_bn"),
+                "mm": last_to.get("mm_bn"),
+                "as_of": last_to.get("month"),
+            },
+            "inflation_chain": chain,
+            "commodity_cpi": comm_cpi,
+            "m2_brake": brake,
         },
+        "table": [
+            {
+                "id": "A",
+                "title": "Financial Velocity / ВВП",
+                "text": meta.get("phase_text") or "",
+            },
+            {
+                "id": "B",
+                "title": "V = GDP / M2",
+                "text": f"Macro V г/г {last.get('v_macro_yoy_smooth') if last.get('v_macro_yoy_smooth') is not None else '—'} (срез {last.get('month')}).",
+            },
+            {"id": "C", "title": "Цепочка инфляции", "text": chain.get("text") or ""},
+            {"id": "D", "title": "Сырьё vs ИПЦ", "text": comm_cpi.get("text") or ""},
+            {"id": "E", "title": "М2 как тормоз ИПЦ", "text": brake.get("text") or ""},
+        ],
         "formulas": {
             "v_macro": "GDP_nominal_year_bn / M2_bn",
-            "fin_liquidity": "(stock_turnover_bn + IMOEX/100) / M2_bn",
-            "fin_pring": "SMA6(mean(ROC18(RGBITR, IMOEX, RUGOLD)))",
+            "fin_liquidity": "(TQBR+TQOB+TQCB+LQDT + IMOEX_cap) / M2_bn",
+            "fin_pring": "SMA6(mean(ROC18(RGBITR, MCFTR|IMOEX, MOEXMM)))",
             "fin_pring_net": "fin_pring_composite − gdp_yoy",
+            "chain": "ROC6(RUGOLD) → ROC6(MOEXMM) → PPI → CPI",
+            "comm_cpi": "ROC12(MOEXMM) − CPI_yoy",
+            "m2_brake": "M2_yoy − CPI_yoy",
         },
     }
 

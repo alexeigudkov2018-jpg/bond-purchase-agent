@@ -234,11 +234,58 @@
 
   function howtoHtml() {
     return (
-      '<details class="fv-howto"><summary>? Модель Мартина Принга (адаптация РФ)</summary><div>' +
-      "<p><strong>Macro Velocity</strong> — отношение номинального ВВП к M2 ЦБ; на графике — годовое изменение сглаженного ряда.</p>" +
-      "<p><strong>Financial Velocity</strong> — композит 18‑месячного ROC корзины RGBITR + IMOEX + RUGOLD (SMA 6м), минус темп номинального ВВП.</p>" +
-      "<p>Фазы: (I) Fin↑ при слабом ВВП; (II) синхронный рост; (III) Fin разворачивается вниз; (IV) сжатие цикла.</p>" +
+      '<details class="fv-howto"><summary>? Модель Мартина Принга и цепочка инфляции (РФ)</summary><div>' +
+      "<p><strong>A. Financial Velocity / ВВП</strong> — SMA6 среднего 18м ROC RGBITR + MCFTR (или IMOEX) + MOEXMM, минус темп номинального ВВП. Опережающий фильтр цикла, не вес стратегии 0.55/0.20/0.25.</p>" +
+      "<p><strong>B. V = GDP / M2</strong> — классическая скорость обращения: номинальный ВВП к M2 ЦБ, на графике г/г %.</p>" +
+      "<p><strong>C. Цепочка инфляции</strong> (Pring Turner): золото (RUGOLD) → сырьё (MOEXMM) → PPI → ИПЦ. Кто ведёт — тот раньше в цикле.</p>" +
+      "<p><strong>D. Сырьё vs ИПЦ</strong> — ROC12 MOEXMM минус ИПЦ г/г. Низкий спред часто предшествует подъёму инфляции.</p>" +
+      "<p><strong>E. М2 как тормоз</strong> — подпись, не отдельный вес: если М2 г/г ниже ИПЦ, денежная масса душит инфляционную волну.</p>" +
+      "<p>Обороты: VALUE индексов ISS (IMOEX≈TQBR, RGBITR≈TQOB, RUCBITR≈TQCB) + LQDT. Фазы: (I) Fin↑ при слабом ВВП; (II) синхронный рост; (III) Fin вниз; (IV) сжатие.</p>" +
       '<p class="fv-disc">Не ИИР.</p></div></details>'
+    );
+  }
+
+  function tableHtml(p) {
+    const rows = p.table || [];
+    if (!rows.length) return "";
+    return (
+      '<div class="fv-grid">' +
+      rows
+        .map(function (r) {
+          return (
+            '<div class="fv-item"><b>' +
+            esc(r.id) +
+            " · " +
+            esc(r.title || "") +
+            "</b>" +
+            esc(r.text || "") +
+            "</div>"
+          );
+        })
+        .join("") +
+      "</div>"
+    );
+  }
+
+  function splitHtml(v) {
+    const s = (v && v.split) || {};
+    const fmtBn = function (x) {
+      if (x == null || Number.isNaN(Number(x))) return "—";
+      return Number(x).toLocaleString("ru-RU", { maximumFractionDigits: 1 }) + " млрд";
+    };
+    return (
+      '<div class="fv-split">' +
+      "<span>TQBR " +
+      fmtBn(s.tqbr) +
+      "</span><span>TQOB " +
+      fmtBn(s.tqob) +
+      "</span><span>TQCB " +
+      fmtBn(s.tqcb) +
+      "</span><span>ДР " +
+      fmtBn(s.mm) +
+      "</span>" +
+      (s.as_of ? "<span>оборот " + esc(s.as_of) + "</span>" : "") +
+      "</div>"
     );
   }
 
@@ -269,17 +316,21 @@
       '<div class="fv-verdict" data-phase="' +
       phase +
       '"><strong>' +
-      esc(PHASE_LABEL[phase] || "Фаза —") +
+      esc(v.headline || PHASE_LABEL[phase] || "Фаза —") +
       "</strong>" +
       esc(v.phase_text || p.phase_text || "") +
-      '<p class="fv-hint">' +
+      '<p class="fv-hint"><b>Куда течёт ликвидность:</b> ' +
+      esc(v.destination || "—") +
+      " — " +
       esc(v.liquidity_hint || "") +
       " · Fin net " +
       esc(fmtSigned(last.fin_pring_net, 1)) +
       " · Macro V " +
       esc(fmtSigned(last.v_macro_yoy_smooth, 1)) +
       "</p></div>" +
+      splitHtml(v) +
       dualAxisChart(p.series, phase) +
+      tableHtml(p) +
       howtoHtml() +
       "</div>";
   }

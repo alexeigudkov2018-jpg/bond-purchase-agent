@@ -12,7 +12,7 @@
 
 | # | Задача | Источник Принга | Данные РФ | Шаг UI |
 |---|--------|-----------------|-----------|--------|
-| 1 | **Financial Velocity / ВВП** | [статья, Wayback](2026-12-28-pring-financial-velocity-source.md) | RGBITR, IMOEX/MCFTR, CRB; **+ квартальный ВВП Росстат** | **1г** (новый) |
+| 1 | **Financial Velocity / ВВП** · **сделано 2026-12-28** | [статья, Wayback](2026-12-28-pring-financial-velocity-source.md) | RGBITR, MCFTR/IMOEX, MOEXMM; ВВП World Bank; M2 ЦБ; обороты ISS VALUE | **1г** + вкладка Макро |
 | 2 | Межрыночные KST отношений (облиг/сырьё, акции/сырьё, сырьё/облиг) | IMR, стадии I–III | те же три рынка | 1б+ или 5б |
 | 3 | Три KST (короткий / средний / длинный) на трёх рынках | KST System | дневки → месячные для ROC 18m | 5б расширить |
 | 4 | Unstable Commodity Model | IMR | CRB, IMOEX real proxy | 5 |
@@ -22,6 +22,18 @@
 | 8 | Дивдоходность индекса + Total Return полный | Total Return Model | ряд дивдоходности IMOEX | 7в |
 | 9 | Special K (9m+ пробой) | Special K | уже частично в коде | 6 / акции |
 | 10 | Памятка риска (стопы, диверсификация) | Psychology | без рядов | шаг 8 текст |
+
+## Слой A–E (макро-карточка + шаг 1г)
+
+| # | Индикатор | Где считается | UI |
+|---|-----------|---------------|-----|
+| A | Financial Velocity / GDP | `scripts/financial_velocity.py` ROC18×3 − ВВП | Макро `#fvMacroHost`, шаг **1г** |
+| B | V = GDP / M2 | тот же CSV, `v_macro_yoy_smooth` | правая ось графика |
+| C | Цепочка золото → сырьё → PPI → ИПЦ | RUGOLD, MOEXMM, WB PPI, ИПЦ ЦБ | карточка C |
+| D | Commodity/CPI momentum | ROC12(MOEXMM) − ИПЦ | карточка D |
+| E | M2 как тормоз ИПЦ | M2 г/г − ИПЦ, **не вес** 0.55/0.20/0.25 | карточка E |
+
+Обороты бордов: `scripts/aggregate_moex_turnover.py` → `data/clean/moex_turnover_daily.csv` (VALUE IMOEX/RGBITR/RUCBITR + LQDT).
 
 ## Задача №1 — Financial Velocity / ВВП (детально)
 

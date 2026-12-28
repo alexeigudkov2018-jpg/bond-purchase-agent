@@ -94,3 +94,22 @@
 .fv-howto { font-size: 12px; line-height: 1.45; }
 .fv-disc { font-size: 11px; opacity: 0.75; margin-top: 8px; }
 .fv-empty { font-size: 13px; opacity: 0.85; }
+
+.fv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+@media (max-width: 800px) {
+  .fv-grid { grid-template-columns: 1fr; }
+}
+.fv-item {
+  border: 1px solid var(--rule, #d0c6b0);
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.fv-item b { display: block; margin-bottom: 2px; font-size: 11px; letter-spacing: 0.03em; text-transform: uppercase; }
+.fv-split { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 12px; margin: 4px 0 8px; }
+.fv-split span { font-family: "JetBrains Mono", Consolas, monospace; }
