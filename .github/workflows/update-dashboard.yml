@@ -215,6 +215,16 @@ jobs:
             echo "warning: data/derived/pring_strategy.json missing"
           fi
 
+      - name: Financial velocity Pring (soft-fail)
+        run: |
+          export PYTHONPATH=.
+          FINANCIAL_VELOCITY_REFRESH=1 python -m scripts.financial_velocity || echo "financial_velocity soft-fail — using cached data/financial_velocity.csv if any"
+          if [ -f data/financial_velocity.csv ]; then
+            head -n 2 data/financial_velocity.csv
+          else
+            echo "warning: data/financial_velocity.csv missing"
+          fi
+
       - name: Build dashboard HTML
         run: |
           export PYTHONPATH=.

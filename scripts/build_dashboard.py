@@ -84,6 +84,8 @@ YARDENI_JS = ROOT / "yardeni-macro.js"
 YARDENI_CSS = ROOT / "yardeni-macro.css"
 MACRO_PULSE_JS = ROOT / "macro-pulse.js"
 MACRO_PULSE_CSS = ROOT / "macro-pulse.css"
+FINANCIAL_VELOCITY_JS = ROOT / "financial-velocity.js"
+FINANCIAL_VELOCITY_CSS = ROOT / "financial-velocity.css"
 DALIO_JS = ROOT / "dalio-matrix.js"
 DALIO_CSS = ROOT / "dalio-matrix.css"
 WYCKOFF_JS = ROOT / "wyckoff.js"
@@ -2819,6 +2821,7 @@ def build_payload() -> dict:
         "retailFlows": build_retail_flows_for_dashboard(),
         "yardeniMacro": build_yardeni_macro_for_dashboard(),
         "macroPulse": build_macro_pulse_for_dashboard(),
+        "financialVelocity": build_financial_velocity_for_dashboard(),
         "assetRace": build_asset_race_for_dashboard(),
         "compositeIndex": build_composite_index_for_dashboard(),
         "trendPanel": build_trend_panel_for_dashboard(),
@@ -3887,6 +3890,40 @@ def _inline_macro_pulse_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def build_financial_velocity_for_dashboard() -> dict:
+    """Financial Velocity vs GDP/M2; CSV data/financial_velocity.csv (soft-fail)."""
+    fv_csv = ROOT / "data" / "financial_velocity.csv"
+    try:
+        from scripts.financial_velocity import build_dashboard_payload
+    except Exception as exc:  # noqa: BLE001
+        print(f"financialVelocity: soft-fail import ({exc})")
+        return {"ok": False, "error": f"import: {exc}", "series": [], "verdict": {}}
+    try:
+        refresh = not fv_csv.exists()
+        return build_dashboard_payload(refresh=refresh)
+    except Exception as exc:  # noqa: BLE001
+        print(f"financialVelocity: soft-fail build ({exc})")
+        return {"ok": False, "error": f"build: {exc}", "series": [], "verdict": {}}
+
+
+def _inline_financial_velocity_assets() -> tuple[str, str]:
+    if not FINANCIAL_VELOCITY_CSS.exists() or not FINANCIAL_VELOCITY_JS.exists():
+        print("financial-velocity unavailable: нет financial-velocity.css / financial-velocity.js")
+        return (
+            "/* FINANCIAL_VELOCITY_CSS_BEGIN */\n/* missing */\n/* FINANCIAL_VELOCITY_CSS_END */",
+            "<!-- FINANCIAL_VELOCITY_SCRIPT_BEGIN -->\n<!-- missing -->\n<!-- FINANCIAL_VELOCITY_SCRIPT_END -->",
+        )
+    css = FINANCIAL_VELOCITY_CSS.read_text(encoding="utf-8")
+    js = FINANCIAL_VELOCITY_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* FINANCIAL_VELOCITY_CSS_BEGIN */\n{css}\n/* FINANCIAL_VELOCITY_CSS_END */"
+    js_block = (
+        "<!-- FINANCIAL_VELOCITY_SCRIPT_BEGIN -->\n<script>\n"
+        f"{js}\n</script>\n<!-- FINANCIAL_VELOCITY_SCRIPT_END -->"
+    )
+    return css_block, js_block
+
+
 def _inline_bullish_percent_assets() -> tuple[str, str]:
     if not BULLISH_PERCENT_CSS.exists() or not BULLISH_PERCENT_JS.exists():
         raise FileNotFoundError("нет bullish-percent.css / bullish-percent.js")
@@ -4384,6 +4421,7 @@ def build() -> None:
     fb_css, fb_js = _inline_forts_basis_assets()
     yd_css, yd_js = _inline_yardeni_assets()
     mp_css, mp_js = _inline_macro_pulse_assets()
+    fv_css, fv_js = _inline_financial_velocity_assets()
     ci_css, ci_js = _inline_composite_assets()
     tp_css, tp_js = _inline_trend_panel_assets()
     dm_css, dm_js = _inline_dalio_assets()
@@ -4439,6 +4477,8 @@ def build() -> None:
         .replace("__YARDENI_SCRIPT__", yd_js)
         .replace("__MACRO_PULSE_CSS__", mp_css)
         .replace("__MACRO_PULSE_SCRIPT__", mp_js)
+        .replace("__FINANCIAL_VELOCITY_CSS__", fv_css)
+        .replace("__FINANCIAL_VELOCITY_SCRIPT__", fv_js)
         .replace("__COMPOSITE_CSS__", ci_css)
         .replace("__COMPOSITE_SCRIPT__", ci_js)
         .replace("__TREND_PANEL_CSS__", tp_css)
@@ -5523,6 +5563,7 @@ __SEASONALITY_CSS__
 __FORTS_BASIS_CSS__
 __YARDENI_CSS__
 __MACRO_PULSE_CSS__
+__FINANCIAL_VELOCITY_CSS__
 __COMPOSITE_CSS__
 __TREND_PANEL_CSS__
 __DALIO_CSS__
@@ -6493,6 +6534,8 @@ __SVG_LUPA_CSS__
 
     <div id="mpMacroHost" aria-label="Макро-пульс РФ"></div>
 
+    <div id="fvMacroHost" aria-label="Financial Velocity vs GDP / M2"></div>
+
     <div id="fbMacroHost" aria-label="Базис и фандинг FORTS"></div>
   </div>
 
@@ -6982,6 +7025,7 @@ const DATA = Object.assign({
   retailFlows: null,
   yardeniMacro: null,
   macroPulse: null,
+  financialVelocity: null,
   assetRace: null,
   economyRf: null,
   almanac_diff: { file: "", rows: [] },
@@ -15214,6 +15258,7 @@ __SEASONALITY_SCRIPT__
 __FORTS_BASIS_SCRIPT__
 __YARDENI_SCRIPT__
 __MACRO_PULSE_SCRIPT__
+__FINANCIAL_VELOCITY_SCRIPT__
 __COMPOSITE_SCRIPT__
 __TREND_PANEL_SCRIPT__
 __DALIO_SCRIPT__

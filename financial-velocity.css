@@ -1,0 +1,96 @@
+/* Financial Velocity vs GDP/M2 (Принг, РФ) */
+.fv-card {
+  margin: 16px 0 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule, #d0c6b0);
+}
+
+.fv-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.fv-head h3 {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.fv-meta {
+  font-size: 12px;
+  opacity: 0.85;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+.fv-verdict {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-left: 3px solid #5c6bc0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.fv-verdict[data-phase="1"] { border-left-color: #7e57c2; background: rgba(126, 87, 193, 0.06); }
+.fv-verdict[data-phase="2"] { border-left-color: #2e7d32; background: rgba(46, 125, 50, 0.06); }
+.fv-verdict[data-phase="3"] { border-left-color: #f9a825; background: rgba(249, 168, 37, 0.08); }
+.fv-verdict[data-phase="4"] { border-left-color: #c62828; background: rgba(198, 40, 40, 0.06); }
+
+.fv-verdict strong { display: block; margin-bottom: 4px; }
+.fv-hint { margin: 6px 0 0; font-size: 12px; opacity: 0.9; }
+
+.fv-chart-wrap {
+  border: 1px solid var(--rule, #d0c6b0);
+  padding: 8px 8px 4px;
+  margin-bottom: 8px;
+}
+
+.fv-chart {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.fv-chart .fv-axis { stroke: var(--rule, #ccc); stroke-width: 1; }
+.fv-chart .fv-phase-band { opacity: 0.12; }
+.fv-chart .fv-line-fin { fill: none; stroke: #5c6bc0; stroke-width: 1.8; }
+.fv-chart .fv-line-macro { fill: none; stroke: #00897b; stroke-width: 1.5; stroke-dasharray: 4 3; }
+.fv-chart .fv-line-gdp { fill: none; stroke: #ef6c00; stroke-width: 1.2; opacity: 0.85; }
+.fv-chart .fv-zero { stroke: #9e9e9e; stroke-width: 0.8; stroke-dasharray: 2 2; }
+.fv-chart .fv-ylabel,
+.fv-chart .fv-ylabel-r { font-size: 9px; fill: var(--ink-muted, #666); font-family: sans-serif; }
+.fv-chart .fv-xlab { font-size: 9px; fill: var(--ink-muted, #666); }
+
+.fv-chart-leg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  font-size: 11px;
+  margin: 4px 0 6px;
+  opacity: 0.9;
+}
+
+.fv-leg-fin::before,
+.fv-leg-macro::before,
+.fv-leg-gdp::before {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  border-top: 2px solid;
+  margin-right: 4px;
+  vertical-align: middle;
+  content: "";
+}
+
+.fv-leg-fin::before { border-color: #5c6bc0; }
+.fv-leg-macro::before { border-color: #00897b; border-style: dashed; }
+.fv-leg-gdp::before { border-color: #ef6c00; }
+
+.fv-howto summary { cursor: pointer; font-size: 12px; margin: 6px 0; }
+.fv-howto { font-size: 12px; line-height: 1.45; }
+.fv-disc { font-size: 11px; opacity: 0.75; margin-top: 8px; }
+.fv-empty { font-size: 13px; opacity: 0.85; }

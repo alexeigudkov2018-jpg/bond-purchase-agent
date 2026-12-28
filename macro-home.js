@@ -1016,6 +1016,13 @@
           console.warn("[MacroHome] MacroPulse render failed", err);
         }
       }
+      if (global.FinancialVelocity && typeof global.FinancialVelocity.renderMacro === "function") {
+        try {
+          global.FinancialVelocity.renderMacro("fvMacroHost");
+        } catch (err) {
+          console.warn("[MacroHome] FinancialVelocity render failed", err);
+        }
+      }
       if (global.FortsBasis && typeof global.FortsBasis.renderMacro === "function") {
         try {
           global.FortsBasis.renderMacro("fbMacroHost");
