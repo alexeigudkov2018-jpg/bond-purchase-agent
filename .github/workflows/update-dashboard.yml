@@ -18,6 +18,7 @@ on:
       - "financial-velocity.*"
       - "macro-home.js"
       - "pring-steps.js"
+      - "pring-steps.css"
 
 concurrency:
   group: update-market-terminal

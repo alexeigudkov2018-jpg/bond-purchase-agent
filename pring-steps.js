@@ -367,7 +367,7 @@
     };
   }
 
-  function plotShell(title, id) {
+  function plotShell(title, id, concept) {
     return (
       '<section class="pring-plot-card"><div class="pring-plot-bar"><h4>' + escapeHtml(title) + "</h4>" +
       '<div class="pring-plot-tools">' +
@@ -378,15 +378,16 @@
       '<button type="button" class="pring-tool" data-plot="' + id + '" data-tool="grow">Увеличить</button>' +
       '<button type="button" class="pring-erase" data-plot="' + id + '">СТЕРЕТЬ</button>' +
       "</div></div>" +
+      (concept ? '<p class="pring-plot-concept">' + escapeHtml(concept) + "</p>" : "") +
       '<p class="pring-plot-hint">Масштаб: выделите участок или крутите колесо. Линия тренда: две точки. Вертикаль: один щелчок по дате. Двойной щелчок возвращает весь ряд.</p>' +
       '<div class="pring-plot" id="' + id + '"></div></section>'
     );
   }
 
-  function plotCard(title, fixedId) {
+  function plotCard(title, fixedId, concept) {
     plotSeq += 1;
     var id = fixedId || ("pringPlot" + plotSeq);
-    return { id: id, html: plotShell(title, id) };
+    return { id: id, html: plotShell(title, id, concept) };
   }
 
   function stepMeta(id) {
@@ -2145,7 +2146,11 @@
       if (fv.error) notes.push(String(fv.error));
       (fv.notes || []).forEach(function (n) { notes.push(String(n)); });
       html += warn(notes);
-      var fvChart = plotCard("Темп рынков и оборот денег в экономике");
+      var fvChart = plotCard(
+        "Темп рынков и оборот денег в экономике",
+        null,
+        "Темп рынков — насколько облигации, акции и сырьё растут быстрее экономики"
+      );
       html += fvChart.html;
       html += reading(
         (vv.headline || vv.phase_text || "Ряд ещё копится.") + " " + (vv.liquidity_hint || ""),
@@ -2160,7 +2165,7 @@
         if (!months.length) return;
         drawPlot(fvChart.id, [
           { title: "Темп рынков и оборот денег, % г/г", traces: [
-            trace("Темп рынков", months, finN, "#5c6bc0", 1.35),
+            trace("Темп рынков (облигации, акции, сырьё vs экономика)", months, finN, "#5c6bc0", 1.35),
             trace("Оборот денег в экономике г/г", months, macN, "#00897b", 1.15, "dot"),
           ], hlines: [0] },
         ]);

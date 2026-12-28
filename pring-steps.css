@@ -183,6 +183,13 @@
   line-height: 1.3;
 }
 
+#tab-indices .pring-plot-concept {
+  margin: 0 0 4px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #3d4a63;
+}
+
 #tab-indices .pring-plot-tools {
   display: flex;
   flex-wrap: wrap;

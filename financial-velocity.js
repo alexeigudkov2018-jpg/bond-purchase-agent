@@ -126,7 +126,7 @@
       w +
       " " +
       h +
-      '" role="img" aria-label="Темп рынков: насколько рынки обгоняют экономику">' +
+      '" role="img" aria-label="Темп рынков — насколько облигации, акции и сырьё растут быстрее экономики">' +
       '<rect class="fv-phase-band" x="' +
       bandX +
       '" y="' +
@@ -225,7 +225,7 @@
       '<div class="fv-chart-wrap">' +
       svg +
       '<div class="fv-chart-leg">' +
-      '<span class="fv-leg-fin">Темп рынков — рынки минус экономика</span>' +
+      '<span class="fv-leg-fin">Темп рынков — насколько облигации, акции и сырьё растут быстрее экономики</span>' +
       '<span class="fv-leg-macro">Оборот денег в экономике г/г</span>' +
       '<span class="fv-leg-gdp">Рост экономики г/г (ВВП)</span>' +
       "</div></div>"
@@ -305,7 +305,7 @@
     const last = (p.series && p.series[p.series.length - 1]) || {};
     node.innerHTML =
       '<div class="fv-card">' +
-      '<div class="fv-head"><h3>Темп рынков: насколько рынки обгоняют экономику (Принг)</h3>' +
+      '<div class="fv-head"><h3>Темп рынков и оборот денег в экономике (Принг)</h3>' +
       '<span class="fv-meta">срез денежной массы: ' +
       esc(asOf) +
       " · " +
@@ -313,6 +313,7 @@
       (p.updated_at ? " · " + esc(p.updated_at) : "") +
       (p.ok === false ? " · кэш" : "") +
       "</span></div>" +
+      '<p class="fv-concept">Темп рынков — насколько облигации, акции и сырьё растут быстрее экономики</p>' +
       '<div class="fv-verdict" data-phase="' +
       phase +
       '"><strong>' +

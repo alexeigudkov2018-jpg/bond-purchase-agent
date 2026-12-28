@@ -63,10 +63,18 @@ class PringDashboardTests(unittest.TestCase):
         self.assertIn("1в. Барометры Принга", steps)
         self.assertIn("1г. Темп рынков vs экономика", steps)
         self.assertNotIn("Financial Velocity", steps)
+        self.assertIn(
+            "Темп рынков — насколько облигации, акции и сырьё растут быстрее экономики",
+            steps,
+        )
         self.assertIn("Куда течёт", steps)
         fv_js = (ROOT / "financial-velocity.js").read_text(encoding="utf-8")
         fv_py = (ROOT / "scripts" / "financial_velocity.py").read_text(encoding="utf-8")
         self.assertIn("акции, ОФЗ, корп. облигации, денежный рынок", fv_js)
+        self.assertIn(
+            "Темп рынков — насколько облигации, акции и сырьё растут быстрее экономики",
+            fv_js,
+        )
         self.assertIn("Доля биржи в деньгах страны", fv_py)
         self.assertNotIn("Fin/M2", fv_js)
         self.assertNotIn(">TQBR ", fv_js)

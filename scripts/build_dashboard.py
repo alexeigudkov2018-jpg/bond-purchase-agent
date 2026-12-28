@@ -6534,7 +6534,7 @@ __SVG_LUPA_CSS__
 
     <div id="mpMacroHost" aria-label="Макро-пульс РФ"></div>
 
-    <div id="fvMacroHost" aria-label="Темп рынков: насколько рынки обгоняют экономику"></div>
+    <div id="fvMacroHost" aria-label="Темп рынков — насколько облигации, акции и сырьё растут быстрее экономики"></div>
 
     <div id="fbMacroHost" aria-label="Базис и фандинг FORTS"></div>
   </div>
