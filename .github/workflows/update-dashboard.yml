@@ -9,8 +9,13 @@ on:
     branches: [main]
     paths:
       - "data/clean/**.csv"
+      - "data/financial_velocity.csv"
       - "data/fundamentals.csv"
       - "data/derived/**.json"
+      - "scripts/build_dashboard.py"
+      - "scripts/financial_velocity.py"
+      - "financial-velocity.*"
+      - "macro-home.js"
 
 concurrency:
   group: update-market-terminal
