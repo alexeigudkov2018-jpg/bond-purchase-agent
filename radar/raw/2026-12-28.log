@@ -1,0 +1,26 @@
+# collect 2026-12-28 start_msk=2026-12-27T06:05:00+03:00 budget=25
+TG	minfin_gov	http 302	0
+TG	cbr_official	http 302	0
+TG	prime_agency	ok	0
+TG	moex	http 302	0
+TG	rbc_quote	ok	0
+TG	finmarket_news	ok	0
+TG	interfaxonline	ok	34
+TG	rbc_news	ok	36
+TG	rian_ru	ok	54
+TG	thebell_io	ok	3
+TG	forbesrussia	ok	19
+TG	frank_media	ok	0
+TG	vedomosti	ok	20
+TG	markettwits	ok	33
+TG	kommersant	ok	38
+TG	economics	ok	0
+TG	bitkogan	ok	2
+TG	spydell_finance	ok	1
+TG	economika	ok	9
+TG	russianmacro	ok	0
+TG	tass_agency	ok	138
+MAX	banksta	ok	5
+MAX	selfinvestor	ok	3
+MAX	channel_Bond1	ok	3
+MAX	invest_amn	ok	2

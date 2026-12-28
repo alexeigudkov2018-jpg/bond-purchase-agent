@@ -1,0 +1,54 @@
+{
+  "date": "2026-12-28",
+  "window_msk": "2026-12-27T06:05:00+03:00 — 2026-12-28T06:05:00+03:00",
+  "posts_total": 400,
+  "channels_budget": "25/25",
+  "channels_with_posts": 16,
+  "access": {
+    "P0": "cbr.ru ok; minfin/moex TG 302",
+    "P1": "partial 25/25",
+    "P2": "MAX 5 posts in 4 channels",
+    "git": "ok"
+  },
+  "market_mode": "смешанный",
+  "anchors": {
+    "IMOEX": 2204.91,
+    "RGBI": 109.7,
+    "USD_CBR": 81.904,
+    "key_rate": 14.0
+  },
+  "block0_top": [
+    {"time_msk": "2026-12-28 02:18", "platform": "TG", "channel": "tass_agency", "thesis": "5924 нарушения перемирия", "heat": 5, "tone": -3, "url": "https://t.me/tass_agency/413001"},
+    {"time_msk": "2026-12-28 02:21", "platform": "TG", "channel": "tass_agency", "thesis": "Песков: перемирие состоялось", "heat": 5, "tone": 0, "url": "https://t.me/tass_agency/413002"},
+    {"time_msk": "2026-12-28 02:51", "platform": "TG", "channel": "kommersant", "thesis": "Песков о нарушениях", "heat": 4, "tone": 0, "url": "https://t.me/kommersant/122647"},
+    {"time_msk": "2026-12-27 11:46", "platform": "TG", "channel": "thebell_io", "thesis": "удары после перемирия", "heat": 5, "tone": -4, "url": "https://t.me/thebell_io/40386"},
+    {"time_msk": "2026-12-27 10:54", "platform": "TG", "channel": "markettwits", "thesis": "отскок акций и ОФЗ", "heat": 4, "tone": 3, "url": "https://t.me/markettwits/398484"},
+    {"time_msk": "2026-12-27 19:36", "platform": "TG", "channel": "vedomosti", "thesis": "дефицит ликвидности банков", "heat": 4, "tone": -2, "url": "https://t.me/vedomosti/91416"},
+    {"time_msk": "2026-12-27 23:54", "platform": "TG", "channel": "tass_agency", "thesis": "Аксаков: КС 10-11%", "heat": 4, "tone": 1, "url": "https://t.me/tass_agency/412985"},
+    {"time_msk": "2026-12-27 19:00", "platform": "TG", "channel": "forbesrussia", "thesis": "Песков про активы", "heat": 4, "tone": -2, "url": "https://t.me/forbesrussia/104829"},
+    {"time_msk": "2026-12-27 12:20", "platform": "MAX", "channel": "banksta", "thesis": "рубль укрепился", "heat": 4, "tone": 2, "url": "https://max.ru/banksta/AaK2zL7Nf-Q"},
+    {"time_msk": "2026-12-27 10:59", "platform": "TG", "channel": "markettwits", "thesis": "Газпром Армения рекорд", "heat": 3, "tone": 2, "url": "https://t.me/markettwits/398485"},
+    {"time_msk": "2026-12-27 09:41", "platform": "TG", "channel": "markettwits", "thesis": "Куба / авиация США", "heat": 4, "tone": -2, "url": "https://t.me/markettwits/398477"},
+    {"time_msk": "2026-12-27 17:17", "platform": "MAX", "channel": "selfinvestor", "thesis": "календарь 28-30.12", "heat": 3, "tone": 0, "url": "https://max.ru/selfinvestor/AaK33Lw3IVE"}
+  ],
+  "echo_chambers": [
+    "5 924 нарушения — МО / ТАСС",
+    "Песков: перемирие состоялось — ТАСС + Ъ",
+    "Куба / заправщики — markettwits + AFP-репосты"
+  ],
+  "block1_themes": [
+    {"theme": "Перемирие / 5924", "heat": 5, "tone": -2, "lead": "tass_agency"},
+    {"theme": "Удары после паузы", "heat": 5, "tone": -4, "lead": "thebell_io"},
+    {"theme": "Отскок IMOEX/RGBI", "heat": 4, "tone": 3, "lead": "markettwits"},
+    {"theme": "Ликвидность банков", "heat": 4, "tone": -2, "lead": "vedomosti"},
+    {"theme": "Замороженные активы", "heat": 4, "tone": -2, "lead": "forbesrussia"},
+    {"theme": "Газ Армения", "heat": 3, "tone": 2, "lead": "markettwits"},
+    {"theme": "КС / ипотека", "heat": 3, "tone": 1, "lead": "tass_agency"},
+    {"theme": "Куба / Иран", "heat": 4, "tone": -2, "lead": "markettwits"}
+  ],
+  "discrepancies": [
+    {"case": "Перемирие", "rhetoric": "Песков: состоялось", "fact": "МО 5924; thebell удары"},
+    {"case": "Ипотека", "rhetoric": "Аксаков КС 10-11%", "fact": "ЦБ 14%"},
+    {"case": "Отскок", "rhetoric": "markettwits оптимизм", "fact": "котировок 28.12 нет"}
+  ]
+}

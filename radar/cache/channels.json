@@ -1,0 +1,19 @@
+{
+  "dead": {
+    "TG:cbr_official": {"reason": "http 302", "until": "2027-01-04T06:10:00+03:00"},
+    "TG:minfin_gov": {"reason": "http 302", "until": "2027-01-04T06:10:00+03:00"},
+    "TG:moex": {"reason": "http 302", "until": "2027-01-04T06:10:00+03:00"}
+  },
+  "top_7d": [
+    "tass_agency",
+    "rian_ru",
+    "markettwits",
+    "rbc_news",
+    "kommersant",
+    "vedomosti",
+    "banksta",
+    "selfinvestor",
+    "thebell_io",
+    "channel_Bond1"
+  ]
+}
