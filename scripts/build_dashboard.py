@@ -6636,7 +6636,7 @@ __SVG_LUPA_CSS__
       <ol class="rrg-howto-steps">
         <li><strong>① RRG M+W+D</strong> — вращение относительной силы: LEAD/IMPR/WEAK/LAG на месяце, неделе и дне. BULL 3/3 = все ТФ за покупку.</li>
         <li><strong>② Мёрфи</strong> — кто реально обгоняет IMOEX (ratio↑) и какие акции внутри сектора сильнее индекса. Клик по тикеру — свечи.</li>
-        <li><strong>③ SCTR</strong> — технический ранг сектора (StockCharts). Клик по строке — провал в акции: там же SCTR + RRG + Мёрфи по бумагам.</li>
+        <li><strong>③ SCTR</strong> — насколько сектор или бумага технически сильнее рынка. Клик по строке — провал в акции: там же SCTR + RRG + Мёрфи по бумагам.</li>
       </ol>
       <p class="rrg-howto-note">Макро-фаза RUSFAR и score секторов — вкладка «5. SR MOEX · Сектора». Если блоки спорят — это нормально: разные окна. Ищем пересечение.</p>
     </div>
@@ -6721,9 +6721,9 @@ __SVG_LUPA_CSS__
     <div class="sctr-block" id="sctrBlock">
       <div class="murphy-head">
         <div>
-          <h3 class="murphy-title"><span class="rrg-step">③</span> SCTR · технический ранг</h3>
+          <h3 class="murphy-title"><span class="rrg-step">③</span> SCTR</h3>
           <p class="murphy-sub" id="sctrModeLabel">ТАКТИКА (день)  ·  Входы 1–3 мес</p>
-          <p class="rrg-readas">Что понимаем: «насколько технически силён сектор/бумага» (EMA, ROC, PPO, RSI + RS к бенчмарку). Клик по сектору — SCTR акций в подвале вместе с RRG и Мёрфи.</p>
+          <p class="rrg-readas">SCTR — насколько сектор или бумага технически сильнее рынка. Клик по сектору — SCTR акций в подвале вместе с RRG и Мёрфи.</p>
         </div>
         <div class="murphy-controls">
           <label for="sctrMode">Режим
@@ -14147,7 +14147,7 @@ function formatRadarSctr(row, sectorRow) {
   const secBit = sectorRow && sectorRow.sctr != null
     ? ` · сек. ${fmt(sectorRow.sctr, 0)}`
     : "";
-  return `<span class="radar-sctr" title="SCTR бумаги vs индекс сектора; сек. — SCTR сектора vs IMOEX">
+  return `<span class="radar-sctr" title="SCTR — насколько бумага технически сильнее рынка; сек. — то же для сектора vs IMOEX">
     <span class="sctr-score">${fmt(row.sctr, 1)}</span>
     <span class="sctr-verdict ${sctrVerdictClass(row.verdict)}">${esc(row.verdict || "—")}</span>
     <span class="sctr-delta ${deltaCls}">${esc(deltaTxt)}${trend}${esc(secBit)}</span>

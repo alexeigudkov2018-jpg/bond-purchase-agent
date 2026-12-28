@@ -485,6 +485,12 @@
 #tab-indices .is-wick-dn, #tab-indices .is-body-dn { stroke: #8c2f2f; fill: #8c2f2f; }
 #tab-indices .is-sma50 { fill: none; stroke: #1565c0; stroke-width: 1.4; }
 #tab-indices .is-sma200 { fill: none; stroke: #b71c1c; stroke-width: 1.4; }
+#tab-indices .is-sctr-concept {
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #3d4a63;
+}
 #tab-indices .is-sctr-score {
   font: 700 28px/1 "JetBrains Mono", Consolas, monospace;
   margin: 4px 0 6px;

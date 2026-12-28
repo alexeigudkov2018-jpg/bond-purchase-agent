@@ -28,6 +28,9 @@ class PringStocksPanelTests(unittest.TestCase):
         self.assertNotIn("ШОРТ", js)
         self.assertIn("isPringStockOpen", host)
         self.assertIn("Принг и KST · акции", host)
+        self.assertIn("SCTR — насколько сектор или бумага технически сильнее рынка", host)
+        self.assertIn("SCTR — насколько сектор или бумага технически сильнее рынка", build)
+        self.assertNotIn("SCTR · технический ранг", build)
         self.assertIn("pring-stocks.js", build)
         self.assertNotIn('data-tab="pring-stocks"', build)
         for ticker, sector in (

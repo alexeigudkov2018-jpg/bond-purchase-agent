@@ -1319,6 +1319,7 @@
       kv("Грейд", fund && fund.grade ? escapeHtml(fund.grade) : "—") +
       "</section>" +
       '<section class="is-symbol-block is-symbol-sctr"><h4>SCTR</h4>' +
+      '<p class="is-sctr-concept">SCTR — насколько сектор или бумага технически сильнее рынка</p>' +
       '<div class="is-sctr-score">' +
       (score != null ? score.toFixed(1).replace(".", ",") : "—") +
       "</div>" +
@@ -1329,7 +1330,7 @@
       '<div class="is-sctr-bar"><i style="width:' +
       (score != null ? Math.max(0, Math.min(100, score)) : 0) +
       '%"></i></div>' +
-      '<p class="hint">SCTR — технический ранг среди бумаг вселенной, 0–100.</p>' +
+      '<p class="hint">SCTR — насколько сектор или бумага технически сильнее рынка (0–100).</p>' +
       "</section>" +
       "</div>" +
       '<p class="is-disclaimer">Не является индивидуальной инвестиционной рекомендацией.</p>' +

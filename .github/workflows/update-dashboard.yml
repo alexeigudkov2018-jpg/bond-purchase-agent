@@ -19,6 +19,8 @@ on:
       - "macro-home.js"
       - "pring-steps.js"
       - "pring-steps.css"
+      - "rrg-agent.js"
+      - "indices-stocks.js"
 
 concurrency:
   group: update-market-terminal

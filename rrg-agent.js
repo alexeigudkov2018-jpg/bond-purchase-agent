@@ -1428,7 +1428,7 @@
     const mapY = (v) => y1 - ((v - minV) / (maxV - minV)) * (y1 - y0);
     const th = (result && result.thresholds) || SCTR_THRESH;
     let svg =
-      `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" class="sctr-svg" role="img" aria-label="SCTR lines">` +
+      `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" class="sctr-svg" role="img" aria-label="SCTR — насколько сектор или бумага технически сильнее рынка">` +
       `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" class="murphy-frame"/>`;
     const guides = [
       [th.leader, "#2ecc71"],
