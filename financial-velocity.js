@@ -126,7 +126,7 @@
       w +
       " " +
       h +
-      '" role="img" aria-label="Financial Velocity: насколько рынки обгоняют экономику">' +
+      '" role="img" aria-label="Темп рынков: насколько рынки обгоняют экономику">' +
       '<rect class="fv-phase-band" x="' +
       bandX +
       '" y="' +
@@ -201,7 +201,7 @@
     svg +=
       '<text class="fv-ylabel" x="4" y="' +
       (pad.t + 8) +
-      '">FV %</text>' +
+      '">темп %</text>' +
       '<text class="fv-ylabel-r" x="' +
       (w - 4) +
       '" y="' +
@@ -225,7 +225,7 @@
       '<div class="fv-chart-wrap">' +
       svg +
       '<div class="fv-chart-leg">' +
-      '<span class="fv-leg-fin">Financial Velocity — рынки минус экономика</span>' +
+      '<span class="fv-leg-fin">Темп рынков — рынки минус экономика</span>' +
       '<span class="fv-leg-macro">Оборот денег в экономике г/г</span>' +
       '<span class="fv-leg-gdp">Рост экономики г/г (ВВП)</span>' +
       "</div></div>"
@@ -235,7 +235,7 @@
   function howtoHtml() {
     return (
       '<details class="fv-howto"><summary>? Модель Мартина Принга и цепочка инфляции (РФ)</summary><div>' +
-      "<p><strong>A. Financial Velocity — рынки vs экономика</strong> — насколько облигации, акции и сырьё растут быстрее экономики. Это ранний фильтр цикла, не вес стратегии 0.55/0.20/0.25.</p>" +
+      "<p><strong>A. Темп рынков vs экономика</strong> — насколько облигации, акции и сырьё растут быстрее экономики. Это ранний фильтр цикла, не вес стратегии 0.55/0.20/0.25.</p>" +
       "<p><strong>B. Оборот денег в экономике</strong> — сколько раз деньги «прокручиваются»: экономика к денежной массе, на графике изменение за год.</p>" +
       "<p><strong>C. Цепочка инфляции</strong>: золото → сырьё → оптовые цены → цены в магазинах. Кто растёт первым — тот раньше в цикле.</p>" +
       "<p><strong>D. Сырьё vs инфляция</strong> — сырьё минус рост цен. Если сырьё сильно отстало, инфляция часто потом ускоряется.</p>" +
@@ -295,7 +295,7 @@
     const p = pack();
     if (!p || (!p.series || !p.series.length) && !p.ok) {
       node.innerHTML =
-        '<p class="fv-empty">' + esc((p && p.error) || (p && p.note) || "Нет данных Financial Velocity.") + "</p>";
+        '<p class="fv-empty">' + esc((p && p.error) || (p && p.note) || "Нет данных по темпу рынков.") + "</p>";
       return;
     }
     const v = p.verdict || {};
@@ -305,7 +305,7 @@
     const last = (p.series && p.series[p.series.length - 1]) || {};
     node.innerHTML =
       '<div class="fv-card">' +
-      '<div class="fv-head"><h3>Financial Velocity: насколько рынки обгоняют экономику (Принг)</h3>' +
+      '<div class="fv-head"><h3>Темп рынков: насколько рынки обгоняют экономику (Принг)</h3>' +
       '<span class="fv-meta">срез денежной массы: ' +
       esc(asOf) +
       " · " +
@@ -323,7 +323,7 @@
       esc(v.destination || "—") +
       " — " +
       esc(v.liquidity_hint || "") +
-      " · Financial Velocity " +
+      " · темп рынков " +
       esc(fmtSigned(last.fin_pring_net, 1)) +
       " · оборот денег " +
       esc(fmtSigned(last.v_macro_yoy_smooth, 1)) +

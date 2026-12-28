@@ -302,7 +302,7 @@ def _classify_phase(fin_slope: float | None, gdp_yoy: float | None, fin_level_sl
     if fin_slope > 0.05 and gdp_yoy >= 0:
         return 2, "Синхронное расширение: ликвидность и экономика в плюсе"
     if (fin_slope < -0.05 or (fin_level_slope is not None and fin_level_slope < -0.05)) and gdp_yoy > -1:
-        return 3, "Опережающее торможение: Financial Velocity разворачивается вниз"
+        return 3, "Опережающее торможение: темп рынков разворачивается вниз"
     return 4, "Сжатие цикла: ликвидность и рост экономики слабеют"
 
 
@@ -565,7 +565,7 @@ def build_series() -> tuple[pd.DataFrame, dict[str, Any]]:
         "phase_text": phase_text,
         "stocks_leg": stocks_label,
         "notes": notes + [
-            "A. Financial Velocity — насколько облигации, акции и сырьё растут быстрее экономики.",
+            "A. Темп рынков — насколько облигации, акции и сырьё растут быстрее экономики.",
             "B. Оборот денег в экономике — номинальный ВВП к денежной массе, на графике изменение за год.",
             "C. Цепочка: золото → сырьё → оптовые цены → ИПЦ.",
             "D. Сырьё vs ИПЦ — годовой ход сырья минус инфляция.",
@@ -740,7 +740,7 @@ def build_dashboard_payload(*, refresh: bool | None = None) -> dict[str, Any]:
     headlines = {
         1: "Фаза I: ликвидность уже в рынках, экономика ещё слабая — опережающий импульс по Прингу.",
         2: "Фаза II: рынки и ВВП вместе в плюсе — синхронное расширение цикла.",
-        3: "Фаза III: Financial Velocity уже вниз, экономика ещё держится — рынки тормозят раньше ВВП.",
+        3: "Фаза III: темп рынков уже вниз, экономика ещё держится — рынки тормозят раньше ВВП.",
         4: "Фаза IV: сжатие — и ликвидность, и рост слабые.",
         0: "Фазы пока нет: не хватает ВВП или моментума рынков.",
     }
@@ -768,7 +768,7 @@ def build_dashboard_payload(*, refresh: bool | None = None) -> dict[str, Any]:
         "table": [
             {
                 "id": "A",
-                "title": "Financial Velocity — рынки vs экономика",
+                "title": "Темп рынков vs экономика",
                 "text": meta.get("phase_text") or "",
             },
             {
