@@ -11,19 +11,22 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
-  font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  gap: 8px 10px;
+  margin-bottom: 10px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .chart-draw-toolbar button {
-  padding: 5px 9px;
+  padding: 7px 12px;
   border: 1px solid var(--rule, #d0c6b0);
   background: #fbf8f0;
   cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  border-radius: 4px;
 }
 
 .chart-draw-toolbar button.active {

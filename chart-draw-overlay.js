@@ -39,28 +39,31 @@
   }
 
   function modeClass(mode) {
-    if (mode === "trend" || mode === "level" || mode === "fib") return "mode-" + mode;
+    if (mode === "trend" || mode === "level" || mode === "fib" || mode === "ray") {
+      return "mode-" + mode;
+    }
     return "mode-draw";
   }
 
   var TOOLBAR_HTML =
     '<div class="chart-draw-toolbar">' +
-    '<button type="button" class="chart-draw-ico" data-draw-crosshair="1" title="Перекрестие">⊹</button>' +
+    '<button type="button" class="chart-draw-ico" data-draw-crosshair="1" title="Перекрестие">⊹ Перекр.</button>' +
     '<span class="chart-draw-sep">|</span>' +
-    '<button type="button" data-draw-mode="cursor" class="active" title="Курсор">↖</button>' +
-    '<button type="button" data-draw-mode="trend" title="Тренд">╱</button>' +
-    '<button type="button" data-draw-mode="level" title="Уровень">─</button>' +
-    '<button type="button" data-draw-mode="fib" title="Фибоначчи">Fib</button>' +
+    '<button type="button" data-draw-mode="cursor" class="active" title="Курсор">↖ Курсор</button>' +
+    '<button type="button" data-draw-mode="ray" title="Луч">↗ Луч</button>' +
+    '<button type="button" data-draw-mode="trend" title="Тренд">╱ Тренд</button>' +
+    '<button type="button" data-draw-mode="level" title="Уровень">─ Уровень</button>' +
+    '<button type="button" data-draw-mode="fib" title="Фибоначчи">Fib Фибо</button>' +
     '<span class="chart-draw-sep">|</span>' +
     '<span class="chart-draw-pivot-grp">' +
-    '<button type="button" data-draw-pivot="toggle" class="chart-draw-pivot-toggle" title="Пивоты">PV</button>' +
-    '<button type="button" data-draw-pivot-period="week" class="active" title="Неделя">Н</button>' +
-    '<button type="button" data-draw-pivot-period="month" title="Месяц">М</button>' +
+    '<button type="button" data-draw-pivot="toggle" class="chart-draw-pivot-toggle" title="Пивоты">◎ Пивоты</button>' +
+    '<button type="button" data-draw-pivot-period="week" class="active" title="Неделя">Нед</button>' +
+    '<button type="button" data-draw-pivot-period="month" title="Месяц">Мес</button>' +
     "</span>" +
     '<span class="chart-draw-sep">|</span>' +
-    '<button type="button" data-draw-action="undo" title="Шаг назад">↺</button>' +
-    '<button type="button" data-draw-action="clear" title="Очистить">✕</button>' +
-    '<button type="button" data-draw-action="photo" class="chart-draw-ico" title="Фото PNG">📷</button>' +
+    '<button type="button" data-draw-action="undo" title="Шаг назад">↺ Назад</button>' +
+    '<button type="button" data-draw-action="clear" title="Очистить">✕ Очистить</button>' +
+    '<button type="button" data-draw-action="photo" class="chart-draw-ico" title="Фото PNG">📷 Фото PNG</button>' +
     "</div>";
 
   function isPcrEngine(host) {
@@ -78,7 +81,9 @@
     if (!host) return null;
     var oldLupa = host.querySelector(":scope > .svg-lupa-bar");
     if (oldLupa) oldLupa.remove();
-    if (!host.querySelector(".chart-draw-toolbar")) {
+    var syncFollow =
+      host.getAttribute("data-draw-sync-group") && !host.getAttribute("data-draw-sync-lead");
+    if (!syncFollow && !host.querySelector(".chart-draw-toolbar")) {
       host.insertAdjacentHTML("afterbegin", TOOLBAR_HTML);
     }
     var stage = host.querySelector(".chart-draw-stage");
@@ -240,12 +245,61 @@
     ctx.setLineDash([]);
   }
 
-  function drawLevelLabel(ctx, x1, y, text, color) {
+  function drawLevelBadge(ctx, xRight, y, text, color) {
     if (!text) return;
-    ctx.fillStyle = color || "#1a1408";
-    ctx.font = "10px JetBrains Mono, monospace";
+    var col = color || "#1a2744";
+    ctx.font = "11px JetBrains Mono, monospace";
+    var tw = ctx.measureText(text).width;
+    var pad = 5;
+    var bw = tw + pad * 2;
+    var bh = 16;
+    var bx = xRight - bw - 8;
+    var by = y - bh / 2;
+    ctx.fillStyle = col;
+    ctx.globalAlpha = 0.93;
+    ctx.beginPath();
+    ctx.rect(bx, by, bw, bh);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#fffefb";
     ctx.textAlign = "left";
-    ctx.fillText(text, x1 + 6, y + 3);
+    ctx.fillText(text, bx + pad, y + 4);
+  }
+
+  function drawLevelLabel(ctx, x1, y, text, color) {
+    drawLevelBadge(ctx, x1, y, text, color);
+  }
+
+  function pivotWindowX0(host, x0, x1) {
+    var ch = host._drawCrosshairSeries;
+    var n = ch && ch.n ? ch.n : 0;
+    var days = 30;
+    if (n < 2) return x0;
+    var iStart = Math.max(0, n - days);
+    var frac = iStart / (n - 1);
+    return x0 + frac * (x1 - x0);
+  }
+
+  function syncCrosshairPeers(leader, p, ev) {
+    var g = leader.getAttribute("data-draw-sync-lead");
+    if (!g) return;
+    var root = leader.closest("#isSentimentChartHost");
+    if (!root) return;
+    root.querySelectorAll('[data-draw-sync-group="' + g + '"]').forEach(function (h) {
+      h._drawCrosshair = { x: p.x, y: 0.5, syncOnly: true };
+      paint(h);
+    });
+  }
+
+  function clearSyncPeers(leader) {
+    var g = leader.getAttribute("data-draw-sync-lead");
+    if (!g) return;
+    var root = leader.closest("#isSentimentChartHost");
+    if (!root) return;
+    root.querySelectorAll('[data-draw-sync-group="' + g + '"]').forEach(function (h) {
+      h._drawCrosshair = null;
+      paint(h);
+    });
   }
 
   function classicPivots(h, l, c) {
@@ -275,7 +329,7 @@
     return pane.y0 + t * (pane.y1 - pane.y0);
   }
 
-  function paintPivots(ctx, host, x0, x1, hPx) {
+  function paintPivots(ctx, host, xPivot0, x1, hPx) {
     var key = host.getAttribute("data-chart-draw") || "default";
     var pr = prefOf(key);
     if (!host._drawPivotShow && !pr.pivotOn) return;
@@ -295,32 +349,54 @@
       var val = lv[name];
       var yn = priceToYNorm(host, val);
       var y = yn * hPx;
-      drawHLine(ctx, x0, x1, y, { color: cols[name] || "#6b7280", width: 1.2, dash: [4, 3] });
-      drawLevelLabel(ctx, x1, y, name + " " + Math.round(val), cols[name]);
+      drawHLine(ctx, xPivot0, x1, y, {
+        color: cols[name] || "#6b7280",
+        width: 1,
+        dash: [5, 4],
+      });
+      drawLevelBadge(ctx, x1, y, name + " " + Math.round(val), cols[name]);
     });
   }
 
   function paintFib(ctx, ln, xl, xr, w, h) {
     var yTop = Math.min(ln.y1, ln.y2);
     var yBot = Math.max(ln.y1, ln.y2);
-  var x0 = xl * w;
-    var x1 = xr * w;
+    var xa = Math.min(ln.x1, ln.x2);
+    var xb = Math.max(ln.x1, ln.x2) + 0.02;
+    var x0 = (xl + xa * (xr - xl)) * w;
+    var x1 = (xl + Math.min(xr, xb) * (xr - xl)) * w;
     var loVal = ln.priceLo;
     var hiVal = ln.priceHi;
+    var zoneCols = [
+      "rgba(234, 88, 12, 0.07)",
+      "rgba(234, 88, 12, 0.05)",
+      "rgba(29, 78, 216, 0.06)",
+      "rgba(29, 78, 216, 0.08)",
+      "rgba(29, 78, 216, 0.06)",
+      "rgba(234, 88, 12, 0.05)",
+    ];
+    for (var zi = 0; zi < FIB_LEVELS.length - 1; zi++) {
+      var f0 = FIB_LEVELS[zi];
+      var f1 = FIB_LEVELS[zi + 1];
+      var yA = (yTop + (yBot - yTop) * f0) * h;
+      var yB = (yTop + (yBot - yTop) * f1) * h;
+      ctx.fillStyle = zoneCols[zi] || "rgba(154, 52, 18, 0.05)";
+      ctx.fillRect(x0, Math.min(yA, yB), x1 - x0, Math.abs(yB - yA));
+    }
     FIB_LEVELS.forEach(function (f) {
       var y = (yTop + (yBot - yTop) * f) * h;
       var col = f === 0.5 ? "#1d4ed8" : "#9a3412";
-      drawHLine(ctx, x0, x1, y, { color: col, width: 1, dash: f === 0 || f === 1 ? [] : [3, 3] });
+      drawHLine(ctx, x0, x1, y, { color: col, width: 1.1, dash: f === 0 || f === 1 ? [] : [4, 3] });
       var pct = (f * 100).toFixed(1).replace(/\.0$/, "") + "%";
       var priceTxt = "";
       if (loVal != null && hiVal != null) {
         var pv = hiVal - (hiVal - loVal) * f;
         priceTxt = " · " + Math.round(pv);
       }
-      drawLevelLabel(ctx, x1, y, pct + priceTxt, col);
+      drawLevelBadge(ctx, x0, y, pct + priceTxt, col);
     });
     ctx.strokeStyle = "#c2410c";
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.4;
     ctx.setLineDash([5, 4]);
     ctx.beginPath();
     ctx.moveTo(xl + ln.x1 * (xr - xl) * w, ln.y1 * h);
@@ -347,7 +423,8 @@
     ctx.clearRect(0, 0, w, h);
     var key = host.getAttribute("data-chart-draw") || "default";
     var lines = linesOf(key);
-    paintPivots(ctx, host, x0, x1, h);
+    var xPivot0 = pivotWindowX0(host, x0, x1);
+    paintPivots(ctx, host, xPivot0, x1, h);
     lines.forEach(function (ln) {
       if (!ln) return;
       if (ln.type === "level") {
@@ -371,6 +448,21 @@
         ctx.beginPath();
         ctx.moveTo(xl + ln.x1 * (xr - xl) * w, ln.y1 * h);
         ctx.lineTo(xl + ln.x2 * (xr - xl) * w, ln.y2 * h);
+        ctx.stroke();
+      }
+      if (ln.type === "ray" && ln.x1 != null) {
+        var dx = ln.x2 - ln.x1;
+        var dy = ln.y2 - ln.y1;
+        var slope = dy / (dx || 1e-6);
+        var xStart = xl + ln.x1 * (xr - xl);
+        var yStart = ln.y1;
+        var yEnd = yStart + slope * (xr - xStart);
+        ctx.strokeStyle = ln.color || "#0f766e";
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(xStart * w, yStart * h);
+        ctx.lineTo(xr * w, Math.min(1, Math.max(0, yEnd)) * h);
         ctx.stroke();
       }
     });
@@ -402,20 +494,25 @@
       );
     }
     var ch = host._drawCrosshair;
+    var syncFollow =
+      host.getAttribute("data-draw-sync-group") &&
+      !host.getAttribute("data-draw-sync-lead");
     if (ch && ch.x != null && host._crosshairOn !== false) {
       var cx = xl + ch.x * (xr - xl) * w;
       var cy = ch.y * h;
-      ctx.strokeStyle = "rgba(26,39,68,0.5)";
-      ctx.lineWidth = 1;
-      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "rgba(26,39,68,0.55)";
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([5, 4]);
       ctx.beginPath();
       ctx.moveTo(cx, 0);
       ctx.lineTo(cx, h);
       ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(x0, cy);
-      ctx.lineTo(x1, cy);
-      ctx.stroke();
+      if (!syncFollow && !ch.syncOnly) {
+        ctx.beginPath();
+        ctx.moveTo(x0, cy);
+        ctx.lineTo(x1, cy);
+        ctx.stroke();
+      }
       ctx.setLineDash([]);
     }
   }
@@ -616,6 +713,7 @@
           host._drawCrosshair = { x: p.x, y: p.y };
           updateCrosshairTip(host, ev, p);
           paint(host);
+          syncCrosshairPeers(host, p, ev);
           if (isPcrEngine(host)) {
             try {
               window.dispatchEvent(
@@ -631,6 +729,7 @@
           var tip = host.querySelector(".chart-draw-tip");
           if (tip) tip.hidden = true;
           paint(host);
+          clearSyncPeers(host);
           if (isPcrEngine(host)) {
             try {
               window.dispatchEvent(
@@ -684,7 +783,7 @@
           if (modeBtn) {
             host._drawMode = modeBtn.getAttribute("data-draw-mode") || "cursor";
             host._drawDraft = null;
-            host.classList.remove("mode-draw", "mode-trend", "mode-level", "mode-fib");
+            host.classList.remove("mode-draw", "mode-trend", "mode-level", "mode-fib", "mode-ray");
             host.querySelectorAll(".chart-draw-toolbar button[data-draw-mode]").forEach(function (b) {
               b.classList.toggle("active", b === modeBtn);
             });
@@ -785,11 +884,29 @@
             save();
           }
           paint(host);
+          return;
+        }
+        if (host._drawMode === "ray") {
+          if (!host._drawDraft) {
+            host._drawDraft = { type: "ray", x1: p.x, y1: p.y };
+          } else {
+            list.push({
+              type: "ray",
+              x1: host._drawDraft.x1,
+              y1: host._drawDraft.y1,
+              x2: p.x,
+              y2: p.y,
+              color: "#0f766e",
+            });
+            host._drawDraft = null;
+            save();
+          }
+          paint(host);
         }
       });
 
       host.addEventListener("mousemove", function (ev) {
-        if (host._drawMode !== "trend" && host._drawMode !== "fib") return;
+        if (host._drawMode !== "trend" && host._drawMode !== "fib" && host._drawMode !== "ray") return;
         if (!host._drawDraft) return;
         var p = normFromEvent(host, ev);
         host._drawDraft.mx = p.x;
