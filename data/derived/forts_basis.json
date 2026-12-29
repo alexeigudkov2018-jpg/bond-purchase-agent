@@ -2,8 +2,8 @@
   "ok": true,
   "as_of": "2026-12-29 05:44 UTC",
   "today": "2026-12-29",
-  "rusfar": 13.77,
-  "rusfar_asof": "2026-12-25",
+  "rusfar": 13.72,
+  "rusfar_asof": "2026-12-28",
   "usd_spot": 82.36,
   "usd_src": "LAST",
   "macro": [
@@ -209,6 +209,7 @@
     "basis_mild": 0.12,
     "spread_hot": 3.0
   },
-  "note": "Базис % = (фьючерс − спот) / спот. Квартальный front — динамически по ASSETCODE (MIX/Si/CNY/GOLD) и LASTTRADEDATE; при <3 торговых днях до экспирации — следующий. Вменённая ставка annualized к экспирации; спред к RUSFAR. Вечный: funding_ann ≈ базис% × 365. Не ИИР.",
-  "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией (не ИИР)."
+  "note": "ISS FORTS soft-fail (Command '['curl', '-sk', '--max-time', '45', '-o', '/tmp/forts_basis_928575859.json', 'https://iss.moex.com/iss/engines/futures/markets/forts/securities.json?iss.meta=off&iss.only=securities%2Cmarketdata&securities.columns=SECID%2CSHORTNAME%2CASSETCODE%2CLASTTRADEDATE%2CLASTDELDATE%2CSECTYPE&marketdata.columns=SECID%2CLAST%2CSETTLEPRICE%2CPREVSETTLEPRICE%2CNUMTRADES%2CVOLTODAY%2COPENPOSITION']' returned non-zero exit status 28.); показан кэш 2026-12-29 05:44 UTC",
+  "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией (не ИИР).",
+  "stale": true
 }
