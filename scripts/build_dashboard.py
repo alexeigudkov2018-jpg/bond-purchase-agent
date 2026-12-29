@@ -78,6 +78,7 @@ BULLISH_PERCENT_JS = ROOT / "bullish-percent.js"
 BULLISH_PERCENT_CSS = ROOT / "bullish-percent.css"
 SENTIMENT_HUB_JS = ROOT / "sentiment-hub.js"
 SENTIMENT_HUB_CSS = ROOT / "sentiment-hub.css"
+PCR_IMOEX_WIDGET_JS = ROOT / "pcr-imoex-widget.js"
 CHART_DRAW_JS = ROOT / "chart-draw-overlay.js"
 CHART_DRAW_CSS = ROOT / "chart-draw-overlay.css"
 SEASONALITY_JS = ROOT / "seasonality.js"
@@ -3962,7 +3963,11 @@ def _inline_sentiment_hub_assets() -> tuple[str, str]:
     if not SENTIMENT_HUB_CSS.exists() or not SENTIMENT_HUB_JS.exists():
         raise FileNotFoundError("нет sentiment-hub.css / sentiment-hub.js")
     css = SENTIMENT_HUB_CSS.read_text(encoding="utf-8")
-    js = SENTIMENT_HUB_JS.read_text(encoding="utf-8")
+    js_parts: list[str] = []
+    if PCR_IMOEX_WIDGET_JS.exists():
+        js_parts.append(PCR_IMOEX_WIDGET_JS.read_text(encoding="utf-8"))
+    js_parts.append(SENTIMENT_HUB_JS.read_text(encoding="utf-8"))
+    js = "\n".join(js_parts)
     js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
     css_block = f"/* SENTIMENT_HUB_CSS_BEGIN */\n{css}\n/* SENTIMENT_HUB_CSS_END */"
     js_block = (
