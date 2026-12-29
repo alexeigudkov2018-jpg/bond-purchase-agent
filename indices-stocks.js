@@ -1388,6 +1388,17 @@
       escapeHtml(data.source || "MOEX ISS") +
       "</span>" +
       "</div>" +
+      '<nav class="is-sentiment-jumpbar" aria-label="Переход к ширине и настроению">' +
+      "<strong>Ширина и настроение · IMOEX</strong>" +
+      '<span class="hint">Swenlin: BPI, позиционирование с табло, RVI, PCR</span>' +
+      '<div class="is-sentiment-jumpbar-btns">' +
+      '<button type="button" class="is-sentiment-jump" data-sh-jump="breadth">BPI · ширина</button>' +
+      '<button type="button" class="is-sentiment-jump" data-sh-jump="position">Позиционирование</button>' +
+      '<button type="button" class="is-sentiment-jump" data-sh-jump="fear">Страх · RVI</button>' +
+      '<button type="button" class="is-sentiment-jump" data-sh-jump="pcr">PCR · MIX</button>' +
+      "</div>" +
+      '<p class="hint is-sentiment-jumpbar-url">Прямая ссылка: добавьте к адресу <code>#sentiment-position</code></p>' +
+      "</nav>" +
       '<details class="is-howto">' +
       "<summary>? Памятка</summary>" +
       '<ol class="is-rules">' +
@@ -1488,6 +1499,7 @@
       '<div id="isCompareBox" class="is-compare"></div>' +
       '<h3 class="is-section-title">Сетка 3×3 · Close + MA50/MA200 + ROC(37) + P/S</h3>' +
       renderGrid(data.grid) +
+      '<span id="sentiment" class="is-sentiment-anchor" aria-hidden="true"></span>' +
       '<section id="isSentimentHub" class="sentiment-hub">' +
       '<div class="sentiment-hub-head">' +
       '<h3 class="is-section-title">Ширина и настроение · IMOEX</h3>' +
@@ -1541,6 +1553,20 @@
     }
     if (window.SvgLupa && typeof window.SvgLupa.scan === "function") {
       window.SvgLupa.scan(root);
+    }
+    if (!root._shJumpWired) {
+      root._shJumpWired = true;
+      root.addEventListener("click", function (ev) {
+        const btn =
+          ev.target && ev.target.closest
+            ? ev.target.closest("[data-sh-jump]")
+            : null;
+        if (!btn || !root.contains(btn)) return;
+        const panel = btn.getAttribute("data-sh-jump");
+        if (window.SentimentHub && typeof window.SentimentHub.navigateTo === "function") {
+          window.SentimentHub.navigateTo(panel);
+        }
+      });
     }
   }
 

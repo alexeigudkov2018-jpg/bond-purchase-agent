@@ -1530,7 +1530,49 @@
       const id = btn.getAttribute("data-sh-panel");
       if (!id) return;
       setPanel(hub, id);
+      if (typeof history !== "undefined" && history.replaceState) {
+        history.replaceState(null, "", "#sentiment-" + id);
+      }
     });
+  }
+
+  function openIndicesTab() {
+    if (typeof window.openTabByName === "function") {
+      window.openTabByName("indices");
+      return;
+    }
+    const btn = document.querySelector('button[data-tab="indices"]');
+    if (btn) btn.click();
+  }
+
+  function navigateTo(panelId) {
+    const panel = panelId || "breadth";
+    openIndicesTab();
+    const run = function () {
+      if (window.IndicesStocks && typeof window.IndicesStocks.mount === "function") {
+        window.IndicesStocks.mount();
+      }
+      mount();
+      const hub = document.getElementById("isSentimentHub");
+      if (!hub) return;
+      setPanel(hub, panel);
+      const anchor = document.getElementById("sentiment") || hub;
+      anchor.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    requestAnimationFrame(function () {
+      setTimeout(run, 60);
+    });
+  }
+
+  function applySentimentHash() {
+    const raw = (location.hash || "").replace(/^#/, "");
+    if (raw === "sentiment") {
+      navigateTo("breadth");
+      return;
+    }
+    if (raw.indexOf("sentiment-") === 0) {
+      navigateTo(raw.slice("sentiment-".length) || "breadth");
+    }
   }
 
   function mount() {
@@ -1581,18 +1623,24 @@
     wireTabs(hub);
   }
 
-  window.SentimentHub = { mount: mount, openPanel: function (id) {
-    const hub = document.getElementById("isSentimentHub");
-    if (hub && id) setPanel(hub, id);
-  }};
+  window.SentimentHub = {
+    mount: mount,
+    navigateTo: navigateTo,
+    openPanel: function (id) {
+      const hub = document.getElementById("isSentimentHub");
+      if (hub && id) setPanel(hub, id);
+    },
+  };
 
   function bootIfVisible() {
     const tab = document.getElementById("tab-indices");
     if (tab && tab.classList.contains("active")) mount();
+    applySentimentHash();
   }
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", bootIfVisible);
   } else {
     bootIfVisible();
   }
+  window.addEventListener("hashchange", applySentimentHash);
 })();

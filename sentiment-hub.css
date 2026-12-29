@@ -53,6 +53,62 @@
   opacity: 0.8;
 }
 
+#tab-indices .is-sentiment-jumpbar {
+  margin: 10px 0 14px;
+  padding: 10px 12px;
+  border: 1px solid #c8bda6;
+  background: linear-gradient(180deg, #fbf8f0, #fffefb);
+  border-radius: 4px;
+}
+
+#tab-indices .is-sentiment-jumpbar strong {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 2px;
+}
+
+#tab-indices .is-sentiment-jumpbar > .hint {
+  display: block;
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+
+#tab-indices .is-sentiment-jumpbar-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#tab-indices .is-sentiment-jump {
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 10px;
+  border: 1px solid #c8bda6;
+  border-radius: 4px;
+  background: #fffefb;
+  cursor: pointer;
+}
+
+#tab-indices .is-sentiment-jump:hover {
+  background: #f3ece0;
+  border-color: #a89878;
+}
+
+#tab-indices .is-sentiment-jumpbar-url {
+  margin: 8px 0 0;
+  font-size: 11px;
+}
+
+#tab-indices .is-sentiment-jumpbar-url code {
+  font-size: 10px;
+}
+
+#tab-indices .is-sentiment-anchor {
+  display: block;
+  position: relative;
+  top: -8px;
+}
+
 #tab-indices .sentiment-hub {
   margin: 18px 18px 24px;
   padding: 14px 16px 18px;

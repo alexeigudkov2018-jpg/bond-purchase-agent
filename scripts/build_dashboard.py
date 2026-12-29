@@ -6954,6 +6954,8 @@ __SVG_LUPA_CSS__
         Оценка рынка — цена IMOEX против собственных квантилей P/E.
         Стратегия Мартина Принга — KST, Money Flow и Diffusion.
         Принг и KST по акции — несколько индикаторов и скользящие.
+        Блок «Ширина и настроение» — кнопки у вердикта вверху вкладки или якорь
+        <code>#sentiment-position</code> в адресе.
       </p>
     </div>
     <div id="isRoot"></div>
@@ -7448,6 +7450,7 @@ document.getElementById("tabs").addEventListener("click", (event) => {
     requestAnimationFrame(() => {
       if (window.IndicesStocks && IndicesStocks.mount) IndicesStocks.mount();
       if (window.BullishPercent && BullishPercent.mount) BullishPercent.mount();
+      if (window.SentimentHub && SentimentHub.mount) SentimentHub.mount();
     });
   }
 });
