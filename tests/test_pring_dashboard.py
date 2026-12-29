@@ -25,6 +25,15 @@ class PringDashboardTests(unittest.TestCase):
         self.assertTrue(payload["backtest"].get("locked"))
         self.assertIn("2022", payload["disclaimer"])
 
+    def test_sentiment_hub_on_indices_tab(self):
+        js = (ROOT / "indices-stocks.js").read_text(encoding="utf-8")
+        sh = (ROOT / "sentiment-hub.js").read_text(encoding="utf-8")
+        self.assertIn("isSentimentHub", js)
+        self.assertIn("isBpiHost", js)
+        self.assertIn("isSentimentPositionHost", js)
+        self.assertIn("SentimentHub.mount", js)
+        self.assertIn("futoiSentiment", sh)
+
     def test_panel_stays_on_indices_tab(self):
         js = (ROOT / "indices-stocks.js").read_text(encoding="utf-8")
         pring = (ROOT / "pring-strategy.js").read_text(encoding="utf-8")

@@ -1064,6 +1064,7 @@
         global.BullishPercent.focusGroup(groupId);
       }
       const host =
+        document.getElementById("isSentimentHub") ||
         document.getElementById("isBpiHost") ||
         document.getElementById("bpFocusHost");
       if (host) host.scrollIntoView({ behavior: "smooth", block: "start" });

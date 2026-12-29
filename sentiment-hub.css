@@ -1,0 +1,195 @@
+/* Вкладка 12 · хаб «ширина + настроение» (BPI + слои sentiment) */
+#tab-indices .sentiment-hub {
+  margin: 18px 18px 24px;
+  padding: 14px 16px 18px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: linear-gradient(180deg, rgba(251, 248, 240, 0.95), #fff);
+  box-shadow: 0 1px 0 var(--shadow, rgba(0, 0, 0, 0.06));
+}
+
+#tab-indices .sentiment-hub-head {
+  margin-bottom: 12px;
+}
+
+#tab-indices .sentiment-hub-head .is-section-title {
+  margin: 0 0 6px;
+}
+
+#tab-indices .sentiment-hub-lead {
+  margin: 0 0 10px;
+  max-width: 92ch;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+#tab-indices .sentiment-hub-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+#tab-indices .sh-tile {
+  padding: 8px 10px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: rgba(255, 255, 255, 0.72);
+}
+
+#tab-indices .sh-tile-k {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted, #6a5f4a);
+}
+
+#tab-indices .sh-tile-v {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 17px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+#tab-indices .sh-tile-s {
+  font-size: 12px;
+  line-height: 1.35;
+  margin-top: 3px;
+  opacity: 0.9;
+}
+
+#tab-indices .sh-tile--breadth {
+  border-color: #b89856;
+  background: rgba(184, 152, 86, 0.12);
+}
+
+#tab-indices .sh-tile--soon .sh-tile-v {
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.55;
+}
+
+#tab-indices .sentiment-hub-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+#tab-indices .sentiment-hub-tab {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 7px 12px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: #fff;
+  cursor: pointer;
+}
+
+#tab-indices .sentiment-hub-tab:hover:not(:disabled) {
+  border-color: var(--ink, #1a1408);
+}
+
+#tab-indices .sentiment-hub-tab.active {
+  border-color: var(--ink, #1a1408);
+  background: rgba(242, 201, 76, 0.35);
+}
+
+#tab-indices .sentiment-hub-tab:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+#tab-indices .sentiment-hub-panel[hidden] {
+  display: none !important;
+}
+
+#tab-indices .sentiment-hub-context {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px dashed #c8bda6;
+  font-size: 13px;
+  line-height: 1.45;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+#tab-indices .is-bpi-host .bp-board {
+  margin: 0;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+}
+
+#tab-indices .sh-position-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+#tab-indices .sh-sensors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+#tab-indices .sh-sensor {
+  padding: 10px 12px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: #fff;
+}
+
+#tab-indices .sh-sensor-k {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.75;
+}
+
+#tab-indices .sh-sensor-v {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 22px;
+  font-weight: 700;
+  margin: 4px 0;
+}
+
+#tab-indices .sh-sensor-z {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#tab-indices .sh-sensor-h {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  opacity: 0.88;
+}
+
+#tab-indices .sh-sent-chart {
+  width: 100%;
+  max-width: 900px;
+  height: auto;
+  display: block;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: #fbf8f0;
+}
+
+#tab-indices .sh-sent-lbl {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10px;
+  fill: #3d3528;
+}
+
+#tab-indices .sh-sent-ax {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 9px;
+  fill: #6a5f4a;
+}
+
+#tab-indices .sh-foot {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.85;
+  max-width: 92ch;
+  line-height: 1.45;
+}

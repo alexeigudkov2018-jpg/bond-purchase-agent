@@ -1488,9 +1488,22 @@
       '<div id="isCompareBox" class="is-compare"></div>' +
       '<h3 class="is-section-title">Сетка 3×3 · Close + MA50/MA200 + ROC(37) + P/S</h3>' +
       renderGrid(data.grid) +
-      '<h3 class="is-section-title">BPI · бычий % по секторам (P&amp;F)</h3>' +
-      '<p class="hint is-bpi-lead">BPI под ценой индекса сектора — смотри дивергенции. 30/50/70 · шесть режимов. Блок вкладки 12.</p>' +
+      '<section id="isSentimentHub" class="sentiment-hub">' +
+      '<div class="sentiment-hub-head">' +
+      '<h3 class="is-section-title">Ширина и настроение · IMOEX</h3>' +
+      '<p class="hint sentiment-hub-lead">BPI — участие по P&amp;F. Вкладка «Позиционирование» — физики и юрики (FORTS, LQDT). Дальше сюда же: RVI, Put/Call.</p>' +
+      '<div class="sentiment-hub-tabs" role="tablist">' +
+      '<button type="button" class="sentiment-hub-tab active" data-sh-panel="breadth" role="tab" aria-selected="true">BPI · ширина</button>' +
+      '<button type="button" class="sentiment-hub-tab" data-sh-panel="position" role="tab" aria-selected="false">Позиционирование</button>' +
+      '<button type="button" class="sentiment-hub-tab" disabled title="скоро в этом блоке" aria-selected="false">Страх · RVI</button>' +
+      "</div></div>" +
+      '<div class="sentiment-hub-panel" data-sh-panel="breadth" id="isSentimentPanelBreadth">' +
       '<div id="isBpiHost" class="is-bpi-host"></div>' +
+      "</div>" +
+      '<div class="sentiment-hub-panel" data-sh-panel="position" id="isSentimentPanelPosition" hidden>' +
+      '<div id="isSentimentPositionHost"></div>' +
+      "</div>" +
+      "</section>" +
       '<p class="is-disclaimer">' +
       escapeHtml(data.disclaimer || "Не является ИИР.") +
       "</p>";
@@ -1510,7 +1523,10 @@
     bindPring(data);
     bindPringStocks();
     bindGallery(data);
-    // BPI script mounts into #isBpiHost (loaded after this file).
+    if (window.SentimentHub && typeof window.SentimentHub.mount === "function") {
+      window.SentimentHub.mount();
+    }
+    // BPI mounts into #isBpiHost inside sentiment hub.
     if (window.BullishPercent && typeof window.BullishPercent.mount === "function") {
       window.BullishPercent.mount();
     }

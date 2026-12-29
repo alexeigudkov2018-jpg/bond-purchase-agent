@@ -76,6 +76,8 @@ ZWEIG_RF_JS = ROOT / "zweig-rf.js"
 ZWEIG_RF_CSS = ROOT / "zweig-rf.css"
 BULLISH_PERCENT_JS = ROOT / "bullish-percent.js"
 BULLISH_PERCENT_CSS = ROOT / "bullish-percent.css"
+SENTIMENT_HUB_JS = ROOT / "sentiment-hub.js"
+SENTIMENT_HUB_CSS = ROOT / "sentiment-hub.css"
 SEASONALITY_JS = ROOT / "seasonality.js"
 SEASONALITY_CSS = ROOT / "seasonality.css"
 FORTS_BASIS_JS = ROOT / "forts-basis.js"
@@ -3938,6 +3940,20 @@ def _inline_bullish_percent_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def _inline_sentiment_hub_assets() -> tuple[str, str]:
+    if not SENTIMENT_HUB_CSS.exists() or not SENTIMENT_HUB_JS.exists():
+        raise FileNotFoundError("нет sentiment-hub.css / sentiment-hub.js")
+    css = SENTIMENT_HUB_CSS.read_text(encoding="utf-8")
+    js = SENTIMENT_HUB_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* SENTIMENT_HUB_CSS_BEGIN */\n{css}\n/* SENTIMENT_HUB_CSS_END */"
+    js_block = (
+        "<!-- SENTIMENT_HUB_SCRIPT_BEGIN -->\n<script>\n"
+        f"{js}\n</script>\n<!-- SENTIMENT_HUB_SCRIPT_END -->"
+    )
+    return css_block, js_block
+
+
 def build_seasonality_for_dashboard() -> dict:
     """Сезонность StockCharts-style; soft-fail при отсутствии истории."""
     try:
@@ -4417,6 +4433,7 @@ def build() -> None:
     pr_js = pr_js + "\n" + ps_js
     zw_css, zw_js = _inline_zweig_rf_assets()
     bp_css, bp_js = _inline_bullish_percent_assets()
+    sh_css, sh_js = _inline_sentiment_hub_assets()
     sn_css, sn_js = _inline_seasonality_assets()
     fb_css, fb_js = _inline_forts_basis_assets()
     yd_css, yd_js = _inline_yardeni_assets()
@@ -4469,6 +4486,8 @@ def build() -> None:
         .replace("__ZWEIG_RF_SCRIPT__", zw_js)
         .replace("__BULLISH_PERCENT_CSS__", bp_css)
         .replace("__BULLISH_PERCENT_SCRIPT__", bp_js)
+        .replace("__SENTIMENT_HUB_CSS__", sh_css)
+        .replace("__SENTIMENT_HUB_SCRIPT__", sh_js)
         .replace("__SEASONALITY_CSS__", sn_css)
         .replace("__SEASONALITY_SCRIPT__", sn_js)
         .replace("__FORTS_BASIS_CSS__", fb_css)
@@ -5559,6 +5578,7 @@ __INDICES_STOCKS_CSS__
 __PRING_CSS__
 __ZWEIG_RF_CSS__
 __BULLISH_PERCENT_CSS__
+__SENTIMENT_HUB_CSS__
 __SEASONALITY_CSS__
 __FORTS_BASIS_CSS__
 __YARDENI_CSS__
@@ -6796,7 +6816,7 @@ __SVG_LUPA_CSS__
 <section class="panel" id="tab-indices">
   <div class="is-board">
     <div class="is-head">
-      <h2>Индексы и акции · скан + BPI</h2>
+      <h2>Индексы и акции · скан + ширина и настроение</h2>
       <p class="hint">
         Сетка 3×3: Close + MA50/MA200 + ROC(37) + P/S. Focus — Dist from SMA(200).
         Внизу — BPI (бычий % по секторам, P&amp;F). Галерея акций по эшелонам + Au/Ag.
@@ -15254,6 +15274,7 @@ __PRING_SCRIPT__
 __ZWEIG_RF_SCRIPT__
 __SVG_LUPA_SCRIPT__
 __BULLISH_PERCENT_SCRIPT__
+__SENTIMENT_HUB_SCRIPT__
 __SEASONALITY_SCRIPT__
 __FORTS_BASIS_SCRIPT__
 __YARDENI_SCRIPT__
