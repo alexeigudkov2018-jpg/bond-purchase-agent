@@ -444,7 +444,7 @@
     svg +=
       '<text x="' +
       L +
-      '" y="28" class="bp-sub">DecisionPoint stack · фиолетовые — дивергенции smart/dumb</text>';
+      '" y="28" class="bp-sub">Swenlin stack · вертикали — smart/dumb дивергенции</text>';
     svg +=
       '<text x="' +
       (W - R) +
@@ -453,7 +453,7 @@
       "</text>";
 
     svg += drawPaneGrid(L, iw, W, R, imTop, imBot);
-    svg += '<text x="' + L + '" y="' + (imTop - 6) + '" class="sh-sent-lbl">IMOEX</text>';
+    svg += '<text x="' + L + '" y="' + (imTop + 10) + '" class="sh-sent-lbl">IMOEX</text>';
     let imPath = "";
     hist.forEach(function (p, i) {
       if (p.imoex == null || !Number.isFinite(Number(p.imoex))) return;
@@ -776,19 +776,32 @@
         y +
         '" stroke="#c8bda6" stroke-dasharray="3 3"/>';
     });
+    svg +=
+      '<clipPath id="shPcrClip"><rect x="' +
+      L +
+      '" y="' +
+      bTop +
+      '" width="' +
+      iw +
+      '" height="' +
+      (bBot - bTop) +
+      '"/></clipPath>';
+    svg += '<g clip-path="url(#shPcrClip)">';
     let rp = "";
     hist.forEach(function (p, i) {
       if (p.pcr == null) return;
       rp += (rp ? "L" : "M") + xAt(i).toFixed(1) + "," + yR(Number(p.pcr)).toFixed(1);
     });
     svg += '<path d="' + rp + '" fill="none" stroke="#111" stroke-width="1.8"/>';
+    svg += "</g>";
     const last = hist[hist.length - 1].pcr;
     if (last != null) {
+      const ly = Math.min(bBot - 4, Math.max(bTop + 10, yR(Number(last))));
       svg +=
         '<text x="' +
         (W - R) +
         '" y="' +
-        yR(Number(last)).toFixed(1) +
+        ly.toFixed(1) +
         '" text-anchor="end" class="sh-pcr-tag">' +
         fmtNum(last, 2) +
         "</text>";
