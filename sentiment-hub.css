@@ -219,6 +219,45 @@
   opacity: 0.88;
 }
 
+#tab-indices .sh-stack-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 940px;
+}
+
+#tab-indices .sh-mini-card {
+  margin: 0;
+  padding: 10px 12px 10px;
+  border: 1px solid #c8bda6;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.04);
+}
+
+#tab-indices .sh-mini-card-h {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+#tab-indices .sh-mini-card-lead {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  opacity: 0.92;
+  max-width: 90ch;
+}
+
+#tab-indices .sh-mini-chart {
+  min-height: 118px;
+  display: block;
+  width: 100%;
+}
+
+#tab-indices .sh-mini-chart .bp-axis {
+  font-size: 8px;
+}
+
 #tab-indices .sh-chart-card {
   margin: 10px 0 14px;
   padding: 10px 12px 8px;

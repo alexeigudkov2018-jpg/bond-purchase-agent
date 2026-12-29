@@ -257,12 +257,21 @@ def _pcr_readings(pcr: dict[str, Any]) -> list[dict[str, str]]:
     win = pcr.get("win") or 10
     lo = float(pcr.get("pcr_lo") or 0.8)
     hi = float(pcr.get("pcr_hi") or 1.2)
-    out.append(
-        _bullet(
-            "neutral",
-            f"PCR({win}) прокси по свечам IMOEX — аналог Put/Call 10-DMA DecisionPoint (не OI опционов).",
+    src = (pcr.get("source") or "").strip()
+    if src == "mix_options":
+        out.append(
+            _bullet(
+                "neutral",
+                f"PCR({win}) по объёму опционов MIX (Put/Call) — аналог 10-DMA Put/Call DecisionPoint.",
+            )
         )
-    )
+    else:
+        out.append(
+            _bullet(
+                "neutral",
+                f"PCR({win}) прокси по свечам IMOEX — запасной режим, пока не набрана история MIX.",
+            )
+        )
     if val is not None:
         pv = float(val)
         if pv > hi:
@@ -432,8 +441,8 @@ def build_sentiment_brief(
                 "bullets": fear,
             },
             "pcr": {
-                "label": "Put/Call · PCR(10)",
-                "dp_ref": "CBOE Put/Call 10-day MA (прокси IMOEX)",
+                "label": "Опционы MIX · PCR(10)",
+                "dp_ref": "CBOE Put/Call 10-day MA (MOEX MIX / ROPD)",
                 "bullets": options,
             },
         },

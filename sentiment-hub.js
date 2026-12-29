@@ -284,7 +284,7 @@
         : null;
     tiles.push(
       '<div class="sh-tile">' +
-        '<div class="sh-tile-k">PCR(10) · IMOEX</div>' +
+        '<div class="sh-tile-k">PCR(10) · опционы MIX</div>' +
         '<div class="sh-tile-v">' +
         (plast != null ? fmtNum(plast, 2) : "—") +
         "</div>" +
@@ -318,7 +318,11 @@
       esc(kind) +
       '">' +
       '<div class="sh-sensor-k">' +
-      esc(kind === "naaim" ? "Институционалы (NAAIM-РФ)" : "Физики (AAII-РФ)") +
+      esc(
+        kind === "naaim"
+          ? "Институционалы (NAAIM-РФ) · доля риска в акциях"
+          : "Физики (AAII-РФ) · доля лонгов"
+      ) +
       "</div>" +
       '<div class="sh-sensor-v">' +
       (kind === "naaim" ? fmtNum(value, 1) : fmtShare(value)) +
@@ -446,6 +450,141 @@
     );
   }
 
+  function movingAvgSeries(hist, key, win) {
+    const out = [];
+    const buf = [];
+    for (let i = 0; i < hist.length; i++) {
+      const v = hist[i][key];
+      if (v != null && Number.isFinite(Number(v))) {
+        buf.push(Number(v));
+      }
+      if (buf.length > win) buf.shift();
+      if (buf.length >= Math.min(win, i + 1)) {
+        out.push(buf.reduce(function (a, b) {
+          return a + b;
+        }, 0) / buf.length);
+      } else {
+        out.push(null);
+      }
+    }
+    return out;
+  }
+
+  function miniCard(title, lead, legendItems, svg, caption) {
+    return (
+      '<article class="sh-mini-card">' +
+      '<h4 class="sh-mini-card-h">' +
+      esc(title) +
+      "</h4>" +
+      (lead ? '<p class="sh-mini-card-lead">' + esc(lead) + "</p>" : "") +
+      chartLegend(legendItems) +
+      svg +
+      (caption ? '<p class="sh-chart-caption">' + esc(caption) + "</p>" : "") +
+      "</article>"
+    );
+  }
+
+  function loneSvg(H, inner, lupaH) {
+    const W = 720;
+    return (
+      '<svg class="sh-sent-chart sh-mini-chart" viewBox="0 0 ' +
+      W +
+      " " +
+      H +
+      '" data-lupa-base=\'{"x":0,"y":0,"w":720,"h":' +
+      (lupaH || H) +
+      "}\'>" +
+      inner +
+      "</svg>"
+    );
+  }
+
+  function pcrYScale(hist, bTop, bBot) {
+    const lo = 0.8;
+    const hi = 1.2;
+    const vals = hist
+      .map(function (p) {
+        return p.pcr == null ? null : Number(p.pcr);
+      })
+      .filter(function (v) {
+        return v != null && Number.isFinite(v);
+      })
+      .sort(function (a, b) {
+        return a - b;
+      });
+    let rLo = 0.55;
+    let rHi = 1.45;
+    if (vals.length > 8) {
+      const q = function (p) {
+        return vals[Math.min(vals.length - 1, Math.max(0, Math.floor(p * (vals.length - 1))))];
+      };
+      rLo = Math.min(lo, q(0.08));
+      rHi = Math.max(hi, q(0.92));
+    }
+    const span = rHi - rLo || 0.5;
+    rLo -= span * 0.12;
+    rHi += span * 0.12;
+    return {
+      y: function (v) {
+        return bBot - ((v - rLo) / (rHi - rLo || 1)) * (bBot - bTop);
+      },
+      rLo: rLo,
+      rHi: rHi,
+      guides: [lo, 1, hi],
+    };
+  }
+
+  function drawDivergencePane(divs, xAt, paneScale, paneKey) {
+    let out = "";
+    (divs || []).forEach(function (mark) {
+      const i1 = Number(mark.i1);
+      const i2 = Number(mark.i2);
+      if (!Number.isFinite(i1) || !Number.isFinite(i2)) return;
+      const color = mark.kind === "bull" ? "#1b6b3a" : "#8c2f2f";
+      const tip =
+        (mark.kind === "bull"
+          ? "Бычья: физики ниже, юрики выше"
+          : "Медвежья: физики выше, юрики ниже") +
+        " · " +
+        mark.date1 +
+        " → " +
+        mark.date2;
+      const v1 = paneKey === "aaii" ? mark.fiz1 : mark.inst1;
+      const v2 = paneKey === "aaii" ? mark.fiz2 : mark.inst2;
+      const scale = paneScale[paneKey];
+      if (!scale || v1 == null || v2 == null) return;
+      const x1 = xAt(i1);
+      const x2 = xAt(i2);
+      const y1 = scale.yAt(Number(v1));
+      const y2 = scale.yAt(Number(v2));
+      out +=
+        '<line x1="' +
+        x1.toFixed(1) +
+        '" y1="' +
+        y1.toFixed(1) +
+        '" x2="' +
+        x2.toFixed(1) +
+        '" y2="' +
+        y2.toFixed(1) +
+        '" stroke="' +
+        color +
+        '" stroke-width="1.4" stroke-dasharray="4 3"><title>' +
+        esc(tip) +
+        "</title></line>";
+      out +=
+        '<circle cx="' +
+        x2.toFixed(1) +
+        '" cy="' +
+        y2.toFixed(1) +
+        '" r="3.5" fill="' +
+        color +
+        '"><title>' +
+        esc(tip) +
+        "</title></circle>";
+    });
+    return out;
+  }
+
   function drawDivergenceMarks(divs, hist, xAt, paneScale) {
     let out = "";
     (divs || []).forEach(function (mark) {
@@ -506,94 +645,70 @@
     });
     if (hist.length < 2) return "";
     const W = 720;
-    const H = 388;
+    const H = 124;
     const L = 56;
     const R = 54;
     const iw = W - L - R;
-    const gap = 6;
-    const imTop = 8;
-    const imBot = 88;
-    const aaTop = imBot + gap;
-    const aaBot = 168;
-    const naTop = aaBot + gap;
-    const naBot = 248;
-    const ryTop = naBot + gap;
-    const ryBot = 328;
+    const top = 18;
+    const bot = 108;
     const n = hist.length;
     const xAt = function (i) {
       return L + (n <= 1 ? 0 : (i / (n - 1)) * iw);
     };
     const d0 = hist[0].date || "";
     const d1 = hist[n - 1].date || "";
-    const paneScale = {};
     const divs = Array.isArray(s && s.divergences) ? s.divergences : [];
+    const axisFoot =
+      '<text x="' +
+      L +
+      '" y="' +
+      (H - 4) +
+      '" class="bp-axis">' +
+      esc(d0.slice(0, 10)) +
+      '</text><text x="' +
+      (W - R) +
+      '" y="' +
+      (H - 4) +
+      '" text-anchor="end" class="bp-axis">' +
+      esc(d1.slice(0, 10)) +
+      "</text>";
 
-    function bindPane(top, bot, lo, hi) {
-      const yAt = function (v) {
-        return bot - ((v - lo) / (hi - lo || 1)) * (bot - top);
+    function bindPane(lo, hi) {
+      return {
+        yAt: function (v) {
+          return bot - ((v - lo) / (hi - lo || 1)) * (bot - top);
+        },
       };
-      return { yAt: yAt, top: top, bot: bot, lo: lo, hi: hi };
     }
 
     const imVals = hist.map(function (p) {
       return Number(p.imoex);
-    }).filter(Number.isFinite);
+    });
     let imLo = Math.min.apply(null, imVals);
     let imHi = Math.max.apply(null, imVals);
     const imp = (imHi - imLo) * 0.08 || 1;
     imLo -= imp;
     imHi += imp;
-    paneScale.imoex = bindPane(imTop, imBot, imLo, imHi);
-    paneScale.aaii = bindPane(aaTop, aaBot, 0, 100);
-    paneScale.naaim = bindPane(naTop, naBot, 0, 100);
-    paneScale.fund = bindPane(ryTop, ryBot, 0, 100);
-
-    let svg =
-      '<svg class="sh-sent-chart bp-svg bp-dual" viewBox="0 0 ' +
-      W +
-      " " +
-      H +
-      '" role="img" data-lupa-base=\'{"x":0,"y":0,"w":720,"h":388}\'>';
-
-    svg += drawPaneFrame(L, iw, W, R, imTop, imBot, imLo, imHi);
-    svg +=
-      '<text x="' +
-      (L + 4) +
-      '" y="' +
-      (imTop + 12) +
-      '" class="sh-pane-title">1 · IMOEX</text>';
+    const imScale = bindPane(imLo, imHi);
+    let imInner = drawPaneFrame(L, iw, W, R, top, bot, imLo, imHi);
     let imPath = "";
     hist.forEach(function (p, i) {
-      if (p.imoex == null || !Number.isFinite(Number(p.imoex))) return;
+      if (p.imoex == null) return;
       imPath +=
         (imPath ? "L" : "M") +
         xAt(i).toFixed(1) +
         "," +
-        paneScale.imoex.yAt(Number(p.imoex)).toFixed(1);
+        imScale.yAt(Number(p.imoex)).toFixed(1);
     });
     if (imPath) {
-      svg += '<path d="' + imPath + '" fill="none" stroke="#2c4a6e" stroke-width="1.7"/>';
+      imInner += '<path d="' + imPath + '" fill="none" stroke="#2c4a6e" stroke-width="1.8"/>';
     }
-    const lastIm = hist[hist.length - 1].imoex;
-    if (lastIm != null) {
-      svg += lastValueTag(
-        W,
-        R,
-        paneScale.imoex.yAt(Number(lastIm)),
-        fmtNum(lastIm, 0),
-        "#e8eef5"
-      );
-    }
+    imInner += lastValueTag(W, R, imScale.yAt(Number(hist[n - 1].imoex)), fmtNum(hist[n - 1].imoex, 0), "#e8eef5");
 
-    svg += drawPaneFrame(L, iw, W, R, aaTop, aaBot, 0, 100);
-    svg +=
-      '<text x="' +
-      (L + 4) +
-      '" y="' +
-      (aaTop + 12) +
-      '" class="sh-pane-title">2 · AAII · % лонгов / % шортов</text>';
-    svg += drawGuideLine(L, W, R, paneScale.aaii.yAt(75));
-    svg += drawGuideLine(L, W, R, paneScale.aaii.yAt(35));
+    const aaScale = bindPane(0, 100);
+    let aaInner = drawPaneFrame(L, iw, W, R, top, bot, 0, 100);
+    aaInner += drawGuideLine(L, W, R, aaScale.yAt(75));
+    aaInner += drawGuideLine(L, W, R, aaScale.yAt(35));
     let bullPath = "";
     let bearPath = "";
     hist.forEach(function (p, i) {
@@ -601,156 +716,116 @@
       if (bull == null || !Number.isFinite(bull)) return;
       const bear = 100 - bull;
       const x = xAt(i).toFixed(1);
-      bullPath +=
-        (bullPath ? "L" : "M") + x + "," + paneScale.aaii.yAt(bull).toFixed(1);
-      bearPath +=
-        (bearPath ? "L" : "M") + x + "," + paneScale.aaii.yAt(bear).toFixed(1);
+      bullPath += (bullPath ? "L" : "M") + x + "," + aaScale.yAt(bull).toFixed(1);
+      bearPath += (bearPath ? "L" : "M") + x + "," + aaScale.yAt(bear).toFixed(1);
     });
     if (bullPath) {
-      svg +=
-        '<path d="' +
-        bullPath +
-        '" fill="none" stroke="#1b6b3a" stroke-width="1.6"/><title>Физики · % лонгов</title>';
+      aaInner += '<path d="' + bullPath + '" fill="none" stroke="#1b6b3a" stroke-width="1.7"/>';
     }
     if (bearPath) {
-      svg +=
-        '<path d="' +
-        bearPath +
-        '" fill="none" stroke="#8c2f2f" stroke-width="1.2" stroke-dasharray="5 3"/>';
+      aaInner +=
+        '<path d="' + bearPath + '" fill="none" stroke="#8c2f2f" stroke-width="1.2" stroke-dasharray="5 3"/>';
     }
-    const lastAa = hist[hist.length - 1].aaii;
-    if (lastAa != null) {
-      svg += lastValueTag(
-        W,
-        R,
-        paneScale.aaii.yAt(Number(lastAa)),
-        fmtShare(lastAa),
-        "#e6f4eb"
-      );
-    }
+    aaInner += drawDivergencePane(divs, xAt, { aaii: aaScale }, "aaii");
+    aaInner += lastValueTag(W, R, aaScale.yAt(Number(hist[n - 1].aaii)), fmtShare(hist[n - 1].aaii), "#e6f4eb");
 
-    svg += drawPaneFrame(L, iw, W, R, naTop, naBot, 0, 100);
-    svg +=
-      '<text x="' +
-      (L + 4) +
-      '" y="' +
-      (naTop + 12) +
-      '" class="sh-pane-title">3 · NAAIM · экспозиция (пт · точка)</text>';
-    svg += drawGuideLine(L, W, R, paneScale.naaim.yAt(80));
-    svg += drawGuideLine(L, W, R, paneScale.naaim.yAt(40));
+    const naScale = bindPane(0, 100);
+    let naInner = drawPaneFrame(L, iw, W, R, top, bot, 0, 100);
+    naInner += drawGuideLine(L, W, R, naScale.yAt(80));
+    naInner += drawGuideLine(L, W, R, naScale.yAt(40));
     let naPath = "";
     hist.forEach(function (p, i) {
       const v = p.naaim == null ? null : Number(p.naaim);
       if (v == null || !Number.isFinite(v)) return;
-      naPath +=
-        (naPath ? "L" : "M") +
-        xAt(i).toFixed(1) +
-        "," +
-        paneScale.naaim.yAt(v).toFixed(1);
+      naPath += (naPath ? "L" : "M") + xAt(i).toFixed(1) + "," + naScale.yAt(v).toFixed(1);
       if (isFridayISO(p.date) || i === n - 1) {
-        const y = paneScale.naaim.yAt(v);
-        svg +=
+        naInner +=
           '<circle cx="' +
           xAt(i).toFixed(1) +
           '" cy="' +
-          y.toFixed(1) +
-          '" r="3.2" fill="#3d6f8c" stroke="#fff" stroke-width="1"/>';
+          naScale.yAt(v).toFixed(1) +
+          '" r="3.4" fill="#3d6f8c" stroke="#fff" stroke-width="1"/>';
       }
     });
     if (naPath) {
-      svg +=
-        '<path d="' +
-        naPath +
-        '" fill="none" stroke="#3d6f8c" stroke-width="1.2" opacity="0.45"/>';
+      naInner +=
+        '<path d="' + naPath + '" fill="none" stroke="#3d6f8c" stroke-width="1.3" opacity="0.35"/>';
     }
-    const lastNa = hist[hist.length - 1].naaim;
-    if (lastNa != null) {
-      svg += lastValueTag(
-        W,
-        R,
-        paneScale.naaim.yAt(Number(lastNa)),
-        fmtNum(lastNa, 1),
-        "#e8f0f5"
-      );
-    }
+    naInner += drawDivergencePane(divs, xAt, { naaim: naScale }, "naaim");
+    naInner += lastValueTag(W, R, naScale.yAt(Number(hist[n - 1].naaim)), fmtNum(hist[n - 1].naaim, 1), "#e8f0f5");
 
-    svg += drawPaneFrame(L, iw, W, R, ryTop, ryBot, 0, 100);
-    svg +=
-      '<text x="' +
-      (L + 4) +
-      '" y="' +
-      (ryTop + 12) +
-      '" class="sh-pane-title">4 · Rydex · поток в акции vs кэш</text>';
-    let ryPath = "";
-    const ryPts = [];
+    const ryScale = bindPane(0, 100);
+    const fundSmaRy = movingAvgSeries(hist, "fund_score", 12);
+    let ryInner = drawPaneFrame(L, iw, W, R, top, bot, 0, 100);
+    let rawPath = "";
+    let smaPath = "";
     hist.forEach(function (p, i) {
       const v = p.fund_score == null ? null : Number(p.fund_score);
       if (v == null || !Number.isFinite(v)) return;
-      const x = xAt(i);
-      const y = paneScale.fund.yAt(v);
-      ryPts.push({ x: x, y: y });
-      ryPath += (ryPath ? "L" : "M") + x.toFixed(1) + "," + y.toFixed(1);
+      rawPath +=
+        (rawPath ? "L" : "M") + xAt(i).toFixed(1) + "," + ryScale.yAt(v).toFixed(1);
+      const sm = fundSmaRy[i];
+      if (sm != null) {
+        smaPath +=
+          (smaPath ? "L" : "M") + xAt(i).toFixed(1) + "," + ryScale.yAt(sm).toFixed(1);
+      }
     });
-    if (ryPts.length > 1) {
-      let area =
-        "M" +
-        ryPts[0].x.toFixed(1) +
-        "," +
-        ryBot +
-        " L" +
-        ryPts.map(function (pt) {
-          return pt.x.toFixed(1) + "," + pt.y.toFixed(1);
-        }).join(" L") +
-        " L" +
-        ryPts[ryPts.length - 1].x.toFixed(1) +
-        "," +
-        ryBot +
-        " Z";
-      svg +=
-        '<path d="' + area + '" fill="rgba(107,79,160,0.12)" stroke="none"/>';
+    if (rawPath) {
+      ryInner +=
+        '<path d="' + rawPath + '" fill="none" stroke="#6b4fa0" stroke-width="0.9" opacity="0.45"/>';
     }
-    if (ryPath) {
-      svg +=
-        '<path d="' +
-        ryPath +
-        '" fill="none" stroke="#6b4fa0" stroke-width="1.5"/>';
+    if (smaPath) {
+      ryInner +=
+        '<path d="' + smaPath + '" fill="none" stroke="#6b4fa0" stroke-width="1.8"/>';
     }
+    ryInner += lastValueTag(
+      W,
+      R,
+      ryScale.yAt(fundSmaRy[n - 1] != null ? fundSmaRy[n - 1] : hist[n - 1].fund_score),
+      fmtNum(fundSmaRy[n - 1] != null ? fundSmaRy[n - 1] : hist[n - 1].fund_score, 1),
+      "#f0eaf8"
+    );
+    ryInner += axisFoot;
 
-    svg += drawDivergenceMarks(divs, hist, xAt, paneScale);
-    svg +=
-      '<text x="' +
-      L +
-      '" y="' +
-      (H - 6) +
-      '" class="bp-axis">' +
-      esc(d0.slice(0, 10)) +
-      '</text><text x="' +
-      (W - R) +
-      '" y="' +
-      (H - 6) +
-      '" text-anchor="end" class="bp-axis">' +
-      esc(d1.slice(0, 10)) +
-      "</text></svg>";
-
-    const legend = chartLegend([
-      { color: "#2c4a6e", label: "IMOEX" },
-      { color: "#1b6b3a", label: "AAII · лонги %" },
-      { color: "#8c2f2f", label: "AAII · шорты % (пунктир)" },
-      { color: "#3d6f8c", label: "NAAIM · пятницы ●" },
-      { color: "#6b4fa0", label: "Rydex score" },
-      { color: "#1b6b3a", label: "дивергенция бычья —" },
-      { color: "#8c2f2f", label: "медвежья —" },
-    ]);
+    const cards =
+      miniCard(
+        "Индекс MOEX",
+        "Контекст цены для всех слоёв позиционирования.",
+        [{ color: "#2c4a6e", label: "закрытие индекса" }],
+        loneSvg(H, imInner + axisFoot, H)
+      ) +
+      miniCard(
+        "Физики (AAII-РФ)",
+        "Доля лонгов у розничных игроков во фьючерсах на индекс. Зелёная — % лонгов, красный пунктир — % шортов.",
+        [
+          { color: "#1b6b3a", label: "лонги %" },
+          { color: "#8c2f2f", label: "шорты % (пунктир)" },
+        ],
+        loneSvg(H, aaInner + axisFoot, H),
+        "Пунктир 35 и 75 — зоны пессимизма и эйфории DecisionPoint."
+      ) +
+      miniCard(
+        "Институционалы (NAAIM-РФ)",
+        "Сводный % «риска в акциях»: лонги юрлиц в индексных фьючах + оборот БПИФов на акции к LQDT. Точки — пятницы.",
+        [{ color: "#3d6f8c", label: "индекс риска (0–100), ● пятница" }],
+        loneSvg(H, naInner + axisFoot, H),
+        "Это не «экспозиция фонда» в узком смысле, а наш прокси доли риска на рынке. Пунктир 40 / 80 — низкая и высокая загрузка."
+      ) +
+      miniCard(
+        "Поток в акции vs кэш (аналог Rydex)",
+        "Насколько деньги идут в фонды акций (SBMX, TMOS, EQMX) относительно фонда денежного рынка LQDT.",
+        [
+          { color: "#6b4fa0", label: "сырой сигнал (бледный)" },
+          { color: "#6b4fa0", label: "SMA(12) — основная линия" },
+        ],
+        loneSvg(H, ryInner, H),
+        "100 — максимальный перекос в акции за последние ~60 сессий, 0 — в кэш. Сглаживание убирает дневной шум."
+      );
 
     return (
-      '<div class="sh-chart-card">' +
-      legend +
-      '<div id="isSentimentChartHost" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentStack"' +
-      DRAW_PLOT +
-      ">" +
-      svg +
-      "</div>" +
-      '<p class="sh-chart-caption">Читать сверху вниз: цена → настроение физиков (2 линии) → юрики (точки по пятницам) → деньги в фондах. Пунктир 35/75 и 40/80 — зоны DecisionPoint.</p></div>'
+      '<div id="isSentimentChartHost" class="sh-stack-cards sh-chart-host">' +
+      cards +
+      "</div>"
     );
   }
 
@@ -900,19 +975,8 @@
     const yP = function (v) {
       return tBot - ((v - pLo) / (pHi - pLo || 1)) * (tBot - tTop);
     };
-    const yR = function (v) {
-      const rLo = 0.4;
-      const pcrVals = hist
-        .map(function (p) {
-          return p.pcr == null ? null : Number(p.pcr);
-        })
-        .filter(function (v) {
-          return v != null && Number.isFinite(v);
-        });
-      let rHi = Math.max(1.6, hi, pcrVals.length ? Math.max.apply(null, pcrVals) : 1.6);
-      rHi = Math.min(2.8, rHi * 1.08);
-      return bBot - ((v - rLo) / (rHi - rLo || 1)) * (bBot - bTop);
-    };
+    const pcrScale = pcrYScale(hist, bTop, bBot);
+    const yR = pcrScale.y;
     const d0 = hist[0].date;
     const d1 = hist[n - 1].date;
     let svg =
@@ -939,8 +1003,8 @@
       (L + 4) +
       '" y="' +
       (bTop + 12) +
-      '" class="sh-pane-title">PCR(10) · Put/Call прокси</text>';
-    [lo, 1, hi].forEach(function (g) {
+      '" class="sh-pane-title">PCR(10) · опционы MIX (Put/Call)</text>';
+    pcrScale.guides.forEach(function (g) {
       const y = yR(g);
       svg += drawGuideLine(L, W, R, y);
       svg +=
@@ -996,11 +1060,16 @@
       '" text-anchor="end" class="bp-axis">' +
       esc(d1.slice(0, 10)) +
       "</text></svg>";
+    const src = (pack && pack.source) || "";
     const pcrLegend = chartLegend([
       { color: "#2c4a6e", label: "IMOEX" },
-      { color: "#111", label: "PCR(10)" },
+      { color: "#111", label: "PCR(10) " + (src === "mix_options" ? "MIX" : "прокси") },
       { color: "#d4c4a0", label: "уровни 0.8 / 1.0 / 1.2" },
     ]);
+    const cap =
+      src === "mix_options"
+        ? "PCR по дневному объёму Put и Call на всех опционах MIX (ROPD). Шкала сжата по процентилям — пики не обрезаются."
+        : "Запасной режим: PCR по свечам IMOEX, пока накапливается история опционов MIX.";
     return (
       '<div class="sh-chart-card">' +
       pcrLegend +
@@ -1009,7 +1078,9 @@
       ">" +
       svg +
       "</div>" +
-      '<p class="sh-chart-caption">Выше 1.2 — больше «страха» в потоке (Put), ниже 0.8 — перегрев Call. Это прокси по объёму дней IMOEX.</p></div>'
+      '<p class="sh-chart-caption">' +
+      esc(cap) +
+      "</p></div>"
     );
   }
 
@@ -1041,210 +1112,153 @@
     });
     if (hist.length < 2) return '<p class="hint">Нет истории RVI.</p>';
     const W = 720;
-    const H = 400;
-    const L = 52;
-    const R = 58;
+    const H = 132;
+    const L = 56;
+    const R = 54;
     const iw = W - L - R;
+    const top = 18;
+    const bot = 112;
     const n = hist.length;
     const d0 = hist[0].date;
     const d1 = hist[n - 1].date;
     const xAt = function (i) {
       return L + (n <= 1 ? 0 : (i / (n - 1)) * iw);
     };
-    const tTop = 40;
-    const tBot = 168;
-    const bTop = 188;
-    const bBot = 368;
-
-    function yPrice(v, lo, hi) {
-      return tBot - ((v - lo) / (hi - lo || 1)) * (tBot - tTop);
-    }
-    function yRviInv(v, lo, hi) {
-      return bTop + ((hi - v) / (hi - lo || 1)) * (bBot - bTop);
-    }
+    const axisFoot =
+      '<text x="' +
+      L +
+      '" y="' +
+      (H - 4) +
+      '" class="bp-axis">' +
+      esc(d0.slice(0, 10)) +
+      '</text><text x="' +
+      (W - R) +
+      '" y="' +
+      (H - 4) +
+      '" text-anchor="end" class="bp-axis">' +
+      esc(d1.slice(0, 10)) +
+      "</text>";
 
     const px = hist.map(function (p) {
       return Number(p.imoex);
     });
+    let pLo = Math.min.apply(null, px);
+    let pHi = Math.max.apply(null, px);
+    const padP = (pHi - pLo) * 0.08 || 1;
+    pLo -= padP;
+    pHi += padP;
+    const yPx = function (v) {
+      return bot - ((v - pLo) / (pHi - pLo || 1)) * (bot - top);
+    };
+
     const rv = hist.map(function (p) {
       return Number(p.rvi);
     });
-    const pLo = Math.min.apply(null, px);
-    const pHi = Math.max.apply(null, px);
-    const padP = (pHi - pLo) * 0.06 || 1;
-    const rLo = Math.min.apply(null, rv);
-    const rHi = Math.max.apply(null, rv);
-    const padR = (rHi - rLo) * 0.12 || 1;
+    let rLo = Math.min.apply(null, rv);
+    let rHi = Math.max.apply(null, rv);
+    const padR = (rHi - rLo) * 0.15 || 2;
     const rMin = rLo - padR;
     const rMax = rHi + padR;
+    const yRviInv = function (v) {
+      return top + ((rMax - v) / (rMax - rMin || 1)) * (bot - top);
+    };
 
-    let svg =
-      '<svg class="sh-sent-chart bp-svg bp-dual" viewBox="0 0 ' +
-      W +
-      " " +
-      H +
-      '" role="img" data-lupa-base=\'{"x":0,"y":0,"w":720,"h":400}\'>';
-    svg +=
-      '<text x="' +
-      L +
-      '" y="16" class="bp-title">IMOEX · RVI (перевёрнутый) · BB(20,2)</text>';
-    svg +=
-      '<text x="' +
-      L +
-      '" y="30" class="bp-sub">низкий RVI вверху панели = самоуспокоение · высокий внизу = страх</text>';
-    svg +=
-      '<text x="' +
-      (W - R) +
-      '" y="16" text-anchor="end" class="bp-asof">срез ' +
-      esc(d1) +
-      "</text>";
-
-    [[tTop, tBot], [bTop, bBot]].forEach(function (band) {
-      const ph = band[1] - band[0];
-      for (let gi = 1; gi < 5; gi++) {
-        const gy = band[0] + (ph * gi) / 5;
-        svg +=
-          '<line x1="' +
-          L +
-          '" y1="' +
-          gy +
-          '" x2="' +
-          (W - R) +
-          '" y2="' +
-          gy +
-          '" stroke="#e8e0d0" stroke-width="0.6"/>';
-      }
-    });
-    svg +=
-      '<rect x="' +
-      L +
-      '" y="' +
-      tTop +
-      '" width="' +
-      iw +
-      '" height="' +
-      (tBot - tTop) +
-      '" fill="#fbf8f0" stroke="#d0c6b0"/>';
-    svg +=
-      '<text x="' +
-      (L + 4) +
-      '" y="' +
-      (tTop + 12) +
-      '" class="sh-sent-lbl">IMOEX</text>';
-    svg +=
-      '<rect x="' +
-      L +
-      '" y="' +
-      bTop +
-      '" width="' +
-      iw +
-      '" height="' +
-      (bBot - bTop) +
-      '" fill="#fbf8f0" stroke="#d0c6b0"/>';
-    svg +=
-      '<text x="' +
-      (L + 4) +
-      '" y="' +
-      (bTop + 12) +
-      '" class="sh-sent-lbl">RVI · инверсия</text>';
-
+    let imInner = drawPaneFrame(L, iw, W, R, top, bot, pLo, pHi);
     let dPx = "";
     hist.forEach(function (p, i) {
       if (p.imoex == null) return;
-      dPx +=
-        (dPx ? "L" : "M") +
-        xAt(i).toFixed(1) +
-        "," +
-        yPrice(Number(p.imoex), pLo - padP, pHi + padP).toFixed(1);
+      dPx += (dPx ? "L" : "M") + xAt(i).toFixed(1) + "," + yPx(Number(p.imoex)).toFixed(1);
     });
-    if (dPx) svg += '<path d="' + dPx + '" fill="none" stroke="#111" stroke-width="1.6"/>';
+    if (dPx) {
+      imInner += '<path d="' + dPx + '" fill="none" stroke="#2c4a6e" stroke-width="1.7"/>';
+    }
+    imInner += lastValueTag(W, R, yPx(Number(hist[n - 1].imoex)), fmtNum(hist[n - 1].imoex, 0), "#e8eef5");
 
+    let rviInner =
+      '<clipPath id="shRviClip"><rect x="' +
+      L +
+      '" y="' +
+      top +
+      '" width="' +
+      iw +
+      '" height="' +
+      (bot - top) +
+      '"/></clipPath>';
+    rviInner += drawPaneFrame(L, iw, W, R, top, bot, rMax, rMin);
+    rviInner +=
+      '<text x="' +
+      (L + 4) +
+      '" y="' +
+      (top + 11) +
+      '" class="sh-sent-ax">↑ самоуспокоение · страх ↓</text>';
     let bbPath = "";
     hist.forEach(function (p, i) {
       if (p.bb_upper == null) return;
-      const x = xAt(i).toFixed(1);
-      const yu = yRviInv(Number(p.bb_upper), rMin, rMax).toFixed(1);
-      bbPath += (bbPath ? " L" : "M") + x + "," + yu;
+      bbPath +=
+        (bbPath ? " L" : "M") +
+        xAt(i).toFixed(1) +
+        "," +
+        yRviInv(Number(p.bb_upper)).toFixed(1);
     });
     for (let i = hist.length - 1; i >= 0; i--) {
       const p = hist[i];
       if (p.bb_lower == null) continue;
-      bbPath +=
-        " L" +
-        xAt(i).toFixed(1) +
-        "," +
-        yRviInv(Number(p.bb_lower), rMin, rMax).toFixed(1);
+      bbPath += " L" + xAt(i).toFixed(1) + "," + yRviInv(Number(p.bb_lower)).toFixed(1);
     }
+    rviInner += '<g clip-path="url(#shRviClip)">';
     if (bbPath) {
-      svg += '<path d="' + bbPath + ' Z" fill="rgba(124,58,237,0.12)" stroke="none"/>';
+      rviInner +=
+        '<path d="' + bbPath + ' Z" fill="rgba(124,58,237,0.18)" stroke="rgba(124,58,237,0.35)" stroke-width="0.6"/>';
     }
-
     let dSma = "";
     let dRvi = "";
     hist.forEach(function (p, i) {
       const x = xAt(i).toFixed(1);
       if (p.sma20 != null) {
-        dSma +=
-          (dSma ? "L" : "M") +
-          x +
-          "," +
-          yRviInv(Number(p.sma20), rMin, rMax).toFixed(1);
+        dSma += (dSma ? "L" : "M") + x + "," + yRviInv(Number(p.sma20)).toFixed(1);
       }
       if (p.rvi != null) {
-        dRvi +=
-          (dRvi ? "L" : "M") +
-          x +
-          "," +
-          yRviInv(Number(p.rvi), rMin, rMax).toFixed(1);
+        dRvi += (dRvi ? "L" : "M") + x + "," + yRviInv(Number(p.rvi)).toFixed(1);
       }
     });
     if (dSma) {
-      svg +=
+      rviInner +=
         '<path d="' +
         dSma +
-        '" fill="none" stroke="#7c3aed" stroke-width="1.1" stroke-dasharray="4 3"/>';
+        '" fill="none" stroke="#7c3aed" stroke-width="1.2" stroke-dasharray="5 3"/>';
     }
     if (dRvi) {
-      svg += '<path d="' + dRvi + '" fill="none" stroke="#1565c0" stroke-width="1.7"/>';
+      rviInner += '<path d="' + dRvi + '" fill="none" stroke="#1565c0" stroke-width="1.8"/>';
     }
-
+    rviInner += "</g>";
     const last = hist[n - 1];
     if (last && last.rvi != null) {
-      const yr = yRviInv(Number(last.rvi), rMin, rMax);
-      svg +=
-        '<rect x="' +
-        (W - R + 2) +
-        '" y="' +
-        (yr - 9) +
-        '" width="50" height="16" fill="#1565c0" rx="2"/><text x="' +
-        (W - R + 27) +
-        '" y="' +
-        (yr + 3) +
-        '" text-anchor="middle" class="bp-last">' +
-        fmtNum(last.rvi, 2) +
-        "</text>";
+      rviInner += lastValueTag(W, R, yRviInv(Number(last.rvi)), fmtNum(last.rvi, 1), "#dce8f8");
     }
+    rviInner += axisFoot;
 
-    svg +=
-      '<text x="' +
-      L +
-      '" y="' +
-      (H - 6) +
-      '" class="bp-axis">' +
-      esc(d0.slice(0, 7)) +
-      '</text><text x="' +
-      (W - R) +
-      '" y="' +
-      (H - 6) +
-      '" text-anchor="end" class="bp-axis">' +
-      esc(d1.slice(0, 7)) +
-      "</text></svg>";
+    const cards =
+      miniCard(
+        "Индекс MOEX",
+        "Сверяйте вершины и просадки с поведением RVI ниже.",
+        [{ color: "#2c4a6e", label: "цена индекса" }],
+        loneSvg(H, imInner + axisFoot, H)
+      ) +
+      miniCard(
+        "Индекс страха RVI (перевёрнутая шкала)",
+        "Как на DecisionPoint: низкая волатильность вверху — самоуспокоение, высокая внизу — страх. Полосы Боллинджера 20, 2.",
+        [
+          { color: "#1565c0", label: "RVI" },
+          { color: "#7c3aed", label: "SMA(20)" },
+          { color: "rgba(124,58,237,0.35)", label: "полосы BB" },
+        ],
+        loneSvg(H, rviInner, H),
+        "Если индекс на хаях, а RVI прижат к верху панели — рынок «спокоен» и уязвим к шоку."
+      );
 
     return (
-      '<div id="isSentimentFearChartHost" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentRvi"' +
-      DRAW_PLOT +
-      ">" +
-      svg +
+      '<div id="isSentimentFearChartHost" class="sh-stack-cards sh-chart-host">' +
+      cards +
       "</div>"
     );
   }
@@ -1275,7 +1289,6 @@
       esc(pack.as_of || "") +
       ". Не является ИИР.</p>" +
       fearChartHtml(pack) +
-      '<p class="hint">Синяя линия — RVI, фиолетовая пунктир — SMA(20), заливка — полосы Боллинджера. Отмечайте вершины IMOEX, когда RVI вверху панели (низкий страх).</p>' +
       "</div>"
     );
   }
@@ -1365,13 +1378,13 @@
     if (posHost) {
       posHost.innerHTML = positionPanelHtml(s);
       fillReadout("isSentimentPositionReadout", "position");
-      attachChartDraw(document.getElementById("isSentimentChartHost"));
+      /* стек карточек — несколько SVG, без draw-overlay */
     }
     const fearHost = document.getElementById("isSentimentFearHost");
     if (fearHost) {
       fearHost.innerHTML = fearPanelHtml(rviPack());
       fillReadout("isSentimentFearReadout", "fear");
-      attachChartDraw(document.getElementById("isSentimentFearChartHost"));
+      /* стек карточек RVI — несколько SVG */
     }
     const pcrHost = document.getElementById("isSentimentPcrHost");
     if (pcrHost) {

@@ -1496,7 +1496,7 @@
       '<button type="button" class="sentiment-hub-tab active" data-sh-panel="breadth" role="tab" aria-selected="true">BPI · ширина</button>' +
       '<button type="button" class="sentiment-hub-tab" data-sh-panel="position" role="tab" aria-selected="false">Позиционирование</button>' +
       '<button type="button" class="sentiment-hub-tab" data-sh-panel="fear" role="tab" aria-selected="false">Страх · RVI</button>' +
-      '<button type="button" class="sentiment-hub-tab" data-sh-panel="pcr" role="tab" aria-selected="false">Put/Call · PCR</button>' +
+      '<button type="button" class="sentiment-hub-tab" data-sh-panel="pcr" role="tab" aria-selected="false">Опционы MIX · PCR</button>' +
       "</div></div>" +
       '<div class="sentiment-hub-panel" data-sh-panel="breadth" id="isSentimentPanelBreadth">' +
       '<div id="isSentimentBreadthReadout" class="sh-dp-readout-host"></div>' +
