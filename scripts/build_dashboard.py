@@ -2822,6 +2822,7 @@ def build_payload() -> dict:
         "seasonality": build_seasonality_for_dashboard(),
         "fortsBasis": build_forts_basis_for_dashboard(),
         "futoiSentiment": build_futoi_sentiment_for_dashboard(),
+        "sentimentRvi": build_sentiment_rvi_for_dashboard(series),
         "retailFlows": build_retail_flows_for_dashboard(),
         "yardeniMacro": build_yardeni_macro_for_dashboard(),
         "macroPulse": build_macro_pulse_for_dashboard(),
@@ -4005,6 +4006,48 @@ def _inline_seasonality_assets() -> tuple[str, str]:
         f"{js}\n</script>\n<!-- SEASONALITY_SCRIPT_END -->"
     )
     return css_block, js_block
+
+
+def build_sentiment_rvi_for_dashboard(series: dict) -> dict:
+    """IMOEX + RVI (+ SMA20/BB) для вкладки «Страх» в хабе настроения."""
+    imoex = series.get("IMOEX") or {}
+    rvi_m = series.get("RVI") or {}
+    dates = sorted(set(imoex.keys()) & set(rvi_m.keys()))
+    if len(dates) < 40:
+        return {"ok": False, "note": "мало пересечений RVI и IMOEX", "history": []}
+    dates = dates[-420:]
+    rvi_vals = [float(rvi_m[d]) for d in dates]
+    hist: list[dict] = []
+    win = 20
+    for i, d in enumerate(dates):
+        sl = rvi_vals[max(0, i - win + 1) : i + 1]
+        sma = sum(sl) / len(sl)
+        var = sum((x - sma) ** 2 for x in sl) / len(sl)
+        std = var**0.5
+        hist.append(
+            {
+                "date": d,
+                "imoex": float(imoex[d]),
+                "rvi": rvi_vals[i],
+                "sma20": sma,
+                "bb_upper": sma + 2 * std,
+                "bb_lower": sma - 2 * std,
+            }
+        )
+    last = hist[-1] if hist else {}
+    zone = "neutral"
+    if last.get("rvi") is not None:
+        if last["rvi"] <= 22:
+            zone = "complacency"
+        elif last["rvi"] >= 45:
+            zone = "fear"
+    return {
+        "ok": True,
+        "as_of": dates[-1],
+        "zone": zone,
+        "note": "Низкий RVI — самоуспокоение (на графике перевёрнутая шкала). Высокий RVI — страх, контрциклически ближе к дну.",
+        "history": hist,
+    }
 
 
 def build_futoi_sentiment_for_dashboard() -> dict:

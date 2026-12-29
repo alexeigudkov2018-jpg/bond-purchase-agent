@@ -30,6 +30,13 @@
     return (d && d.futoiSentiment) || null;
   }
 
+  function rviPack() {
+    const d = pageData();
+    return (d && d.sentimentRvi) || null;
+  }
+
+  const DRAW_PLOT = ' data-draw-plot-l="0.072" data-draw-plot-r="0.983"';
+
   function bpiMarket() {
     const bp = pageData() && pageData().bullishPercent;
     const m = bp && bp.market;
@@ -162,9 +169,16 @@
       parts.push("RVI " + fmtNum(rvi.value, 2) + (rvi.date ? " · " + rvi.date : ""));
     }
     if (!parts.length) return "Ширина (BPI) и позиционирование (FORTS) — контекст, не сигнал к сделке.";
+    const rp = rviPack();
     let tail =
       " Ширина и позиционирование читаем раздельно: слабый BPI при нейтральных физиках и осторожных юриках — рынок без кульминации, но уязвим.";
-    if (s && s.aaii && s.aaii.zone && s.aaii.zone.id === "euphoria") {
+    if (rp && rp.zone === "fear") {
+      tail =
+        " RVI высокий — страх на рынке; контрциклически ищите согласование с низким BPI и дном IMOEX.";
+    } else if (rp && rp.zone === "complacency") {
+      tail =
+        " RVI низкий — самоуспокоение; на перевёрнутом графике смотрите пробой верхней полосы BB.";
+    } else if (s && s.aaii && s.aaii.zone && s.aaii.zone.id === "euphoria") {
       tail = " Эйфория физиков во фьючах — контрциклический перегрев, сверяйте с BPI.";
     } else if (s && s.naaim && s.naaim.zone && s.naaim.zone.id === "low") {
       tail = " Низкая экспозиция юриков и фондов — осторожность позиций, как у NAAIM на падении.";
@@ -426,10 +440,264 @@
       "</text>";
     svg += "</svg>";
     return (
-      '<div id="isSentimentChartHost" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentStack" data-svg-lupa="1">' +
+      '<div id="isSentimentChartHost" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentStack" data-svg-lupa="1"' +
+      DRAW_PLOT +
+      ">" +
       svg +
       "</div>"
     );
+  }
+
+  function fearChartHtml(pack) {
+    const hist = ((pack && pack.history) || []).filter(function (p) {
+      return p && p.date;
+    });
+    if (hist.length < 2) return '<p class="hint">Нет истории RVI.</p>';
+    const W = 720;
+    const H = 400;
+    const L = 52;
+    const R = 58;
+    const iw = W - L - R;
+    const n = hist.length;
+    const d0 = hist[0].date;
+    const d1 = hist[n - 1].date;
+    const xAt = function (i) {
+      return L + (n <= 1 ? 0 : (i / (n - 1)) * iw);
+    };
+    const tTop = 40;
+    const tBot = 168;
+    const bTop = 188;
+    const bBot = 368;
+
+    function yPrice(v, lo, hi) {
+      return tBot - ((v - lo) / (hi - lo || 1)) * (tBot - tTop);
+    }
+    function yRviInv(v, lo, hi) {
+      return bTop + ((hi - v) / (hi - lo || 1)) * (bBot - bTop);
+    }
+
+    const px = hist.map(function (p) {
+      return Number(p.imoex);
+    });
+    const rv = hist.map(function (p) {
+      return Number(p.rvi);
+    });
+    const pLo = Math.min.apply(null, px);
+    const pHi = Math.max.apply(null, px);
+    const padP = (pHi - pLo) * 0.06 || 1;
+    const rLo = Math.min.apply(null, rv);
+    const rHi = Math.max.apply(null, rv);
+    const padR = (rHi - rLo) * 0.12 || 1;
+    const rMin = rLo - padR;
+    const rMax = rHi + padR;
+
+    let svg =
+      '<svg class="sh-sent-chart bp-svg bp-dual" viewBox="0 0 ' +
+      W +
+      " " +
+      H +
+      '" role="img" data-lupa-base=\'{"x":0,"y":0,"w":720,"h":400}\'>';
+    svg +=
+      '<text x="' +
+      L +
+      '" y="16" class="bp-title">IMOEX · RVI (перевёрнутый) · BB(20,2)</text>';
+    svg +=
+      '<text x="' +
+      L +
+      '" y="30" class="bp-sub">низкий RVI вверху панели = самоуспокоение · высокий внизу = страх</text>';
+    svg +=
+      '<text x="' +
+      (W - R) +
+      '" y="16" text-anchor="end" class="bp-asof">срез ' +
+      esc(d1) +
+      "</text>";
+
+    [[tTop, tBot], [bTop, bBot]].forEach(function (band) {
+      const ph = band[1] - band[0];
+      for (let gi = 1; gi < 5; gi++) {
+        const gy = band[0] + (ph * gi) / 5;
+        svg +=
+          '<line x1="' +
+          L +
+          '" y1="' +
+          gy +
+          '" x2="' +
+          (W - R) +
+          '" y2="' +
+          gy +
+          '" stroke="#e8e0d0" stroke-width="0.6"/>';
+      }
+    });
+    svg +=
+      '<rect x="' +
+      L +
+      '" y="' +
+      tTop +
+      '" width="' +
+      iw +
+      '" height="' +
+      (tBot - tTop) +
+      '" fill="#fbf8f0" stroke="#d0c6b0"/>';
+    svg +=
+      '<text x="' +
+      (L + 4) +
+      '" y="' +
+      (tTop + 12) +
+      '" class="sh-sent-lbl">IMOEX</text>';
+    svg +=
+      '<rect x="' +
+      L +
+      '" y="' +
+      bTop +
+      '" width="' +
+      iw +
+      '" height="' +
+      (bBot - bTop) +
+      '" fill="#fbf8f0" stroke="#d0c6b0"/>';
+    svg +=
+      '<text x="' +
+      (L + 4) +
+      '" y="' +
+      (bTop + 12) +
+      '" class="sh-sent-lbl">RVI · инверсия</text>';
+
+    let dPx = "";
+    hist.forEach(function (p, i) {
+      if (p.imoex == null) return;
+      dPx +=
+        (dPx ? "L" : "M") +
+        xAt(i).toFixed(1) +
+        "," +
+        yPrice(Number(p.imoex), pLo - padP, pHi + padP).toFixed(1);
+    });
+    if (dPx) svg += '<path d="' + dPx + '" fill="none" stroke="#111" stroke-width="1.6"/>';
+
+    let bbPath = "";
+    hist.forEach(function (p, i) {
+      if (p.bb_upper == null) return;
+      const x = xAt(i).toFixed(1);
+      const yu = yRviInv(Number(p.bb_upper), rMin, rMax).toFixed(1);
+      bbPath += (bbPath ? " L" : "M") + x + "," + yu;
+    });
+    for (let i = hist.length - 1; i >= 0; i--) {
+      const p = hist[i];
+      if (p.bb_lower == null) continue;
+      bbPath +=
+        " L" +
+        xAt(i).toFixed(1) +
+        "," +
+        yRviInv(Number(p.bb_lower), rMin, rMax).toFixed(1);
+    }
+    if (bbPath) {
+      svg += '<path d="' + bbPath + ' Z" fill="rgba(124,58,237,0.12)" stroke="none"/>';
+    }
+
+    let dSma = "";
+    let dRvi = "";
+    hist.forEach(function (p, i) {
+      const x = xAt(i).toFixed(1);
+      if (p.sma20 != null) {
+        dSma +=
+          (dSma ? "L" : "M") +
+          x +
+          "," +
+          yRviInv(Number(p.sma20), rMin, rMax).toFixed(1);
+      }
+      if (p.rvi != null) {
+        dRvi +=
+          (dRvi ? "L" : "M") +
+          x +
+          "," +
+          yRviInv(Number(p.rvi), rMin, rMax).toFixed(1);
+      }
+    });
+    if (dSma) {
+      svg +=
+        '<path d="' +
+        dSma +
+        '" fill="none" stroke="#7c3aed" stroke-width="1.1" stroke-dasharray="4 3"/>';
+    }
+    if (dRvi) {
+      svg += '<path d="' + dRvi + '" fill="none" stroke="#1565c0" stroke-width="1.7"/>';
+    }
+
+    const last = hist[n - 1];
+    if (last && last.rvi != null) {
+      const yr = yRviInv(Number(last.rvi), rMin, rMax);
+      svg +=
+        '<rect x="' +
+        (W - R + 2) +
+        '" y="' +
+        (yr - 9) +
+        '" width="50" height="16" fill="#1565c0" rx="2"/><text x="' +
+        (W - R + 27) +
+        '" y="' +
+        (yr + 3) +
+        '" text-anchor="middle" class="bp-last">' +
+        fmtNum(last.rvi, 2) +
+        "</text>";
+    }
+
+    svg +=
+      '<text x="' +
+      L +
+      '" y="' +
+      (H - 6) +
+      '" class="bp-axis">' +
+      esc(d0.slice(0, 7)) +
+      '</text><text x="' +
+      (W - R) +
+      '" y="' +
+      (H - 6) +
+      '" text-anchor="end" class="bp-axis">' +
+      esc(d1.slice(0, 7)) +
+      "</text></svg>";
+
+    return (
+      '<div id="isSentimentFearChartHost" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentRvi" data-svg-lupa="1"' +
+      DRAW_PLOT +
+      ">" +
+      svg +
+      "</div>"
+    );
+  }
+
+  function fearPanelHtml(pack) {
+    if (!pack || !pack.ok) {
+      return (
+        '<p class="hint">Нет стека RVI. Пересоберите дашборд.</p>'
+      );
+    }
+    const zone =
+      pack.zone === "fear"
+        ? "зона страха (RVI высокий)"
+        : pack.zone === "complacency"
+          ? "зона самоуспокоения (RVI низкий)"
+          : "нейтрально";
+    const snap = rviSnap();
+    return (
+      '<div class="sh-fear-wrap">' +
+      '<p class="sh-foot">' +
+      esc(pack.note || "") +
+      " Сейчас: <strong>" +
+      esc(zone) +
+      "</strong>" +
+      (snap ? " · RVI " + fmtNum(snap.value, 2) : "") +
+      " · срез " +
+      esc(pack.as_of || "") +
+      ". Не является ИИР.</p>" +
+      fearChartHtml(pack) +
+      '<p class="hint">Синяя линия — RVI, фиолетовая пунктир — SMA(20), заливка — полосы Боллинджера. Отмечайте вершины IMOEX, когда RVI вверху панели (низкий страх).</p>' +
+      "</div>"
+    );
+  }
+
+  function attachChartDraw(host) {
+    if (!host || !window.ChartDrawOverlay) return;
+    window.ChartDrawOverlay.attach(host);
+    if (window.SvgLupa && typeof window.SvgLupa.scan === "function") {
+      window.SvgLupa.scan(host);
+    }
   }
 
   function positionPanelHtml(s) {
@@ -505,13 +773,12 @@
     const posHost = document.getElementById("isSentimentPositionHost");
     if (posHost) {
       posHost.innerHTML = positionPanelHtml(s);
-      var chartHost = document.getElementById("isSentimentChartHost");
-      if (chartHost && window.ChartDrawOverlay) {
-        window.ChartDrawOverlay.attach(chartHost);
-        if (window.SvgLupa && typeof window.SvgLupa.scan === "function") {
-          window.SvgLupa.scan(chartHost);
-        }
-      }
+      attachChartDraw(document.getElementById("isSentimentChartHost"));
+    }
+    const fearHost = document.getElementById("isSentimentFearHost");
+    if (fearHost) {
+      fearHost.innerHTML = fearPanelHtml(rviPack());
+      attachChartDraw(document.getElementById("isSentimentFearChartHost"));
     }
     wireTabs(hub);
   }

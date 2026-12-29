@@ -31,6 +31,8 @@ class PringDashboardTests(unittest.TestCase):
         self.assertIn("isSentimentHub", js)
         self.assertIn("isBpiHost", js)
         self.assertIn("isSentimentPositionHost", js)
+        self.assertIn("isSentimentFearHost", js)
+        self.assertIn('data-sh-panel="fear"', js)
         self.assertIn("SentimentHub.mount", js)
         self.assertIn("futoiSentiment", sh)
         self.assertIn("isSentimentVerdict", sh)

@@ -200,6 +200,11 @@
     Array.prototype.forEach.call(naked, function (svg) {
       if (svg.classList.contains("bp-spark")) return;
       if (svg.closest && svg.closest('[data-series-lupa="1"]')) return;
+      var drawHost = svg.closest && svg.closest(".chart-draw-host");
+      if (drawHost) {
+        enhanceHost(drawHost);
+        return;
+      }
       var parent = svg.parentElement;
       if (!parent) return;
       if (parent.closest && parent.closest('[data-series-lupa="1"]')) return;

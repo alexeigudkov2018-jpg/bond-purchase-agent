@@ -76,13 +76,36 @@
     return stage;
   }
 
+  function stagePlotBox(stage) {
+    var svg = stage.querySelector("svg");
+    if (!svg) {
+      return {
+        w: stage.clientWidth || 720,
+        h: stage.clientHeight || 360,
+        offX: 0,
+        offY: 0,
+      };
+    }
+    var sr = stage.getBoundingClientRect();
+    var r = svg.getBoundingClientRect();
+    return {
+      w: Math.max(1, r.width),
+      h: Math.max(1, r.height),
+      offX: r.left - sr.left,
+      offY: r.top - sr.top,
+    };
+  }
+
   function resizeCanvas(host) {
     var stage = host.querySelector(".chart-draw-stage");
     if (!stage) return;
     var canvas = stage.querySelector(".chart-draw-canvas");
     if (!canvas) return;
-    var w = stage.clientWidth || 720;
-    var h = stage.clientHeight || 360;
+    var box = stagePlotBox(stage);
+    var w = box.w;
+    var h = box.h;
+    canvas.style.left = box.offX + "px";
+    canvas.style.top = box.offY + "px";
     var dpr = window.devicePixelRatio || 1;
     canvas.width = Math.max(1, Math.floor(w * dpr));
     canvas.height = Math.max(1, Math.floor(h * dpr));
@@ -99,8 +122,13 @@
     if (!canvas) return;
     var ctx = canvas.getContext("2d");
     if (!ctx) return;
-    var w = stage.clientWidth;
-    var h = stage.clientHeight;
+    var box = stagePlotBox(stage);
+    var w = box.w;
+    var h = box.h;
+    var xl = parseFloat(host.getAttribute("data-draw-plot-l") || "0.072");
+    var xr = parseFloat(host.getAttribute("data-draw-plot-r") || "0.983");
+    var x0 = w * xl;
+    var x1 = w * xr;
     ctx.clearRect(0, 0, w, h);
     var key = host.getAttribute("data-chart-draw") || "default";
     var lines = linesOf(key);
@@ -108,21 +136,21 @@
       if (!ln || ln.type === "level") {
         var y = (ln.y != null ? ln.y : 0.5) * h;
         ctx.strokeStyle = ln.color || (ln.y < 0.5 ? "#15803d" : "#b91c1c");
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = 1.8;
         ctx.setLineDash(ln.dashed ? [5, 4] : []);
         ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(w, y);
+        ctx.moveTo(x0, y);
+        ctx.lineTo(x1, y);
         ctx.stroke();
         return;
       }
       if (ln.type === "trend" && ln.x1 != null) {
         ctx.strokeStyle = ln.color || "#1d4ed8";
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.6;
         ctx.setLineDash([]);
         ctx.beginPath();
-        ctx.moveTo(ln.x1 * w, ln.y1 * h);
-        ctx.lineTo(ln.x2 * w, ln.y2 * h);
+        ctx.moveTo(xl + ln.x1 * (xr - xl) * w, ln.y1 * h);
+        ctx.lineTo(xl + ln.x2 * (xr - xl) * w, ln.y2 * h);
         ctx.stroke();
       }
     });
@@ -131,17 +159,18 @@
       ctx.strokeStyle = "rgba(29, 78, 216, 0.55)";
       ctx.setLineDash([4, 3]);
       ctx.beginPath();
-      ctx.moveTo(draft.x1 * w, draft.y1 * h);
-      ctx.lineTo(draft.mx * w, draft.my * h);
+      ctx.moveTo(xl + draft.x1 * (xr - xl) * w, draft.y1 * h);
+      ctx.lineTo(xl + draft.mx * (xr - xl) * w, draft.my * h);
       ctx.stroke();
     }
   }
 
   function normFromEvent(host, ev) {
     var stage = host.querySelector(".chart-draw-stage");
-    var rect = stage.getBoundingClientRect();
-    var x = (ev.clientX - rect.left) / Math.max(rect.width, 1);
-    var y = (ev.clientY - rect.top) / Math.max(rect.height, 1);
+    var sr = stage.getBoundingClientRect();
+    var plot = stagePlotBox(stage);
+    var x = (ev.clientX - sr.left - plot.offX) / Math.max(plot.w, 1);
+    var y = (ev.clientY - sr.top - plot.offY) / Math.max(plot.h, 1);
     return {
       x: Math.min(1, Math.max(0, x)),
       y: Math.min(1, Math.max(0, y)),
