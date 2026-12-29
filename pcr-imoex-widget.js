@@ -124,7 +124,8 @@
       '<button type="button" data-per="all">Всё</button>' +
       '<span class="pcr-w-sep">|</span>' +
       '<button type="button" data-mode="osc" class="active">Линия PCR</button>' +
-      '<button type="button" data-mode="hist">Гистограмма</button>' +
+      '<button type="button" data-mode="hist">Гистограмма PCR</button>' +
+      '<button type="button" data-mode="vol">Объёмы Put/Call</button>' +
       '<span class="pcr-w-sep">|</span>' +
       '<button type="button" data-pcry="fit" class="active">Масштаб: движение</button>' +
       '<button type="button" data-pcry="fixed">Масштаб: 0.4–1.8</button>' +
@@ -202,11 +203,19 @@
       return mixVolumeDayCount(data) > 0;
     }
 
-    function useVolumeHistogram(data) {
+    function volumeHistNote(data) {
       var n = data.length || 0;
       var volDays = mixVolumeDayCount(data);
-      if (!volDays) return false;
-      return volDays >= Math.max(5, Math.ceil(n * 0.08));
+      if (!volDays) {
+        return "Объёмы MIX пока нет в данных — только прокси PCR.";
+      }
+      return (
+        "Объёмы Put (красный) и Call (зелёный) по дням MIX: " +
+        volDays +
+        " из " +
+        n +
+        " дн. остальные дни без сделок в выгрузке."
+      );
     }
 
     function sliceRows() {
@@ -299,11 +308,11 @@
 
       if (capEl) {
         var histNote =
-          state.mode === "hist"
-            ? useVolumeHistogram(data)
-              ? "Гистограмма: зелёный — Call, красный — Put (объёмы MIX)."
-              : "Гистограмма: столбик от 1.0 до PCR(10) по каждому дню."
-            : "Пунктир = прокси, сплошная = реальные MIX.";
+          state.mode === "vol"
+            ? volumeHistNote(data)
+            : state.mode === "hist"
+              ? "Гистограмма: столбик от 1.0 до PCR(10) по каждому дню."
+              : "Пунктир = прокси, сплошная = реальные MIX.";
         capEl.textContent =
           "Верх — IMOEX (цена). Низ — PCR(10), не цена. " +
           histNote +
@@ -467,17 +476,41 @@
           maxV = Math.max(maxV, r.put_vol || 0, r.call_vol || 0);
         });
         var midY = (pcrTop + pcrBot) / 2;
-        var halfH = (pcrBot - pcrTop) * 0.4;
+        var halfH = (pcrBot - pcrTop) * 0.42;
+        var volDays = 0;
         data.forEach(function (r, i) {
+          var pv = r.put_vol || 0;
+          var cv = r.call_vol || 0;
+          if (pv + cv <= 0) return;
+          volDays++;
           var x = xAt(i);
-          var bw = Math.max(2, (iw / n) * 0.5);
-          var ch = ((r.call_vol || 0) / maxV) * halfH;
-          var ph = ((r.put_vol || 0) / maxV) * halfH;
-          ctx.fillStyle = "rgba(27,107,58,0.5)";
+          var bw = Math.max(4, Math.min(14, (iw / Math.max(n, 1)) * 0.85));
+          var ch = Math.max(4, (cv / maxV) * halfH);
+          var ph = Math.max(4, (pv / maxV) * halfH);
+          ctx.fillStyle = "rgba(27,107,58,0.65)";
           ctx.fillRect(x - bw / 2, midY - ch, bw, ch);
-          ctx.fillStyle = "rgba(140,47,47,0.5)";
+          ctx.fillStyle = "rgba(140,47,47,0.65)";
           ctx.fillRect(x - bw / 2, midY, bw, ph);
         });
+        if (!volDays) {
+          ctx.fillStyle = "#5c5648";
+          ctx.font = "12px IBM Plex Sans, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(
+            "Нет дней с объёмами Put/Call в выбранном периоде",
+            x0 + iw / 2,
+            midY
+          );
+          ctx.textAlign = "left";
+        } else if (volDays < Math.max(3, Math.ceil(n * 0.05))) {
+          ctx.fillStyle = "#5c5648";
+          ctx.font = "11px IBM Plex Sans, sans-serif";
+          ctx.fillText(
+            "Столбики только в дни с MIX-объёмами (" + volDays + " дн.)",
+            x0 + 6,
+            pcrTop + 28
+          );
+        }
       }
 
       function drawPcrBarHist() {
@@ -501,9 +534,10 @@
         });
       }
 
-      if (state.mode === "hist") {
-        if (useVolumeHistogram(data)) drawVolumeHist();
-        else drawPcrBarHist();
+      if (state.mode === "vol") {
+        drawVolumeHist();
+      } else if (state.mode === "hist") {
+        drawPcrBarHist();
       } else {
         drawPcrSegments();
       }
