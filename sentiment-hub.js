@@ -614,9 +614,10 @@
 
   function refreshPcrWidgetLayout() {
     document.querySelectorAll(".sh-pcr-widget-host").forEach(function (host) {
-      if (host._pcrWidgetApi && typeof host._pcrWidgetApi.redraw === "function") {
-        host._pcrWidgetApi.redraw();
-      }
+      const api = host._pcrWidgetApi;
+      if (!api) return;
+      if (typeof api.resetLayout === "function") api.resetLayout();
+      if (typeof api.redraw === "function") api.redraw();
     });
   }
 
@@ -1647,13 +1648,6 @@
     if (btn) btn.click();
   }
 
-  function hubAnchorInView(anchor) {
-    if (!anchor) return true;
-    const r = anchor.getBoundingClientRect();
-    const margin = 72;
-    return r.top >= margin && r.top <= window.innerHeight * 0.55;
-  }
-
   function navigateTo(panelId) {
     const panel = panelId || "breadth";
     openIndicesTab();
@@ -1670,10 +1664,6 @@
       setPanel(hub, panel);
       if (panel === "pcr") {
         requestAnimationFrame(refreshPcrWidgetLayout);
-      }
-      const anchor = document.getElementById("sentiment") || hub;
-      if (!hubAnchorInView(anchor)) {
-        anchor.scrollIntoView({ behavior: "auto", block: "nearest" });
       }
     };
     requestAnimationFrame(function () {

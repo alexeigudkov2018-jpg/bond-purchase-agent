@@ -124,7 +124,7 @@
       '<button type="button" data-per="all">Всё</button>' +
       '<span class="pcr-w-sep">|</span>' +
       '<button type="button" data-mode="osc" class="active">Линия PCR</button>' +
-      '<button type="button" data-mode="hist">Объёмы Put/Call</button>' +
+      '<button type="button" data-mode="hist">Гистограмма</button>' +
       '<span class="pcr-w-sep">|</span>' +
       '<button type="button" data-pcry="fit" class="active">Масштаб: движение</button>' +
       '<button type="button" data-pcry="fixed">Масштаб: 0.4–1.8</button>' +
@@ -133,8 +133,8 @@
       '<button type="button" data-tool="vline">Вертикаль</button>' +
       '<button type="button" data-tool="hline">Уровень</button>' +
       '<button type="button" data-tool="trend">Тренд</button>' +
-      '<button type="button" data-tool="undo">Отмена</button>' +
-      '<button type="button" data-tool="clear">Очистить</button>' +
+      '<button type="button" data-act="undo">Отмена</button>' +
+      '<button type="button" data-act="clear">Очистить</button>' +
       "</div>" +
       '<div class="pcr-w-stage"><canvas data-cv></canvas><div class="pcr-w-tip" hidden data-tip></div></div>' +
       '<p class="hint pcr-w-cap" data-cap></p>' +
@@ -148,6 +148,19 @@
     var tip = host.querySelector("[data-tip]");
     var capEl = host.querySelector("[data-cap]");
     var ctx = canvas.getContext("2d");
+    var PANE_SPLIT = 0.58;
+    var fixedLayoutSize = null;
+
+    function paneMetrics(h, padL, padR, padT, padB) {
+      var split = Math.floor(h * PANE_SPLIT);
+      return {
+        split: split,
+        priceTop: padT,
+        priceBot: split - 20,
+        pcrTop: split + 6,
+        pcrBot: h - padB,
+      };
+    }
 
     function pcrScaleForData(data) {
       if (state.pcrYMode === "fixed") {
@@ -192,16 +205,24 @@
       return state.rows.slice(i0);
     }
 
-    var lastLayout = { w: 0, h: 0 };
+    var lastBuffer = { w: 0, h: 0 };
 
     function layout() {
       var rect = canvas.parentElement.getBoundingClientRect();
-      var w = Math.max(320, Math.floor(rect.width));
-      var h = Math.max(280, Math.floor(rect.height));
+      var rw = Math.floor(rect.width);
+      var rh = Math.floor(rect.height);
+      if (!fixedLayoutSize && rw > 200 && rh > 200) {
+        fixedLayoutSize = {
+          w: Math.max(320, rw),
+          h: Math.max(300, rh),
+        };
+      }
+      var w = fixedLayoutSize ? fixedLayoutSize.w : Math.max(320, rw);
+      var h = fixedLayoutSize ? fixedLayoutSize.h : Math.max(300, rh || 400);
       var dpr = Math.min(2, global.devicePixelRatio || 1);
-      if (w !== lastLayout.w || h !== lastLayout.h) {
-        lastLayout.w = w;
-        lastLayout.h = h;
+      if (w !== lastBuffer.w || h !== lastBuffer.h) {
+        lastBuffer.w = w;
+        lastBuffer.h = h;
         canvas.width = w * dpr;
         canvas.height = h * dpr;
       }
@@ -249,11 +270,12 @@
       var L = layout();
       var w = L.w;
       var h = L.h;
-      var split = Math.floor(h * 0.58);
-      var priceTop = L.padT;
-      var priceBot = split - 20;
-      var pcrTop = split + 6;
-      var pcrBot = h - L.padB;
+      var panes = paneMetrics(h, L.padL, L.padR, L.padT, L.padB);
+      var priceTop = panes.priceTop;
+      var priceBot = panes.priceBot;
+      var pcrTop = panes.pcrTop;
+      var pcrBot = panes.pcrBot;
+      var split = panes.split;
       var pcrSc = pcrScaleForData(data);
       var last = data[data.length - 1];
       var lastIm = last ? Math.round(last.imoex) : "—";
@@ -264,12 +286,19 @@
       }
 
       if (capEl) {
+        var histNote =
+          state.mode === "hist"
+            ? hasMixVolumes(data)
+              ? "Гистограмма: зелёный — Call, красный — Put (объёмы MIX)."
+              : "Гистограмма: столбик от линии 1.0 до PCR(10) (прокси — без объёмов MIX)."
+            : "Пунктир = прокси, сплошная = реальные MIX.";
         capEl.textContent =
-          "Верхняя панель — цена IMOEX (индекс). Нижняя — PCR(10): отношение объёмов путов к коллам, это не цена. " +
-          "Пунктир = прокси (оценка), сплошная = реальные MIX. " +
+          "Верх — IMOEX (цена). Низ — PCR(10), не цена. " +
+          histNote +
+          " " +
           (state.pcrYMode === "fit"
-            ? "Масштаб PCR сжат по выбранному периоду, чтобы видеть движение; шкала 0.4–1.8 — на цветной полосе выше."
-            : "Ось PCR зафиксирована 0.4–1.8 (как на шкале настроения).");
+            ? "Масштаб PCR по периоду; смысл уровней — на цветной шкале выше."
+            : "Ось PCR 0.4–1.8.");
       }
       var x0 = L.padL;
       var x1 = w - L.padR;
@@ -420,25 +449,51 @@
         });
       }
 
-      if (state.mode === "hist" && hasMixVolumes(data)) {
+      function drawVolumeHist() {
+        var maxV = 1;
+        data.forEach(function (r) {
+          maxV = Math.max(maxV, r.put_vol || 0, r.call_vol || 0);
+        });
+        var midY = (pcrTop + pcrBot) / 2;
+        var halfH = (pcrBot - pcrTop) * 0.4;
         data.forEach(function (r, i) {
           var x = xAt(i);
-          var bw = Math.max(1.5, (iw / n) * 0.45);
-          var mid = (pcrTop + pcrBot) / 2;
-          var ch = (r.call_vol || 0) * 0.02;
-          var ph = (r.put_vol || 0) * 0.02;
-          ctx.fillStyle = "rgba(27,107,58,0.45)";
-          ctx.fillRect(x - bw / 2, mid - ch, bw, ch);
-          ctx.fillStyle = "rgba(140,47,47,0.45)";
-          ctx.fillRect(x - bw / 2, mid, bw, ph);
+          var bw = Math.max(2, (iw / n) * 0.5);
+          var ch = ((r.call_vol || 0) / maxV) * halfH;
+          var ph = ((r.put_vol || 0) / maxV) * halfH;
+          ctx.fillStyle = "rgba(27,107,58,0.5)";
+          ctx.fillRect(x - bw / 2, midY - ch, bw, ch);
+          ctx.fillStyle = "rgba(140,47,47,0.5)";
+          ctx.fillRect(x - bw / 2, midY, bw, ph);
         });
       }
-      if (state.mode !== "hist" || !hasMixVolumes(data)) {
-        drawPcrSegments();
+
+      function drawPcrBarHist() {
+        var y1 = yPcr(1);
+        data.forEach(function (r, i) {
+          var v = pcr10Of(r);
+          if (v == null || Number.isNaN(v)) return;
+          var x = xAt(i);
+          var bw = Math.max(2, (iw / n) * 0.55);
+          var yv = yPcr(v);
+          var top = Math.min(yv, y1);
+          var barH = Math.max(2, Math.abs(yv - y1));
+          ctx.fillStyle =
+            v >= 1 ? "rgba(140,47,47,0.5)" : "rgba(27,107,58,0.5)";
+          ctx.fillRect(x - bw / 2, top, bw, barH);
+          if (isProxyRow(r)) {
+            ctx.strokeStyle = "rgba(92,26,102,0.65)";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x - bw / 2, top, bw, barH);
+          }
+        });
+      }
+
+      if (state.mode === "hist") {
+        if (hasMixVolumes(data)) drawVolumeHist();
+        else drawPcrBarHist();
       } else {
-        ctx.fillStyle = "#5c5648";
-        ctx.font="11px IBM Plex Sans, sans-serif";
-        ctx.fillText("Столбики — объёмы Put/Call (линия PCR скрыта)", x0 + 8, pcrTop + 32);
+        drawPcrSegments();
       }
 
       state.drawings.forEach(function (d) {
@@ -532,22 +587,24 @@
     });
 
     canvas.addEventListener("click", function (ev) {
+      if (state.tool === "cursor") return;
       var h = hitTest(ev);
       if (!h) return;
       var data = sliceRows();
       var L = layout();
-      var split = Math.floor(L.h * 0.65);
-      var pcrTop = split + 28;
-      var pcrBot = L.h - L.padB;
+      var panes = paneMetrics(L.h, L.padL, L.padR, L.padT, L.padB);
+      var pcrTop = panes.pcrTop;
+      var pcrBot = panes.pcrBot;
+      var pcrScClick = pcrScaleForData(data);
       if (state.tool === "vline") {
         state.drawings.push({ kind: "vline", i: h.i });
       } else if (state.tool === "hline") {
         var rect = canvas.getBoundingClientRect();
         var my = ev.clientY - rect.top;
-        var panel = my > pcrTop ? "pcr" : "price";
+        var panel = my >= pcrTop - 4 ? "pcr" : "price";
         if (panel === "pcr") {
           var frac = (pcrBot - my) / (pcrBot - pcrTop);
-          var val = Y_PCR_MIN + frac * (Y_PCR_MAX - Y_PCR_MIN);
+          var val = pcrScClick.lo + frac * (pcrScClick.hi - pcrScClick.lo);
           state.drawings.push({ kind: "hline", panel: "pcr", val: val });
         } else {
           var imVals = data.map(function (r) {
@@ -555,7 +612,11 @@
           });
           var pLo = Math.min.apply(null, imVals);
           var pHi = Math.max.apply(null, imVals);
-          var fracP = (split - 12 - my) / (split - 12 - L.padT);
+          var padPx = (pHi - pLo) * 0.06 || 1;
+          pLo -= padPx;
+          pHi += padPx;
+          var fracP =
+            (panes.priceBot - my) / (panes.priceBot - panes.priceTop);
           state.drawings.push({
             kind: "hline",
             panel: "price",
@@ -582,6 +643,16 @@
     host.querySelector(".pcr-w-toolbar").addEventListener("click", function (ev) {
       var b = ev.target.closest("button");
       if (!b) return;
+      if (b.hasAttribute("data-act")) {
+        var act = b.getAttribute("data-act");
+        if (act === "undo") state.drawings.pop();
+        else if (act === "clear") {
+          state.drawings = [];
+        }
+        state.trendA = null;
+        draw();
+        return;
+      }
       if (b.hasAttribute("data-per")) {
         state.period = b.getAttribute("data-per");
         host.querySelectorAll("[data-per]").forEach(function (el) {
@@ -602,18 +673,14 @@
       }
       if (b.hasAttribute("data-tool")) {
         var t = b.getAttribute("data-tool");
-        if (t === "undo") state.drawings.pop();
-        else if (t === "clear") state.drawings = [];
-        else {
-          state.tool = t;
-          state.trendA = null;
-          host.querySelectorAll("[data-tool]").forEach(function (el) {
-            el.classList.toggle(
-              "active",
-              el.getAttribute("data-tool") === state.tool
-            );
-          });
-        }
+        state.tool = t;
+        state.trendA = null;
+        host.querySelectorAll("[data-tool]").forEach(function (el) {
+          el.classList.toggle(
+            "active",
+            el.getAttribute("data-tool") === state.tool
+          );
+        });
       }
       draw();
     });
@@ -643,26 +710,14 @@
       }
     }
 
-    var resizeTick = null;
-    function scheduleResizeDraw() {
-      if (resizeTick) return;
-      resizeTick = setTimeout(function () {
-        resizeTick = null;
-        scheduleDraw();
-      }, 80);
-    }
-
-    global.addEventListener("resize", scheduleResizeDraw);
-    if (global.ResizeObserver && canvas.parentElement) {
-      var ro = new ResizeObserver(function () {
-        scheduleResizeDraw();
-      });
-      ro.observe(canvas.parentElement);
-      host._pcrResizeObserver = ro;
-    }
     scheduleDraw();
     return {
       redraw: draw,
+      resetLayout: function () {
+        fixedLayoutSize = null;
+        lastBuffer.w = 0;
+        lastBuffer.h = 0;
+      },
       setRows: function (r) {
         state.rows = r.map(normalizeRow);
         draw();

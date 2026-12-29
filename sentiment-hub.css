@@ -722,9 +722,9 @@
 
 #tab-indices .sh-pcr-widget-host {
   width: 100%;
-  min-height: 480px;
+  min-height: 520px;
   margin-top: 8px;
-  contain: layout style;
+  contain: layout style paint;
 }
 
 #tab-indices .sh-leg-swatch--dash {
@@ -796,13 +796,14 @@
 .pring-steps-modal .pcr-w-stage {
   position: relative;
   width: 100%;
-  height: 400px;
-  min-height: 400px;
-  max-height: 400px;
+  height: min(52vh, 420px);
+  min-height: 300px;
+  max-height: 420px;
   overflow: hidden;
   border: 1px solid #c8bda6;
   background: #fffefb;
   touch-action: pan-y;
+  flex-shrink: 0;
 }
 
 #tab-indices .pcr-w-stage canvas,
