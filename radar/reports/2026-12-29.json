@@ -1,0 +1,56 @@
+{
+  "date": "2026-12-29",
+  "window_msk": "2026-12-28T06:05:00+03:00 — 2026-12-29T06:05:00+03:00",
+  "posts_total": 915,
+  "channels_budget": "25/25",
+  "channels_with_posts": 19,
+  "access": {
+    "P0": "cbr.ru ok (USD 81.9726 on 29.12); minfin/moex TG 302",
+    "P1": "25/25",
+    "P2": "MAX 37 posts in selfinvestor/banksta/channel_Bond1",
+    "git": "ok"
+  },
+  "market_mode": "риск-офф",
+  "anchors": {
+    "IMOEX": 2159.5,
+    "IMOEX_prev": 2204.91,
+    "RGBI": 109.29,
+    "RGBI_prev": 109.7,
+    "USD_CBR": 81.9726,
+    "key_rate": 14.0
+  },
+  "block0_top": [
+    {"time_msk": "2026-12-28 15:25", "platform": "TG", "channel": "markettwits", "thesis": "IMOEX -2%", "heat": 5, "tone": -4, "url": "https://t.me/markettwits/398607"},
+    {"time_msk": "2026-12-28 11:28", "platform": "TG", "channel": "markettwits", "thesis": "IMOEX <2200 Куба/чипы", "heat": 5, "tone": -4, "url": "https://t.me/markettwits/398565"},
+    {"time_msk": "2026-12-28 10:11", "platform": "TG", "channel": "rian_ru", "thesis": "удар США по Кубе", "heat": 5, "tone": -3, "url": "https://t.me/rian_ru/325767"},
+    {"time_msk": "2026-12-28 12:45", "platform": "TG", "channel": "rian_ru", "thesis": "МИД осуждает удар", "heat": 5, "tone": -3, "url": "https://t.me/rian_ru/325782"},
+    {"time_msk": "2026-12-28 17:06", "platform": "TG", "channel": "markettwits", "thesis": "EVRZ +22% делистинг", "heat": 5, "tone": 3, "url": "https://t.me/markettwits/398628"},
+    {"time_msk": "2026-12-28 16:55", "platform": "TG", "channel": "kommersant", "thesis": "аукцион Евраз", "heat": 4, "tone": 2, "url": "https://t.me/kommersant/122698"},
+    {"time_msk": "2026-12-28 19:41", "platform": "TG", "channel": "vedomosti", "thesis": "итоги IMOEX 2166.8", "heat": 4, "tone": -3, "url": "https://t.me/vedomosti/91491"},
+    {"time_msk": "2026-12-28 07:01", "platform": "TG", "channel": "markettwits", "thesis": "LSRG ВОСА 710.2", "heat": 4, "tone": -1, "url": "https://t.me/markettwits/398510"},
+    {"time_msk": "2026-12-28 07:03", "platform": "TG", "channel": "markettwits", "thesis": "перемирие Песков", "heat": 4, "tone": 1, "url": "https://t.me/markettwits/398511"},
+    {"time_msk": "2026-12-28 22:05", "platform": "TG", "channel": "kommersant", "thesis": "обмен 700x700", "heat": 4, "tone": 1, "url": "https://t.me/kommersant/122730"},
+    {"time_msk": "2026-12-28 21:08", "platform": "TG", "channel": "thebell_io", "thesis": "банки 2027 без ралли", "heat": 4, "tone": -1, "url": "https://t.me/thebell_io/40400"},
+    {"time_msk": "2026-12-28 14:20", "platform": "TG", "channel": "markettwits", "thesis": "RGBI и IMOEX intraday", "heat": 4, "tone": -3, "url": "https://t.me/markettwits/398594"}
+  ],
+  "echo_chambers": [
+    "Удар США по Кубе — rian, rbc, kommersant, tass, forbes, markettwits",
+    "Делистинг Евраза — rbc, kommersant, forbes, markettwits, selfinvestor MAX",
+    "Серия markettwits IMOEX = -X% — один канал, но жар интрадей 5"
+  ],
+  "block1_themes": [
+    {"theme": "Куба / геошок", "heat": 5, "tone": -3, "lead": "rian_ru"},
+    {"theme": "IMOEX просадка", "heat": 5, "tone": -4, "lead": "markettwits"},
+    {"theme": "Делистинг EVRZ", "heat": 5, "tone": 3, "lead": "markettwits"},
+    {"theme": "Перемирие / обмен", "heat": 4, "tone": 1, "lead": "kommersant"},
+    {"theme": "ОФЗ / RGBI", "heat": 4, "tone": -2, "lead": "markettwits"},
+    {"theme": "ЛСР делистинг", "heat": 4, "tone": -2, "lead": "markettwits"},
+    {"theme": "Ипотека прогноз", "heat": 3, "tone": -1, "lead": "banksta"},
+    {"theme": "USDT / капрынок", "heat": 3, "tone": 1, "lead": "selfinvestor"}
+  ],
+  "discrepancies": [
+    {"case": "IMOEX close", "rhetoric": "vedomosti 2166.8", "fact": "ISS 2159.50"},
+    {"case": "Причина падения", "rhetoric": "markettwits Куба+чипы", "fact": "корреляция, не отчёт MOEX"},
+    {"case": "Новабев +5%", "rhetoric": "selfinvestor допэмиссия", "fact": "слух, один канал"}
+  ]
+}
