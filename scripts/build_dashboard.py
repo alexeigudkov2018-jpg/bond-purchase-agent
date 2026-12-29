@@ -76,6 +76,10 @@ ZWEIG_RF_JS = ROOT / "zweig-rf.js"
 ZWEIG_RF_CSS = ROOT / "zweig-rf.css"
 BULLISH_PERCENT_JS = ROOT / "bullish-percent.js"
 BULLISH_PERCENT_CSS = ROOT / "bullish-percent.css"
+SENTIMENT_HUB_JS = ROOT / "sentiment-hub.js"
+SENTIMENT_HUB_CSS = ROOT / "sentiment-hub.css"
+CHART_DRAW_JS = ROOT / "chart-draw-overlay.js"
+CHART_DRAW_CSS = ROOT / "chart-draw-overlay.css"
 SEASONALITY_JS = ROOT / "seasonality.js"
 SEASONALITY_CSS = ROOT / "seasonality.css"
 FORTS_BASIS_JS = ROOT / "forts-basis.js"
@@ -2733,6 +2737,18 @@ def build_payload() -> dict:
         if name not in tickers:
             tickers.append(name)
     missing_ohlc = [name for name in sorted(always_list) if name not in bars or not bars.get(name)]
+    bullish_percent = build_bullish_percent_for_dashboard()
+    futoi_sentiment = build_futoi_sentiment_for_dashboard()
+    sentiment_rvi = build_sentiment_rvi_for_dashboard(series)
+    sentiment_ad = build_sentiment_ad_for_dashboard(series)
+    sentiment_pcr = build_sentiment_pcr_for_dashboard()
+    sentiment_brief = build_sentiment_brief_for_dashboard(
+        bullish_percent,
+        futoi_sentiment,
+        sentiment_rvi,
+        sentiment_ad,
+        sentiment_pcr,
+    )
     return {
         "kpi": kpi,
         "candles": {
@@ -2814,10 +2830,14 @@ def build_payload() -> dict:
         "creditEquity": build_credit_equity_for_dashboard(),
         "indicesStocks": build_indices_stocks_for_dashboard(),
         "zweigRf": build_zweig_rf_for_dashboard(),
-        "bullishPercent": build_bullish_percent_for_dashboard(),
+        "bullishPercent": bullish_percent,
         "seasonality": build_seasonality_for_dashboard(),
         "fortsBasis": build_forts_basis_for_dashboard(),
-        "futoiSentiment": build_futoi_sentiment_for_dashboard(),
+        "futoiSentiment": futoi_sentiment,
+        "sentimentRvi": sentiment_rvi,
+        "sentimentAd": sentiment_ad,
+        "sentimentPcr": sentiment_pcr,
+        "sentimentBrief": sentiment_brief,
         "retailFlows": build_retail_flows_for_dashboard(),
         "yardeniMacro": build_yardeni_macro_for_dashboard(),
         "macroPulse": build_macro_pulse_for_dashboard(),
@@ -3938,6 +3958,34 @@ def _inline_bullish_percent_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def _inline_sentiment_hub_assets() -> tuple[str, str]:
+    if not SENTIMENT_HUB_CSS.exists() or not SENTIMENT_HUB_JS.exists():
+        raise FileNotFoundError("нет sentiment-hub.css / sentiment-hub.js")
+    css = SENTIMENT_HUB_CSS.read_text(encoding="utf-8")
+    js = SENTIMENT_HUB_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* SENTIMENT_HUB_CSS_BEGIN */\n{css}\n/* SENTIMENT_HUB_CSS_END */"
+    js_block = (
+        "<!-- SENTIMENT_HUB_SCRIPT_BEGIN -->\n<script>\n"
+        f"{js}\n</script>\n<!-- SENTIMENT_HUB_SCRIPT_END -->"
+    )
+    return css_block, js_block
+
+
+def _inline_chart_draw_assets() -> tuple[str, str]:
+    if not CHART_DRAW_CSS.exists() or not CHART_DRAW_JS.exists():
+        raise FileNotFoundError("нет chart-draw-overlay.css / chart-draw-overlay.js")
+    css = CHART_DRAW_CSS.read_text(encoding="utf-8")
+    js = CHART_DRAW_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* CHART_DRAW_CSS_BEGIN */\n{css}\n/* CHART_DRAW_CSS_END */"
+    js_block = (
+        "<!-- CHART_DRAW_SCRIPT_BEGIN -->\n<script>\n"
+        f"{js}\n</script>\n<!-- CHART_DRAW_SCRIPT_END -->"
+    )
+    return css_block, js_block
+
+
 def build_seasonality_for_dashboard() -> dict:
     """Сезонность StockCharts-style; soft-fail при отсутствии истории."""
     try:
@@ -3973,6 +4021,100 @@ def _inline_seasonality_assets() -> tuple[str, str]:
         f"{js}\n</script>\n<!-- SEASONALITY_SCRIPT_END -->"
     )
     return css_block, js_block
+
+
+def build_sentiment_ad_for_dashboard(series: dict) -> dict:
+    try:
+        from scripts.sentiment_stack import build_moex_ad_pack
+
+        pack = build_moex_ad_pack(series)
+        print(
+            f"sentimentAd ok={pack.get('ok')} as_of={pack.get('as_of')} "
+            f"n={len(pack.get('history') or [])}"
+        )
+        return pack
+    except Exception as exc:  # noqa: BLE001
+        print(f"sentimentAd: soft-fail ({exc})")
+        return {"ok": False, "note": str(exc), "history": []}
+
+
+def build_sentiment_pcr_for_dashboard() -> dict:
+    try:
+        from scripts.sentiment_stack import build_imoex_pcr_pack
+
+        pack = build_imoex_pcr_pack()
+        print(
+            f"sentimentPcr ok={pack.get('ok')} as_of={pack.get('as_of')} "
+            f"zone={pack.get('zone')}"
+        )
+        return pack
+    except Exception as exc:  # noqa: BLE001
+        print(f"sentimentPcr: soft-fail ({exc})")
+        return {"ok": False, "note": str(exc), "history": []}
+
+
+def build_sentiment_brief_for_dashboard(
+    bullish_percent: dict,
+    futoi: dict,
+    rvi_pack: dict,
+    ad_pack: dict | None = None,
+    pcr_pack: dict | None = None,
+) -> dict:
+    try:
+        from scripts.sentiment_brief import build_sentiment_brief
+
+        return build_sentiment_brief(
+            bullish_percent=bullish_percent,
+            futoi=futoi,
+            rvi_pack=rvi_pack,
+            ad_pack=ad_pack,
+            pcr_pack=pcr_pack,
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"sentimentBrief: soft-fail ({exc})")
+        return {"ok": False, "note": str(exc)}
+
+
+def build_sentiment_rvi_for_dashboard(series: dict) -> dict:
+    """IMOEX + RVI (+ SMA20/BB) для вкладки «Страх» в хабе настроения."""
+    imoex = series.get("IMOEX") or {}
+    rvi_m = series.get("RVI") or {}
+    dates = sorted(set(imoex.keys()) & set(rvi_m.keys()))
+    if len(dates) < 40:
+        return {"ok": False, "note": "мало пересечений RVI и IMOEX", "history": []}
+    dates = dates[-420:]
+    rvi_vals = [float(rvi_m[d]) for d in dates]
+    hist: list[dict] = []
+    win = 20
+    for i, d in enumerate(dates):
+        sl = rvi_vals[max(0, i - win + 1) : i + 1]
+        sma = sum(sl) / len(sl)
+        var = sum((x - sma) ** 2 for x in sl) / len(sl)
+        std = var**0.5
+        hist.append(
+            {
+                "date": d,
+                "imoex": float(imoex[d]),
+                "rvi": rvi_vals[i],
+                "sma20": sma,
+                "bb_upper": sma + 2 * std,
+                "bb_lower": sma - 2 * std,
+            }
+        )
+    last = hist[-1] if hist else {}
+    zone = "neutral"
+    if last.get("rvi") is not None:
+        if last["rvi"] <= 22:
+            zone = "complacency"
+        elif last["rvi"] >= 45:
+            zone = "fear"
+    return {
+        "ok": True,
+        "as_of": dates[-1],
+        "zone": zone,
+        "note": "Низкий RVI — самоуспокоение (на графике перевёрнутая шкала). Высокий RVI — страх, контрциклически ближе к дну.",
+        "history": hist,
+    }
 
 
 def build_futoi_sentiment_for_dashboard() -> dict:
@@ -4417,6 +4559,8 @@ def build() -> None:
     pr_js = pr_js + "\n" + ps_js
     zw_css, zw_js = _inline_zweig_rf_assets()
     bp_css, bp_js = _inline_bullish_percent_assets()
+    sh_css, sh_js = _inline_sentiment_hub_assets()
+    cd_css, cd_js = _inline_chart_draw_assets()
     sn_css, sn_js = _inline_seasonality_assets()
     fb_css, fb_js = _inline_forts_basis_assets()
     yd_css, yd_js = _inline_yardeni_assets()
@@ -4469,6 +4613,10 @@ def build() -> None:
         .replace("__ZWEIG_RF_SCRIPT__", zw_js)
         .replace("__BULLISH_PERCENT_CSS__", bp_css)
         .replace("__BULLISH_PERCENT_SCRIPT__", bp_js)
+        .replace("__SENTIMENT_HUB_CSS__", sh_css)
+        .replace("__SENTIMENT_HUB_SCRIPT__", sh_js)
+        .replace("__CHART_DRAW_CSS__", cd_css)
+        .replace("__CHART_DRAW_SCRIPT__", cd_js)
         .replace("__SEASONALITY_CSS__", sn_css)
         .replace("__SEASONALITY_SCRIPT__", sn_js)
         .replace("__FORTS_BASIS_CSS__", fb_css)
@@ -5559,6 +5707,8 @@ __INDICES_STOCKS_CSS__
 __PRING_CSS__
 __ZWEIG_RF_CSS__
 __BULLISH_PERCENT_CSS__
+__SENTIMENT_HUB_CSS__
+__CHART_DRAW_CSS__
 __SEASONALITY_CSS__
 __FORTS_BASIS_CSS__
 __YARDENI_CSS__
@@ -6796,7 +6946,7 @@ __SVG_LUPA_CSS__
 <section class="panel" id="tab-indices">
   <div class="is-board">
     <div class="is-head">
-      <h2>Индексы и акции · скан + BPI</h2>
+      <h2>Индексы и акции · скан + ширина и настроение</h2>
       <p class="hint">
         Сетка 3×3: Close + MA50/MA200 + ROC(37) + P/S. Focus — Dist from SMA(200).
         Внизу — BPI (бычий % по секторам, P&amp;F). Галерея акций по эшелонам + Au/Ag.
@@ -6804,6 +6954,8 @@ __SVG_LUPA_CSS__
         Оценка рынка — цена IMOEX против собственных квантилей P/E.
         Стратегия Мартина Принга — KST, Money Flow и Diffusion.
         Принг и KST по акции — несколько индикаторов и скользящие.
+        Блок «Ширина и настроение» — кнопки у вердикта вверху вкладки или якорь
+        <code>#sentiment-position</code> в адресе.
       </p>
     </div>
     <div id="isRoot"></div>
@@ -7298,6 +7450,7 @@ document.getElementById("tabs").addEventListener("click", (event) => {
     requestAnimationFrame(() => {
       if (window.IndicesStocks && IndicesStocks.mount) IndicesStocks.mount();
       if (window.BullishPercent && BullishPercent.mount) BullishPercent.mount();
+      if (window.SentimentHub && SentimentHub.mount) SentimentHub.mount();
     });
   }
 });
@@ -15253,7 +15406,9 @@ __INDICES_STOCKS_SCRIPT__
 __PRING_SCRIPT__
 __ZWEIG_RF_SCRIPT__
 __SVG_LUPA_SCRIPT__
+__CHART_DRAW_SCRIPT__
 __BULLISH_PERCENT_SCRIPT__
+__SENTIMENT_HUB_SCRIPT__
 __SEASONALITY_SCRIPT__
 __FORTS_BASIS_SCRIPT__
 __YARDENI_SCRIPT__

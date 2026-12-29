@@ -1388,6 +1388,17 @@
       escapeHtml(data.source || "MOEX ISS") +
       "</span>" +
       "</div>" +
+      '<nav class="is-sentiment-jumpbar" aria-label="Переход к ширине и настроению">' +
+      "<strong>Ширина и настроение · IMOEX</strong>" +
+      '<span class="hint">Swenlin: BPI, позиционирование с табло, RVI, PCR</span>' +
+      '<div class="is-sentiment-jumpbar-btns">' +
+      '<button type="button" class="is-sentiment-jump" data-sh-jump="breadth">BPI · ширина</button>' +
+      '<button type="button" class="is-sentiment-jump" data-sh-jump="position">Позиционирование</button>' +
+      '<button type="button" class="is-sentiment-jump" data-sh-jump="fear">Страх · RVI</button>' +
+      '<button type="button" class="is-sentiment-jump" data-sh-jump="pcr">PCR · MIX</button>' +
+      "</div>" +
+      '<p class="hint is-sentiment-jumpbar-url">Прямая ссылка: добавьте к адресу <code>#sentiment-position</code></p>' +
+      "</nav>" +
       '<details class="is-howto">' +
       "<summary>? Памятка</summary>" +
       '<ol class="is-rules">' +
@@ -1488,9 +1499,32 @@
       '<div id="isCompareBox" class="is-compare"></div>' +
       '<h3 class="is-section-title">Сетка 3×3 · Close + MA50/MA200 + ROC(37) + P/S</h3>' +
       renderGrid(data.grid) +
-      '<h3 class="is-section-title">BPI · бычий % по секторам (P&amp;F)</h3>' +
-      '<p class="hint is-bpi-lead">BPI под ценой индекса сектора — смотри дивергенции. 30/50/70 · шесть режимов. Блок вкладки 12.</p>' +
+      '<span id="sentiment" class="is-sentiment-anchor" aria-hidden="true"></span>' +
+      '<section id="isSentimentHub" class="sentiment-hub">' +
+      '<div class="sentiment-hub-head">' +
+      '<h3 class="is-section-title">Ширина и настроение · IMOEX</h3>' +
+      '<p class="hint sentiment-hub-lead">Стек Swenlin: BPI + A/D · AAII/NAAIM · RVI · PCR(10). Лупа, тренд и уровни на графиках.</p>' +
+      '<div class="sentiment-hub-tabs" role="tablist">' +
+      '<button type="button" class="sentiment-hub-tab active" data-sh-panel="breadth" role="tab" aria-selected="true">BPI · ширина</button>' +
+      '<button type="button" class="sentiment-hub-tab" data-sh-panel="position" role="tab" aria-selected="false">Позиционирование</button>' +
+      '<button type="button" class="sentiment-hub-tab" data-sh-panel="fear" role="tab" aria-selected="false">Страх · RVI</button>' +
+      '<button type="button" class="sentiment-hub-tab" data-sh-panel="pcr" role="tab" aria-selected="false">Опционы MIX · PCR</button>' +
+      "</div></div>" +
+      '<div class="sentiment-hub-panel" data-sh-panel="breadth" id="isSentimentPanelBreadth">' +
+      '<div id="isSentimentBreadthReadout" class="sh-dp-readout-host"></div>' +
+      '<div id="isSentimentAdHost" class="sh-ad-host"></div>' +
       '<div id="isBpiHost" class="is-bpi-host"></div>' +
+      "</div>" +
+      '<div class="sentiment-hub-panel" data-sh-panel="position" id="isSentimentPanelPosition" hidden>' +
+      '<div id="isSentimentPositionHost"></div>' +
+      "</div>" +
+      '<div class="sentiment-hub-panel" data-sh-panel="fear" id="isSentimentPanelFear" hidden>' +
+      '<div id="isSentimentFearHost"></div>' +
+      "</div>" +
+      '<div class="sentiment-hub-panel" data-sh-panel="pcr" id="isSentimentPanelPcr" hidden>' +
+      '<div id="isSentimentPcrHost"></div>' +
+      "</div>" +
+      "</section>" +
       '<p class="is-disclaimer">' +
       escapeHtml(data.disclaimer || "Не является ИИР.") +
       "</p>";
@@ -1510,12 +1544,29 @@
     bindPring(data);
     bindPringStocks();
     bindGallery(data);
-    // BPI script mounts into #isBpiHost (loaded after this file).
+    if (window.SentimentHub && typeof window.SentimentHub.mount === "function") {
+      window.SentimentHub.mount();
+    }
+    // BPI mounts into #isBpiHost inside sentiment hub.
     if (window.BullishPercent && typeof window.BullishPercent.mount === "function") {
       window.BullishPercent.mount();
     }
     if (window.SvgLupa && typeof window.SvgLupa.scan === "function") {
       window.SvgLupa.scan(root);
+    }
+    if (!root._shJumpWired) {
+      root._shJumpWired = true;
+      root.addEventListener("click", function (ev) {
+        const btn =
+          ev.target && ev.target.closest
+            ? ev.target.closest("[data-sh-jump]")
+            : null;
+        if (!btn || !root.contains(btn)) return;
+        const panel = btn.getAttribute("data-sh-jump");
+        if (window.SentimentHub && typeof window.SentimentHub.navigateTo === "function") {
+          window.SentimentHub.navigateTo(panel);
+        }
+      });
     }
   }
 
