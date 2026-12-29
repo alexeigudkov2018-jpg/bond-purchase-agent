@@ -967,7 +967,9 @@
     );
   }
 
-  function adChartHtml(ad) {
+  function adChartHtml(ad, opts) {
+    opts = opts || {};
+    const chartHostId = opts.chartHostId || "isSentimentAdChartHost";
     const hist = ((ad && ad.history) || []).filter(function (p) {
       return p && p.date;
     });
@@ -1074,7 +1076,9 @@
     ];
     return (
       adLegend +
-      '<div id="isSentimentAdChartHost" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentAd"' +
+      '<div id="' +
+      chartHostId +
+      '" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentAd"' +
       DRAW_PLOT +
       ">" +
       chartWithStrip(svg, 280, adStrip, { asOf: d1 }) +
@@ -1082,20 +1086,23 @@
     );
   }
 
-  function adBreadthHtml(ad) {
+  function adBreadthHtml(ad, opts) {
     if (!ad || !ad.ok) {
       return '<p class="hint">MOEX A/D — нет данных при сборке.</p>';
     }
     return (
       '<div class="sh-ad-block sh-chart-card">' +
       '<h4 class="sh-subpane-h">Ширина Zweig · A/D перед BPI</h4>' +
-      adChartHtml(ad) +
+      adChartHtml(ad, opts) +
       '<p class="sh-chart-caption">Если IMOEX растёт, а зелёная A/D падает — участие рынка слабое (дивергенция). Сверяйте с BPI ниже.</p>' +
       "</div>"
     );
   }
 
-  function pcrChartHtml(pack) {
+  function pcrChartHtml(pack, opts) {
+    opts = opts || {};
+    const chartHostId = opts.chartHostId || "isSentimentPcrChartHost";
+    const clipId = opts.clipId || "shPcrClip";
     const hist = ((pack && pack.history) || []).filter(function (p) {
       return p && p.date;
     });
@@ -1168,7 +1175,9 @@
         "</text>";
     });
     svg +=
-      '<clipPath id="shPcrClip"><rect x="' +
+      '<clipPath id="' +
+      clipId +
+      '"><rect x="' +
       L +
       '" y="' +
       bTop +
@@ -1177,7 +1186,7 @@
       '" height="' +
       (bBot - bTop) +
       '"/></clipPath>';
-    svg += '<g clip-path="url(#shPcrClip)">';
+    svg += '<g clip-path="url(#' + clipId + ')">';
     let rp = "";
     hist.forEach(function (p, i) {
       if (p.pcr == null) return;
@@ -1213,7 +1222,9 @@
     return (
       '<div class="sh-chart-card">' +
       pcrLegend +
-      '<div id="isSentimentPcrChartHost" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentPcr"' +
+      '<div id="' +
+      chartHostId +
+      '" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentPcr"' +
       DRAW_PLOT +
       ">" +
       chartWithStrip(
@@ -1247,7 +1258,13 @@
     );
   }
 
-  function pcrPanelHtml(pack) {
+  function pcrPanelHtml(pack, opts) {
+    opts = opts || {};
+    const readoutId = opts.readoutId || "isSentimentPcrReadout";
+    const chartHostId = opts.chartHostId || "isSentimentPcrChartHost";
+    const clipId =
+      opts.clipId ||
+      (chartHostId === "isSentimentPcrChartHost" ? "shPcrClip" : chartHostId + "Clip");
     if (!pack || !pack.ok) {
       return '<p class="hint">Нет PCR. Пересоберите дашборд.</p>';
     }
@@ -1256,7 +1273,9 @@
     else if (pack.zone === "call_heavy") note = "Call-перевес";
     return (
       '<div class="sh-pcr-wrap">' +
-      '<div id="isSentimentPcrReadout"></div>' +
+      '<div id="' +
+      readoutId +
+      '"></div>' +
       '<p class="sh-foot">' +
       esc(pack.note || "") +
       ' Сейчас: <strong>' +
@@ -1264,7 +1283,7 @@
       "</strong> · срез " +
       esc(pack.as_of || "") +
       ".</p>" +
-      pcrChartHtml(pack) +
+      pcrChartHtml(pack, { chartHostId: chartHostId, clipId: clipId }) +
       "</div>"
     );
   }
@@ -1449,7 +1468,9 @@
     );
   }
 
-  function fearPanelHtml(pack) {
+  function fearPanelHtml(pack, opts) {
+    opts = opts || {};
+    const readoutId = opts.readoutId || "isSentimentFearReadout";
     if (!pack || !pack.ok) {
       return (
         '<p class="hint">Нет стека RVI. Пересоберите дашборд.</p>'
@@ -1464,7 +1485,9 @@
     const snap = rviSnap();
     return (
       '<div class="sh-fear-wrap">' +
-      '<div id="isSentimentFearReadout"></div>' +
+      '<div id="' +
+      readoutId +
+      '"></div>' +
       '<p class="sh-foot">' +
       esc(pack.note || "") +
       " Сейчас: <strong>" +
@@ -1484,7 +1507,9 @@
     window.ChartDrawOverlay.attach(host);
   }
 
-  function positionPanelHtml(s) {
+  function positionPanelHtml(s, opts) {
+    opts = opts || {};
+    const readoutId = opts.readoutId || "isSentimentPositionReadout";
     if (!s || !s.ok) {
       return (
         '<p class="hint">Нет данных позиционирования (futoiSentiment). Пересоберите дашборд.</p>'
@@ -1492,7 +1517,9 @@
     }
     return (
       '<div class="sh-position-wrap">' +
-      '<div id="isSentimentPositionReadout"></div>' +
+      '<div id="' +
+      readoutId +
+      '"></div>' +
       '<p class="sh-foot">' +
       esc(s.delay_note || "") +
       " Пороги: физики &gt;75% эйфория, &lt;35% пессимизм; институционалы &gt;80 высокая экспозиция, &lt;40 низкая. Не является ИИР.</p>" +
@@ -1503,6 +1530,75 @@
       chartHtml(s) +
       "</div>"
     );
+  }
+
+  function bpiBriefHtml() {
+    const bp = pageData() && pageData().bullishPercent;
+    const m = bp && bp.market;
+    const v = (bp && bp.verdict) || {};
+    if (!m) {
+      return '<p class="hint">BPI: нет данных. Пересоберите дашборд.</p>';
+    }
+    return (
+      '<div class="sh-bpi-brief">' +
+      '<h4 class="sh-subpane-h">BPI · бычий % по рынку</h4>' +
+      '<div class="sh-step-summary sh-bpi-brief-cards">' +
+      '<div class="sh-strip-item"><span class="sh-strip-k">BPI</span><span class="sh-strip-v">' +
+      esc(fmtNum(m.bpi, 1)) +
+      "%</span></div>" +
+      '<div class="sh-strip-item"><span class="sh-strip-k">режим</span><span class="sh-strip-v">' +
+      esc(m.regime_title || m.regime || "—") +
+      "</span></div>" +
+      '<div class="sh-strip-item"><span class="sh-strip-k">вердикт</span><span class="sh-strip-hint">' +
+      esc(v.title || "—") +
+      "</span></div>" +
+      "</div>" +
+      '<p class="hint">Полная галерея BPI — вкладка «BPI · ширина» внизу страницы 12 или блок «Ширина и настроение».</p>' +
+      "</div>"
+    );
+  }
+
+  function mountPringEmbed(container, kind) {
+    if (!container) return;
+    const readoutId = "pringSh_" + kind + "_readout";
+    const opts = { readoutId: readoutId };
+    let html = "";
+    if (kind === "breadth") {
+      html =
+        '<div class="sh-pring-embed">' +
+        '<div id="' +
+        readoutId +
+        '" class="sh-dp-readout-host"></div>' +
+        '<div id="pringShAdWrap"></div>' +
+        bpiBriefHtml() +
+        "</div>";
+      container.innerHTML = html;
+      fillReadout(readoutId, "breadth");
+      const adW = container.querySelector("#pringShAdWrap");
+      if (adW) {
+        adW.innerHTML = adBreadthHtml(adPack(), { chartHostId: "pringShAdChartHost" });
+        attachChartDraw(container.querySelector("#pringShAdChartHost"));
+      }
+    } else if (kind === "position") {
+      container.innerHTML = positionPanelHtml(sentimentPack(), opts);
+      fillReadout(readoutId, "position");
+    } else if (kind === "fear") {
+      container.innerHTML = fearPanelHtml(rviPack(), opts);
+      fillReadout(readoutId, "fear");
+    } else if (kind === "pcr") {
+      container.innerHTML = pcrPanelHtml(pcrPack(), {
+        readoutId: readoutId,
+        chartHostId: "pringShPcrChartHost",
+      });
+      fillReadout(readoutId, "pcr");
+      attachChartDraw(container.querySelector("#pringShPcrChartHost"));
+    } else {
+      container.innerHTML = '<p class="hint">Неизвестный блок настроения.</p>';
+      return;
+    }
+    if (window.SvgLupa && typeof window.SvgLupa.scan === "function") {
+      window.SvgLupa.scan(container);
+    }
   }
 
   function setPanel(hub, id) {
@@ -1626,6 +1722,7 @@
   window.SentimentHub = {
     mount: mount,
     navigateTo: navigateTo,
+    mountPringEmbed: mountPringEmbed,
     openPanel: function (id) {
       const hub = document.getElementById("isSentimentHub");
       if (hub && id) setPanel(hub, id);

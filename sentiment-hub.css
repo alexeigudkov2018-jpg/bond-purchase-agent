@@ -103,6 +103,18 @@
   font-size: 10px;
 }
 
+#tab-indices .sh-pring-embed {
+  max-width: 940px;
+  display: grid;
+  gap: 10px;
+}
+
+#tab-indices .sh-bpi-brief-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 #tab-indices .is-sentiment-anchor {
   display: block;
   position: relative;

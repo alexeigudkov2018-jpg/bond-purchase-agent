@@ -25,6 +25,13 @@
     { id: "8", title: "8. Итог: Стратегия Мартина Принга", question: "Что говорит сводный сигнал после шагов 1–7?" },
   ];
 
+  var SENTIMENT_STEPS = [
+    { id: "sh-breadth", title: "BPI · A/D", question: "Ширина рынка: Zweig A/D и сводка BPI (Swenlin / DecisionPoint)." },
+    { id: "sh-position", title: "Позиционирование", question: "AAII-РФ, NAAIM-РФ, Rydex — табло значений справа от графиков." },
+    { id: "sh-fear", title: "Страх · RVI", question: "Перевёрнутый RVI, SMA(20) и полосы Боллинджера." },
+    { id: "sh-pcr", title: "PCR · MIX", question: "Put/Call по опционам MIX, сглаживание 10 дней." },
+  ];
+
   var BNH_DEFAULT = "RUGBITR1Y, RUGBITR3Y, RUGBITR5Y, RUGBITR10Y, RUCBITRAA, RUCBITRBBB, RUCBITRBB, RUABITR";
   var BNH_ALIASES = {
     RUCBITRAA: ["RUCBITRAA", "RUCBTRAAANS"],
@@ -390,8 +397,16 @@
     return { id: id, html: plotShell(title, id, concept) };
   }
 
+  function isSentimentStep(id) {
+    return String(id || "").indexOf("sh-") === 0;
+  }
+
   function stepMeta(id) {
-    for (var i = 0; i < STEPS.length; i++) if (STEPS[i].id === id) return STEPS[i];
+    var j;
+    for (j = 0; j < SENTIMENT_STEPS.length; j++) {
+      if (SENTIMENT_STEPS[j].id === id) return SENTIMENT_STEPS[j];
+    }
+    for (j = 0; j < STEPS.length; j++) if (STEPS[j].id === id) return STEPS[j];
     return STEPS[0];
   }
 
@@ -1465,6 +1480,19 @@
   }
 
   function renderStep(pack, root) {
+    if (isSentimentStep(state.step)) {
+      root.innerHTML =
+        '<div class="pring-sentiment-view" id="pringSentimentMount"></div>';
+      var mountEl = root.querySelector("#pringSentimentMount");
+      var kind = state.step.slice(3);
+      if (window.SentimentHub && typeof window.SentimentHub.mountPringEmbed === "function") {
+        window.SentimentHub.mountPringEmbed(mountEl, kind);
+      } else if (mountEl) {
+        mountEl.innerHTML =
+          '<p class="hint">Нет модуля настроения. Обновите дашборд с sentiment-hub.js.</p>';
+      }
+      return;
+    }
     var dates = datesOf(pack);
     var meta = stepMeta(state.step);
     var notes = (pack.step_notes || []).filter(function (note) {
@@ -2574,14 +2602,29 @@
     state.step = step;
     try { sessionStorage.setItem("pring-step", step); } catch (err) {}
     host.querySelectorAll(".pring-step-btn").forEach(function (btn) {
-      btn.setAttribute("aria-current", btn.getAttribute("data-step") === step ? "true" : "false");
+      btn.setAttribute(
+        "aria-current",
+        !isSentimentStep(step) && btn.getAttribute("data-step") === step ? "true" : "false"
+      );
+    });
+    host.querySelectorAll(".pring-sentiment-btn").forEach(function (btn) {
+      btn.setAttribute(
+        "aria-current",
+        isSentimentStep(step) && btn.getAttribute("data-step") === step ? "true" : "false"
+      );
     });
     var now = host.querySelector("#pringStepNow");
-    if (now) now.textContent = (stepIndex(step) + 1) + " / " + STEPS.length;
+    if (now) {
+      now.textContent = isSentimentStep(step)
+        ? "Swenlin"
+        : stepIndex(step) + 1 + " / " + STEPS.length;
+    }
     var prev = host.querySelector("#pringStepPrev");
     var next = host.querySelector("#pringStepNext");
-    if (prev) prev.disabled = stepIndex(step) === 0;
-    if (next) next.disabled = stepIndex(step) === STEPS.length - 1;
+    if (prev) prev.disabled = isSentimentStep(step) || stepIndex(step) === 0;
+    if (next) next.disabled = isSentimentStep(step) || stepIndex(step) === STEPS.length - 1;
+    var rangeBar = host.querySelector("#pringRangeBar");
+    if (rangeBar) rangeBar.hidden = isSentimentStep(step);
     var leiBtn = host.querySelector("#pringLeiKey");
     if (leiBtn) leiBtn.setAttribute("aria-pressed", step === "1" ? "true" : "false");
     var view = host.querySelector("#pringStepView");
@@ -2614,9 +2657,19 @@
     var nav = STEPS.map(function (step) {
       return '<button type="button" class="pring-step-btn" data-step="' + step.id + '">' + escapeHtml(step.title) + "</button>";
     }).join("");
+    var sentimentNav = SENTIMENT_STEPS.map(function (step) {
+      return (
+        '<button type="button" class="pring-sentiment-btn" data-step="' +
+        step.id +
+        '">' +
+        escapeHtml(step.title) +
+        "</button>"
+      );
+    }).join("");
     try {
       var saved = sessionStorage.getItem("pring-step");
-      if (saved && stepIndex(saved) >= 0 && STEPS[stepIndex(saved)].id === saved) state.step = saved;
+      if (saved && isSentimentStep(saved)) state.step = saved;
+      else if (saved && stepIndex(saved) >= 0 && STEPS[stepIndex(saved)].id === saved) state.step = saved;
     } catch (err) {}
     host.innerHTML =
       '<div class="pring-steps">' +
@@ -2631,6 +2684,10 @@
       '<button type="button" class="pring-lei-btn" id="pringLeiKey">LEI</button>' +
       nav +
       "</div>" +
+      '<p class="pring-sentiment-head">Настроение · Swenlin (IMOEX)</p>' +
+      '<div class="pring-sentiment-rail">' +
+      sentimentNav +
+      "</div>" +
       '<div class="pring-range" id="pringRangeBar">' +
       '<button type="button" data-pring-range="6m">6м</button>' +
       '<button type="button" data-pring-range="1y">1г</button>' +
@@ -2640,7 +2697,7 @@
       "</div></div>" +
       '<div class="pring-step-view" id="pringStepView"></div>' +
       '<div class="pring-legacy" id="pringLegacyHost" hidden></div>';
-    host.querySelectorAll(".pring-step-btn").forEach(function (btn) {
+    host.querySelectorAll(".pring-step-btn, .pring-sentiment-btn").forEach(function (btn) {
       btn.addEventListener("click", function () {
         showStep(host, pack, renderLegacy, btn.getAttribute("data-step"));
       });
