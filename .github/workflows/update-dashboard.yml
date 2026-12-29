@@ -21,6 +21,11 @@ on:
       - "pring-steps.css"
       - "rrg-agent.js"
       - "indices-stocks.js"
+      - "sentiment-hub.js"
+      - "sentiment-hub.css"
+      - "pcr-imoex-widget.js"
+      - "chart-draw-overlay.js"
+      - "chart-draw-overlay.css"
 
 concurrency:
   group: update-market-terminal
@@ -51,7 +56,7 @@ jobs:
       - name: Ensure dashboard assets present
         run: |
           missing=0
-          for f in vol-terrain.js vol-terrain.css bond-agent.js bond-agent.css trend-panel.js trend-panel.css rowland.js rowland.css pivots.js pivots.css; do
+          for f in vol-terrain.js vol-terrain.css bond-agent.js bond-agent.css trend-panel.js trend-panel.css rowland.js rowland.css pivots.js pivots.css sentiment-hub.js sentiment-hub.css pcr-imoex-widget.js chart-draw-overlay.js chart-draw-overlay.css; do
             if [ ! -f "$f" ]; then
               echo "::error::missing required asset: $f"
               missing=1

@@ -3961,7 +3961,11 @@ def _inline_bullish_percent_assets() -> tuple[str, str]:
 
 def _inline_sentiment_hub_assets() -> tuple[str, str]:
     if not SENTIMENT_HUB_CSS.exists() or not SENTIMENT_HUB_JS.exists():
-        raise FileNotFoundError("нет sentiment-hub.css / sentiment-hub.js")
+        print(
+            "sentimentHub: skip inline — нет sentiment-hub.css / sentiment-hub.js "
+            "(ветка без хаба: плейсхолдеры останутся пустыми)"
+        )
+        return "", ""
     css = SENTIMENT_HUB_CSS.read_text(encoding="utf-8")
     js_parts: list[str] = []
     if PCR_IMOEX_WIDGET_JS.exists():
@@ -3979,7 +3983,10 @@ def _inline_sentiment_hub_assets() -> tuple[str, str]:
 
 def _inline_chart_draw_assets() -> tuple[str, str]:
     if not CHART_DRAW_CSS.exists() or not CHART_DRAW_JS.exists():
-        raise FileNotFoundError("нет chart-draw-overlay.css / chart-draw-overlay.js")
+        print(
+            "chartDraw: skip inline — нет chart-draw-overlay.css / chart-draw-overlay.js"
+        )
+        return "", ""
     css = CHART_DRAW_CSS.read_text(encoding="utf-8")
     js = CHART_DRAW_JS.read_text(encoding="utf-8")
     js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")

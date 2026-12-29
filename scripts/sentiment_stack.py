@@ -35,33 +35,65 @@ def _num(v: Any) -> float | None:
     return x
 
 
-def _load_imoex_ohlc() -> list[dict[str, Any]]:
-    path = CLEAN / "prices_daily.csv"
+def _load_imoex_index_closes() -> dict[str, float]:
+    """Закрытия IMOEX из indices_daily (обычно свежее prices_daily)."""
+    imoex: dict[str, float] = {}
+    path = CLEAN / "indices_daily.csv"
     if not path.exists():
-        return []
-    out: list[dict[str, Any]] = []
+        return imoex
     with path.open(encoding="utf-8", newline="") as handle:
         for row in csv.DictReader(handle):
-            if (row.get("ticker") or "").strip() != "IMOEX":
+            if (row.get("index") or "").strip() != "IMOEX":
                 continue
             d = (row.get("date") or "")[:10]
-            o = _num(row.get("open"))
-            h = _num(row.get("high"))
-            lo = _num(row.get("low"))
-            c = _num(row.get("close")) or _num(row.get("close_adj"))
-            if not d or c is None:
-                continue
-            if o is None:
-                o = c
-            if h is None:
-                h = max(o, c)
-            if lo is None:
-                lo = min(o, c)
-            vol = _num(row.get("volume_rub"))
-            out.append(
-                {"date": d, "open": o, "high": h, "low": lo, "close": c, "volume": vol}
-            )
-    out.sort(key=lambda r: r["date"])
+            c = _num(row.get("close"))
+            if d and c is not None:
+                imoex[d] = c
+    return imoex
+
+
+def _load_imoex_ohlc() -> list[dict[str, Any]]:
+    by_date: dict[str, dict[str, Any]] = {}
+    path = CLEAN / "prices_daily.csv"
+    if path.exists():
+        with path.open(encoding="utf-8", newline="") as handle:
+            for row in csv.DictReader(handle):
+                if (row.get("ticker") or "").strip() != "IMOEX":
+                    continue
+                d = (row.get("date") or "")[:10]
+                o = _num(row.get("open"))
+                h = _num(row.get("high"))
+                lo = _num(row.get("low"))
+                c = _num(row.get("close")) or _num(row.get("close_adj"))
+                if not d or c is None:
+                    continue
+                if o is None:
+                    o = c
+                if h is None:
+                    h = max(o, c)
+                if lo is None:
+                    lo = min(o, c)
+                vol = _num(row.get("volume_rub"))
+                by_date[d] = {
+                    "date": d,
+                    "open": o,
+                    "high": h,
+                    "low": lo,
+                    "close": c,
+                    "volume": vol,
+                }
+    for d, c in _load_imoex_index_closes().items():
+        if d in by_date:
+            continue
+        by_date[d] = {
+            "date": d,
+            "open": c,
+            "high": c,
+            "low": c,
+            "close": c,
+            "volume": None,
+        }
+    out = sorted(by_date.values(), key=lambda r: r["date"])
     return out
 
 
