@@ -280,7 +280,7 @@
     const pcr = pcrPack();
     const plast =
       pcr && pcr.history && pcr.history.length
-        ? pcr.history[pcr.history.length - 1].pcr
+        ? pcr10Val(pcr.history[pcr.history.length - 1])
         : null;
     tiles.push(
       '<div class="sh-tile">' +
@@ -353,8 +353,11 @@
   function chartLegend(items) {
     const row = (items || [])
       .map(function (it) {
+        const dashCls = it.dash ? " sh-leg-swatch--dash" : "";
         return (
-          '<span class="sh-leg-item"><span class="sh-leg-swatch" style="background:' +
+          '<span class="sh-leg-item"><span class="sh-leg-swatch' +
+          dashCls +
+          '" style="background:' +
           esc(it.color) +
           '"></span>' +
           esc(it.label) +
@@ -564,6 +567,48 @@
 
   const PCR_GAUGE_MIN = 0.5;
   const PCR_GAUGE_MAX = 1.85;
+
+  function pcr10Val(row) {
+    if (!row) return null;
+    if (row.pcr10 != null && row.pcr10 !== "") return Number(row.pcr10);
+    if (row.pcr != null && row.pcr !== "") return Number(row.pcr);
+    return null;
+  }
+
+  function pcrIsProxy(row) {
+    if (!row) return true;
+    if (row.is_proxy === true || row.is_proxy === "true") return true;
+    if (row.is_proxy === false || row.is_proxy === "false") return false;
+    return row.source === "imoex_candle_proxy";
+  }
+
+  function pcrHistForWidget(hist) {
+    return (hist || []).map(function (p) {
+      return {
+        date: p.date,
+        imoex: p.imoex,
+        pcr10: pcr10Val(p),
+        is_proxy: pcrIsProxy(p),
+        put_vol: p.put_vol,
+        call_vol: p.call_vol,
+        high: p.high,
+        low: p.low,
+      };
+    });
+  }
+
+  function mountPcrWidget(pack, opts) {
+    opts = opts || {};
+    const hostId = opts.chartHostId || "isSentimentPcrChartHost";
+    const host = document.getElementById(hostId);
+    if (!host || !window.PcrImoexWidget || typeof window.PcrImoexWidget.mount !== "function") {
+      return;
+    }
+    const hist = ((pack && pack.history) || []).filter(function (p) {
+      return p && p.date;
+    });
+    window.PcrImoexWidget.mount(host, { rows: pcrHistForWidget(hist) });
+  }
 
   function pcrGaugePct(v) {
     const x = Number(v);
@@ -1178,153 +1223,28 @@
   function pcrChartHtml(pack, opts) {
     opts = opts || {};
     const chartHostId = opts.chartHostId || "isSentimentPcrChartHost";
-    const clipId = opts.clipId || "shPcrClip";
     const hist = ((pack && pack.history) || []).filter(function (p) {
       return p && p.date;
     });
     if (hist.length < 2) return '<p class="hint">Нет истории PCR.</p>';
-    const W = 720;
-    const H = 380;
-    const L = 52;
-    const R = 48;
-    const iw = W - L - R;
-    const n = hist.length;
-    const xAt = function (i) {
-      return L + (n <= 1 ? 0 : (i / (n - 1)) * iw);
-    };
-    const tTop = 36;
-    const tBot = 160;
-    const bTop = 178;
-    const bBot = 352;
-    const lo = 0.8;
-    const hi = 1.2;
-    const imVals = hist.map(function (p) {
-      return Number(p.imoex);
-    });
-    let pLo = Math.min.apply(null, imVals);
-    let pHi = Math.max.apply(null, imVals);
-    const pad = (pHi - pLo) * 0.06 || 1;
-    pLo -= pad;
-    pHi += pad;
-    const yP = function (v) {
-      return tBot - ((v - pLo) / (pHi - pLo || 1)) * (tBot - tTop);
-    };
-    const pcrScale = pcrYScale(hist, bTop, bBot);
-    const yR = pcrScale.yClamp;
-    const d0 = hist[0].date;
-    const d1 = hist[n - 1].date;
-    let svg =
-      '<svg class="sh-sent-chart bp-svg bp-dual" viewBox="0 0 ' +
-      W +
-      " " +
-      H +
-      '" data-lupa-base=\'{"x":0,"y":0,"w":720,"h":380}\'>';
-    svg += drawPaneFrame(L, iw, W, R, tTop, tBot, pLo, pHi);
-    svg +=
-      '<text x="' +
-      (L + 4) +
-      '" y="' +
-      (tTop + 12) +
-      '" class="sh-pane-title">IMOEX</text>';
-    let ip = "";
-    hist.forEach(function (p, i) {
-      ip += (ip ? "L" : "M") + xAt(i).toFixed(1) + "," + yP(Number(p.imoex)).toFixed(1);
-    });
-    svg += '<path d="' + ip + '" fill="none" stroke="#2c4a6e" stroke-width="1.6"/>';
-    svg += drawPaneFrame(L, iw, W, R, bTop, bBot, pcrScale.rHi, pcrScale.rLo);
-    svg +=
-      '<text x="' +
-      (L + 4) +
-      '" y="' +
-      (bTop + 12) +
-      '" class="sh-pane-title">PCR(10) · опционы MIX (масштаб по недавним данным)</text>';
-    pcrScale.guides.forEach(function (g) {
-      const y = yR(g);
-      svg += drawGuideLine(L, W, R, y);
-      svg +=
-        '<text x="' +
-        (L + 2) +
-        '" y="' +
-        (y - 2) +
-        '" class="sh-sent-ax">' +
-        fmtNum(g, 1) +
-        "</text>";
-    });
-    svg +=
-      '<clipPath id="' +
-      clipId +
-      '"><rect x="' +
-      L +
-      '" y="' +
-      bTop +
-      '" width="' +
-      iw +
-      '" height="' +
-      (bBot - bTop) +
-      '"/></clipPath>';
-    svg += '<g clip-path="url(#' + clipId + ')">';
-    let rp = "";
-    hist.forEach(function (p, i) {
-      if (p.pcr == null) return;
-      rp += (rp ? "L" : "M") + xAt(i).toFixed(1) + "," + yR(Number(p.pcr)).toFixed(1);
-    });
-    svg += '<path d="' + rp + '" fill="none" stroke="#111" stroke-width="1.8"/>';
-    svg += "</g>";
+    const d1 = hist[hist.length - 1].date;
     const lastRow = hist[hist.length - 1];
-    svg +=
-      '<text x="' +
-      L +
-      '" y="' +
-      (H - 6) +
-      '" class="bp-axis">' +
-      esc(d0.slice(0, 7)) +
-      '</text><text x="' +
-      (W - R) +
-      '" y="' +
-      (H - 6) +
-      '" text-anchor="end" class="bp-axis">' +
-      esc(d1.slice(0, 10)) +
-      "</text></svg>";
-    const src = (pack && pack.source) || "";
+    const lastPcr = pcr10Val(lastRow);
     const pcrLegend = chartLegend([
       { color: "#2c4a6e", label: "IMOEX" },
-      { color: "#111", label: "PCR(10) " + (src === "mix_options" ? "MIX" : "прокси") },
-      { color: "#d4c4a0", label: "уровни 0.8 / 1.0 / 1.2" },
+      { color: "#111", label: "PCR(10) MIX · сплошная", dash: false },
+      { color: "#111", label: "PCR(10) прокси · пунктир", dash: true },
+      { color: "#d4c4a0", label: "ось PCR 0,4 … 1,8" },
     ]);
     const cap =
-      src === "mix_options"
-        ? "PCR по объёму Put и Call на опционах MIX (ROPD). Линия на графике сжата по недавнему диапазону; смысл уровня — на шкале выше."
-        : "Запасной PCR по свечам IMOEX, пока копится история опционов MIX.";
-    const lastPcr = lastRow.pcr;
+      "PCR(10) берётся из сборки/CSV (колонка pcr10), без пересчёта в браузере. Пунктир — дни с is_proxy, сплошная — реальные объёмы MIX.";
     return (
-      '<div class="sh-chart-card">' +
+      '<div class="sh-chart-card sh-pcr-chart-card">' +
       pcrGaugeHtml(lastPcr, d1) +
       pcrLegend +
       '<div id="' +
       chartHostId +
-      '" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentPcr"' +
-      DRAW_PLOT +
-      ">" +
-      chartWithStrip(
-        svg,
-        380,
-        [
-          {
-            k: "IMOEX",
-            v: fmtNum(lastRow.imoex, 0),
-            hint: "контекст цены",
-            tone: "price",
-          },
-          {
-            k: "PCR10",
-            v: lastRow.pcr != null ? fmtNum(lastRow.pcr, 2) : "—",
-            hint: pcrMoodText(lastRow.pcr).long,
-            tone: "pcr",
-          },
-        ],
-        { asOf: d1 }
-      ) +
-      "</div>" +
+      '" class="sh-pcr-widget-host"></div>' +
       '<p class="sh-chart-caption">' +
       esc(cap) +
       "</p></div>"
@@ -1656,12 +1576,13 @@
       container.innerHTML = fearPanelHtml(rviPack(), opts);
       fillReadout(readoutId, "fear");
     } else if (kind === "pcr") {
-      container.innerHTML = pcrPanelHtml(pcrPack(), {
+      const pPack = pcrPack();
+      container.innerHTML = pcrPanelHtml(pPack, {
         readoutId: readoutId,
         chartHostId: "pringShPcrChartHost",
       });
       fillReadout(readoutId, "pcr");
-      attachChartDraw(container.querySelector("#pringShPcrChartHost"));
+      mountPcrWidget(pPack, { chartHostId: "pringShPcrChartHost" });
     } else {
       container.innerHTML = '<p class="hint">Неизвестный блок настроения.</p>';
       return;
@@ -1782,9 +1703,10 @@
     }
     const pcrHost = document.getElementById("isSentimentPcrHost");
     if (pcrHost) {
-      pcrHost.innerHTML = pcrPanelHtml(pcrPack());
+      const pPack = pcrPack();
+      pcrHost.innerHTML = pcrPanelHtml(pPack);
       fillReadout("isSentimentPcrReadout", "pcr");
-      attachChartDraw(document.getElementById("isSentimentPcrChartHost"));
+      mountPcrWidget(pPack, { chartHostId: "isSentimentPcrChartHost" });
     }
     wireTabs(hub);
   }

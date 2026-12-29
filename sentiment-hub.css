@@ -714,3 +714,117 @@
   max-width: 92ch;
   line-height: 1.45;
 }
+
+#tab-indices .sh-pcr-chart-card {
+  max-width: none;
+  width: 100%;
+}
+
+#tab-indices .sh-pcr-widget-host {
+  width: 100%;
+  min-height: 360px;
+  margin-top: 8px;
+}
+
+#tab-indices .sh-leg-swatch--dash {
+  background: transparent !important;
+  border: 2px dashed #111;
+  box-sizing: border-box;
+  height: 0;
+  width: 18px;
+  margin-top: 7px;
+}
+
+#tab-indices .pcr-w,
+.pring-steps-modal .pcr-w {
+  width: 100%;
+}
+
+#tab-indices .pcr-w-hud,
+.pring-steps-modal .pcr-w-hud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  font-size: 12px;
+  margin-bottom: 6px;
+  padding: 6px 8px;
+  background: rgba(26, 39, 68, 0.05);
+  border-radius: 4px;
+}
+
+#tab-indices .pcr-w-hud .pcr-w-dt,
+.pring-steps-modal .pcr-w-hud .pcr-w-dt {
+  opacity: 0.75;
+}
+
+#tab-indices .pcr-w-toolbar,
+.pring-steps-modal .pcr-w-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-bottom: 6px;
+  font-size: 11px;
+}
+
+#tab-indices .pcr-w-toolbar button,
+.pring-steps-modal .pcr-w-toolbar button {
+  font: inherit;
+  font-size: 11px;
+  padding: 2px 8px;
+  border: 1px solid #c8bda6;
+  background: #fffefb;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+#tab-indices .pcr-w-toolbar button.active,
+.pring-steps-modal .pcr-w-toolbar button.active {
+  background: #1a2744;
+  color: #fffefb;
+  border-color: #1a2744;
+}
+
+#tab-indices .pcr-w-sep,
+.pring-steps-modal .pcr-w-sep {
+  opacity: 0.35;
+  margin: 0 2px;
+}
+
+#tab-indices .pcr-w-stage,
+.pring-steps-modal .pcr-w-stage {
+  position: relative;
+  width: 100%;
+  height: min(52vh, 420px);
+  min-height: 300px;
+  border: 1px solid #c8bda6;
+  background: #fffefb;
+}
+
+#tab-indices .pcr-w-stage canvas,
+.pring-steps-modal .pcr-w-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#tab-indices .pcr-w-tip,
+.pring-steps-modal .pcr-w-tip {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  font-size: 11px;
+  line-height: 1.35;
+  padding: 6px 8px;
+  background: rgba(255, 254, 251, 0.96);
+  border: 1px solid #c8bda6;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  max-width: 200px;
+}
+
+#tab-indices .pcr-w-cap,
+.pring-steps-modal .pcr-w-cap {
+  margin: 6px 0 0;
+  font-size: 11px;
+  opacity: 0.85;
+}

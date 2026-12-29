@@ -46,13 +46,21 @@ def _load_imoex_ohlc() -> list[dict[str, Any]]:
                 continue
             d = (row.get("date") or "")[:10]
             o = _num(row.get("open"))
+            h = _num(row.get("high"))
+            lo = _num(row.get("low"))
             c = _num(row.get("close")) or _num(row.get("close_adj"))
             if not d or c is None:
                 continue
             if o is None:
                 o = c
+            if h is None:
+                h = max(o, c)
+            if lo is None:
+                lo = min(o, c)
             vol = _num(row.get("volume_rub"))
-            out.append({"date": d, "open": o, "close": c, "volume": vol})
+            out.append(
+                {"date": d, "open": o, "high": h, "low": lo, "close": c, "volume": vol}
+            )
     out.sort(key=lambda r: r["date"])
     return out
 
@@ -178,6 +186,24 @@ def _write_mix_pcr_csv(rows: dict[str, tuple[int, int]]) -> None:
         for d in dates:
             put_v, call_v = rows[d]
             w.writerow([d, put_v, call_v])
+
+
+def _write_mix_pcr_enriched_csv(smart_df) -> None:
+    """Полный CSV: pcr10 и is_proxy для виджета (без пересчёта в JS)."""
+    import pandas as pd
+
+    CLEAN.mkdir(parents=True, exist_ok=True)
+    df = smart_df.copy()
+    if df.empty:
+        return
+    df = df.rename(columns={"close": "close_imoex"})
+    cols = ["date", "close_imoex", "put_vol", "call_vol", "pcr10", "is_proxy"]
+    for c in cols:
+        if c not in df.columns:
+            df[c] = ""
+    df["is_proxy"] = df["is_proxy"].map(lambda x: "true" if x else "false")
+    with MIX_PCR_CSV.open("w", encoding="utf-8", newline="") as handle:
+        df[cols].to_csv(handle, index=False)
 
 
 def _mix_side_from_secid(secid: str) -> str | None:
@@ -330,7 +356,11 @@ def _candle_pcr_raw_series(rows: list[dict[str, Any]]) -> dict[str, float]:
 
 
 def build_mix_options_pcr_pack() -> dict[str, Any]:
-    """PCR(10): объём Put/Call опционов MIX (ROPD) + накопление в CSV; прокси IMOEX для старых дней."""
+    """PCR(10): SUM Put/SUM Call за 10д + smart-прокси; CSV с pcr10/is_proxy для виджета."""
+    import pandas as pd
+
+    from scripts.pcr_smart import calculate_smart_pcr
+
     rows = _load_imoex_ohlc()
     if len(rows) < PCR_WIN + 5:
         return {"ok": False, "note": "мало истории IMOEX", "history": []}
@@ -341,74 +371,56 @@ def build_mix_options_pcr_pack() -> dict[str, Any]:
     live_put, live_call = fetch_mix_option_volumes_live()
     if live_put + live_call > 0:
         vols[last_date] = (live_put, live_call)
-        _write_mix_pcr_csv(vols)
 
-    proxy_raw = _candle_pcr_raw_series(rows)
-    mix_day_count = 0
-    daily: list[dict[str, Any]] = []
-    raw_series: list[float | None] = []
-    for row in rows:
-        d = row["date"]
-        put_v, call_v = vols.get(d, (0, 0))
-        src_row = "mix_options"
-        if call_v > 0:
-            raw = put_v / call_v
-            mix_day_count += 1
-        elif put_v > 0:
-            raw = 2.0
-            mix_day_count += 1
-        else:
-            raw = proxy_raw.get(d)
-            src_row = "imoex_candle_proxy"
-        raw_series.append(raw)
-        daily.append(
-            {
-                "date": d,
-                "imoex": row["close"],
-                "put_vol": put_v,
-                "call_vol": call_v,
-                "pcr_raw": raw,
-                "row_source": src_row,
-            }
-        )
-
-    win_q: list[float | None] = []
-    buf: list[float] = []
-    for raw in raw_series:
-        if raw is not None and raw == raw:
-            buf.append(float(raw))
-        if len(buf) > PCR_WIN:
-            buf.pop(0)
-        if len(buf) >= PCR_WIN:
-            win_q.append(sum(buf) / len(buf))
-        else:
-            win_q.append(None)
+    opt_rows = [
+        {"date": d, "put_vol": vols[d][0], "call_vol": vols[d][1]}
+        for d in dates
+        if d in vols
+    ]
+    df_imoex = pd.DataFrame(rows)
+    df_opt = pd.DataFrame(opt_rows) if opt_rows else pd.DataFrame(columns=["date", "put_vol", "call_vol"])
+    smart = calculate_smart_pcr(df_imoex, df_opt)
+    if smart.empty:
+        return {"ok": False, "note": "не удалось рассчитать PCR", "history": []}
+    _write_mix_pcr_enriched_csv(smart)
 
     hist: list[dict[str, Any]] = []
-    for i, row in enumerate(daily):
-        pcr = win_q[i]
-        if pcr is None:
-            continue
+    mix_in_hist = 0
+    by_date = {r["date"]: r for r in rows}
+    for _, r in smart.iterrows():
+        d = str(r["date"])
+        im = by_date.get(d) or {}
+        is_proxy = bool(r["is_proxy"])
+        if not is_proxy:
+            mix_in_hist += 1
+        put_v = r["put_vol"]
+        call_v = r["call_vol"]
+        try:
+            put_i = 0 if pd.isna(put_v) else int(float(put_v))
+        except (TypeError, ValueError):
+            put_i = 0
+        try:
+            call_i = 0 if pd.isna(call_v) else int(float(call_v))
+        except (TypeError, ValueError):
+            call_i = 0
+        pcr10 = float(r["pcr10"])
         hist.append(
             {
-                "date": row["date"],
-                "imoex": row["imoex"],
-                "pcr": pcr,
-                "pcr_raw": row["pcr_raw"],
-                "put_vol": row["put_vol"],
-                "call_vol": row["call_vol"],
-                "source": row["row_source"],
+                "date": d,
+                "imoex": float(r["close"]),
+                "high": float(im.get("high") or r["close"]),
+                "low": float(im.get("low") or r["close"]),
+                "pcr": pcr10,
+                "pcr10": pcr10,
+                "is_proxy": is_proxy,
+                "put_vol": put_i,
+                "call_vol": call_i,
+                "source": "imoex_candle_proxy" if is_proxy else "mix_options",
             }
         )
 
     if len(hist) < 15:
         return {"ok": False, "note": "не хватает точек PCR(10)", "history": []}
-
-    mix_in_hist = sum(
-        1
-        for h in hist
-        if h.get("source") == "mix_options" and (h.get("put_vol") or 0) + (h.get("call_vol") or 0) > 0
-    )
     pack_source = "mix_options" if mix_in_hist >= 1 else "imoex_candle_proxy"
     pcr = hist[-1].get("pcr")
     zone = "neutral"
