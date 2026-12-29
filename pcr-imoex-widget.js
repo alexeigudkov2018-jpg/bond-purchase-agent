@@ -102,43 +102,42 @@
       });
     if (!rows.length) rows = demoRows();
 
+    var drawCard =
+      host.closest && host.closest('[data-chart-engine="pcr"]');
+
     var state = {
       rows: rows,
       period: "1y",
       mode: "osc",
       pcrYMode: "fit",
-      tool: "cursor",
-      trendA: null,
-      drawings: [],
       hover: null,
       range: { i0: 0, i1: rows.length - 1 },
     };
 
+    var hubMode = !!options.hubMode;
     host.innerHTML =
-      '<div class="pcr-w">' +
-      '<div class="pcr-w-hud" data-hud></div>' +
-      '<div class="pcr-w-toolbar">' +
-      '<span class="pcr-w-lbl">Период</span>' +
-      '<button type="button" data-per="6m">6м</button>' +
-      '<button type="button" data-per="1y" class="active">1г</button>' +
-      '<button type="button" data-per="all">Всё</button>' +
+      '<div class="pcr-w' +
+      (hubMode ? " pcr-w--hub" : "") +
+      '">' +
+      '<div class="pcr-w-hud" data-hud' +
+      (hubMode ? ' hidden aria-hidden="true"' : "") +
+      "></div>" +
+      '<div class="pcr-w-toolbar' +
+      (hubMode ? " pcr-w-toolbar--compact" : "") +
+      '"' +
+      (hubMode ? ' hidden aria-hidden="true"' : "") +
+      ">" +
+      '<button type="button" data-mode="osc" class="active" title="Линия PCR">Линия</button>' +
+      '<button type="button" data-mode="hist" title="Гистограмма">Гист.</button>' +
+      '<button type="button" data-mode="vol" title="Объёмы">Vol</button>' +
       '<span class="pcr-w-sep">|</span>' +
-      '<button type="button" data-mode="osc" class="active">Линия PCR</button>' +
-      '<button type="button" data-mode="hist">Гистограмма PCR</button>' +
-      '<button type="button" data-mode="vol">Объёмы Put/Call</button>' +
-      '<span class="pcr-w-sep">|</span>' +
-      '<button type="button" data-pcry="fit" class="active">Масштаб: движение</button>' +
-      '<button type="button" data-pcry="fixed">Масштаб: 0.4–1.8</button>' +
-      '<span class="pcr-w-sep">|</span>' +
-      '<button type="button" data-tool="cursor" class="active">Курсор</button>' +
-      '<button type="button" data-tool="vline">Вертикаль</button>' +
-      '<button type="button" data-tool="hline">Уровень</button>' +
-      '<button type="button" data-tool="trend">Тренд</button>' +
-      '<button type="button" data-act="undo">Отмена</button>' +
-      '<button type="button" data-act="clear">Очистить</button>' +
+      '<button type="button" data-pcry="fit" class="active" title="Масштаб по периоду">Δ</button>' +
+      '<button type="button" data-pcry="fixed" title="Фикс. 0.4–1.8">0.4–1.8</button>' +
       "</div>" +
       '<div class="pcr-w-stage"><canvas data-cv></canvas><div class="pcr-w-tip" hidden data-tip></div></div>' +
-      '<p class="hint pcr-w-cap" data-cap></p>' +
+      '<p class="hint pcr-w-cap" data-cap' +
+      (hubMode ? ' hidden aria-hidden="true"' : "") +
+      "></p>" +
       (options.showCsvLoad
         ? '<label class="pcr-w-file">CSV <input type="file" accept=".csv,text/csv" data-file></label>'
         : "") +
@@ -256,6 +255,7 @@
     }
 
     function updateHud(data) {
+      if (hubMode || !hud) return;
       var last = data[data.length - 1];
       if (!last) {
         hud.textContent = "—";
@@ -542,60 +542,34 @@
         drawPcrSegments();
       }
 
-      state.drawings.forEach(function (d) {
-        ctx.strokeStyle = "#6b4fa0";
-        ctx.lineWidth = 1.2;
-        ctx.setLineDash(d.kind === "vline" ? [] : [0]);
-        if (d.kind === "vline") {
-          var xi = d.i;
-          if (xi >= 0 && xi < n) {
-            var xv = xAt(xi);
-            ctx.beginPath();
-            ctx.moveTo(xv, priceTop);
-            ctx.lineTo(xv, pcrBot);
-            ctx.stroke();
-          }
-        } else if (d.kind === "hline") {
-          var yy =
-            d.panel === "pcr"
-              ? yPcrVal(d.val, pcrTop, pcrBot, pcrSc)
-              : yPrice(d.val, pLo, pHi, priceTop, priceBot);
-          ctx.beginPath();
-          ctx.moveTo(x0, yy);
-          ctx.lineTo(x1, yy);
-          ctx.stroke();
-        } else if (d.kind === "trend" && d.i1 != null && d.i2 != null) {
-          ctx.beginPath();
-          ctx.moveTo(xAt(d.i1), d.y1);
-          ctx.lineTo(xAt(d.i2), d.y2);
-          ctx.stroke();
-        }
-      });
-
       if (state.hover != null && state.hover.i >= 0 && state.hover.i < n) {
-        var hx = xAt(state.hover.i);
-        ctx.strokeStyle = "rgba(26,39,68,0.55)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(hx, priceTop);
-        ctx.lineTo(hx, pcrBot);
-        ctx.stroke();
-        var hr = data[state.hover.i];
-        tip.hidden = false;
-        tip.style.left = Math.min(x1 - 160, hx + 8) + "px";
-        tip.style.top = priceTop + 6 + "px";
-        tip.innerHTML =
-          "<b>" +
-          esc(hr.date) +
-          "</b><br>IMOEX " +
-          esc(Math.round(hr.imoex)) +
-          "<br>PCR(10) " +
-          esc(pcr10Of(hr).toFixed(3)) +
-          "<br>Put " +
-          esc(hr.put_vol) +
-          " · Call " +
-          esc(hr.call_vol) +
-          (isProxyRow(hr) ? "<br><i>прокси</i>" : "");
+        if (!drawCard) {
+          var hx = xAt(state.hover.i);
+          ctx.strokeStyle = "rgba(26,39,68,0.55)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(hx, priceTop);
+          ctx.lineTo(hx, pcrBot);
+          ctx.stroke();
+          var hr = data[state.hover.i];
+          tip.hidden = false;
+          tip.style.left = Math.min(x1 - 160, hx + 8) + "px";
+          tip.style.top = priceTop + 6 + "px";
+          tip.innerHTML =
+            "<b>" +
+            esc(hr.date) +
+            "</b><br>IMOEX " +
+            esc(Math.round(hr.imoex)) +
+            "<br>PCR(10) " +
+            esc(pcr10Of(hr).toFixed(3)) +
+            "<br>Put " +
+            esc(hr.put_vol) +
+            " · Call " +
+            esc(hr.call_vol) +
+            (isProxyRow(hr) ? "<br><i>прокси</i>" : "");
+        } else {
+          tip.hidden = true;
+        }
       } else {
         tip.hidden = true;
       }
@@ -618,6 +592,7 @@
     var hoverPaintPending = false;
     var lastHoverEv = null;
     canvas.addEventListener("mousemove", function (ev) {
+      if (drawCard) return;
       lastHoverEv = ev;
       if (hoverPaintPending) return;
       hoverPaintPending = true;
@@ -628,83 +603,14 @@
       });
     });
     canvas.addEventListener("mouseleave", function () {
+      if (drawCard) return;
       state.hover = null;
-      draw();
-    });
-
-    canvas.addEventListener("click", function (ev) {
-      if (state.tool === "cursor") return;
-      var h = hitTest(ev);
-      if (!h) return;
-      var data = sliceRows();
-      var L = layout();
-      var panes = paneMetrics(L.h, L.padL, L.padR, L.padT, L.padB);
-      var pcrTop = panes.pcrTop;
-      var pcrBot = panes.pcrBot;
-      var pcrScClick = pcrScaleForData(data);
-      if (state.tool === "vline") {
-        state.drawings.push({ kind: "vline", i: h.i });
-      } else if (state.tool === "hline") {
-        var rect = canvas.getBoundingClientRect();
-        var my = ev.clientY - rect.top;
-        var panel = my >= pcrTop - 4 ? "pcr" : "price";
-        if (panel === "pcr") {
-          var frac = (pcrBot - my) / (pcrBot - pcrTop);
-          var val = pcrScClick.lo + frac * (pcrScClick.hi - pcrScClick.lo);
-          state.drawings.push({ kind: "hline", panel: "pcr", val: val });
-        } else {
-          var imVals = data.map(function (r) {
-            return r.imoex;
-          });
-          var pLo = Math.min.apply(null, imVals);
-          var pHi = Math.max.apply(null, imVals);
-          var padPx = (pHi - pLo) * 0.06 || 1;
-          pLo -= padPx;
-          pHi += padPx;
-          var fracP =
-            (panes.priceBot - my) / (panes.priceBot - panes.priceTop);
-          state.drawings.push({
-            kind: "hline",
-            panel: "price",
-            val: pLo + fracP * (pHi - pLo),
-          });
-        }
-      } else if (state.tool === "trend") {
-        if (!state.trendA) {
-          state.trendA = { i: h.i, y: ev.offsetY };
-        } else {
-          state.drawings.push({
-            kind: "trend",
-            i1: state.trendA.i,
-            y1: state.trendA.y,
-            i2: h.i,
-            y2: ev.offsetY,
-          });
-          state.trendA = null;
-        }
-      }
       draw();
     });
 
     host.querySelector(".pcr-w-toolbar").addEventListener("click", function (ev) {
       var b = ev.target.closest("button");
       if (!b) return;
-      if (b.hasAttribute("data-act")) {
-        var act = b.getAttribute("data-act");
-        if (act === "undo") state.drawings.pop();
-        else if (act === "clear") {
-          state.drawings = [];
-        }
-        state.trendA = null;
-        draw();
-        return;
-      }
-      if (b.hasAttribute("data-per")) {
-        state.period = b.getAttribute("data-per");
-        host.querySelectorAll("[data-per]").forEach(function (el) {
-          el.classList.toggle("active", el === b);
-        });
-      }
       if (b.hasAttribute("data-mode")) {
         state.mode = b.getAttribute("data-mode");
         host.querySelectorAll("[data-mode]").forEach(function (el) {
@@ -717,19 +623,39 @@
           el.classList.toggle("active", el === b);
         });
       }
-      if (b.hasAttribute("data-tool")) {
-        var t = b.getAttribute("data-tool");
-        state.tool = t;
-        state.trendA = null;
-        host.querySelectorAll("[data-tool]").forEach(function (el) {
-          el.classList.toggle(
-            "active",
-            el.getAttribute("data-tool") === state.tool
-          );
-        });
-      }
       draw();
     });
+
+    if (global.addEventListener) {
+      global.addEventListener("sentiment-hub-period", function (ev) {
+        if (!host.isConnected) return;
+        if (ev && ev.detail && ev.detail.period) {
+          state.period = ev.detail.period;
+          draw();
+        }
+      });
+      global.addEventListener("chart-draw-pcr-hover", function (ev) {
+        if (!drawCard || !ev || !ev.detail) return;
+        if (ev.detail.hostId !== drawCard.id) return;
+        if (ev.detail.clear) {
+          state.hover = null;
+          tip.hidden = true;
+          draw();
+          return;
+        }
+        var data = sliceRows();
+        var n = data.length;
+        if (n < 2) return;
+        var i = Math.round((ev.detail.x || 0) * (n - 1));
+        i = Math.max(0, Math.min(n - 1, i));
+        state.hover = { i: i, row: data[i] };
+        if (drawCard._crosshairOn === false) {
+          state.hover = null;
+        }
+        tip.hidden = true;
+        draw();
+      });
+    }
 
     var fin = host.querySelector("[data-file]");
     if (fin) {

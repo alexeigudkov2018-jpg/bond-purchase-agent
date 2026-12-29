@@ -214,6 +214,14 @@ CODE_PATHS=(
   data/derived/credit_equity_stack.json
   indices-stocks.js
   indices-stocks.css
+  sentiment-hub.js
+  sentiment-hub.css
+  chart-draw-overlay.js
+  chart-draw-overlay.css
+  pcr-imoex-widget.js
+  bullish-percent.js
+  pring-steps.js
+  pring-steps.css
   pring-stocks.js
   pring-stocks.css
   tests/test_pring_stocks.py

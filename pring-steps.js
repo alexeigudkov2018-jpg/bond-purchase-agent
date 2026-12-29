@@ -354,17 +354,17 @@
     return { annotations: annotations, shapes: shapes, highs: swings.highs, lows: swings.lows };
   }
 
-  function trace(name, dates, values, color, width, dash) {
-    // Пунктир Signal/SMA рисуем короткими точками, тоньше и чуть прозрачнее.
-    // Значения ряда при этом не сглаживаются повторно.
+  function trace(name, dates, values, color, width, dash, opts) {
+    opts = opts || {};
     var dashed = !!dash && dash !== "solid";
-    return {
+    var tr = {
       type: "scatter",
       mode: "lines",
       name: name,
       x: dates,
       y: values,
       opacity: dashed ? 0.8 : 1,
+      visible: opts.hidden ? "legendonly" : true,
       line: {
         color: dashed ? (color === "#b89856" ? "#d97706" : color) : color,
         width: dashed ? 1.0 : (width == null ? 1.25 : width),
@@ -372,21 +372,124 @@
       },
       hovertemplate: "%{x}<br>" + name + ": %{y:.4f}<extra></extra>",
     };
+    if (opts.fill) {
+      tr.fill = opts.fill;
+      tr.fillcolor = opts.fillcolor || "rgba(27, 107, 58, 0.18)";
+      tr.line.width = opts.lineWidth != null ? opts.lineWidth : tr.line.width;
+    }
+    return tr;
+  }
+
+  var BARO_W_LABELS = {
+    trend: "тренд",
+    momentum: "моментум",
+    vs_cash: "к денежному рынку",
+    rate: "падение ставки",
+    vs_bonds: "к облигациям",
+    vs_commodities: "к сырью",
+    vs_stocks: "к акциям",
+  };
+
+  function formatWeightsRu(weights) {
+    return Object.keys(weights || {})
+      .map(function (key) {
+        var pct = Number(weights[key]) * 100;
+        if (!Number.isFinite(pct)) return "";
+        return (
+          (BARO_W_LABELS[key] || key) +
+          " " +
+          pct.toFixed(1).replace(/\.0$/, "") +
+          "%"
+        );
+      })
+      .filter(Boolean)
+      .join(", ");
+  }
+
+  function kstPanelTraces(label, dates, kst, signal, color) {
+    function mask(values, pick) {
+      return values.map(function (v, i) {
+        return pick(i) ? v : null;
+      });
+    }
+    function pickBull(i) {
+      return kst[i] != null && signal[i] != null && kst[i] >= signal[i];
+    }
+    function pickBear(i) {
+      return kst[i] != null && signal[i] != null && kst[i] < signal[i];
+    }
+    function fillPair(baseY, topY, fillColor) {
+      var base = trace("", dates, baseY, color, 0, "solid");
+      base.showlegend = false;
+      base.hoverinfo = "skip";
+      base.line.width = 0;
+      base.connectgaps = false;
+      var top = trace("", dates, topY, color, 0, "solid", {
+        fill: "tonexty",
+        fillcolor: fillColor,
+      });
+      top.showlegend = false;
+      top.hoverinfo = "skip";
+      top.line.width = 0;
+      top.connectgaps = false;
+      return [base, top];
+    }
+    var out = [
+      trace(label + " Signal", dates, signal, "#d97706", 1, "dot"),
+      trace(label + " KST", dates, kst, color, 1.25, "solid"),
+    ];
+    out = out.concat(fillPair(mask(signal, pickBull), mask(kst, pickBull), "rgba(27, 107, 58, 0.2)"));
+    out = out.concat(fillPair(mask(signal, pickBear), mask(kst, pickBear), "rgba(140, 47, 47, 0.17)"));
+    return out;
+  }
+
+  function lastPlotDate(traces) {
+    var max = null;
+    (traces || []).forEach(function (tr) {
+      (tr.x || []).forEach(function (x, i) {
+        if (tr.y && tr.y[i] != null && isFinite(tr.y[i])) {
+          if (max == null || String(x) > String(max)) max = x;
+        }
+      });
+    });
+    return max;
+  }
+
+  function yAxisLayout(panel) {
+    var axis = {
+      title: { text: panel.title || "", font: { size: 12 } },
+      tickfont: { size: 11 },
+      zeroline: false,
+      fixedrange: false,
+      automargin: true,
+      tickformat: panel.yPercent ? ",.1f" : ",.2f",
+      exponentformat: "none",
+      separatethousands: true,
+    };
+  if ((panel.hlines || []).indexOf(0) >= 0 || panel.kstRibbon) {
+      axis.zeroline = true;
+      axis.zerolinecolor = "#9a8f7a";
+      axis.zerolinewidth = 1.2;
+    }
+    return axis;
   }
 
   function plotShell(title, id, concept) {
     return (
       '<section class="pring-plot-card"><div class="pring-plot-bar"><h4>' + escapeHtml(title) + "</h4>" +
-      '<div class="pring-plot-tools">' +
-      '<button type="button" class="pring-tool" data-plot="' + id + '" data-tool="zoom" aria-pressed="true">Масштаб</button>' +
-      '<button type="button" class="pring-tool" data-plot="' + id + '" data-tool="drawline" aria-pressed="false">Линия тренда</button>' +
-      '<button type="button" class="pring-tool" data-plot="' + id + '" data-tool="vline" aria-pressed="false">Вертикаль</button>' +
-      '<button type="button" class="pring-tool" data-plot="' + id + '" data-tool="reset">Сброс</button>' +
-      '<button type="button" class="pring-tool" data-plot="' + id + '" data-tool="grow">Увеличить</button>' +
-      '<button type="button" class="pring-erase" data-plot="' + id + '">СТЕРЕТЬ</button>' +
+      '<div class="pring-plot-tools chart-draw-toolbar">' +
+      '<button type="button" class="pring-tool" data-plot="' + id + '" data-tool="cursor" aria-pressed="true" title="Курсор">↖</button>' +
+      '<button type="button" class="pring-tool" data-plot="' + id + '" data-tool="zoom" aria-pressed="false" title="Масштаб">⤢</button>' +
+      '<button type="button" class="pring-tool" data-plot="' + id + '" data-tool="drawline" aria-pressed="false" title="Тренд">╱</button>' +
+      '<button type="button" class="pring-tool" data-plot="' + id + '" data-tool="hline" aria-pressed="false" title="Уровень">─</button>' +
+      '<button type="button" class="pring-tool" data-plot="' + id + '" data-tool="fib" aria-pressed="false" title="Фибо">Fib</button>' +
+      '<button type="button" class="pring-tool" data-plot="' + id + '" data-tool="pivot" aria-pressed="false" title="Пивоты">PV</button>' +
+      '<button type="button" class="pring-tool" data-plot="' + id + '" data-tool="grow" title="Увеличить">⊞</button>' +
+      '<button type="button" class="pring-erase" data-plot="' + id + '" title="Стереть">СТЕРЕТЬ</button>' +
+      '<button type="button" class="pring-tool pring-tool-photo" data-plot="' + id + '" data-tool="photo" title="PNG">📷</button>' +
       "</div></div>" +
       (concept ? '<p class="pring-plot-concept">' + escapeHtml(concept) + "</p>" : "") +
-      '<p class="pring-plot-hint">Масштаб: выделите участок или крутите колесо. Линия тренда: две точки. Вертикаль: один щелчок по дате. Двойной щелчок возвращает весь ряд.</p>' +
+      '<p class="pring-plot-hint">Курсор и масштаб: перетаскивание и колесо. Тренд — две точки. Уровень — клик по панели. Легенда кликабельна. Двойной щелчок сбрасывает масштаб.</p>' +
       '<div class="pring-plot" id="' + id + '"></div></section>'
     );
   }
@@ -485,9 +588,15 @@
       paper_bgcolor: "#fff",
       plot_bgcolor: "#fff",
       showlegend: true,
-      legend: { orientation: "h", y: 1.08, font: { size: 12 } },
+      legend: {
+        orientation: "h",
+        y: 1.08,
+        font: { size: 12 },
+        itemclick: "toggle",
+        itemdoubleclick: "toggleothers",
+      },
       hovermode: "x unified",
-      dragmode: "zoom",
+      dragmode: "pan",
       font: { size: 12, color: "#1a2744" },
       newshape: { line: { color: "#1a2744", width: 1.6 } },
     };
@@ -500,14 +609,10 @@
         tr.yaxis = yref;
         traces.push(tr);
       });
-      layout["yaxis" + axis] = {
-        domain: [1 - (idx + 1) / rows + 0.03, 1 - idx / rows - 0.02],
-        title: { text: panel.title || "", font: { size: 12 } },
-        tickfont: { size: 11 },
-        zeroline: false,
-        fixedrange: false,
-        automargin: true,
-      };
+      panel.kstRibbon = (panel.hlines || []).indexOf(0) >= 0;
+      var yLay = yAxisLayout(panel);
+      yLay.domain = [1 - (idx + 1) / rows + 0.03, 1 - idx / rows - 0.02];
+      layout["yaxis" + axis] = yLay;
       (panel.hlines || []).forEach(function (level) {
         shapes.push({
           type: "line", xref: "paper", yref: yref,
@@ -531,7 +636,9 @@
       showgrid: false,
       tickfont: { size: 11 },
       fixedrange: false,
+      tickformat: "%Y-%m-%d",
     };
+    var xMax = lastPlotDate(traces);
     layout.shapes = shapes;
     layout.annotations = annotations;
     layout.height = Math.max(460, rows * 250);
@@ -555,11 +662,12 @@
       modeBarButtonsToAdd: ["drawline", "eraseshape"],
     };
     window.Plotly.newPlot(el, traces, layout, config).then(function (gd) {
-      // Автоматические уровни и подписи сохраняем отдельно от рисунков пользователя.
       gd._pringAutoShapes = JSON.parse(JSON.stringify(gd.layout.shapes || []));
       gd._pringAutoAnnotations = JSON.parse(JSON.stringify(gd.layout.annotations || []));
-      gd._pringMode = "zoom";
+      gd._pringMode = "cursor";
       gd._pringRows = rows;
+      gd._pringPlotId = id;
+      gd._pringXMax = xMax;
       restoreDrawings(gd, id);
       applyChartRange(gd);
       if (gd.on) {
@@ -567,7 +675,17 @@
           saveDrawings(gd, id);
           syncRangeFrom(gd, ev);
         });
-        gd.on("plotly_click", function (ev) { placeVertical(gd, id, ev); });
+        gd.on("plotly_click", function (ev) {
+          if (gd._pringMode === "vline") placeVertical(gd, id, ev);
+          else if (gd._pringMode === "hline") placeHorizontal(gd, id, ev);
+          else if (gd._pringMode === "fib") placeFib(gd, id, ev);
+        });
+        gd.on("plotly_hover", function (ev) {
+          drawCrosshair(gd, ev);
+        });
+        gd.on("plotly_unhover", function () {
+          clearCrosshair(gd);
+        });
       }
     });
   }
@@ -580,9 +698,7 @@
   function saveDrawings(gd, plotId) {
     if (!gd) return;
     try {
-      var autoN = (gd._pringAutoShapes || []).length;
-      var shapes = (gd.layout.shapes || []).slice(autoN);
-      sessionStorage.setItem(drawStoreKey(plotId), JSON.stringify(shapes));
+      sessionStorage.setItem(drawStoreKey(plotId), JSON.stringify(userShapesOnly(gd)));
     } catch (err) {}
   }
 
@@ -597,11 +713,114 @@
     } catch (err) {}
   }
 
+  function userShapesOnly(gd) {
+    var all = gd.layout.shapes || [];
+    var autoN = (gd._pringAutoShapes || []).length;
+    var user = all.slice(autoN);
+    if (gd._pringCrosshair) {
+      user = user.filter(function (s) {
+        return !s || s._pringCrosshair !== true;
+      });
+    }
+    return user;
+  }
+
+  function mergedShapes(gd) {
+    return (gd._pringAutoShapes || [])
+      .concat(gd._pringPivotShapes || [])
+      .concat(userShapesOnly(gd))
+      .concat(gd._pringCrosshair || []);
+  }
+
+  var FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+
+  function placeFib(gd, plotId, ev) {
+    if (!gd || gd._pringMode !== "fib" || !ev || !ev.points || !ev.points.length || !window.Plotly) return;
+    var pt = ev.points[0];
+    var yref = pt.yaxis ? pt.yaxis._id || pt.yaxis : "y";
+    if (!gd._pringFibPts) gd._pringFibPts = [];
+    gd._pringFibPts.push({ y: pt.y, yref: yref });
+    if (gd._pringFibPts.length < 2) return;
+    var a = gd._pringFibPts[0];
+    var b = gd._pringFibPts[1];
+    gd._pringFibPts = [];
+    var lo = Math.min(a.y, b.y);
+    var hi = Math.max(a.y, b.y);
+    var span = hi - lo;
+    var shapes = mergedShapes(gd);
+    FIB_LEVELS.forEach(function (lv) {
+      var y = hi - span * lv;
+      shapes.push({
+        type: "line",
+        xref: "paper",
+        yref: a.yref || yref,
+        x0: 0,
+        x1: 1,
+        y0: y,
+        y1: y,
+        line: { color: "#7c6fa8", width: 1, dash: lv === 0.5 ? "solid" : "dot" },
+      });
+    });
+    window.Plotly.relayout(gd, { shapes: shapes }).then(function () {
+      saveDrawings(gd, plotId);
+    });
+  }
+
+  function pivotShapes(gd) {
+    var tr = gd && gd.data && gd.data[0];
+    if (!tr || !tr.x || !tr.y) return [];
+    var n = tr.x.length;
+    var start = Math.max(0, n - 6);
+    var hi = null;
+    var lo = null;
+    var close = null;
+    var i;
+    for (i = start; i < n; i++) {
+      var y = tr.y[i];
+      if (y == null || !isFinite(y)) continue;
+      if (hi == null || y > hi) hi = y;
+      if (lo == null || y < lo) lo = y;
+      close = y;
+    }
+    if (hi == null || lo == null || close == null) return [];
+    var pp = (hi + lo + close) / 3;
+    var r1 = 2 * pp - lo;
+    var s1 = 2 * pp - hi;
+    var yref = tr.yaxis || "y";
+    var levels = [
+      { y: pp, c: "#1a2744", dash: "solid" },
+      { y: r1, c: "#8c2f2f", dash: "dot" },
+      { y: s1, c: "#1b6b3a", dash: "dot" },
+    ];
+    return levels.map(function (item) {
+      return {
+        type: "line",
+        xref: "paper",
+        yref: yref,
+        x0: 0,
+        x1: 1,
+        y0: item.y,
+        y1: item.y,
+        _pringPivot: true,
+        line: { color: item.c, width: 1.1, dash: item.dash },
+      };
+    });
+  }
+
+  function togglePivot(gd, plotId, on) {
+    if (!gd || !window.Plotly) return;
+    gd._pringPivotOn = !!on;
+    gd._pringPivotShapes = gd._pringPivotOn ? pivotShapes(gd) : [];
+    window.Plotly.relayout(gd, { shapes: mergedShapes(gd) }).then(function () {
+      saveDrawings(gd, plotId);
+    });
+  }
+
   function placeVertical(gd, plotId, ev) {
     if (!gd || gd._pringMode !== "vline" || !ev || !ev.points || !ev.points.length || !window.Plotly) return;
     var x = ev.points[0].x;
     if (x == null) return;
-    var shapes = (gd.layout.shapes || []).concat([{
+    var shapes = mergedShapes(gd).concat([{
       type: "line",
       xref: "x",
       yref: "paper",
@@ -614,10 +833,122 @@
     window.Plotly.relayout(gd, { shapes: shapes }).then(function () { saveDrawings(gd, plotId); });
   }
 
+  function placeHorizontal(gd, plotId, ev) {
+    if (!gd || gd._pringMode !== "hline" || !ev || !ev.points || !ev.points.length || !window.Plotly) return;
+    var pt = ev.points[0];
+    var yref = pt.yaxis ? pt.yaxis._id || pt.yaxis : "y";
+    var y = pt.y;
+    if (y == null) return;
+    var shapes = mergedShapes(gd).concat([{
+      type: "line",
+      xref: "paper",
+      yref: yref,
+      x0: 0,
+      x1: 1,
+      y0: y,
+      y1: y,
+      line: { color: "#1d4ed8", width: 1.4 },
+    }]);
+    window.Plotly.relayout(gd, { shapes: shapes }).then(function () { saveDrawings(gd, plotId); });
+  }
+
+  function crosshairShapes(gd, x) {
+    var rows = gd._pringRows || 1;
+    var out = [];
+    var i;
+    for (i = 0; i < rows; i++) {
+      var yref = i === 0 ? "y" : "y" + (i + 1);
+      out.push({
+        type: "line",
+        xref: "x",
+        yref: yref,
+        x0: x,
+        x1: x,
+        y0: 0,
+        y1: 1,
+        _pringCrosshair: true,
+        line: { color: "rgba(26,39,68,0.42)", width: 1, dash: "dot" },
+      });
+    }
+    return out;
+  }
+
+  function drawCrosshair(gd, ev) {
+    if (!gd || !ev || !ev.points || !ev.points.length || !window.Plotly) return;
+    var x = ev.points[0].x;
+    if (x == null) return;
+    gd._pringCrosshair = crosshairShapes(gd, x);
+    window.Plotly.relayout(gd, { shapes: mergedShapes(gd) });
+  }
+
+  function clearCrosshair(gd) {
+    if (!gd || !gd._pringCrosshair || !window.Plotly) return;
+    gd._pringCrosshair = null;
+    window.Plotly.relayout(gd, { shapes: mergedShapes(gd) });
+  }
+
+  function exportStepPhoto(card) {
+    var root =
+      (card && card.closest(".pring-step-export-root")) ||
+      (card && card.closest(".pring-step-view")) ||
+      card;
+    if (!root) return;
+    var asOf =
+      (window.DATA && window.DATA.pringStrategy && window.DATA.pringStrategy.as_of) ||
+      new Date().toISOString().slice(0, 10);
+    var step = root.getAttribute("data-step") || state.step || "step";
+    function go() {
+      if (!window.html2canvas) {
+        window.alert("Экспорт PNG недоступен.");
+        return;
+      }
+      var hide = root.querySelectorAll(".pring-plot-tools, .chart-draw-toolbar");
+      hide.forEach(function (el) {
+        el.classList.add("pring-export-hide");
+      });
+      window
+        .html2canvas(root, {
+          scale: 2,
+          backgroundColor: "#ffffff",
+          useCORS: true,
+          ignoreElements: function (el) {
+            return el.classList && el.classList.contains("pring-export-hide");
+          },
+        })
+        .then(function (canvas) {
+          hide.forEach(function (el) {
+            el.classList.remove("pring-export-hide");
+          });
+          canvas.toBlob(function (blob) {
+            if (!blob) return;
+            var a = document.createElement("a");
+            a.download = "pring-" + step + "-" + String(asOf).slice(0, 10) + ".png";
+            a.href = URL.createObjectURL(blob);
+            a.click();
+          }, "image/png");
+        })
+        .catch(function () {
+          hide.forEach(function (el) {
+            el.classList.remove("pring-export-hide");
+          });
+        });
+    }
+    if (window.html2canvas) go();
+    else {
+      var s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js";
+      s.onload = go;
+      document.head.appendChild(s);
+    }
+  }
+
   function setPlotMode(gd, mode) {
     if (!gd || !window.Plotly) return;
     gd._pringMode = mode;
-    var drag = mode === "drawline" ? "drawline" : (mode === "vline" ? false : "zoom");
+    var drag = "zoom";
+    if (mode === "drawline") drag = "drawline";
+    else if (mode === "cursor") drag = "pan";
+    else if (mode === "hline" || mode === "vline" || mode === "fib") drag = false;
     window.Plotly.relayout(gd, { dragmode: drag });
   }
 
@@ -643,7 +974,10 @@
     var dates = plotDates(gd);
     if (!dates.length) return null;
     var len = presetLen(dates.length, state.rangePreset || "1y");
-    return [dates[Math.max(0, dates.length - len)], dates[dates.length - 1]];
+    var r0 = dates[Math.max(0, dates.length - len)];
+    var r1 = dates[dates.length - 1];
+    if (gd && gd._pringXMax && String(gd._pringXMax) < String(r1)) r1 = gd._pringXMax;
+    return [r0, r1];
   }
 
   function axisName(i) {
@@ -785,12 +1119,27 @@
           resetPlot(gd);
           return;
         }
+        if (tool === "photo") {
+          exportStepPhoto(btn.closest(".pring-plot-card"));
+          return;
+        }
+        if (tool === "pivot") {
+          var on = btn.getAttribute("aria-pressed") !== "true";
+          btn.setAttribute("aria-pressed", on ? "true" : "false");
+          togglePivot(gd, plotId, on);
+          return;
+        }
         var card = btn.closest(".pring-plot-card");
         if (card) {
-          card.querySelectorAll(".pring-tool[data-tool='zoom'], .pring-tool[data-tool='drawline'], .pring-tool[data-tool='vline']").forEach(function (other) {
-            other.setAttribute("aria-pressed", other === btn ? "true" : "false");
-          });
+          card
+            .querySelectorAll(
+              ".pring-tool[data-tool='cursor'], .pring-tool[data-tool='zoom'], .pring-tool[data-tool='drawline'], .pring-tool[data-tool='hline'], .pring-tool[data-tool='vline'], .pring-tool[data-tool='fib']"
+            )
+            .forEach(function (other) {
+              other.setAttribute("aria-pressed", other === btn ? "true" : "false");
+            });
         }
+        if (tool === "fib" && gd) gd._pringFibPts = [];
         setPlotMode(gd, tool);
       });
     });
@@ -1263,7 +1612,16 @@
   }
 
   function kstLong(close) {
-    // Длинный KST Принга на дневках: 9/12/18/24 месяца.
+    var n = filled(close);
+    if (n >= 650) {
+      return kstWith(close, [189, 252, 378, 504], [126, 126, 126, 189], 189);
+    }
+    if (n >= 400) {
+      return kstWith(close, [126, 168, 252, 336], [84, 84, 84, 126], 84);
+    }
+    if (n >= 260) {
+      return kstWith(close, [63, 84, 126, 168], [42, 42, 42, 63], 42);
+    }
     return kstWith(close, [189, 252, 378, 504], [126, 126, 126, 189], 189);
   }
 
@@ -1444,11 +1802,12 @@
   function sectorBreadth(pack, keys) {
     var flags = keys.map(function (key) {
       var series = extra(pack, key);
-      if (filled(series) < 520) return null;
+      var n = filled(series);
+      if (n < 260) return null;
       var kst = kstLong(series);
       return kst.kst.map(function (v, i) {
         if (v == null || kst.signal[i] == null) return null;
-        return v > 0 && v > kst.signal[i] ? 1 : 0;
+        return v > kst.signal[i] ? 1 : 0;
       });
     }).filter(Boolean);
     if (!flags.length) return [];
@@ -1480,19 +1839,6 @@
   }
 
   function renderStep(pack, root) {
-    if (isSentimentStep(state.step)) {
-      root.innerHTML =
-        '<div class="pring-sentiment-view" id="pringSentimentMount"></div>';
-      var mountEl = root.querySelector("#pringSentimentMount");
-      var kind = state.step.slice(3);
-      if (window.SentimentHub && typeof window.SentimentHub.mountPringEmbed === "function") {
-        window.SentimentHub.mountPringEmbed(mountEl, kind);
-      } else if (mountEl) {
-        mountEl.innerHTML =
-          '<p class="hint">Нет модуля настроения. Обновите дашборд с sentiment-hub.js.</p>';
-      }
-      return;
-    }
     var dates = datesOf(pack);
     var meta = stepMeta(state.step);
     var notes = (pack.step_notes || []).filter(function (note) {
@@ -1500,12 +1846,21 @@
       if (state.step === "3") return /USD\/RUB|CNY\/RUB|EUR\/RUB/i.test(text);
       if (state.step === "4") return /Золото|Серебро|золот|серебр|XAU|XAG/.test(text);
       if (state.step === "5") return /Brent|CRB|Агро|металл/i.test(text);
-      if (state.step === "5c" || state.step === "1b" || state.step === "1c" || state.step === "1g" || state.step === "5b" || state.step === "6b" || state.step === "7b" || state.step === "7c") {
-        return /Food|пшен|GCHE|AQUA|NKHP|RAGR|MGNT|LENT|X5|BELU|MCFTR|кредит|сектор|калибр/i.test(text);
+      if (state.step === "5c") {
+        return /Food|пшен|GCHE|AQUA|NKHP|RAGR|MGNT|LENT|X5|BELU|склеен/i.test(text);
+      }
+      if (state.step === "6b") return /кредит|RUCB/i.test(text);
+      if (state.step === "7b") return /сектор|калибр|MOEXOG|MOEXCN/i.test(text);
+      if (state.step === "1c" || state.step === "1g" || state.step === "5b" || state.step === "7c") {
+        return /калибр|MCFTR/i.test(text);
       }
       return false;
     });
-    var html = '<p class="pring-question">' + escapeHtml(meta.question || "") + "</p>";
+    var html =
+      '<div class="pring-step-export-root" data-step="' +
+      escapeHtml(state.step) +
+      '">';
+    html += '<p class="pring-question">' + escapeHtml(meta.question || "") + "</p>";
     var jobs = [];
 
     if (state.step === "1") {
@@ -1550,10 +1905,11 @@
             trace("LEI", dates, leiValues, "#1a2744", 1.4),
             trace("SMA " + state.sma, dates, leiAvg, "#b89856", 1.1, "dot"),
           ] },
-          { title: "KST", traces: [
-            trace("KST", dates, leiKst.kst, "#1a2744", 1.25),
-            trace("Signal", dates, leiKst.signal, "#d97706", 1, "dot"),
-          ], hlines: [0] },
+          {
+            title: "KST",
+            traces: kstPanelTraces("LEI", dates, leiKst.kst, leiKst.signal, "#1a2744"),
+            hlines: [0],
+          },
         ]);
       });
     }
@@ -1896,24 +2252,25 @@
         drawPlot(metalChart.id, [
           { title: "Золото, база 100", traces: [
             trace("Золото", dates, indexedTogether(xau, xau), "#1a2744", 1.4),
-            trace("SMA золота", dates, indexedTogether(goldAvg, xau), "#b89856", 1.05, "dot"),
-            trace("Золото РФ", dates, indexedTogether(gld, gld), "#8a6d1b", 1.05, "dot"),
+            trace("SMA золота", dates, indexedTogether(goldAvg, xau), "#b89856", 1.05, "dot", { hidden: true }),
+            trace("Золото РФ", dates, indexedTogether(gld, gld), "#8a6d1b", 1.05, "dot", { hidden: true }),
           ] },
           { title: "Серебро, база 100", traces: [
             trace("Серебро", dates, indexedTogether(silver, silver), "#5c5648", 1.3),
-            trace("SMA серебра", dates, indexedTogether(silverAvg, silver), "#b89856", 1.05, "dot"),
+            trace("SMA серебра", dates, indexedTogether(silverAvg, silver), "#b89856", 1.05, "dot", { hidden: true }),
           ] },
           { title: "Золото / серебро", traces: [
             trace("Gold/Silver", dates, gs, "#1565c0", 1.25),
-            trace("SMA отношения", dates, gsAvg, "#b89856", 1.05, "dot"),
+            trace("SMA отношения", dates, gsAvg, "#b89856", 1.05, "dot", { hidden: true }),
           ] },
-          { title: "KST металлов", traces: [
-            trace("KST золота", dates, goldKst.kst, "#1a2744", 1.25),
-            trace("Signal золота", dates, goldKst.signal, "#d97706", 1, "dot"),
-            trace("KST серебра", dates, silverKst.kst, "#5c5648", 1.1),
-            trace("Signal серебра", dates, silverKst.signal, "#b89856", 1, "dot"),
-            trace("KST золото/серебро", dates, gsKst.kst, "#1565c0", 1.05),
-          ], hlines: [0] },
+          { title: "KST металлов", traces: kstPanelTraces("Золото", dates, goldKst.kst, goldKst.signal, "#1a2744").concat(
+            kstPanelTraces("Серебро", dates, silverKst.kst, silverKst.signal, "#5c5648").map(function (t) {
+              t.showlegend = true;
+              return t;
+            })
+          ).concat([
+            trace("KST золото/серебро", dates, gsKst.kst, "#1565c0", 1.05, "solid", { hidden: true }),
+          ]), hlines: [0] },
         ]);
       });
     }
@@ -2079,7 +2436,10 @@
         card("RGBITR 3м на истории", stats.rgbitr_3m == null ? "—" : fmt(stats.rgbitr_3m, 2) + "%") +
         "</div>";
       if (!stage.last) notes.push("Для стадии нужны 252 точки RGBITR, IMOEX и CRB.");
-      (pack.cycle_notes || []).forEach(function (note) { if (notes.indexOf(note) < 0) notes.push(note); });
+      (pack.cycle_notes || []).forEach(function (note) {
+        if (/Food|RAGR|X5|склеен/i.test(String(note || ""))) return;
+        if (notes.indexOf(note) < 0) notes.push(note);
+      });
       html += warn(notes);
       var stageChart = plotCard("Стадии цикла и три рынка");
       html += stageChart.html;
@@ -2124,10 +2484,14 @@
         card("Порог", "50") +
         card("Выборка", (rf.sample || "равные веса")) +
         "</div>";
-      html += '<p class="hint">Веса акций: ' + escapeHtml(JSON.stringify(bars.stockW)) +
-        ". Веса облигаций: " + escapeHtml(JSON.stringify(bars.bondW)) +
-        ". Веса инфляции: " + escapeHtml(JSON.stringify(bars.inflW)) +
-        ". Веса стратегии остаются 0.55 / 0.20 / 0.25.</p>";
+      html +=
+        '<details class="pring-params"><summary>Параметры шага · веса барометров</summary><p class="hint">Акции: ' +
+        escapeHtml(formatWeightsRu(bars.stockW)) +
+        ". Облигации: " +
+        escapeHtml(formatWeightsRu(bars.bondW)) +
+        ". Инфляция: " +
+        escapeHtml(formatWeightsRu(bars.inflW)) +
+        ". Веса стратегии остаются 0.55 / 0.20 / 0.25.</p></details>";
       if (!rf.ok) notes.push(rf.why || "Калибровка весов РФ недоступна, взяты равные веса.");
       html += warn(notes);
       var barChart = plotCard("Барометры акций, облигаций и инфляции");
@@ -2227,9 +2591,9 @@
       );
       jobs.push(function () {
         drawPlot(kstChart.id, [
-          { title: "KST IMOEX", traces: [trace("KST", dates, kImoex.kst, "#1a2744", 1.25), trace("Signal", dates, kImoex.signal, "#d97706", 1, "dot")], hlines: [0] },
-          { title: "KST RGBITR", traces: [trace("KST", dates, kOfz.kst, "#b89856", 1.25), trace("Signal", dates, kOfz.signal, "#d97706", 1, "dot")], hlines: [0] },
-          { title: "KST CRB", traces: [trace("KST", dates, kCrb.kst, "#1565c0", 1.25), trace("Signal", dates, kCrb.signal, "#d97706", 1, "dot")], hlines: [0] },
+          { title: "KST IMOEX", traces: kstPanelTraces("IMOEX", dates, kImoex.kst, kImoex.signal, "#1a2744"), hlines: [0] },
+          { title: "KST RGBITR", traces: kstPanelTraces("RGBITR", dates, kOfz.kst, kOfz.signal, "#b89856"), hlines: [0] },
+          { title: "KST CRB", traces: kstPanelTraces("CRB", dates, kCrb.kst, kCrb.signal, "#1565c0"), hlines: [0] },
         ]);
       });
     }
@@ -2267,7 +2631,10 @@
       html += '<p class="hint">В корзине сейчас: ' + escapeHtml(used.map(function (item) { return item.ticker + " · " + item.role; }).join(", ") || "нет рядов") +
         ". Рядом стоят MOEXCN, отношение бакалеи к производителям и пшеница, если ряд есть.</p>";
       if (used.length < 3) notes.push("Продовольственных рядов мало, прокси Food Model слабый.");
-      (pack.cycle_notes || []).forEach(function (note) { if (notes.indexOf(note) < 0) notes.push(note); });
+      (pack.cycle_notes || []).forEach(function (note) {
+        if (!/Food|RAGR|X5|склеен|пшен/i.test(String(note || ""))) return;
+        if (notes.indexOf(note) < 0) notes.push(note);
+      });
       html += warn(notes);
       var foodChart = plotCard("Food Model и продовольственная корзина");
       html += foodChart.html;
@@ -2284,25 +2651,43 @@
       );
       jobs.push(function () {
         var tracesFood = [trace("Food proxy", dates, indexed(food), "#1a2744", 1.35)];
-        if (filled(producers) >= 40) tracesFood.push(trace("Производители", dates, indexed(producers), "#8c2f2f", 1.1));
-        if (filled(grocery) >= 40) tracesFood.push(trace("Бакалея", dates, indexed(grocery), "#b89856", 1.1, "dot"));
-        if (filled(moexcn) >= 40) tracesFood.push(trace("MOEXCN", dates, indexed(moexcn), "#1565c0", 1.05, "dot"));
+        if (filled(producers) >= 40) {
+          tracesFood.push(trace("Производители", dates, indexed(producers), "#8c2f2f", 1.1, "solid", { hidden: true }));
+        }
+        if (filled(grocery) >= 40) {
+          tracesFood.push(trace("Бакалея", dates, indexed(grocery), "#b89856", 1.1, "dot", { hidden: true }));
+        }
+        if (filled(moexcn) >= 40) {
+          tracesFood.push(trace("MOEXCN", dates, indexed(moexcn), "#1565c0", 1.05, "dot", { hidden: true }));
+        }
         var panels = [
-          { title: "База 100", traces: tracesFood.concat([trace("IMOEX", dates, indexed(imoexF), "#5c5648", 1.05, "dot")]) },
+          {
+            title: "База 100",
+            traces: tracesFood.concat([
+              trace("IMOEX", dates, indexed(imoexF), "#5c5648", 1.05, "dot", { hidden: true }),
+            ]),
+          },
           { title: "Еда / IMOEX", traces: [
             trace("Food/IMOEX", dates, foodRs, "#1565c0", 1.25),
-            trace("SMA 40н", dates, sma(ffill(foodRs), 200), "#b89856", 1, "dot"),
+            trace("SMA 40н", dates, sma(ffill(foodRs), 200), "#b89856", 1, "dot", { hidden: true }),
           ] },
-          { title: "KST рынка и еды", traces: [
-            trace("KST IMOEX", dates, mktK.kst, "#1a2744", 1.25),
-            trace("KST еда/IMOEX", dates, foodK.kst, "#8c2f2f", 1.15),
-          ], hlines: [0] },
+          {
+            title: "KST рынка и еды",
+            traces: kstPanelTraces("IMOEX", dates, mktK.kst, mktK.signal, "#1a2744").concat([
+              trace("KST еда/IMOEX", dates, foodK.kst, "#8c2f2f", 1.15),
+              trace("Signal еда/IMOEX", dates, foodK.signal, "#d97706", 1, "dot"),
+            ]),
+            hlines: [0],
+          },
           { title: "Бакалея / производители", traces: [
-            trace("Бакалея/производители", dates, ratio(grocery, producers), "#1a2744", 1.2),
+            trace("Бакалея/производители", dates, ratio(grocery, producers), "#1a2744", 1.2, "solid", { hidden: true }),
           ] },
         ];
         if (filled(wheat) >= 40) {
-          panels.push({ title: "Пшеница", traces: [trace("WHEAT", dates, wheat, "#b89856", 1.2)] });
+          panels.push({
+            title: "Пшеница",
+            traces: [trace("WHEAT", dates, wheat, "#b89856", 1.2, "solid", { hidden: true })],
+          });
         }
         drawPlot(foodChart.id, panels);
       });
@@ -2364,7 +2749,7 @@
       var lastWin = lastFinite(winter);
       var month = dates.length ? Number(String(dates[dates.length - 1]).slice(5, 7)) : 0;
       var season = month >= 5 && month <= 10 ? "лето" : "зима";
-      html += meaning("Сезонная широта считает, какая доля секторов держит бычий длинный KST. Летняя корзина — нефть, металлы, финансы, транспорт и химия. Зимняя — потребительский сектор, электроэнергетика, недвижимость и IT. Принг смотрит, подтверждает ли сезон лидерство своей группы.");
+      html += meaning("Сезонная широта считает долю секторов, где длинный KST выше Signal (бычий моментум длинного цикла). Летняя корзина — нефть, металлы, финансы, транспорт и химия. Зимняя — потребительский сектор, электроэнергетика, недвижимость и IT. При короткой истории индекса используется укороченное окно KST.");
       html += '<div class="pring-step-summary">' +
         card("Сезон", season) +
         card("Летние, %", fmt(lastSum && lastSum.v, 1)) +
@@ -2440,6 +2825,7 @@
       });
     }
 
+    html += "</div>";
     root.innerHTML = html;
     bindErase(root);
     bindTools(root);
@@ -2604,27 +2990,17 @@
     host.querySelectorAll(".pring-step-btn").forEach(function (btn) {
       btn.setAttribute(
         "aria-current",
-        !isSentimentStep(step) && btn.getAttribute("data-step") === step ? "true" : "false"
-      );
-    });
-    host.querySelectorAll(".pring-sentiment-btn").forEach(function (btn) {
-      btn.setAttribute(
-        "aria-current",
-        isSentimentStep(step) && btn.getAttribute("data-step") === step ? "true" : "false"
+        btn.getAttribute("data-step") === step ? "true" : "false"
       );
     });
     var now = host.querySelector("#pringStepNow");
-    if (now) {
-      now.textContent = isSentimentStep(step)
-        ? "Swenlin"
-        : stepIndex(step) + 1 + " / " + STEPS.length;
-    }
+    if (now) now.textContent = stepIndex(step) + 1 + " / " + STEPS.length;
     var prev = host.querySelector("#pringStepPrev");
     var next = host.querySelector("#pringStepNext");
-    if (prev) prev.disabled = isSentimentStep(step) || stepIndex(step) === 0;
-    if (next) next.disabled = isSentimentStep(step) || stepIndex(step) === STEPS.length - 1;
+    if (prev) prev.disabled = stepIndex(step) === 0;
+    if (next) next.disabled = stepIndex(step) === STEPS.length - 1;
     var rangeBar = host.querySelector("#pringRangeBar");
-    if (rangeBar) rangeBar.hidden = isSentimentStep(step);
+    if (rangeBar) rangeBar.hidden = step === "8";
     var leiBtn = host.querySelector("#pringLeiKey");
     if (leiBtn) leiBtn.setAttribute("aria-pressed", step === "1" ? "true" : "false");
     var view = host.querySelector("#pringStepView");
@@ -2657,19 +3033,16 @@
     var nav = STEPS.map(function (step) {
       return '<button type="button" class="pring-step-btn" data-step="' + step.id + '">' + escapeHtml(step.title) + "</button>";
     }).join("");
-    var sentimentNav = SENTIMENT_STEPS.map(function (step) {
-      return (
-        '<button type="button" class="pring-sentiment-btn" data-step="' +
-        step.id +
-        '">' +
-        escapeHtml(step.title) +
-        "</button>"
-      );
-    }).join("");
     try {
       var saved = sessionStorage.getItem("pring-step");
-      if (saved && isSentimentStep(saved)) state.step = saved;
-      else if (saved && stepIndex(saved) >= 0 && STEPS[stepIndex(saved)].id === saved) state.step = saved;
+      if (saved && isSentimentStep(saved)) {
+        try {
+          sessionStorage.removeItem("pring-step");
+        } catch (err2) {}
+        state.step = "1";
+      } else if (saved && stepIndex(saved) >= 0 && STEPS[stepIndex(saved)].id === saved) {
+        state.step = saved;
+      }
     } catch (err) {}
     host.innerHTML =
       '<div class="pring-steps">' +
@@ -2684,10 +3057,8 @@
       '<button type="button" class="pring-lei-btn" id="pringLeiKey">LEI</button>' +
       nav +
       "</div>" +
-      '<p class="pring-sentiment-head">Настроение · Swenlin (IMOEX)</p>' +
-      '<div class="pring-sentiment-rail">' +
-      sentimentNav +
-      "</div>" +
+      '<p class="pring-sentiment-link hint">Настроение · Swenlin (BPI, позиционирование, RVI, PCR) — ' +
+      '<a href="#isSentimentHub" id="pringGoSentiment">отдельный раздел ниже</a>.</p>' +
       '<div class="pring-range" id="pringRangeBar">' +
       '<button type="button" data-pring-range="6m">6м</button>' +
       '<button type="button" data-pring-range="1y">1г</button>' +
@@ -2697,11 +3068,19 @@
       "</div></div>" +
       '<div class="pring-step-view" id="pringStepView"></div>' +
       '<div class="pring-legacy" id="pringLegacyHost" hidden></div>';
-    host.querySelectorAll(".pring-step-btn, .pring-sentiment-btn").forEach(function (btn) {
+    host.querySelectorAll(".pring-step-btn").forEach(function (btn) {
       btn.addEventListener("click", function () {
         showStep(host, pack, renderLegacy, btn.getAttribute("data-step"));
       });
     });
+    var goSh = host.querySelector("#pringGoSentiment");
+    if (goSh) {
+      goSh.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        var hub = document.getElementById("isSentimentHub");
+        if (hub) hub.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
     var prevBtn = host.querySelector("#pringStepPrev");
     var nextBtn = host.querySelector("#pringStepNext");
     if (prevBtn) {

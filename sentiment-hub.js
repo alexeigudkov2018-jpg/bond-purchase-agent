@@ -510,7 +510,9 @@
         : loneSvg(H, svgOrInner, H);
     return (
       '<div class="sh-chart-row">' +
+      '<div class="chart-draw-stage sh-chart-graphic">' +
       graphic +
+      "</div>" +
       valueStripHtml(stripItems, stripMeta) +
       "</div>"
     );
@@ -536,15 +538,38 @@
     return out;
   }
 
-  function miniCard(title, lead, legendItems, svgInner, caption, stripItems, stripMeta) {
+  function miniCard(
+    title,
+    lead,
+    legendItems,
+    svgInner,
+    caption,
+    stripItems,
+    stripMeta,
+    drawKey
+  ) {
+    const asOf = stripMeta && stripMeta.asOf ? String(stripMeta.asOf).slice(0, 10) : "";
+    const chartBlock = chartWithStrip(svgInner, 132, stripItems || [], stripMeta || {});
+    const chartPart = drawKey
+      ? '<div class="chart-draw-host sh-mini-draw" data-chart-draw="' +
+        esc(drawKey) +
+        '"' +
+        DRAW_PLOT +
+        ">" +
+        chartBlock +
+        "</div>"
+      : chartBlock;
     return (
-      '<article class="sh-mini-card">' +
+      '<article class="sh-mini-card"' +
+      (drawKey ? ' data-photo-root="1"' : "") +
+      (asOf ? ' data-as-of="' + esc(asOf) + '"' : "") +
+      ">" +
       '<h4 class="sh-mini-card-h">' +
       esc(title) +
       "</h4>" +
       (lead ? '<p class="sh-mini-card-lead">' + esc(lead) + "</p>" : "") +
       chartLegend(legendItems) +
-      chartWithStrip(svgInner, 132, stripItems || [], stripMeta) +
+      chartPart +
       (caption ? '<p class="sh-chart-caption">' + esc(caption) + "</p>" : "") +
       "</article>"
     );
@@ -609,6 +634,7 @@
     });
     host._pcrWidgetApi = window.PcrImoexWidget.mount(host, {
       rows: pcrHistForWidget(hist),
+      hubMode: !opts.showCsvLoad,
     });
   }
 
@@ -884,42 +910,6 @@
     const imp = (imHi - imLo) * 0.08 || 1;
     imLo -= imp;
     imHi += imp;
-    const imScale = bindPane(imLo, imHi);
-    let imInner = drawPaneFrame(L, iw, W, R, top, bot, imLo, imHi);
-    let imPath = "";
-    hist.forEach(function (p, i) {
-      if (p.imoex == null) return;
-      imPath +=
-        (imPath ? "L" : "M") +
-        xAt(i).toFixed(1) +
-        "," +
-        imScale.yAt(Number(p.imoex)).toFixed(1);
-    });
-    if (imPath) {
-      imInner += '<path d="' + imPath + '" fill="none" stroke="#2c4a6e" stroke-width="1.8"/>';
-    }
-    const aaScale = bindPane(0, 100);
-    let aaInner = drawPaneFrame(L, iw, W, R, top, bot, 0, 100);
-    aaInner += drawGuideLine(L, W, R, aaScale.yAt(75));
-    aaInner += drawGuideLine(L, W, R, aaScale.yAt(35));
-    let bullPath = "";
-    let bearPath = "";
-    hist.forEach(function (p, i) {
-      const bull = p.aaii == null ? null : Number(p.aaii);
-      if (bull == null || !Number.isFinite(bull)) return;
-      const bear = 100 - bull;
-      const x = xAt(i).toFixed(1);
-      bullPath += (bullPath ? "L" : "M") + x + "," + aaScale.yAt(bull).toFixed(1);
-      bearPath += (bearPath ? "L" : "M") + x + "," + aaScale.yAt(bear).toFixed(1);
-    });
-    if (bullPath) {
-      aaInner += '<path d="' + bullPath + '" fill="none" stroke="#1b6b3a" stroke-width="1.7"/>';
-    }
-    if (bearPath) {
-      aaInner +=
-        '<path d="' + bearPath + '" fill="none" stroke="#8c2f2f" stroke-width="1.2" stroke-dasharray="5 3"/>';
-    }
-    aaInner += drawDivergencePane(divs, xAt, { aaii: aaScale }, "aaii");
     const naScale = bindPane(0, 100);
     let naInner = drawPaneFrame(L, iw, W, R, top, bot, 0, 100);
     naInner += drawGuideLine(L, W, R, naScale.yAt(80));
@@ -1010,92 +1000,179 @@
       lastAaii == null ? null : fmtShare(100 - Number(lastAaii));
     const stripMeta = { asOf: asOf };
 
-    const cards =
-      miniCard(
-        "Индекс MOEX",
-        "Контекст цены для всех слоёв позиционирования.",
-        [{ color: "#2c4a6e", label: "закрытие индекса" }],
-        imInner + axisFoot,
-        "",
-        [
-          {
-            k: "IMOEX",
-            v: fmtNum(hist[n - 1].imoex, 0),
-            hint: "цена индекса на закрытие",
-            tone: "price",
-          },
-        ],
-        stripMeta
-      ) +
-      miniCard(
-        "Физики (AAII-РФ)",
-        "Доля лонгов у розничных игроков во фьючерсах на индекс. Зелёная — % лонгов, красный пунктир — % шортов.",
-        [
-          { color: "#1b6b3a", label: "лонги %" },
-          { color: "#8c2f2f", label: "шорты % (пунктир)" },
-        ],
-        aaInner + axisFoot,
-        "Пунктир 35 и 75 — зоны пессимизма и эйфории DecisionPoint.",
-        [
-          {
-            k: "лонги",
-            v: fmtShare(lastAaii),
-            hint: hintAaii(lastAaii),
-            tone: "aaii",
-          },
-          {
-            k: "шорты",
-            v: bearPct,
-            hint: "дополнение к 100%",
-            tone: "aaii-bear",
-          },
-        ],
-        stripMeta
-      ) +
-      miniCard(
-        "Институционалы (NAAIM-РФ)",
-        "Недельная гистограмма: доля риска в акциях (0–100). Один столбик = пятница или последний торговый день.",
-        [
-          { color: "#1b6b3a", label: "< 40 низкая загрузка" },
-          { color: "#3d6f8c", label: "40–80 нейтрально" },
-          { color: "#8c2f2f", label: "> 80 перегрев" },
-        ],
-        naInner + axisFoot,
-        "Считаем лонги юрлиц в индексных фьючах и оборот БПИФов на акции к LQDT. Цвет столбика подсказывает режим.",
-        [
-          {
-            k: "риск %",
-            v: fmtNum(hist[n - 1].naaim, 1),
-            hint: hintNaaim(hist[n - 1].naaim),
-            tone: "naaim",
-          },
-        ],
-        stripMeta
-      ) +
-      miniCard(
-        "Поток в акции vs кэш (аналог Rydex)",
-        "Насколько деньги идут в фонды акций (SBMX, TMOS, EQMX) относительно фонда денежного рынка LQDT.",
-        [
-          { color: "#6b4fa0", label: "сырой сигнал (бледный)" },
-          { color: "#6b4fa0", label: "SMA(12) — основная линия" },
-        ],
-        ryInner,
-        "100 — максимальный перекос в акции за последние ~60 сессий, 0 — в кэш. Сглаживание убирает дневной шум.",
-        [
-          {
-            k: "SMA12",
-            v: fmtNum(rySma, 1),
-            hint: hintRydex(rySma),
-            tone: "rydex",
-          },
-        ],
-        stripMeta
-      );
+    const Wd = 720;
+    const Hd = 280;
+    const Ld = 52;
+    const Rd = 48;
+    const iwd = Wd - Ld - Rd;
+    const tTop = 36;
+    const tBot = 132;
+    const bTop = 148;
+    const bBot = 260;
+    const yPx = function (v) {
+      return tBot - ((v - imLo) / (imHi - imLo || 1)) * (tBot - tTop);
+    };
+    const yAa = function (v) {
+      return bBot - (v / 100) * (bBot - bTop);
+    };
+    const xAtD = function (i) {
+      return Ld + (n <= 1 ? 0 : (i / (n - 1)) * iwd);
+    };
+    let dualSvg =
+      '<svg class="sh-sent-chart bp-svg bp-dual" viewBox="0 0 ' +
+      Wd +
+      " " +
+      Hd +
+      '" data-lupa-base=\'{"x":0,"y":0,"w":720,"h":280}\'>';
+    dualSvg += drawPaneFrame(Ld, iwd, Wd, Rd, tTop, tBot, imLo, imHi);
+    dualSvg +=
+      '<text x="' +
+      (Ld + 4) +
+      '" y="' +
+      (tTop + 12) +
+      '" class="sh-pane-title">IMOEX · цена</text>';
+    let imPathD = "";
+    hist.forEach(function (p, i) {
+      if (p.imoex == null) return;
+      imPathD +=
+        (imPathD ? "L" : "M") +
+        xAtD(i).toFixed(1) +
+        "," +
+        yPx(Number(p.imoex)).toFixed(1);
+    });
+    if (imPathD) {
+      dualSvg += '<path d="' + imPathD + '" fill="none" stroke="#2c4a6e" stroke-width="1.8"/>';
+    }
+    dualSvg += drawPaneFrame(Ld, iwd, Wd, Rd, bTop, bBot, 0, 100);
+    dualSvg +=
+      '<text x="' +
+      (Ld + 4) +
+      '" y="' +
+      (bTop + 12) +
+      '" class="sh-pane-title">Физики (AAII-РФ) · лонги / шорты %</text>';
+    dualSvg += drawGuideLine(Ld, Wd, Rd, yAa(75));
+    dualSvg += drawGuideLine(Ld, Wd, Rd, yAa(35));
+    let bullPath = "";
+    let bearPath = "";
+    hist.forEach(function (p, i) {
+      const bull = p.aaii == null ? null : Number(p.aaii);
+      if (bull == null || !Number.isFinite(bull)) return;
+      const bear = 100 - bull;
+      const x = xAtD(i).toFixed(1);
+      bullPath += (bullPath ? "L" : "M") + x + "," + yAa(bull).toFixed(1);
+      bearPath += (bearPath ? "L" : "M") + x + "," + yAa(bear).toFixed(1);
+    });
+    if (bullPath) {
+      dualSvg += '<path d="' + bullPath + '" fill="none" stroke="#1b6b3a" stroke-width="1.7"/>';
+    }
+    if (bearPath) {
+      dualSvg +=
+        '<path d="' + bearPath + '" fill="none" stroke="#8c2f2f" stroke-width="1.2" stroke-dasharray="5 3"/>';
+    }
+    dualSvg += drawDivergencePane(divs, xAtD, { aaii: { yAt: yAa } }, "aaii");
+    dualSvg +=
+      '<text x="' +
+      Ld +
+      '" y="' +
+      (Hd - 6) +
+      '" class="bp-axis">' +
+      esc(d0.slice(0, 10)) +
+      '</text><text x="' +
+      (Wd - Rd) +
+      '" y="' +
+      (Hd - 6) +
+      '" text-anchor="end" class="bp-axis">' +
+      esc(d1.slice(0, 10)) +
+      "</text></svg>";
+
+    const posLegend = chartLegend([
+      { color: "#2c4a6e", label: "IMOEX" },
+      { color: "#1b6b3a", label: "лонги %" },
+      { color: "#8c2f2f", label: "шорты % (пунктир)" },
+    ]);
+    const posStrip = [
+      {
+        k: "IMOEX",
+        v: fmtNum(hist[n - 1].imoex, 0),
+        hint: "верхняя панель",
+        tone: "price",
+      },
+      {
+        k: "лонги",
+        v: fmtShare(lastAaii),
+        hint: hintAaii(lastAaii),
+        tone: "aaii",
+      },
+      {
+        k: "шорты",
+        v: bearPct,
+        hint: "дополнение к 100%",
+        tone: "aaii-bear",
+      },
+      {
+        k: "риск %",
+        v: fmtNum(hist[n - 1].naaim, 1),
+        hint: hintNaaim(hist[n - 1].naaim),
+        tone: "naaim",
+      },
+      {
+        k: "SMA12",
+        v: fmtNum(rySma, 1),
+        hint: hintRydex(rySma),
+        tone: "rydex",
+      },
+    ];
+
+    const secLegendNa = chartLegend([
+      { color: "#1b6b3a", label: "< 40 низкая загрузка" },
+      { color: "#3d6f8c", label: "40–80 нейтрально" },
+      { color: "#8c2f2f", label: "> 80 перегрев" },
+    ]);
+    const secLegendRy = chartLegend([
+      { color: "#6b4fa0", label: "сырой сигнал (бледный)" },
+      { color: "#6b4fa0", label: "SMA(12)" },
+    ]);
 
     return (
-      '<div id="isSentimentChartHost" class="sh-stack-cards sh-chart-host">' +
-      cards +
-      "</div>"
+      '<div id="isSentimentChartHost" class="sh-position-charts">' +
+      '<div class="sh-chart-card sh-position-main-card">' +
+      '<h4 class="sh-subpane-h">IMOEX + позиционирование физиков (AAII-РФ)</h4>' +
+      posLegend +
+      '<div class="sh-chart-host chart-draw-host sh-chart-host--dual" data-chart-draw="sentimentPosition" data-photo-root="1" data-as-of="' +
+      esc(asOf) +
+      '"' +
+      DRAW_PLOT +
+      ">" +
+      chartWithStrip(dualSvg, Hd, posStrip, stripMeta) +
+      "</div>" +
+      '<p class="sh-chart-caption">Пунктир 35 и 75 — зоны пессимизма и эйфории DecisionPoint. Сверяйте рост IMOEX с долей лонгов.</p>' +
+      "</div>" +
+      '<div class="sh-pos-secondary">' +
+      '<article class="sh-pos-secondary-card">' +
+      '<h5 class="sh-pos-secondary-h">Институционалы (NAAIM-РФ)</h5>' +
+      secLegendNa +
+      '<svg class="sh-sent-chart sh-mini-chart" viewBox="0 0 ' +
+      W +
+      " " +
+      H +
+      '" data-lupa-base=\'{"x":0,"y":0,"w":720,"h":132}\'>' +
+      naInner +
+      "</svg>" +
+      '<p class="sh-chart-caption">Пятница или последний торговый день недели.</p>' +
+      "</article>" +
+      '<article class="sh-pos-secondary-card">' +
+      '<h5 class="sh-pos-secondary-h">Поток акции vs кэш (Rydex-аналог)</h5>' +
+      secLegendRy +
+      '<svg class="sh-sent-chart sh-mini-chart" viewBox="0 0 ' +
+      W +
+      " " +
+      H +
+      '" data-lupa-base=\'{"x":0,"y":0,"w":720,"h":132}\'>' +
+      ryInner +
+      "</svg>" +
+      '<p class="sh-chart-caption">SMA(12) — основная линия, 0…100 за ~60 сессий.</p>' +
+      "</article>" +
+      "</div></div>"
     );
   }
 
@@ -1210,7 +1287,10 @@
       adLegend +
       '<div id="' +
       chartHostId +
-      '" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentAd"' +
+      '" class="sh-chart-host chart-draw-host sh-chart-host--dual" data-chart-draw="sentimentAd"' +
+      ' data-photo-root="1" data-as-of="' +
+      esc(d1.slice(0, 10)) +
+      '"' +
       DRAW_PLOT +
       ">" +
       chartWithStrip(svg, 280, adStrip, { asOf: d1 }) +
@@ -1234,6 +1314,7 @@
   function pcrChartHtml(pack, opts) {
     opts = opts || {};
     const chartHostId = opts.chartHostId || "isSentimentPcrChartHost";
+    const cardId = opts.cardId || "isSentimentPcrChartCard";
     const hist = ((pack && pack.history) || []).filter(function (p) {
       return p && p.date;
     });
@@ -1242,20 +1323,45 @@
     const lastRow = hist[hist.length - 1];
     const lastPcr = pcr10Val(lastRow);
     const pcrLegend = chartLegend([
-      { color: "#2c4a6e", label: "Верх: цена IMOEX" },
-      { color: "#5c1a66", label: "Низ: PCR(10) прокси · пунктир", dash: true },
-      { color: "#111", label: "Низ: PCR(10) MIX · сплошная", dash: false },
-      { color: "#d4c4a0", label: "смысл уровней — цветная шкала выше" },
+      { color: "#2c4a6e", label: "IMOEX" },
+      { color: "#5c1a66", label: "PCR(10) прокси", dash: true },
+      { color: "#111", label: "PCR(10) MIX" },
     ]);
+    const pcrStrip = [
+      {
+        k: "IMOEX",
+        v: fmtNum(lastRow.imoex != null ? lastRow.imoex : lastRow.close_imoex, 0),
+        hint: "верхняя панель",
+        tone: "price",
+      },
+      {
+        k: "PCR(10)",
+        v: lastPcr != null ? fmtNum(lastPcr, 2) : "—",
+        hint: pcrMoodText(lastPcr).short,
+        tone: "pcr",
+      },
+    ];
     const cap =
-      "Две панели: индекс и отдельно PCR (путы÷коллы). По умолчанию нижняя ось сжата по периоду, чтобы линия не выглядела «полосой».";
+      "Верх — цена IMOEX, низ — PCR(10). Пунктир — прокси, сплошная — MIX. Цветная шкала выше подсказывает смысл уровней.";
     return (
-      '<div class="sh-chart-card sh-pcr-chart-card">' +
+      '<div id="' +
+      cardId +
+      '" class="sh-chart-card sh-pcr-chart-card chart-draw-host" data-chart-draw="sentimentPcr" data-chart-engine="pcr" data-photo-root="1" data-as-of="' +
+      esc(String(d1).slice(0, 10)) +
+      '"' +
+      DRAW_PLOT +
+      ">" +
+      '<h4 class="sh-subpane-h sh-pcr-chart-h">IMOEX + PCR(10)</h4>' +
       pcrGaugeHtml(lastPcr, d1) +
       pcrLegend +
+      '<div class="sh-chart-row sh-chart-row--pcr">' +
+      '<div class="chart-draw-stage sh-chart-graphic">' +
       '<div id="' +
       chartHostId +
       '" class="sh-pcr-widget-host"></div>' +
+      "</div>" +
+      valueStripHtml(pcrStrip, { asOf: d1 }) +
+      "</div>" +
       '<p class="sh-chart-caption">' +
       esc(cap) +
       "</p></div>"
@@ -1266,6 +1372,7 @@
     opts = opts || {};
     const readoutId = opts.readoutId || "isSentimentPcrReadout";
     const chartHostId = opts.chartHostId || "isSentimentPcrChartHost";
+    const cardId = opts.cardId || "isSentimentPcrChartCard";
     const clipId =
       opts.clipId ||
       (chartHostId === "isSentimentPcrChartHost" ? "shPcrClip" : chartHostId + "Clip");
@@ -1284,7 +1391,11 @@
       esc(pack.note || "") +
       (note ? ' · зона: <strong>' + esc(note) + "</strong>" : "") +
       "</p>" +
-      pcrChartHtml(pack, { chartHostId: chartHostId, clipId: clipId }) +
+      pcrChartHtml(pack, {
+        chartHostId: chartHostId,
+        clipId: clipId,
+        cardId: cardId,
+      }) +
       "</div>"
     );
   }
@@ -1295,32 +1406,20 @@
     });
     if (hist.length < 2) return '<p class="hint">Нет истории RVI.</p>';
     const W = 720;
-    const H = 132;
-    const L = 56;
-    const R = 28;
+    const H = 280;
+    const L = 52;
+    const R = 48;
     const iw = W - L - R;
-    const top = 18;
-    const bot = 112;
+    const tTop = 36;
+    const tBot = 132;
+    const bTop = 148;
+    const bBot = 260;
     const n = hist.length;
     const d0 = hist[0].date;
     const d1 = hist[n - 1].date;
     const xAt = function (i) {
       return L + (n <= 1 ? 0 : (i / (n - 1)) * iw);
     };
-    const axisFoot =
-      '<text x="' +
-      L +
-      '" y="' +
-      (H - 4) +
-      '" class="bp-axis">' +
-      esc(d0.slice(0, 10)) +
-      '</text><text x="' +
-      (W - R) +
-      '" y="' +
-      (H - 4) +
-      '" text-anchor="end" class="bp-axis">' +
-      esc(d1.slice(0, 10)) +
-      "</text>";
 
     const px = hist.map(function (p) {
       return Number(p.imoex);
@@ -1331,7 +1430,7 @@
     pLo -= padP;
     pHi += padP;
     const yPx = function (v) {
-      return bot - ((v - pLo) / (pHi - pLo || 1)) * (bot - top);
+      return tBot - ((v - pLo) / (pHi - pLo || 1)) * (tBot - tTop);
     };
 
     const rv = hist.map(function (p) {
@@ -1343,35 +1442,47 @@
     const rMin = rLo - padR;
     const rMax = rHi + padR;
     const yRviInv = function (v) {
-      return top + ((rMax - v) / (rMax - rMin || 1)) * (bot - top);
+      return bTop + ((rMax - v) / (rMax - rMin || 1)) * (bBot - bTop);
     };
 
-    let imInner = drawPaneFrame(L, iw, W, R, top, bot, pLo, pHi);
+    let svg =
+      '<svg class="sh-sent-chart bp-svg bp-dual" viewBox="0 0 ' +
+      W +
+      " " +
+      H +
+      '" data-lupa-base=\'{"x":0,"y":0,"w":720,"h":280}\'>';
+    svg += drawPaneFrame(L, iw, W, R, tTop, tBot, pLo, pHi);
+    svg +=
+      '<text x="' +
+      (L + 4) +
+      '" y="' +
+      (tTop + 12) +
+      '" class="sh-pane-title">IMOEX · цена</text>';
     let dPx = "";
     hist.forEach(function (p, i) {
       if (p.imoex == null) return;
       dPx += (dPx ? "L" : "M") + xAt(i).toFixed(1) + "," + yPx(Number(p.imoex)).toFixed(1);
     });
     if (dPx) {
-      imInner += '<path d="' + dPx + '" fill="none" stroke="#2c4a6e" stroke-width="1.7"/>';
+      svg += '<path d="' + dPx + '" fill="none" stroke="#2c4a6e" stroke-width="1.8"/>';
     }
-    let rviInner =
-      '<clipPath id="shRviClip"><rect x="' +
+    svg +=
+      '<clipPath id="shFearRviClip"><rect x="' +
       L +
       '" y="' +
-      top +
+      bTop +
       '" width="' +
       iw +
       '" height="' +
-      (bot - top) +
+      (bBot - bTop) +
       '"/></clipPath>';
-    rviInner += drawPaneFrame(L, iw, W, R, top, bot, rMax, rMin);
-    rviInner +=
+    svg += drawPaneFrame(L, iw, W, R, bTop, bBot, rMax, rMin);
+    svg +=
       '<text x="' +
       (L + 4) +
       '" y="' +
-      (top + 11) +
-      '" class="sh-sent-ax">↑ самоуспокоение · страх ↓</text>';
+      (bTop + 12) +
+      '" class="sh-pane-title">RVI · ↑ самоуспокоение · страх ↓</text>';
     let bbPath = "";
     hist.forEach(function (p, i) {
       if (p.bb_upper == null) return;
@@ -1386,9 +1497,9 @@
       if (p.bb_lower == null) continue;
       bbPath += " L" + xAt(i).toFixed(1) + "," + yRviInv(Number(p.bb_lower)).toFixed(1);
     }
-    rviInner += '<g clip-path="url(#shRviClip)">';
+    svg += '<g clip-path="url(#shFearRviClip)">';
     if (bbPath) {
-      rviInner +=
+      svg +=
         '<path d="' + bbPath + ' Z" fill="rgba(124,58,237,0.18)" stroke="rgba(124,58,237,0.35)" stroke-width="0.6"/>';
     }
     let dSma = "";
@@ -1403,68 +1514,72 @@
       }
     });
     if (dSma) {
-      rviInner +=
+      svg +=
         '<path d="' +
         dSma +
         '" fill="none" stroke="#7c3aed" stroke-width="1.2" stroke-dasharray="5 3"/>';
     }
     if (dRvi) {
-      rviInner += '<path d="' + dRvi + '" fill="none" stroke="#1565c0" stroke-width="1.8"/>';
+      svg += '<path d="' + dRvi + '" fill="none" stroke="#1565c0" stroke-width="1.8"/>';
     }
-    rviInner += "</g>";
-    rviInner += axisFoot;
+    svg += "</g>";
+    svg +=
+      '<text x="' +
+      L +
+      '" y="' +
+      (H - 6) +
+      '" class="bp-axis">' +
+      esc(d0.slice(0, 10)) +
+      '</text><text x="' +
+      (W - R) +
+      '" y="' +
+      (H - 6) +
+      '" text-anchor="end" class="bp-axis">' +
+      esc(d1.slice(0, 10)) +
+      "</text></svg>";
 
     const last = hist[n - 1];
     const asOfFear = d1.slice(0, 10);
     const fearMeta = { asOf: asOfFear };
-
-    const cards =
-      miniCard(
-        "Индекс MOEX",
-        "Сверяйте вершины и просадки с поведением RVI ниже.",
-        [{ color: "#2c4a6e", label: "цена индекса" }],
-        imInner + axisFoot,
-        "",
-        [
-          {
-            k: "IMOEX",
-            v: fmtNum(last.imoex, 0),
-            hint: "для сравнения с RVI",
-            tone: "price",
-          },
-        ],
-        fearMeta
-      ) +
-      miniCard(
-        "Индекс страха RVI (перевёрнутая шкала)",
-        "Как на DecisionPoint: низкая волатильность вверху — самоуспокоение, высокая внизу — страх. Полосы Боллинджера 20, 2.",
-        [
-          { color: "#1565c0", label: "RVI" },
-          { color: "#7c3aed", label: "SMA(20)" },
-          { color: "rgba(124,58,237,0.35)", label: "полосы BB" },
-        ],
-        rviInner,
-        "Если индекс на хаях, а RVI прижат к верху панели — рынок «спокоен» и уязвим к шоку.",
-        [
-          {
-            k: "RVI",
-            v: fmtNum(last.rvi, 1),
-            hint: hintRvi(last.rvi),
-            tone: "rvi",
-          },
-          {
-            k: "SMA20",
-            v: last.sma20 != null ? fmtNum(last.sma20, 1) : "—",
-            hint: "средняя волатильность",
-            tone: "rvi-sma",
-          },
-        ],
-        fearMeta
-      );
+    const fearLegend = chartLegend([
+      { color: "#2c4a6e", label: "IMOEX" },
+      { color: "#1565c0", label: "RVI" },
+      { color: "#7c3aed", label: "SMA(20)" },
+      { color: "rgba(124,58,237,0.35)", label: "полосы BB" },
+    ]);
+    const fearStrip = [
+      {
+        k: "IMOEX",
+        v: fmtNum(last.imoex, 0),
+        hint: "верхняя панель",
+        tone: "price",
+      },
+      {
+        k: "RVI",
+        v: fmtNum(last.rvi, 1),
+        hint: hintRvi(last.rvi),
+        tone: "rvi",
+      },
+      {
+        k: "SMA20",
+        v: last.sma20 != null ? fmtNum(last.sma20, 1) : "—",
+        hint: "средняя волатильность",
+        tone: "rvi-sma",
+      },
+    ];
 
     return (
-      '<div id="isSentimentFearChartHost" class="sh-stack-cards sh-chart-host">' +
-      cards +
+      '<div class="sh-chart-card sh-fear-chart-card">' +
+      '<h4 class="sh-subpane-h">IMOEX + индекс страха RVI</h4>' +
+      fearLegend +
+      '<div id="isSentimentFearChartHost" class="sh-chart-host chart-draw-host sh-chart-host--dual" data-chart-draw="sentimentFear" data-photo-root="1" data-as-of="' +
+      esc(asOfFear) +
+      '"' +
+      DRAW_PLOT +
+      ">" +
+      chartWithStrip(svg, H, fearStrip, fearMeta) +
+      "</div>" +
+      '<p class="sh-chart-caption">Низкая волатильность у верха нижней панели — самоуспокоение; если IMOEX на хаях при «спокойном» RVI — рынок уязвим к шоку.</p>' +
       "</div>"
     );
   }
@@ -1503,8 +1618,384 @@
     );
   }
 
+  const HUB_PER_FRAC = { "6m": 0.16, "1y": 0.32, all: 1 };
+
+  function hubPeriodKey() {
+    const b = document.querySelector(
+      "#shHubPeriod [data-sh-hub-per].active, #isSentimentHub [data-sh-hub-per].active"
+    );
+    return (b && b.getAttribute("data-sh-hub-per")) || "1y";
+  }
+
+  function sliceHistByHub(hist) {
+    const rows = (hist || []).filter(function (p) {
+      return p && p.date;
+    });
+    const n = rows.length;
+    if (n < 2) return rows;
+    const per = hubPeriodKey();
+    const frac = HUB_PER_FRAC[per] != null ? HUB_PER_FRAC[per] : HUB_PER_FRAC["1y"];
+    const keep = Math.max(2, Math.ceil(n * frac));
+    return rows.slice(Math.max(0, n - keep));
+  }
+
+  function pivotOhlcFromHist(hist, mode) {
+    const slice =
+      mode === "month" ? sliceHistByHub(hist).slice(-22) : sliceHistByHub(hist).slice(-5);
+    if (!slice.length) return null;
+    let hi = -Infinity;
+    let lo = Infinity;
+    slice.forEach(function (p) {
+      const px = Number(p.imoex != null ? p.imoex : p.close_imoex);
+      if (!Number.isFinite(px)) return;
+      if (px > hi) hi = px;
+      if (px < lo) lo = px;
+    });
+    const c = Number(slice[slice.length - 1].imoex != null ? slice[slice.length - 1].imoex : slice[slice.length - 1].close_imoex);
+    if (!Number.isFinite(hi) || !Number.isFinite(lo) || !Number.isFinite(c)) return null;
+    return { h: hi, l: lo, c: c };
+  }
+
+  function drawPrefPivotMode(key) {
+    try {
+      const prefs = JSON.parse(localStorage.getItem("sentimentHubDrawPrefs") || "{}");
+      return (prefs[key] && prefs[key].pivot) || "week";
+    } catch (e) {
+      return "week";
+    }
+  }
+
+  function pricePaneFromImoex(hist, y0, y1) {
+    const rows = sliceHistByHub(hist);
+    const vals = rows
+      .map(function (p) {
+        return Number(p.imoex != null ? p.imoex : p.close_imoex);
+      })
+      .filter(function (v) {
+        return Number.isFinite(v);
+      });
+    if (!vals.length) return null;
+    let lo = Math.min.apply(null, vals);
+    let hi = Math.max.apply(null, vals);
+    const pad = (hi - lo) * 0.08 || 1;
+    lo -= pad;
+    hi += pad;
+    return { y0: y0, y1: y1, lo: lo, hi: hi };
+  }
+
+  function wireDrawMeta(host) {
+    if (!host) return;
+    const key = host.getAttribute("data-chart-draw") || "";
+    if (key === "sentimentAd") {
+      const ad = adPack();
+      const hist = ((ad && ad.history) || []).filter(function (p) {
+        return p && p.date;
+      });
+      host.setAttribute("data-draw-value-d", "0");
+      host._drawPanePrice = pricePaneFromImoex(hist, 36 / 280, 132 / 280);
+      host._drawYAt = function (yNorm) {
+        const panes = [
+          { y0: 36 / 280, y1: 132 / 280, lo: host._drawPanePrice.lo, hi: host._drawPanePrice.hi },
+          {
+            y0: 148 / 280,
+            y1: 260 / 280,
+            lo: (function () {
+              const sl = sliceHistByHub(hist);
+              const vs = sl.map(function (p) {
+                return Number(p.ad);
+              });
+              let aLo = Math.min.apply(null, vs);
+              let aHi = Math.max.apply(null, vs);
+              const ap = (aHi - aLo) * 0.06 || 1;
+              return aLo - ap;
+            })(),
+            hi: (function () {
+              const sl = sliceHistByHub(hist);
+              const vs = sl.map(function (p) {
+                return Number(p.ad);
+              });
+              let aLo = Math.min.apply(null, vs);
+              let aHi = Math.max.apply(null, vs);
+              const ap = (aHi - aLo) * 0.06 || 1;
+              return aHi + ap;
+            })(),
+          },
+        ];
+        for (let i = 0; i < panes.length; i++) {
+          const p = panes[i];
+          if (yNorm >= p.y0 && yNorm <= p.y1) {
+            const t = 1 - (yNorm - p.y0) / (p.y1 - p.y0 || 1);
+            return p.lo + t * (p.hi - p.lo);
+          }
+        }
+        return null;
+      };
+      host._drawCrosshairSeries = {
+        get n() {
+          return sliceHistByHub(hist).length;
+        },
+        format: function (i) {
+          const row = sliceHistByHub(hist)[i];
+          if (!row) return "";
+          return (
+            "<b>" +
+            esc(row.date) +
+            "</b><br>IMOEX " +
+            fmtNum(row.imoex, 0) +
+            "<br>A/D " +
+            fmtNum(row.ad, 0)
+          );
+        },
+      };
+      host._drawPivotOhlc = function () {
+        return pivotOhlcFromHist(hist, drawPrefPivotMode(key));
+      };
+      return;
+    }
+    if (key === "sentimentPcr") {
+      const pack = pcrPack();
+      const hist = ((pack && pack.history) || []).filter(function (p) {
+        return p && p.date;
+      });
+      host.setAttribute("data-draw-value-d", "0");
+      host._drawPanePrice = pricePaneFromImoex(hist, 0.06, 0.44);
+      host._drawCrosshairSeries = {
+        get n() {
+          return sliceHistByHub(hist).length;
+        },
+        format: function (i) {
+          const row = sliceHistByHub(hist)[i];
+          if (!row) return "";
+          const pcr = pcr10Val(row);
+          return (
+            "<b>" +
+            esc(row.date) +
+            "</b><br>IMOEX " +
+            fmtNum(row.imoex != null ? row.imoex : row.close_imoex, 0) +
+            "<br>PCR(10) " +
+            (pcr != null ? fmtNum(pcr, 3) : "—")
+          );
+        },
+      };
+      host._drawPivotOhlc = function () {
+        return pivotOhlcFromHist(hist, drawPrefPivotMode(key));
+      };
+      return;
+    }
+    if (key === "sentimentFear") {
+      const pack = rviPack();
+      const hist = ((pack && pack.history) || []).filter(function (p) {
+        return p && p.date;
+      });
+      host.setAttribute("data-draw-value-d", "0");
+      host._drawPanePrice = pricePaneFromImoex(hist, 36 / 280, 132 / 280);
+      host._drawYAt = function (yNorm) {
+        const rv = sliceHistByHub(hist).map(function (p) {
+          return Number(p.rvi);
+        });
+        let rLo = Math.min.apply(null, rv);
+        let rHi = Math.max.apply(null, rv);
+        const padR = (rHi - rLo) * 0.15 || 2;
+        const rMin = rLo - padR;
+        const rMax = rHi + padR;
+        const panes = [
+          {
+            y0: 36 / 280,
+            y1: 132 / 280,
+            lo: host._drawPanePrice.lo,
+            hi: host._drawPanePrice.hi,
+          },
+          { y0: 148 / 280, y1: 260 / 280, lo: rMin, hi: rMax, inv: true },
+        ];
+        for (let i = 0; i < panes.length; i++) {
+          const p = panes[i];
+          if (yNorm >= p.y0 && yNorm <= p.y1) {
+            const t = 1 - (yNorm - p.y0) / (p.y1 - p.y0 || 1);
+            if (p.inv) {
+              return p.hi - t * (p.hi - p.lo);
+            }
+            return p.lo + t * (p.hi - p.lo);
+          }
+        }
+        return null;
+      };
+      host._drawCrosshairSeries = {
+        get n() {
+          return sliceHistByHub(hist).length;
+        },
+        format: function (i) {
+          const row = sliceHistByHub(hist)[i];
+          if (!row) return "";
+          return (
+            "<b>" +
+            esc(row.date) +
+            "</b><br>IMOEX " +
+            fmtNum(row.imoex, 0) +
+            "<br>RVI " +
+            fmtNum(row.rvi, 2) +
+            (row.sma20 != null ? "<br>SMA20 " + fmtNum(row.sma20, 2) : "")
+          );
+        },
+      };
+      host._drawPivotOhlc = function () {
+        return pivotOhlcFromHist(hist, drawPrefPivotMode(key));
+      };
+      return;
+    }
+    if (key === "sentimentPosition") {
+      const s = sentimentPack();
+      const hist = ((s && s.history) || []).filter(function (p) {
+        return p && p.date;
+      });
+      host.setAttribute("data-draw-value-d", "0");
+      host._drawPanePrice = pricePaneFromImoex(hist, 36 / 280, 132 / 280);
+      host._drawYAt = function (yNorm) {
+        const panes = [
+          {
+            y0: 36 / 280,
+            y1: 132 / 280,
+            lo: host._drawPanePrice.lo,
+            hi: host._drawPanePrice.hi,
+          },
+          { y0: 148 / 280, y1: 260 / 280, lo: 0, hi: 100 },
+        ];
+        for (let i = 0; i < panes.length; i++) {
+          const p = panes[i];
+          if (yNorm >= p.y0 && yNorm <= p.y1) {
+            const t = 1 - (yNorm - p.y0) / (p.y1 - p.y0 || 1);
+            return p.lo + t * (p.hi - p.lo);
+          }
+        }
+        return null;
+      };
+      host._drawCrosshairSeries = {
+        get n() {
+          return sliceHistByHub(hist).length;
+        },
+        format: function (i) {
+          const row = sliceHistByHub(hist)[i];
+          if (!row) return "";
+          return (
+            "<b>" +
+            esc(row.date) +
+            "</b><br>IMOEX " +
+            fmtNum(row.imoex, 0) +
+            "<br>лонги " +
+            fmtShare(row.aaii) +
+            "<br>риск % " +
+            fmtNum(row.naaim, 1)
+          );
+        },
+      };
+      host._drawPivotOhlc = function () {
+        return pivotOhlcFromHist(hist, drawPrefPivotMode(key));
+      };
+      return;
+    }
+    if (key === "sentimentPosNaaim") {
+      const s = sentimentPack();
+      const hist = sliceHistByHub((s && s.history) || []);
+      host.setAttribute("data-draw-value-d", "1");
+      host._drawPanePrice = { y0: 18 / 132, y1: 112 / 132, lo: 0, hi: 100 };
+      host._drawCrosshairSeries = {
+        get n() {
+          return hist.length;
+        },
+        format: function (i) {
+          const row = hist[i];
+          return row
+            ? "<b>" +
+                esc(row.date) +
+                "</b><br>риск % " +
+                fmtNum(row.naaim, 1) +
+                "<br>IMOEX " +
+                fmtNum(row.imoex, 0)
+            : "";
+        },
+      };
+      return;
+    }
+    if (key === "sentimentPosRy") {
+      const s = sentimentPack();
+      const hist = sliceHistByHub((s && s.history) || []);
+      host.setAttribute("data-draw-value-d", "1");
+      host._drawPanePrice = { y0: 18 / 132, y1: 112 / 132, lo: 0, hi: 100 };
+      host._drawCrosshairSeries = {
+        get n() {
+          return hist.length;
+        },
+        format: function (i) {
+          const row = hist[i];
+          return row
+            ? "<b>" +
+                esc(row.date) +
+                "</b><br>Rydex SMA " +
+                fmtNum(row.fund_score, 1) +
+                "<br>IMOEX " +
+                fmtNum(row.imoex, 0)
+            : "";
+        },
+      };
+      return;
+    }
+  }
+
+  function attachAllChartDraw(root) {
+    const scope = root || document;
+    scope.querySelectorAll(".chart-draw-host").forEach(function (h) {
+      wireDrawMeta(h);
+      attachChartDraw(h);
+    });
+  }
+
+  function hubPeriodBarHtml() {
+    return (
+      '<div class="sh-hub-period" id="shHubPeriod" role="group" aria-label="Период графиков">' +
+      "<span>Период</span>" +
+      '<button type="button" data-sh-hub-per="6m">6м</button>' +
+      '<button type="button" data-sh-hub-per="1y" class="active">1г</button>' +
+      '<button type="button" data-sh-hub-per="all">всё</button>' +
+      '<button type="button" data-sh-hub-per="reset" title="Сброс окна">↺</button>' +
+      '<span class="sh-hub-period-hint">окно истории · оси цены и индикаторов вместе</span>' +
+      "</div>"
+    );
+  }
+
+  function wireHubPeriod(hub) {
+    if (!hub || hub._shPeriodWired) return;
+    hub._shPeriodWired = true;
+    const bar = hub.querySelector("#shHubPeriod");
+    if (!bar) return;
+    bar.addEventListener("click", function (ev) {
+      const b =
+        ev.target && ev.target.closest
+          ? ev.target.closest("[data-sh-hub-per]")
+          : null;
+      if (!b || !bar.contains(b)) return;
+      let per = b.getAttribute("data-sh-hub-per");
+      if (per === "reset") per = "1y";
+      bar.querySelectorAll("[data-sh-hub-per]").forEach(function (el) {
+        if (el.getAttribute("data-sh-hub-per") === "reset") return;
+        el.classList.toggle("active", el.getAttribute("data-sh-hub-per") === per);
+      });
+      if (window.ChartDrawOverlay && typeof window.ChartDrawOverlay.applyHubPeriod === "function") {
+        window.ChartDrawOverlay.applyHubPeriod(per);
+      }
+      document.querySelectorAll(".sh-pcr-widget-host").forEach(function (h) {
+        if (h._pcrWidgetApi && typeof h._pcrWidgetApi.redraw === "function") {
+          h._pcrWidgetApi.redraw();
+        }
+      });
+      hub.querySelectorAll(".chart-draw-host").forEach(function (h) {
+        wireDrawMeta(h);
+        if (window.ChartDrawOverlay) window.ChartDrawOverlay.repaint(h);
+      });
+    });
+  }
+
   function attachChartDraw(host) {
     if (!host || !window.ChartDrawOverlay) return;
+    wireDrawMeta(host);
     window.ChartDrawOverlay.attach(host);
   }
 
@@ -1578,22 +2069,26 @@
       const adW = container.querySelector("#pringShAdWrap");
       if (adW) {
         adW.innerHTML = adBreadthHtml(adPack(), { chartHostId: "pringShAdChartHost" });
-        attachChartDraw(container.querySelector("#pringShAdChartHost"));
+        attachAllChartDraw(adW);
       }
     } else if (kind === "position") {
       container.innerHTML = positionPanelHtml(sentimentPack(), opts);
       fillReadout(readoutId, "position");
+      attachAllChartDraw(container);
     } else if (kind === "fear") {
       container.innerHTML = fearPanelHtml(rviPack(), opts);
       fillReadout(readoutId, "fear");
+      attachAllChartDraw(container);
     } else if (kind === "pcr") {
       const pPack = pcrPack();
       container.innerHTML = pcrPanelHtml(pPack, {
         readoutId: readoutId,
         chartHostId: "pringShPcrChartHost",
+        cardId: "pringShPcrChartCard",
       });
       fillReadout(readoutId, "pcr");
       mountPcrWidget(pPack, { chartHostId: "pringShPcrChartHost" });
+      attachAllChartDraw(container);
     } else {
       container.innerHTML = '<p class="hint">Неизвестный блок настроения.</p>';
       return;
@@ -1703,23 +2198,28 @@
     } else {
       strip.outerHTML = stripHtml(mkt, s, rvi);
     }
+    const tabsRow = hub.querySelector(".sentiment-hub-tabs");
+    if (tabsRow && !hub.querySelector("#shHubPeriod")) {
+      tabsRow.insertAdjacentHTML("afterend", hubPeriodBarHtml());
+    }
+    wireHubPeriod(hub);
     const adHost = document.getElementById("isSentimentAdHost");
     if (adHost) {
       adHost.innerHTML = adBreadthHtml(adPack());
-      attachChartDraw(document.getElementById("isSentimentAdChartHost"));
+      attachAllChartDraw(adHost);
     }
     const posHost = document.getElementById("isSentimentPositionHost");
     fillReadout("isSentimentBreadthReadout", "breadth");
     if (posHost) {
       posHost.innerHTML = positionPanelHtml(s);
       fillReadout("isSentimentPositionReadout", "position");
-      /* стек карточек — несколько SVG, без draw-overlay */
+      attachAllChartDraw(posHost);
     }
     const fearHost = document.getElementById("isSentimentFearHost");
     if (fearHost) {
       fearHost.innerHTML = fearPanelHtml(rviPack());
       fillReadout("isSentimentFearReadout", "fear");
-      /* стек карточек RVI — несколько SVG */
+      attachAllChartDraw(fearHost);
     }
     const pcrHost = document.getElementById("isSentimentPcrHost");
     if (pcrHost) {
@@ -1727,6 +2227,7 @@
       pcrHost.innerHTML = pcrPanelHtml(pPack);
       fillReadout("isSentimentPcrReadout", "pcr");
       mountPcrWidget(pPack, { chartHostId: "isSentimentPcrChartHost" });
+      attachAllChartDraw(pcrHost);
     }
     wireTabs(hub);
     hub.dataset.shReady = "1";

@@ -227,6 +227,30 @@
   gap: 4px;
 }
 
+#tab-indices .pring-tool[aria-pressed="true"],
+#tab-indices .pring-tool.pring-tool-photo {
+  border-color: #1a2744;
+  background: #eef2f8;
+}
+
+#tab-indices .pring-export-hide {
+  visibility: hidden !important;
+}
+
+#tab-indices .pring-params {
+  margin: 6px 0;
+  font-size: 13px;
+}
+
+#tab-indices .pring-sentiment-link {
+  margin: 8px 0 0;
+}
+
+#tab-indices .pring-sentiment-link a {
+  color: #1565c0;
+  font-weight: 600;
+}
+
 #tab-indices .pring-plot-hint {
   margin: 0 0 6px;
   color: #5c5648;

@@ -376,8 +376,10 @@
   function mountSeriesLupa(host, group, opts) {
     if (!host || !group || !group.series || !group.series.dates) return false;
     opts = opts || {};
+    var hubEmbed = !!opts.hubEmbed;
     host.setAttribute("data-series-lupa", "1");
     host.classList.add("svg-lupa-host");
+    if (hubEmbed) host.classList.add("svg-lupa-host--hub");
     var series = group.series;
     var bounds = seriesBounds(series);
     var fullN = bounds.hi - bounds.lo;
@@ -401,18 +403,35 @@
       }
     }
 
-    host.innerHTML =
-      '<div class="svg-lupa-bar">' +
-      '<button type="button" class="svg-lupa-toggle active" data-bp-lupa="toggle">🔍 Лупа</button>' +
-      '<button type="button" data-bp-preset="6m">6м</button>' +
-      '<button type="button" data-bp-preset="1y">1г</button>' +
-      '<button type="button" data-bp-preset="all">всё</button>' +
-      '<button type="button" data-bp-preset="reset">↺</button>' +
-      '<span class="svg-lupa-hint">окно истории · колесо</span></div>' +
-      '<div class="bp-lupa-pane"></div>';
+    host.innerHTML = hubEmbed
+      ? '<div class="bp-lupa-pane"></div>'
+      : '<div class="svg-lupa-bar">' +
+        '<button type="button" class="svg-lupa-toggle active" data-bp-lupa="toggle">🔍 Лупа</button>' +
+        '<button type="button" data-bp-preset="6m">6м</button>' +
+        '<button type="button" data-bp-preset="1y">1г</button>' +
+        '<button type="button" data-bp-preset="all">всё</button>' +
+        '<button type="button" data-bp-preset="reset">↺</button>' +
+        '<span class="svg-lupa-hint">окно истории · колесо</span></div>' +
+        '<div class="bp-lupa-pane"></div>';
     paint();
 
-    host.onclick = function (ev) {
+    if (hubEmbed && global.addEventListener) {
+      global.addEventListener("sentiment-hub-period", function (ev) {
+        if (!host.isConnected) return;
+        var p = ev && ev.detail && ev.detail.period;
+        if (p === "reset") p = "1y";
+        if (!p) return;
+        preset = p;
+        len = windowLen(fullN, preset);
+        i1 = bounds.hi;
+        i0 = Math.max(bounds.lo, i1 - len);
+        paint();
+      });
+    }
+
+    host.onclick = hubEmbed
+      ? null
+      : function (ev) {
       var btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
       if (!btn || !host.contains(btn)) return;
       if (btn.getAttribute("data-bp-lupa") === "toggle") {
@@ -440,7 +459,9 @@
       window.ChartDrawOverlay.attach(host);
     }
 
-    host.onwheel = function (ev) {
+    host.onwheel = hubEmbed
+      ? null
+      : function (ev) {
       if (!lupaOn && !ev.altKey) return;
       ev.preventDefault();
       var rect = host.getBoundingClientRect();
@@ -572,8 +593,10 @@
       var id = host.getAttribute("data-bp-group");
       var g = map[id];
       if (!g) return;
+      var inHub = !!(root.closest && root.closest("#isSentimentHub"));
       var ok = mountSeriesLupa(host, g, {
         compact: !host.classList.contains("bp-chart-focus"),
+        hubEmbed: inHub,
       });
       if (!ok && (g.svg_dual || g.svg)) host.innerHTML = g.svg_dual || g.svg;
     });

@@ -294,6 +294,33 @@
   max-width: 940px;
 }
 
+#tab-indices .sh-position-charts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 920px;
+}
+
+#tab-indices .sh-pos-secondary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  max-width: 920px;
+}
+
+#tab-indices .sh-pos-secondary-card {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #c8bda6;
+  background: rgba(255, 255, 255, 0.88);
+}
+
+#tab-indices .sh-pos-secondary-h {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 #tab-indices .sh-mini-card {
   margin: 0;
   padding: 10px 12px 10px;
@@ -331,10 +358,11 @@
 }
 
 #tab-indices .sh-chart-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 132px;
   align-items: stretch;
   width: 100%;
-  max-width: 900px;
+  max-width: 920px;
   border: 1px solid #c8bda6;
   background: #fffefb;
 }
@@ -348,8 +376,15 @@
   background: transparent;
 }
 
+#tab-indices .sh-chart-graphic {
+  min-width: 0;
+}
+
+#tab-indices .sh-chart-row--pcr .chart-draw-stage {
+  min-height: 380px;
+}
+
 #tab-indices .sh-value-strip {
-  flex: 0 0 112px;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -357,6 +392,7 @@
   padding: 8px 10px 10px;
   border-left: 1px solid #c8bda6;
   background: linear-gradient(180deg, #fbf8f0, #f3ece0);
+  overflow-wrap: anywhere;
 }
 
 #tab-indices .sh-strip-title {
@@ -396,6 +432,7 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted, #6a5f4a);
+  word-break: break-word;
 }
 
 #tab-indices .sh-strip-v {
