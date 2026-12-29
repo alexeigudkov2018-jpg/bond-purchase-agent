@@ -537,14 +537,31 @@
       });
     }
 
-    global.addEventListener("resize", function () {
-      draw();
-    });
-    draw();
-    return { redraw: draw, setRows: function (r) {
-      state.rows = r.map(normalizeRow);
-      draw();
-    }};
+    function scheduleDraw() {
+      if (typeof global.requestAnimationFrame === "function") {
+        global.requestAnimationFrame(draw);
+      } else {
+        draw();
+      }
+    }
+
+    global.addEventListener("resize", scheduleDraw);
+    if (global.ResizeObserver && canvas.parentElement) {
+      var ro = new ResizeObserver(function () {
+        scheduleDraw();
+      });
+      ro.observe(canvas.parentElement);
+      host._pcrResizeObserver = ro;
+    }
+    scheduleDraw();
+    requestAnimationFrame(scheduleDraw);
+    return {
+      redraw: draw,
+      setRows: function (r) {
+        state.rows = r.map(normalizeRow);
+        draw();
+      },
+    };
   }
 
   global.PcrImoexWidget = {

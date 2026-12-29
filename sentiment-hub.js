@@ -607,7 +607,17 @@
     const hist = ((pack && pack.history) || []).filter(function (p) {
       return p && p.date;
     });
-    window.PcrImoexWidget.mount(host, { rows: pcrHistForWidget(hist) });
+    host._pcrWidgetApi = window.PcrImoexWidget.mount(host, {
+      rows: pcrHistForWidget(hist),
+    });
+  }
+
+  function refreshPcrWidgetLayout() {
+    document.querySelectorAll(".sh-pcr-widget-host").forEach(function (host) {
+      if (host._pcrWidgetApi && typeof host._pcrWidgetApi.redraw === "function") {
+        host._pcrWidgetApi.redraw();
+      }
+    });
   }
 
   function pcrGaugePct(v) {
@@ -1598,11 +1608,16 @@
       if (node.classList.contains("sentiment-hub-tab")) {
         node.classList.toggle("active", on);
         node.setAttribute("aria-selected", on ? "true" : "false");
-      } else if (node.classList.contains("sentiment-hub-panel")) {
+      } else       if (node.classList.contains("sentiment-hub-panel")) {
         if (on) node.removeAttribute("hidden");
         else node.setAttribute("hidden", "");
       }
     });
+    if (id === "pcr") {
+      requestAnimationFrame(function () {
+        requestAnimationFrame(refreshPcrWidgetLayout);
+      });
+    }
   }
 
   function wireTabs(hub) {
