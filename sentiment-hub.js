@@ -431,7 +431,40 @@
     );
   }
 
-  function valueStripHtml(items) {
+  function hintAaii(bull) {
+    const x = Number(bull);
+    if (!Number.isFinite(x)) return "";
+    if (x < 35) return "ниже 35 — пессимизм физлиц";
+    if (x > 75) return "выше 75 — эйфория розницы";
+    return "между порогами 35 и 75";
+  }
+
+  function hintNaaim(v) {
+    const x = Number(v);
+    if (!Number.isFinite(x)) return "";
+    if (x < 40) return "низкая доля риска в акциях";
+    if (x > 80) return "перегрев загрузки";
+    return "умеренная загрузка 40–80";
+  }
+
+  function hintRydex(v) {
+    const x = Number(v);
+    if (!Number.isFinite(x)) return "";
+    if (x < 30) return "деньги уходят в LQDT";
+    if (x > 70) return "перекос в БПИФы на акции";
+    return "без сильного перекоса";
+  }
+
+  function hintRvi(rvi) {
+    const x = Number(rvi);
+    if (!Number.isFinite(x)) return "";
+    if (x >= 45) return "волатильность высокая — страх";
+    if (x <= 32) return "волатильность низкая — спокойствие";
+    return "средний уровень волы";
+  }
+
+  function valueStripHtml(items, meta) {
+    meta = meta || {};
     const rows = (items || [])
       .map(function (it) {
         const tone = it.tone ? " sh-strip-item--" + it.tone : "";
@@ -445,6 +478,9 @@
           '<span class="sh-strip-v">' +
           esc(it.v == null ? "—" : it.v) +
           "</span>" +
+          (it.hint
+            ? '<span class="sh-strip-hint">' + esc(it.hint) + "</span>"
+            : "") +
           (it.sub
             ? '<span class="sh-strip-s">' + esc(it.sub) + "</span>"
             : "") +
@@ -452,14 +488,19 @@
         );
       })
       .join("");
+    const foot = meta.asOf
+      ? '<p class="sh-strip-foot">срез ' + esc(String(meta.asOf).slice(0, 10)) + "</p>"
+      : "";
     return (
-      '<aside class="sh-value-strip" aria-label="текущие значения">' +
+      '<aside class="sh-value-strip" aria-label="табло значений">' +
+      '<p class="sh-strip-title">табло</p>' +
       rows +
+      foot +
       "</aside>"
     );
   }
 
-  function chartWithStrip(svgOrInner, H, stripItems) {
+  function chartWithStrip(svgOrInner, H, stripItems, stripMeta) {
     const graphic =
       String(svgOrInner).indexOf("<svg") === 0
         ? svgOrInner
@@ -467,7 +508,7 @@
     return (
       '<div class="sh-chart-row">' +
       graphic +
-      valueStripHtml(stripItems) +
+      valueStripHtml(stripItems, stripMeta) +
       "</div>"
     );
   }
@@ -492,7 +533,7 @@
     return out;
   }
 
-  function miniCard(title, lead, legendItems, svgInner, caption, stripItems) {
+  function miniCard(title, lead, legendItems, svgInner, caption, stripItems, stripMeta) {
     return (
       '<article class="sh-mini-card">' +
       '<h4 class="sh-mini-card-h">' +
@@ -500,7 +541,7 @@
       "</h4>" +
       (lead ? '<p class="sh-mini-card-lead">' + esc(lead) + "</p>" : "") +
       chartLegend(legendItems) +
-      chartWithStrip(svgInner, 132, stripItems || []) +
+      chartWithStrip(svgInner, 132, stripItems || [], stripMeta) +
       (caption ? '<p class="sh-chart-caption">' + esc(caption) + "</p>" : "") +
       "</article>"
     );
@@ -832,6 +873,10 @@
     const asOf = d1.slice(0, 10);
     const rySma =
       fundSmaRy[n - 1] != null ? fundSmaRy[n - 1] : hist[n - 1].fund_score;
+    const lastAaii = hist[n - 1].aaii;
+    const bearPct =
+      lastAaii == null ? null : fmtShare(100 - Number(lastAaii));
+    const stripMeta = { asOf: asOf };
 
     const cards =
       miniCard(
@@ -840,7 +885,15 @@
         [{ color: "#2c4a6e", label: "закрытие индекса" }],
         imInner + axisFoot,
         "",
-        [{ k: "IMOEX", v: fmtNum(hist[n - 1].imoex, 0), sub: asOf, tone: "price" }]
+        [
+          {
+            k: "IMOEX",
+            v: fmtNum(hist[n - 1].imoex, 0),
+            hint: "цена индекса на закрытие",
+            tone: "price",
+          },
+        ],
+        stripMeta
       ) +
       miniCard(
         "Физики (AAII-РФ)",
@@ -851,7 +904,21 @@
         ],
         aaInner + axisFoot,
         "Пунктир 35 и 75 — зоны пессимизма и эйфории DecisionPoint.",
-        [{ k: "лонги", v: fmtShare(hist[n - 1].aaii), sub: asOf, tone: "aaii" }]
+        [
+          {
+            k: "лонги",
+            v: fmtShare(lastAaii),
+            hint: hintAaii(lastAaii),
+            tone: "aaii",
+          },
+          {
+            k: "шорты",
+            v: bearPct,
+            hint: "дополнение к 100%",
+            tone: "aaii-bear",
+          },
+        ],
+        stripMeta
       ) +
       miniCard(
         "Институционалы (NAAIM-РФ)",
@@ -863,7 +930,15 @@
         ],
         naInner + axisFoot,
         "Считаем лонги юрлиц в индексных фьючах и оборот БПИФов на акции к LQDT. Цвет столбика подсказывает режим.",
-        [{ k: "риск %", v: fmtNum(hist[n - 1].naaim, 1), sub: asOf, tone: "naaim" }]
+        [
+          {
+            k: "риск %",
+            v: fmtNum(hist[n - 1].naaim, 1),
+            hint: hintNaaim(hist[n - 1].naaim),
+            tone: "naaim",
+          },
+        ],
+        stripMeta
       ) +
       miniCard(
         "Поток в акции vs кэш (аналог Rydex)",
@@ -874,7 +949,15 @@
         ],
         ryInner,
         "100 — максимальный перекос в акции за последние ~60 сессий, 0 — в кэш. Сглаживание убирает дневной шум.",
-        [{ k: "SMA12", v: fmtNum(rySma, 1), sub: asOf, tone: "rydex" }]
+        [
+          {
+            k: "SMA12",
+            v: fmtNum(rySma, 1),
+            hint: hintRydex(rySma),
+            tone: "rydex",
+          },
+        ],
+        stripMeta
       );
 
     return (
@@ -974,16 +1057,27 @@
       { color: "#2c4a6e", label: "IMOEX" },
       { color: "#1b6b3a", label: "линия A/D" },
     ]);
+    const adLast = hist[hist.length - 1];
     const adStrip = [
-      { k: "IMOEX", v: fmtNum(hist[hist.length - 1].imoex, 0), tone: "price" },
-      { k: "A/D", v: fmtNum(hist[hist.length - 1].ad, 0), tone: "ad" },
+      {
+        k: "IMOEX",
+        v: fmtNum(adLast.imoex, 0),
+        hint: "верхняя панель",
+        tone: "price",
+      },
+      {
+        k: "A/D",
+        v: fmtNum(adLast.ad, 0),
+        hint: "кумул. adv−dec",
+        tone: "ad",
+      },
     ];
     return (
       adLegend +
       '<div id="isSentimentAdChartHost" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentAd"' +
       DRAW_PLOT +
       ">" +
-      chartWithStrip(svg, 280, adStrip) +
+      chartWithStrip(svg, 280, adStrip, { asOf: d1 }) +
       "</div>"
     );
   }
@@ -1122,14 +1216,30 @@
       '<div id="isSentimentPcrChartHost" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentPcr"' +
       DRAW_PLOT +
       ">" +
-      chartWithStrip(svg, 380, [
-        { k: "IMOEX", v: fmtNum(lastRow.imoex, 0), tone: "price" },
-        {
-          k: "PCR10",
-          v: lastRow.pcr != null ? fmtNum(lastRow.pcr, 2) : "—",
-          tone: "pcr",
-        },
-      ]) +
+      chartWithStrip(
+        svg,
+        380,
+        [
+          {
+            k: "IMOEX",
+            v: fmtNum(lastRow.imoex, 0),
+            hint: "контекст цены",
+            tone: "price",
+          },
+          {
+            k: "PCR10",
+            v: lastRow.pcr != null ? fmtNum(lastRow.pcr, 2) : "—",
+            hint:
+              lastRow.pcr != null && Number(lastRow.pcr) > 1.1
+                ? "много путов — страх"
+                : lastRow.pcr != null && Number(lastRow.pcr) < 0.9
+                  ? "много коллов — жадность"
+                  : "около нейтрали 1.0",
+            tone: "pcr",
+          },
+        ],
+        { asOf: d1 }
+      ) +
       "</div>" +
       '<p class="sh-chart-caption">' +
       esc(cap) +
@@ -1286,6 +1396,7 @@
 
     const last = hist[n - 1];
     const asOfFear = d1.slice(0, 10);
+    const fearMeta = { asOf: asOfFear };
 
     const cards =
       miniCard(
@@ -1294,7 +1405,15 @@
         [{ color: "#2c4a6e", label: "цена индекса" }],
         imInner + axisFoot,
         "",
-        [{ k: "IMOEX", v: fmtNum(last.imoex, 0), sub: asOfFear, tone: "price" }]
+        [
+          {
+            k: "IMOEX",
+            v: fmtNum(last.imoex, 0),
+            hint: "для сравнения с RVI",
+            tone: "price",
+          },
+        ],
+        fearMeta
       ) +
       miniCard(
         "Индекс страха RVI (перевёрнутая шкала)",
@@ -1307,13 +1426,20 @@
         rviInner,
         "Если индекс на хаях, а RVI прижат к верху панели — рынок «спокоен» и уязвим к шоку.",
         [
-          { k: "RVI", v: fmtNum(last.rvi, 1), sub: asOfFear, tone: "rvi" },
+          {
+            k: "RVI",
+            v: fmtNum(last.rvi, 1),
+            hint: hintRvi(last.rvi),
+            tone: "rvi",
+          },
           {
             k: "SMA20",
             v: last.sma20 != null ? fmtNum(last.sma20, 1) : "—",
+            hint: "средняя волатильность",
             tone: "rvi-sma",
           },
-        ]
+        ],
+        fearMeta
       );
 
     return (
