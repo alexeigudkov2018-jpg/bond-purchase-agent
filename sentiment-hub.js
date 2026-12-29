@@ -733,23 +733,56 @@
     let naInner = drawPaneFrame(L, iw, W, R, top, bot, 0, 100);
     naInner += drawGuideLine(L, W, R, naScale.yAt(80));
     naInner += drawGuideLine(L, W, R, naScale.yAt(40));
-    let naPath = "";
+    naInner +=
+      '<text x="' +
+      (L + 4) +
+      '" y="' +
+      (naScale.yAt(80) - 2) +
+      '" class="sh-sent-ax">80 высокая загрузка</text>';
+    naInner +=
+      '<text x="' +
+      (L + 4) +
+      '" y="' +
+      (naScale.yAt(40) - 2) +
+      '" class="sh-sent-ax">40 низкая</text>';
+    const friIdx = [];
     hist.forEach(function (p, i) {
-      const v = p.naaim == null ? null : Number(p.naaim);
-      if (v == null || !Number.isFinite(v)) return;
-      naPath += (naPath ? "L" : "M") + xAt(i).toFixed(1) + "," + naScale.yAt(v).toFixed(1);
-      if (isFridayISO(p.date) || i === n - 1) {
-        naInner +=
-          '<circle cx="' +
-          xAt(i).toFixed(1) +
-          '" cy="' +
-          naScale.yAt(v).toFixed(1) +
-          '" r="3.4" fill="#3d6f8c" stroke="#fff" stroke-width="1"/>';
-      }
+      if (!isFridayISO(p.date) && i !== n - 1) return;
+      if (p.naaim == null || !Number.isFinite(Number(p.naaim))) return;
+      friIdx.push(i);
     });
-    if (naPath) {
+    const friN = Math.max(1, friIdx.length);
+    const bw = Math.max(2.8, Math.min(14, (iw / friN) * 0.62));
+    let friTrend = "";
+    friIdx.forEach(function (i) {
+      const p = hist[i];
+      const v = Math.max(0, Math.min(100, Number(p.naaim)));
+      const x = xAt(i);
+      const y = naScale.yAt(v);
+      const h = Math.max(1, bot - y);
+      const col = barColor("naaim", v);
       naInner +=
-        '<path d="' + naPath + '" fill="none" stroke="#3d6f8c" stroke-width="1.3" opacity="0.35"/>';
+        '<rect x="' +
+        (x - bw / 2).toFixed(1) +
+        '" y="' +
+        y.toFixed(1) +
+        '" width="' +
+        bw.toFixed(1) +
+        '" height="' +
+        h.toFixed(1) +
+        '" fill="' +
+        col +
+        '" opacity="0.9" rx="1"><title>' +
+        esc(p.date + " · доля риска " + fmtNum(v, 1)) +
+        "</title></rect>";
+      friTrend +=
+        (friTrend ? "L" : "M") + x.toFixed(1) + "," + (y + 1).toFixed(1);
+    });
+    if (friTrend && friIdx.length > 2) {
+      naInner +=
+        '<path d="' +
+        friTrend +
+        '" fill="none" stroke="#2c4a6e" stroke-width="1" stroke-dasharray="3 2" opacity="0.55"/>';
     }
     naInner += drawDivergencePane(divs, xAt, { naaim: naScale }, "naaim");
     naInner += lastValueTag(W, R, naScale.yAt(Number(hist[n - 1].naaim)), fmtNum(hist[n - 1].naaim, 1), "#e8f0f5");
@@ -806,10 +839,14 @@
       ) +
       miniCard(
         "Институционалы (NAAIM-РФ)",
-        "Сводный % «риска в акциях»: лонги юрлиц в индексных фьючах + оборот БПИФов на акции к LQDT. Точки — пятницы.",
-        [{ color: "#3d6f8c", label: "индекс риска (0–100), ● пятница" }],
+        "Недельная гистограмма: доля риска в акциях (0–100). Один столбик = пятница или последний торговый день.",
+        [
+          { color: "#1b6b3a", label: "< 40 низкая загрузка" },
+          { color: "#3d6f8c", label: "40–80 нейтрально" },
+          { color: "#8c2f2f", label: "> 80 перегрев" },
+        ],
         loneSvg(H, naInner + axisFoot, H),
-        "Это не «экспозиция фонда» в узком смысле, а наш прокси доли риска на рынке. Пунктир 40 / 80 — низкая и высокая загрузка."
+        "Считаем лонги юрлиц в индексных фьючах и оборот БПИФов на акции к LQDT. Цвет столбика подсказывает режим."
       ) +
       miniCard(
         "Поток в акции vs кэш (аналог Rydex)",
