@@ -57,6 +57,24 @@
   height: auto;
 }
 
+.sh-chart-host--pring .chart-draw-stage,
+.sh-chart-host--pring .sh-chart-graphic-wrap.chart-draw-stage {
+  width: 100%;
+}
+
+.sh-chart-host--pring .chart-draw-stage svg {
+  height: 100%;
+  width: 100%;
+}
+
+.sh-chart-host--pring .chart-draw-canvas {
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .chart-draw-canvas {
   position: absolute;
   left: 0;

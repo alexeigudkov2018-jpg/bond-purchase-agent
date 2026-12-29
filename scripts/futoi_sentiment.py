@@ -511,6 +511,7 @@ def build_from_openpositions(today: date) -> dict[str, Any]:
     last_ratio = None
     last_ratio_day = ""
     ratio_i = -1
+    last_imoex_close: float | None = None
     for day in dates:
         legs = _legs_for_day(by_asset, day, notionals)
         aaii = weighted_long_share(legs, "FIZ")
@@ -530,10 +531,15 @@ def build_from_openpositions(today: date) -> dict[str, Any]:
             naaim = fund_score
         if aaii is None and naaim is None:
             continue
+        imoex_px = closes.get(day)
+        if imoex_px is not None:
+            last_imoex_close = float(imoex_px)
+        elif last_imoex_close is not None:
+            imoex_px = last_imoex_close
         history.append(
             {
                 "date": day,
-                "imoex": closes.get(day),
+                "imoex": imoex_px,
                 "aaii": aaii,
                 "naaim": naaim,
                 "yur_long_share": yur_share,

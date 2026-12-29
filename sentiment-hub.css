@@ -422,14 +422,55 @@
   width: 100%;
   border: 1px solid #c8bda6;
   background: #fffefb;
-  min-height: 520px;
+  aspect-ratio: 720 / 540;
+  max-height: min(56vh, 560px);
+  min-height: 320px;
+}
+
+#tab-indices .sh-chart-host--pring.chart-draw-host {
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+}
+
+#tab-indices .sh-chart-host--pring .sh-chart-graphic-wrap {
+  width: 100%;
+  aspect-ratio: 632 / 595;
+  height: auto;
+  max-height: min(56vh, 580px);
+  position: relative;
+  overflow: hidden;
+}
+
+#tab-indices .sh-position-pring-card {
+  width: 100%;
+  max-width: none;
+}
+
+#tab-indices .sh-position-charts {
+  width: 100%;
+  max-width: none;
 }
 
 #tab-indices .sh-chart-graphic-wrap .sh-sent-chart,
 #tab-indices .sh-chart-graphic-wrap svg {
+  display: block;
   width: 100%;
-  min-height: 520px;
-  height: auto;
+  height: 100%;
+  min-height: 0;
+}
+
+#tab-indices .sh-position-pring-card {
+  padding: 8px 10px 10px;
+}
+
+#tab-indices .sh-position-caption {
+  margin: 6px 0 0;
+  font-size: 11px;
+}
+
+#tab-indices .sh-position-wrap {
+  gap: 10px;
 }
 
 #tab-indices .sh-chart-row .sh-mini-chart,
@@ -703,11 +744,17 @@
 
 #tab-indices .sh-sent-chart {
   width: 100%;
-  max-width: 900px;
+  max-width: none;
   height: auto;
   display: block;
   border: none;
   background: transparent;
+}
+
+#tab-indices .sh-chart-host--pring .sh-pos-pring-stack {
+  width: 100%;
+  max-width: none;
+  height: 100%;
 }
 
 #tab-indices .sh-pane-title {
@@ -721,6 +768,17 @@
 #tab-indices .sentiment-hub .sh-sent-ax {
   font-size: 12px;
   fill: #2a2418;
+}
+
+#tab-indices .sentiment-hub .sh-sent-ax--right {
+  text-anchor: start;
+  font-size: 11px;
+  fill: #4a4034;
+}
+
+#tab-indices .sentiment-hub .sh-sent-ax--eq {
+  font-size: 10px;
+  fill: #5c6b7a;
 }
 
 #tab-indices .sentiment-hub .sh-chart-legend {

@@ -87,10 +87,67 @@
     if (el) el.innerHTML = readoutHtml(panelKey);
   }
 
-  const DRAW_PLOT = ' data-draw-plot-l="0.072" data-draw-plot-r="0.983"';
   const SH_DUAL_H = 540;
   const SH_DUAL_W = 720;
   const SH_SEC_H = 250;
+  const SH_DUAL_L = 52;
+  const SH_DUAL_R = 48;
+  const SH_POS_H = 595;
+  const SH_POS_L = 52;
+  const SH_POS_R = 36;
+
+  function drawPlotAttrs(W, L, R) {
+    const xl = L / W;
+    const xr = (W - R) / W;
+    return (
+      ' data-draw-plot-l="' +
+      xl.toFixed(4) +
+      '" data-draw-plot-r="' +
+      xr.toFixed(4) +
+      '"'
+    );
+  }
+
+  function lupaBaseAttr(W, H, L, R) {
+    const iw = Math.max(1, W - L - R);
+    return (
+      " data-lupa-base='" +
+      JSON.stringify({ x: L, y: 0, w: iw, h: H }) +
+      "'"
+    );
+  }
+
+  const DRAW_PLOT = drawPlotAttrs(SH_DUAL_W, SH_DUAL_L, SH_DUAL_R);
+  const DRAW_PLOT_CROP = ' data-draw-plot-l="0" data-draw-plot-r="1"';
+  const DRAW_PLOT_POS = DRAW_PLOT_CROP;
+
+  function shPosStackY() {
+    return {
+      imTop: 26,
+      imBot: 216,
+      aaTop: 222,
+      aaBot: 342,
+      naTop: 348,
+      naBot: 468,
+      ryTop: 474,
+      ryBot: 578,
+    };
+  }
+
+  function shPosStackYFrac() {
+    const p = shPosStackY();
+    const H = SH_POS_H;
+    return {
+      priceY0: p.imTop / H,
+      priceY1: p.imBot / H,
+      aaY0: p.aaTop / H,
+      aaY1: p.aaBot / H,
+      naY0: p.naTop / H,
+      naY1: p.naBot / H,
+      ryY0: p.ryTop / H,
+      ryY1: p.ryBot / H,
+    };
+  }
   function shDualPaneY() {
     return { tTop: 44, tBot: 248, bTop: 268, bBot: 512 };
   }
@@ -453,6 +510,109 @@
     );
   }
 
+  function drawGuideLineStyled(L, W, R, y, stroke, dash) {
+    return (
+      '<line x1="' +
+      L +
+      '" y1="' +
+      y +
+      '" x2="' +
+      (W - R) +
+      '" y2="' +
+      y +
+      '" stroke="' +
+      stroke +
+      '" stroke-dasharray="' +
+      dash +
+      '" stroke-width="1"/>'
+    );
+  }
+
+  function drawPaneYAxisRight(W, R, top, bot, lo, hi, decimals, suffix) {
+    const d = decimals == null ? 0 : decimals;
+    const sfx = suffix || "";
+    return (
+      '<text x="' +
+      (W - R + 8) +
+      '" y="' +
+      (top + 10) +
+      '" class="sh-sent-ax sh-sent-ax--right">' +
+      fmtNum(hi, d) +
+      sfx +
+      "</text>" +
+      '<text x="' +
+      (W - R + 8) +
+      '" y="' +
+      (bot - 2) +
+      '" class="sh-sent-ax sh-sent-ax--right">' +
+      fmtNum(lo, d) +
+      sfx +
+      "</text>"
+    );
+  }
+
+  function aaiiPaneLimits(hist) {
+    let lo = Infinity;
+    let hi = -Infinity;
+    (hist || []).forEach(function (p) {
+      if (p.aaii == null || !Number.isFinite(Number(p.aaii))) return;
+      const bull = Number(p.aaii);
+      const bear = 100 - bull;
+      if (bull < lo) lo = bull;
+      if (bear < lo) lo = bear;
+      if (bull > hi) hi = bull;
+      if (bear > hi) hi = bear;
+    });
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) return { lo: 35, hi: 70 };
+    const span = hi - lo || 8;
+    const pad = Math.max(3.5, span * 0.04);
+    lo = Math.max(0, lo - pad);
+    hi = Math.min(100, hi + pad);
+    if (hi - lo < 8) {
+      const mid = (hi + lo) / 2;
+      lo = Math.max(0, mid - 4);
+      hi = Math.min(100, mid + 4);
+    }
+    return { lo: lo, hi: hi };
+  }
+
+  function aaiiFillSvg(hist, xAt, yAa) {
+    const pts = [];
+    hist.forEach(function (p, i) {
+      if (p.aaii == null || !Number.isFinite(Number(p.aaii))) return;
+      const bull = Number(p.aaii);
+      const bear = 100 - bull;
+      pts.push({
+        x: xAt(i),
+        yL: yAa(bull),
+        yS: yAa(bear),
+        dom: bull >= bear ? "g" : "r",
+      });
+    });
+    let out = "";
+    let i = 0;
+    while (i < pts.length) {
+      const dom = pts[i].dom;
+      let j = i + 1;
+      while (j < pts.length && pts[j].dom === dom) j++;
+      const run = pts.slice(i, j);
+      if (run.length >= 2) {
+        let d = "M" + run[0].x.toFixed(1) + "," + run[0].yL.toFixed(1);
+        for (let k = 1; k < run.length; k++) {
+          d += "L" + run[k].x.toFixed(1) + "," + run[k].yL.toFixed(1);
+        }
+        for (let k = run.length - 1; k >= 0; k--) {
+          d += "L" + run[k].x.toFixed(1) + "," + run[k].yS.toFixed(1);
+        }
+        d += "Z";
+        const fill = dom === "g" ? "rgba(27, 107, 58, 0.22)" : "rgba(140, 47, 47, 0.2)";
+        out += '<path d="' + d + '" fill="' + fill + '" stroke="none"/>';
+      }
+      i = j;
+    }
+    return out;
+  }
+
   function hintAaii(bull) {
     const x = Number(bull);
     if (!Number.isFinite(x)) return "";
@@ -490,26 +650,44 @@
     const chips = (items || [])
       .map(function (it) {
         const tone = it.tone ? " sh-kpi-chip--" + it.tone : "";
+        const fieldAttr = it.field
+          ? ' data-kpi-field="' + esc(it.field) + '"'
+          : "";
         return (
           '<div class="sh-kpi-chip' +
           tone +
-          '">' +
+          '"' +
+          (it.field ? ' data-kpi-chip="' + esc(it.field) + '"' : "") +
+          ">" +
           '<span class="sh-kpi-k">' +
           esc(it.k || "—") +
           "</span>" +
-          '<span class="sh-kpi-v">' +
+          '<span class="sh-kpi-v"' +
+          fieldAttr +
+          ">" +
           esc(it.v == null ? "—" : it.v) +
           "</span>" +
-          (it.hint ? '<span class="sh-kpi-hint">' + esc(it.hint) + "</span>" : "") +
+          (it.hint
+            ? '<span class="sh-kpi-hint" data-kpi-hint="' +
+              esc(it.field || "") +
+              '">' +
+              esc(it.hint) +
+              "</span>"
+            : "") +
           "</div>"
         );
       })
       .join("");
     const date = meta.asOf
-      ? '<span class="sh-kpi-date">срез ' + esc(String(meta.asOf).slice(0, 10)) + "</span>"
+      ? '<span class="sh-kpi-date" data-kpi-date>срез ' +
+        esc(String(meta.asOf).slice(0, 10)) +
+        "</span>"
       : "";
+    const idAttr = meta.barId ? ' id="' + esc(meta.barId) + '"' : "";
     return (
-      '<div class="sh-kpi-bar" role="group" aria-label="текущие значения">' +
+      '<div class="sh-kpi-bar"' +
+      idAttr +
+      ' role="group" aria-label="текущие значения">' +
       chips +
       date +
       "</div>"
@@ -872,17 +1050,17 @@
   }
 
   function chartHtml(s) {
-    const hist = ((s && s.history) || []).filter(function (p) {
+    const fullHist = ((s && s.history) || []).filter(function (p) {
       return p && p.date;
     });
+    const hist = sliceHistByHub(fullHist);
     if (hist.length < 2) return "";
     const W = SH_DUAL_W;
-    const H = SH_SEC_H;
-    const L = 56;
-    const R = 28;
+    const H = SH_POS_H;
+    const L = SH_POS_L;
+    const R = SH_POS_R;
     const iw = W - L - R;
-    const top = 32;
-    const bot = 228;
+    const pan = shPosStackY();
     const n = hist.length;
     const xAt = function (i) {
       return L + (n <= 1 ? 0 : (i / (n - 1)) * iw);
@@ -890,53 +1068,132 @@
     const d0 = hist[0].date || "";
     const d1 = hist[n - 1].date || "";
     const divs = Array.isArray(s && s.divergences) ? s.divergences : [];
-    const axisFoot =
-      '<text x="' +
-      L +
-      '" y="' +
-      (H - 4) +
-      '" class="bp-axis">' +
-      esc(d0.slice(0, 10)) +
-      '</text><text x="' +
-      (W - R) +
-      '" y="' +
-      (H - 4) +
-      '" text-anchor="end" class="bp-axis">' +
-      esc(d1.slice(0, 10)) +
-      "</text>";
+    const fundSmaRy = movingAvgSeries(hist, "fund_score", 12);
 
-    function bindPane(lo, hi) {
-      return {
-        yAt: function (v) {
-          return bot - ((v - lo) / (hi - lo || 1)) * (bot - top);
-        },
-      };
+    function paneY(top, bot, v, lo, hi) {
+      return bot - ((v - lo) / (hi - lo || 1)) * (bot - top);
     }
 
-    const imVals = hist.map(function (p) {
-      return Number(p.imoex);
-    });
+    const imVals = hist
+      .map(function (p) {
+        return Number(p.imoex);
+      })
+      .filter(function (v) {
+        return Number.isFinite(v);
+      });
     let imLo = Math.min.apply(null, imVals);
     let imHi = Math.max.apply(null, imVals);
     const imp = (imHi - imLo) * 0.08 || 1;
     imLo -= imp;
     imHi += imp;
-    const naScale = bindPane(0, 100);
-    let naInner = drawPaneFrame(L, iw, W, R, top, bot, 0, 100);
-    naInner += drawGuideLine(L, W, R, naScale.yAt(80));
-    naInner += drawGuideLine(L, W, R, naScale.yAt(40));
-    naInner +=
+
+    const yIm = function (v) {
+      return paneY(pan.imTop, pan.imBot, v, imLo, imHi);
+    };
+    const aaLim = aaiiPaneLimits(hist);
+    const yAa = function (v) {
+      return paneY(pan.aaTop, pan.aaBot, v, aaLim.lo, aaLim.hi);
+    };
+    const yNa = function (v) {
+      return paneY(pan.naTop, pan.naBot, v, 0, 100);
+    };
+    const yRy = function (v) {
+      return paneY(pan.ryTop, pan.ryBot, v, 0, 100);
+    };
+
+    function paneSep(y) {
+      return (
+        '<line x1="' +
+        L +
+        '" y1="' +
+        y +
+        '" x2="' +
+        (W - R) +
+        '" y2="' +
+        y +
+        '" stroke="#d8cdb4" stroke-width="0.8"/>'
+      );
+    }
+
+    let svg =
+      '<svg class="sh-sent-chart bp-svg sh-pos-pring-stack" preserveAspectRatio="xMinYMid meet" viewBox="' +
+      L +
+      " 0 " +
+      iw +
+      " " +
+      H +
+      '"' +
+      lupaBaseAttr(W, H, L, R) +
+      ">";
+
+    svg += drawPaneFrame(L, iw, W, R, pan.imTop, pan.imBot, imLo, imHi);
+    svg +=
       '<text x="' +
       (L + 4) +
       '" y="' +
-      (naScale.yAt(80) - 2) +
-      '" class="sh-sent-ax">80 высокая загрузка</text>';
-    naInner +=
+      (pan.imTop + 12) +
+      '" class="sh-pane-title">IMOEX · цена</text>';
+    let imPath = "";
+    hist.forEach(function (p, i) {
+      if (p.imoex == null || !Number.isFinite(Number(p.imoex))) return;
+      imPath +=
+        (imPath ? "L" : "M") +
+        xAt(i).toFixed(1) +
+        "," +
+        yIm(Number(p.imoex)).toFixed(1);
+    });
+    if (imPath) {
+      svg += '<path d="' + imPath + '" fill="none" stroke="#2c4a6e" stroke-width="1.8"/>';
+    }
+
+    svg += paneSep(pan.aaTop);
+    svg += drawPaneFrame(L, iw, W, R, pan.aaTop, pan.aaBot, aaLim.lo, aaLim.hi);
+    svg += drawPaneYAxisRight(W, R, pan.aaTop, pan.aaBot, aaLim.lo, aaLim.hi, 1, "%");
+    svg +=
       '<text x="' +
       (L + 4) +
       '" y="' +
-      (naScale.yAt(40) - 2) +
-      '" class="sh-sent-ax">40 низкая</text>';
+      (pan.aaTop + 12) +
+      '" class="sh-pane-title">Физики (AAII-РФ) · лонги / шорты %</text>';
+    if (50 >= aaLim.lo && 50 <= aaLim.hi) {
+      svg += drawGuideLineStyled(L, W, R, yAa(50), "#5c6b7a", "6 4");
+      svg +=
+        '<text x="' +
+        (W - R + 8) +
+        '" y="' +
+        (yAa(50) + 3).toFixed(1) +
+        '" class="sh-sent-ax sh-sent-ax--right sh-sent-ax--eq">50%</text>';
+    }
+    svg += aaiiFillSvg(hist, xAt, yAa);
+    let bullPath = "";
+    let bearPath = "";
+    hist.forEach(function (p, i) {
+      const bull = p.aaii == null ? null : Number(p.aaii);
+      if (bull == null || !Number.isFinite(bull)) return;
+      const bear = 100 - bull;
+      const x = xAt(i).toFixed(1);
+      bullPath += (bullPath ? "L" : "M") + x + "," + yAa(bull).toFixed(1);
+      bearPath += (bearPath ? "L" : "M") + x + "," + yAa(bear).toFixed(1);
+    });
+    if (bullPath) {
+      svg += '<path d="' + bullPath + '" fill="none" stroke="#1b6b3a" stroke-width="2"/>';
+    }
+    if (bearPath) {
+      svg +=
+        '<path d="' + bearPath + '" fill="none" stroke="#8c2f2f" stroke-width="2" stroke-dasharray="5 3"/>';
+    }
+    svg += drawDivergencePane(divs, xAt, { aaii: { yAt: yAa } }, "aaii");
+
+    svg += paneSep(pan.naTop);
+    svg += drawPaneFrame(L, iw, W, R, pan.naTop, pan.naBot, 0, 100);
+    svg +=
+      '<text x="' +
+      (L + 4) +
+      '" y="' +
+      (pan.naTop + 12) +
+      '" class="sh-pane-title">Институционалы (NAAIM-РФ) · доля риска %</text>';
+    svg += drawGuideLine(L, W, R, yNa(80));
+    svg += drawGuideLine(L, W, R, yNa(40));
     const friIdx = [];
     hist.forEach(function (p, i) {
       if (!isFridayISO(p.date) && i !== n - 1) return;
@@ -944,16 +1201,16 @@
       friIdx.push(i);
     });
     const friN = Math.max(1, friIdx.length);
-    const bw = Math.max(2.8, Math.min(14, (iw / friN) * 0.62));
+    const bw = Math.max(2.4, Math.min(12, (iw / friN) * 0.58));
     let friTrend = "";
     friIdx.forEach(function (i) {
       const p = hist[i];
       const v = Math.max(0, Math.min(100, Number(p.naaim)));
       const x = xAt(i);
-      const y = naScale.yAt(v);
-      const h = Math.max(1, bot - y);
+      const y = yNa(v);
+      const h = Math.max(1, pan.naBot - y);
       const col = barColor("naaim", v);
-      naInner +=
+      svg +=
         '<rect x="' +
         (x - bw / 2).toFixed(1) +
         '" y="' +
@@ -967,41 +1224,59 @@
         '" opacity="0.9" rx="1"><title>' +
         esc(p.date + " · доля риска " + fmtNum(v, 1)) +
         "</title></rect>";
-      friTrend +=
-        (friTrend ? "L" : "M") + x.toFixed(1) + "," + (y + 1).toFixed(1);
+      friTrend += (friTrend ? "L" : "M") + x.toFixed(1) + "," + (y + 1).toFixed(1);
     });
     if (friTrend && friIdx.length > 2) {
-      naInner +=
+      svg +=
         '<path d="' +
         friTrend +
         '" fill="none" stroke="#2c4a6e" stroke-width="1" stroke-dasharray="3 2" opacity="0.55"/>';
     }
-    naInner += drawDivergencePane(divs, xAt, { naaim: naScale }, "naaim");
-    const ryScale = bindPane(0, 100);
-    const fundSmaRy = movingAvgSeries(hist, "fund_score", 12);
-    let ryInner = drawPaneFrame(L, iw, W, R, top, bot, 0, 100);
+    svg += drawDivergencePane(divs, xAt, { naaim: { yAt: yNa } }, "naaim");
+
+    svg += paneSep(pan.ryTop);
+    svg += drawPaneFrame(L, iw, W, R, pan.ryTop, pan.ryBot, 0, 100);
+    svg +=
+      '<text x="' +
+      (L + 4) +
+      '" y="' +
+      (pan.ryTop + 12) +
+      '" class="sh-pane-title">Поток акции vs кэш (Rydex-аналог) · сырой + SMA(12)</text>';
     let rawPath = "";
     let smaPath = "";
     hist.forEach(function (p, i) {
       const v = p.fund_score == null ? null : Number(p.fund_score);
       if (v == null || !Number.isFinite(v)) return;
       rawPath +=
-        (rawPath ? "L" : "M") + xAt(i).toFixed(1) + "," + ryScale.yAt(v).toFixed(1);
+        (rawPath ? "L" : "M") + xAt(i).toFixed(1) + "," + yRy(v).toFixed(1);
       const sm = fundSmaRy[i];
       if (sm != null) {
         smaPath +=
-          (smaPath ? "L" : "M") + xAt(i).toFixed(1) + "," + ryScale.yAt(sm).toFixed(1);
+          (smaPath ? "L" : "M") + xAt(i).toFixed(1) + "," + yRy(sm).toFixed(1);
       }
     });
     if (rawPath) {
-      ryInner +=
+      svg +=
         '<path d="' + rawPath + '" fill="none" stroke="#6b4fa0" stroke-width="0.9" opacity="0.45"/>';
     }
     if (smaPath) {
-      ryInner +=
-        '<path d="' + smaPath + '" fill="none" stroke="#6b4fa0" stroke-width="1.8"/>';
+      svg +=
+        '<path d="' + smaPath + '" fill="none" stroke="#6b4fa0" stroke-width="1.7"/>';
     }
-    ryInner += axisFoot;
+    svg +=
+      '<text x="' +
+      L +
+      '" y="' +
+      (H - 6) +
+      '" class="bp-axis">' +
+      esc(d0.slice(0, 10)) +
+      '</text><text x="' +
+      (W - R) +
+      '" y="' +
+      (H - 6) +
+      '" text-anchor="end" class="bp-axis">' +
+      esc(d1.slice(0, 10)) +
+      "</text></svg>";
 
     const asOf = d1.slice(0, 10);
     const rySma =
@@ -1009,189 +1284,63 @@
     const lastAaii = hist[n - 1].aaii;
     const bearPct =
       lastAaii == null ? null : fmtShare(100 - Number(lastAaii));
-    const stripMeta = { asOf: asOf };
-
-    const Wd = SH_DUAL_W;
-    const Hd = SH_DUAL_H;
-    const Ld = 52;
-    const Rd = 48;
-    const iwd = Wd - Ld - Rd;
-    const dp = shDualPaneY();
-    const tTop = dp.tTop;
-    const tBot = dp.tBot;
-    const bTop = dp.bTop;
-    const bBot = dp.bBot;
-    const yPx = function (v) {
-      return tBot - ((v - imLo) / (imHi - imLo || 1)) * (tBot - tTop);
-    };
-    const yAa = function (v) {
-      return bBot - (v / 100) * (bBot - bTop);
-    };
-    const xAtD = function (i) {
-      return Ld + (n <= 1 ? 0 : (i / (n - 1)) * iwd);
-    };
-    let dualSvg =
-      '<svg class="sh-sent-chart bp-svg bp-dual" viewBox="0 0 ' +
-      Wd +
-      " " +
-      Hd +
-      '" data-lupa-base=\'{"x":0,"y":0,"w":720,"h":540}\'>';
-    dualSvg += drawPaneFrame(Ld, iwd, Wd, Rd, tTop, tBot, imLo, imHi);
-    dualSvg +=
-      '<text x="' +
-      (Ld + 4) +
-      '" y="' +
-      (tTop + 12) +
-      '" class="sh-pane-title">IMOEX · цена</text>';
-    let imPathD = "";
-    hist.forEach(function (p, i) {
-      if (p.imoex == null) return;
-      imPathD +=
-        (imPathD ? "L" : "M") +
-        xAtD(i).toFixed(1) +
-        "," +
-        yPx(Number(p.imoex)).toFixed(1);
-    });
-    if (imPathD) {
-      dualSvg += '<path d="' + imPathD + '" fill="none" stroke="#2c4a6e" stroke-width="1.8"/>';
-    }
-    dualSvg += drawPaneFrame(Ld, iwd, Wd, Rd, bTop, bBot, 0, 100);
-    dualSvg +=
-      '<text x="' +
-      (Ld + 4) +
-      '" y="' +
-      (bTop + 12) +
-      '" class="sh-pane-title">Физики (AAII-РФ) · лонги / шорты %</text>';
-    dualSvg += drawGuideLine(Ld, Wd, Rd, yAa(75));
-    dualSvg += drawGuideLine(Ld, Wd, Rd, yAa(35));
-    let bullPath = "";
-    let bearPath = "";
-    hist.forEach(function (p, i) {
-      const bull = p.aaii == null ? null : Number(p.aaii);
-      if (bull == null || !Number.isFinite(bull)) return;
-      const bear = 100 - bull;
-      const x = xAtD(i).toFixed(1);
-      bullPath += (bullPath ? "L" : "M") + x + "," + yAa(bull).toFixed(1);
-      bearPath += (bearPath ? "L" : "M") + x + "," + yAa(bear).toFixed(1);
-    });
-    if (bullPath) {
-      dualSvg += '<path d="' + bullPath + '" fill="none" stroke="#1b6b3a" stroke-width="1.7"/>';
-    }
-    if (bearPath) {
-      dualSvg +=
-        '<path d="' + bearPath + '" fill="none" stroke="#8c2f2f" stroke-width="1.2" stroke-dasharray="5 3"/>';
-    }
-    dualSvg += drawDivergencePane(divs, xAtD, { aaii: { yAt: yAa } }, "aaii");
-    dualSvg +=
-      '<text x="' +
-      Ld +
-      '" y="' +
-      (Hd - 6) +
-      '" class="bp-axis">' +
-      esc(d0.slice(0, 10)) +
-      '</text><text x="' +
-      (Wd - Rd) +
-      '" y="' +
-      (Hd - 6) +
-      '" text-anchor="end" class="bp-axis">' +
-      esc(d1.slice(0, 10)) +
-      "</text></svg>";
-
-    const posLegend = chartLegend([
-      { color: "#2c4a6e", label: "IMOEX" },
-      { color: "#1b6b3a", label: "лонги %" },
-      { color: "#8c2f2f", label: "шорты % (пунктир)" },
-    ]);
     const posStrip = [
       {
         k: "IMOEX",
+        field: "imoex",
         v: fmtNum(hist[n - 1].imoex, 0),
-        hint: "верхняя панель",
+        hint: "панель 1",
         tone: "price",
       },
       {
         k: "лонги",
+        field: "aaii",
         v: fmtShare(lastAaii),
         hint: hintAaii(lastAaii),
         tone: "aaii",
       },
       {
         k: "шорты",
+        field: "bear",
         v: bearPct,
         hint: "дополнение к 100%",
         tone: "aaii-bear",
       },
       {
         k: "риск %",
+        field: "naaim",
         v: fmtNum(hist[n - 1].naaim, 1),
         hint: hintNaaim(hist[n - 1].naaim),
         tone: "naaim",
       },
       {
         k: "SMA12",
+        field: "rydex",
         v: fmtNum(rySma, 1),
         hint: hintRydex(rySma),
         tone: "rydex",
       },
     ];
-
-    const secLegendNa = chartLegend([
-      { color: "#1b6b3a", label: "< 40 низкая загрузка" },
-      { color: "#3d6f8c", label: "40–80 нейтрально" },
-      { color: "#8c2f2f", label: "> 80 перегрев" },
-    ]);
-    const secLegendRy = chartLegend([
-      { color: "#6b4fa0", label: "сырой сигнал (бледный)" },
-      { color: "#6b4fa0", label: "SMA(12)" },
+    const posLegend = chartLegend([
+      { color: "#2c4a6e", label: "IMOEX" },
+      { color: "#1b6b3a", label: "лонги %" },
+      { color: "#8c2f2f", label: "шорты %" },
+      { color: "#6b4fa0", label: "Rydex SMA(12)" },
     ]);
 
     return (
       '<div id="isSentimentChartHost" class="sh-position-charts">' +
-      '<div class="sh-chart-card sh-position-main-card">' +
-      '<h4 class="sh-subpane-h">IMOEX + позиционирование физиков (AAII-РФ)</h4>' +
+      '<div class="sh-chart-card sh-position-pring-card">' +
+      '<h4 class="sh-subpane-h">Позиционирование · стек Принга (IMOEX + AAII + NAAIM + Rydex)</h4>' +
       posLegend +
-      '<div class="sh-chart-host chart-draw-host sh-chart-host--dual" data-chart-draw="sentimentPosition" data-draw-sync-lead="position" data-photo-root="1" data-as-of="' +
+      '<div class="sh-chart-host chart-draw-host sh-chart-host--pring" data-chart-draw="sentimentPosition" data-draw-slice-native="1" data-photo-root="1" data-kpi-bar-id="isPositionKpiBar" data-as-of="' +
       esc(asOf) +
       '"' +
-      DRAW_PLOT +
+      DRAW_PLOT_POS +
       ">" +
-      chartGraphicBlock(dualSvg, Hd, posStrip, stripMeta) +
+      chartGraphicBlock(svg, H, posStrip, { asOf: asOf, barId: "isPositionKpiBar" }) +
       "</div>" +
-      '<p class="sh-chart-caption">Пунктир 35 и 75 — зоны пессимизма и эйфории DecisionPoint. Сверяйте рост IMOEX с долей лонгов.</p>' +
-      "</div>" +
-      '<div class="sh-pos-secondary">' +
-      '<article class="sh-pos-secondary-card">' +
-      '<h5 class="sh-pos-secondary-h">Институционалы (NAAIM-РФ)</h5>' +
-      secLegendNa +
-      '<div class="chart-draw-host sh-chart-host--sync" data-chart-draw="sentimentPosNaaim" data-draw-sync-group="position"' +
-      DRAW_PLOT +
-      ">" +
-      '<div class="chart-draw-stage sh-chart-graphic">' +
-      '<svg class="sh-sent-chart sh-mini-chart" viewBox="0 0 ' +
-      W +
-      " " +
-      H +
-      '" data-lupa-base=\'{"x":0,"y":0,"w":720,"h":250}\'>' +
-      naInner +
-      "</svg></div></div>" +
-      '<p class="sh-chart-caption">Пятница или последний торговый день недели.</p>' +
-      "</article>" +
-      '<article class="sh-pos-secondary-card">' +
-      '<h5 class="sh-pos-secondary-h">Поток акции vs кэш (Rydex-аналог)</h5>' +
-      secLegendRy +
-      '<div class="chart-draw-host sh-chart-host--sync" data-chart-draw="sentimentPosRy" data-draw-sync-group="position"' +
-      DRAW_PLOT +
-      ">" +
-      '<div class="chart-draw-stage sh-chart-graphic">' +
-      '<svg class="sh-sent-chart sh-mini-chart" viewBox="0 0 ' +
-      W +
-      " " +
-      H +
-      '" data-lupa-base=\'{"x":0,"y":0,"w":720,"h":250}\'>' +
-      ryInner +
-      "</svg></div></div>" +
-      '<p class="sh-chart-caption">SMA(12) — основная линия, 0…100 за ~60 сессий.</p>' +
-      "</article>" +
+      '<p class="sh-chart-caption sh-position-caption">Единая ось дат и перекрестие на всех четырёх панелях. Инструменты рисования — на панели IMOEX.</p>' +
       "</div></div>"
     );
   }
@@ -1242,11 +1391,15 @@
   const d0 = hist[0].date;
   const d1 = hist[n - 1].date;
     let svg =
-      '<svg class="sh-sent-chart bp-svg bp-dual" viewBox="0 0 ' +
-      W +
+      '<svg class="sh-sent-chart bp-svg bp-dual" preserveAspectRatio="xMidYMid meet" viewBox="' +
+      L +
+      " 0 " +
+      iw +
       " " +
       H +
-      '" data-lupa-base=\'{"x":0,"y":0,"w":720,"h":540}\'>';
+      '"' +
+      lupaBaseAttr(W, H, L, R) +
+      ">";
     svg += drawPaneFrame(L, iw, W, R, tTop, tBot, pLo, pHi);
     svg +=
       '<text x="' +
@@ -1312,7 +1465,7 @@
       ' data-photo-root="1" data-as-of="' +
       esc(d1.slice(0, 10)) +
       '"' +
-      DRAW_PLOT +
+      DRAW_PLOT_CROP +
       ">" +
       chartGraphicBlock(svg, H, adStrip, { asOf: d1 }) +
       "</div>"
@@ -1466,11 +1619,15 @@
     };
 
     let svg =
-      '<svg class="sh-sent-chart bp-svg bp-dual" viewBox="0 0 ' +
-      W +
+      '<svg class="sh-sent-chart bp-svg bp-dual" preserveAspectRatio="xMidYMid meet" viewBox="' +
+      L +
+      " 0 " +
+      iw +
       " " +
       H +
-      '" data-lupa-base=\'{"x":0,"y":0,"w":720,"h":540}\'>';
+      '"' +
+      lupaBaseAttr(W, H, L, R) +
+      ">";
     svg += drawPaneFrame(L, iw, W, R, tTop, tBot, pLo, pHi);
     svg +=
       '<text x="' +
@@ -1595,7 +1752,7 @@
       '<div id="isSentimentFearChartHost" class="sh-chart-host chart-draw-host sh-chart-host--dual" data-chart-draw="sentimentFear" data-photo-root="1" data-as-of="' +
       esc(asOfFear) +
       '"' +
-      DRAW_PLOT +
+      DRAW_PLOT_CROP +
       ">" +
       chartGraphicBlock(svg, H, fearStrip, fearMeta) +
       "</div>" +
@@ -1867,13 +2024,19 @@
     }
     if (key === "sentimentPosition") {
       const s = sentimentPack();
-      const hist = ((s && s.history) || []).filter(function (p) {
-        return p && p.date;
-      });
-      const dfPo = shDualYFrac();
+      const hist = sliceHistByHub(
+        ((s && s.history) || []).filter(function (p) {
+          return p && p.date;
+        })
+      );
+      const dfPo = shPosStackYFrac();
+      const fundSmaRy = movingAvgSeries(hist, "fund_score", 12);
       host.setAttribute("data-draw-value-d", "0");
       host._drawPanePrice = pricePaneFromImoex(hist, dfPo.priceY0, dfPo.priceY1);
+      const aaLimMeta = aaiiPaneLimits(hist);
+      host._aaiiPaneLimits = aaLimMeta;
       host._drawYAt = function (yNorm) {
+        const aaR = host._aaiiPaneLimits || aaLimMeta;
         const panes = [
           {
             y0: dfPo.priceY0,
@@ -1881,7 +2044,9 @@
             lo: host._drawPanePrice.lo,
             hi: host._drawPanePrice.hi,
           },
-          { y0: dfPo.botY0, y1: dfPo.botY1, lo: 0, hi: 100 },
+          { y0: dfPo.aaY0, y1: dfPo.aaY1, lo: aaR.lo, hi: aaR.hi },
+          { y0: dfPo.naY0, y1: dfPo.naY1, lo: 0, hi: 100 },
+          { y0: dfPo.ryY0, y1: dfPo.ryY1, lo: 0, hi: 100 },
         ];
         for (let i = 0; i < panes.length; i++) {
           const p = panes[i];
@@ -1894,11 +2059,14 @@
       };
       host._drawCrosshairSeries = {
         get n() {
-          return sliceHistByHub(hist).length;
+          return hist.length;
         },
         format: function (i) {
-          const row = sliceHistByHub(hist)[i];
+          const row = hist[i];
           if (!row) return "";
+          const sm = fundSmaRy[i] != null ? fundSmaRy[i] : row.fund_score;
+          const bear =
+            row.aaii == null ? null : fmtShare(100 - Number(row.aaii));
           return (
             "<b>" +
             esc(row.date) +
@@ -1906,63 +2074,59 @@
             fmtNum(row.imoex, 0) +
             "<br>лонги " +
             fmtShare(row.aaii) +
+            (bear != null ? " · шорты " + bear : "") +
             "<br>риск % " +
-            fmtNum(row.naaim, 1)
+            fmtNum(row.naaim, 1) +
+            "<br>Rydex " +
+            fmtNum(sm, 1)
           );
         },
       };
+      host._drawKpiUpdate = function (i) {
+        const row = hist[i];
+        const barId = host.getAttribute("data-kpi-bar-id");
+        const bar = barId ? document.getElementById(barId) : null;
+        if (!row || !bar) return;
+        const sm = fundSmaRy[i] != null ? fundSmaRy[i] : row.fund_score;
+        const bear = row.aaii == null ? null : fmtShare(100 - Number(row.aaii));
+        const fields = {
+          imoex: fmtNum(row.imoex, 0),
+          aaii: fmtShare(row.aaii),
+          bear: bear,
+          naaim: fmtNum(row.naaim, 1),
+          rydex: fmtNum(sm, 1),
+        };
+        Object.keys(fields).forEach(function (fk) {
+          const el = bar.querySelector('[data-kpi-field="' + fk + '"]');
+          if (el) el.textContent = fields[fk] == null ? "—" : fields[fk];
+        });
+        const dEl = bar.querySelector("[data-kpi-date]");
+        if (dEl) {
+          dEl.textContent = "срез " + String(row.date || "").slice(0, 10);
+        }
+      };
       host._drawPivotOhlc = function () {
-        return pivotOhlcFromHist(hist, drawPrefPivotMode(key));
+        const full = ((s && s.history) || []).filter(function (p) {
+          return p && p.date;
+        });
+        return pivotOhlcFromHist(full, drawPrefPivotMode(key));
       };
       return;
     }
-    if (key === "sentimentPosNaaim") {
-      const s = sentimentPack();
-      const hist = sliceHistByHub((s && s.history) || []);
-      host.setAttribute("data-draw-value-d", "1");
-      const sf = shSecYFrac();
-      host._drawPanePrice = { y0: sf.y0, y1: sf.y1, lo: 0, hi: 100 };
-      host._drawCrosshairSeries = {
-        get n() {
-          return hist.length;
-        },
-        format: function (i) {
-          const row = hist[i];
-          return row
-            ? "<b>" +
-                esc(row.date) +
-                "</b><br>риск % " +
-                fmtNum(row.naaim, 1) +
-                "<br>IMOEX " +
-                fmtNum(row.imoex, 0)
-            : "";
-        },
-      };
-      return;
-    }
-    if (key === "sentimentPosRy") {
-      const s = sentimentPack();
-      const hist = sliceHistByHub((s && s.history) || []);
-      host.setAttribute("data-draw-value-d", "1");
-      const sfR = shSecYFrac();
-      host._drawPanePrice = { y0: sfR.y0, y1: sfR.y1, lo: 0, hi: 100 };
-      host._drawCrosshairSeries = {
-        get n() {
-          return hist.length;
-        },
-        format: function (i) {
-          const row = hist[i];
-          return row
-            ? "<b>" +
-                esc(row.date) +
-                "</b><br>Rydex SMA " +
-                fmtNum(row.fund_score, 1) +
-                "<br>IMOEX " +
-                fmtNum(row.imoex, 0)
-            : "";
-        },
-      };
-      return;
+  }
+
+  function refreshPositionChartHtml() {
+    const s = sentimentPack();
+    const slot = document.getElementById("isSentimentChartHost");
+    if (!slot || !s || !s.ok) return;
+    slot.outerHTML = chartHtml(s);
+    const root = document.getElementById("isSentimentPositionHost");
+    if (root) attachAllChartDraw(root);
+    if (window.ChartDrawOverlay && typeof window.ChartDrawOverlay.repaint === "function") {
+      const h = document.querySelector(
+        ".sh-chart-host--pring[data-chart-draw=\"sentimentPosition\"]"
+      );
+      if (h) window.ChartDrawOverlay.repaint(h);
     }
   }
 
@@ -2004,6 +2168,7 @@
         if (el.getAttribute("data-sh-hub-per") === "reset") return;
         el.classList.toggle("active", el.getAttribute("data-sh-hub-per") === per);
       });
+      refreshPositionChartHtml();
       if (window.ChartDrawOverlay && typeof window.ChartDrawOverlay.applyHubPeriod === "function") {
         window.ChartDrawOverlay.applyHubPeriod(per);
       }
@@ -2023,6 +2188,12 @@
     if (!host || !window.ChartDrawOverlay) return;
     wireDrawMeta(host);
     window.ChartDrawOverlay.attach(host);
+    if (
+      host.getAttribute("data-draw-slice-native") === "1" &&
+      typeof window.ChartDrawOverlay.applyLupaPreset === "function"
+    ) {
+      window.ChartDrawOverlay.applyLupaPreset(host, "1y");
+    }
   }
 
   function positionPanelHtml(s, opts) {
@@ -2034,7 +2205,7 @@
       );
     }
     return (
-      '<div class="sh-position-wrap">' +
+      '<div class="sh-position-wrap" id="sentiment-position">' +
       '<div id="' +
       readoutId +
       '"></div>' +

@@ -170,7 +170,17 @@
         offY: r.top - sr.top,
       };
     }
+    var sr2 = stage.getBoundingClientRect();
     var svg = stage.querySelector("svg");
+    if (host.getAttribute("data-draw-slice-native") === "1" && svg) {
+      var rSvg = svg.getBoundingClientRect();
+      return {
+        w: Math.max(1, rSvg.width),
+        h: Math.max(1, rSvg.height),
+        offX: Math.max(0, rSvg.left - sr2.left),
+        offY: Math.max(0, rSvg.top - sr2.top),
+      };
+    }
     if (!svg) {
       return {
         w: stage.clientWidth || 720,
@@ -179,7 +189,6 @@
         offY: 0,
       };
     }
-    var sr2 = stage.getBoundingClientRect();
     var r2 = svg.getBoundingClientRect();
     return {
       w: Math.max(1, r2.width),
@@ -206,7 +215,9 @@
     var h = box.h;
     canvas.style.left = box.offX + "px";
     canvas.style.top = box.offY + "px";
-    var dpr = window.devicePixelRatio || 1;
+    canvas.style.right = "auto";
+    canvas.style.bottom = "auto";
+    var dpr = Math.min(2.5, window.devicePixelRatio || 1);
     canvas.width = Math.max(1, Math.floor(w * dpr));
     canvas.height = Math.max(1, Math.floor(h * dpr));
     canvas.style.width = w + "px";
@@ -354,7 +365,7 @@
         width: 1,
         dash: [5, 4],
       });
-      drawLevelBadge(ctx, x1, y, name + " " + Math.round(val), cols[name]);
+      drawLevelBadge(ctx, Math.min(x1, xPivot0 + (x1 - xPivot0) * 0.92), y, name + " " + Math.round(val), cols[name]);
     });
   }
 
@@ -517,16 +528,24 @@
     }
   }
 
+  function xNormInPlot(host, xFull) {
+    var fr = plotFrac(host);
+    var t = (xFull - fr.xl) / (fr.xr - fr.xl || 1);
+    return Math.min(1, Math.max(0, t));
+  }
+
   function normFromEvent(host, ev) {
     var stage = resolveStage(host);
     if (!stage) return { x: 0.5, y: 0.5 };
     var sr = stage.getBoundingClientRect();
     var plot = stagePlotBox(stage, host);
-    var x = (ev.clientX - sr.left - plot.offX) / Math.max(plot.w, 1);
+    var xFull = (ev.clientX - sr.left - plot.offX) / Math.max(plot.w, 1);
     var y = (ev.clientY - sr.top - plot.offY) / Math.max(plot.h, 1);
+  var x = xNormInPlot(host, xFull);
     return {
-      x: Math.min(1, Math.max(0, x)),
+      x: x,
       y: Math.min(1, Math.max(0, y)),
+      xFull: Math.min(1, Math.max(0, xFull)),
     };
   }
 
@@ -553,10 +572,24 @@
     }
     tip.hidden = false;
     tip.innerHTML = rows.format(idx);
+    if (typeof host._drawKpiUpdate === "function") {
+      host._drawKpiUpdate(idx);
+    }
     var rect = host.getBoundingClientRect();
     var left = ev.clientX - rect.left + 12;
     var top = ev.clientY - rect.top + 12;
-    if (left > rect.width - 200) left = left - 220;
+    tip.style.left = "0px";
+    tip.style.top = "0px";
+    tip.style.visibility = "hidden";
+    var tipW = tip.offsetWidth || 180;
+    var tipH = tip.offsetHeight || 48;
+    if (left + tipW > rect.width - 8) {
+      left = ev.clientX - rect.left - tipW - 12;
+    }
+    if (top + tipH > rect.height - 8) {
+      top = ev.clientY - rect.top - tipH - 12;
+    }
+    tip.style.visibility = "";
     tip.style.left = Math.max(8, left) + "px";
     tip.style.top = Math.max(8, top) + "px";
   }
@@ -650,6 +683,41 @@
   }
 
   function applyLupaPreset(host, periodKey) {
+    if (host.getAttribute("data-draw-slice-native") === "1") {
+      var stageNative = resolveStage(host);
+      if (!stageNative) return;
+      var svgNative = stageNative.querySelector("svg[data-lupa-base], svg.bp-dual, svg.sh-pos-pring-stack");
+      if (svgNative) {
+        var baseNative;
+        try {
+          baseNative = JSON.parse(svgNative.getAttribute("data-lupa-base") || "");
+        } catch (eN) {
+          baseNative = null;
+        }
+        if (baseNative && baseNative.w) {
+          svgNative.setAttribute(
+            "viewBox",
+            baseNative.x.toFixed(2) +
+              " " +
+              baseNative.y.toFixed(2) +
+              " " +
+              baseNative.w.toFixed(2) +
+              " " +
+              baseNative.h.toFixed(2)
+          );
+        } else {
+          var vb = svgNative.viewBox.baseVal;
+          if (vb && vb.width) {
+            svgNative.setAttribute(
+              "viewBox",
+              vb.x + " " + vb.y + " " + vb.width + " " + vb.height
+            );
+          }
+        }
+      }
+      paint(host);
+      return;
+    }
     var stage = resolveStage(host);
     if (!stage) return;
     var svg = stage.querySelector("svg[data-lupa-base], svg.bp-dual");
@@ -682,6 +750,7 @@
     var hub = document.getElementById("isSentimentHub");
     if (hub) {
       hub.querySelectorAll(".chart-draw-host").forEach(function (h) {
+        if (h.getAttribute("data-draw-slice-native") === "1") return;
         applyLupaPreset(h, periodKey);
       });
     }
@@ -728,6 +797,10 @@
           host._drawCrosshair = null;
           var tip = host.querySelector(".chart-draw-tip");
           if (tip) tip.hidden = true;
+          if (typeof host._drawKpiUpdate === "function" && host._drawCrosshairSeries) {
+            var lastI = Math.max(0, host._drawCrosshairSeries.n - 1);
+            host._drawKpiUpdate(lastI);
+          }
           paint(host);
           clearSyncPeers(host);
           if (isPcrEngine(host)) {
@@ -984,6 +1057,7 @@
     afterBpPaint: afterBpPaint,
     repaint: paint,
     applyHubPeriod: applyHubPeriod,
+    applyLupaPreset: applyLupaPreset,
     exportPhoto: exportPhoto,
   };
 })();
