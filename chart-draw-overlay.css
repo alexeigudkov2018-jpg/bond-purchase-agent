@@ -1,0 +1,66 @@
+/* Рисование поверх SVG-графиков (BPI dual, стек настроения) */
+.chart-draw-host {
+  position: relative;
+  margin: 10px 0 14px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: #fff;
+  padding: 8px 10px 10px;
+}
+
+.chart-draw-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.chart-draw-toolbar button {
+  padding: 5px 9px;
+  border: 1px solid var(--rule, #d0c6b0);
+  background: #fbf8f0;
+  cursor: pointer;
+}
+
+.chart-draw-toolbar button.active {
+  border-color: var(--ink, #1a1408);
+  background: rgba(242, 201, 76, 0.4);
+}
+
+.chart-draw-toolbar .chart-draw-hint {
+  opacity: 0.75;
+  font-size: 10px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.chart-draw-stage {
+  position: relative;
+  width: 100%;
+}
+
+.chart-draw-stage svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart-draw-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.chart-draw-host.mode-draw .chart-draw-canvas,
+.chart-draw-host.mode-level .chart-draw-canvas,
+.chart-draw-host.mode-trend .chart-draw-canvas {
+  pointer-events: auto;
+  cursor: crosshair;
+}

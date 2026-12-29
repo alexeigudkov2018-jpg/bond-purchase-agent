@@ -11,7 +11,7 @@
     ".bp-chart-host, .is-focus-host, .is-card-host, .is-gallery-card, " +
     ".ce-chart-host, .rl-chart-host, .zw-chart-host, " +
     ".rrg-chart-host, .rrg-chart-wrap, .murphy-host, .sctr-host, " +
-    "[data-svg-lupa], .svg-lupa-wrap";
+    ".sh-chart-host, [data-svg-lupa], .svg-lupa-wrap";
 
   // Доля ширины viewBox ≈ окно истории (правый край якорь).
   var PRESET_FRAC = { "6m": 0.16, "1y": 0.32, all: 1 };

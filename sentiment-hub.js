@@ -52,6 +52,84 @@
     };
   }
 
+  function buildHubVerdict() {
+    const bp = (pageData() && pageData().bullishPercent) || {};
+    const v = bp.verdict || {};
+    const s = sentimentPack();
+    const m = bp.market || {};
+    const bpi = m.bpi != null ? Number(m.bpi) : null;
+    const na = s && s.naaim && s.naaim.zone ? s.naaim.zone.id : "";
+    const aa = s && s.aaii && s.aaii.zone ? s.aaii.zone.id : "";
+    let code = v.code || "mixed";
+    let title = v.title || "Ширина и настроение";
+    let text = v.text || "";
+    let focus =
+      "Смотри dual IMOEX+BPI и стек позиционирования; линии рисования сохраняются в браузере.";
+
+    if (bpi != null && bpi < 50 && na === "low") {
+      code = "caution";
+      title = "Ширина слабая · институционалы осторожны";
+      text =
+        "BPI рынка " +
+        fmtNum(bpi, 1) +
+        "% (" +
+        (m.regime_title || m.regime || "режим P&F") +
+        "). NAAIM-РФ в зоне низкой экспозиции — крупные позиции не разогнаны. Цена может колебаться без устойчивого участия ширины.";
+      focus =
+        "Отмечай на графике вершины IMOEX и смотри, растёт ли BPI и экспозиция синхронно — если нет, отскок часто короткий.";
+    } else if (aa === "euphoria") {
+      code = "caution";
+      title = "Эйфория физиков во фьючах";
+      text =
+        "AAII-РФ выше порога 75% — контрциклический перегрев розницы. Сверяй с BPI: сильный BPI + эйфория усиливают риск коррекции.";
+      focus = "Горизонталью отметь последний максимум IMOEX на стеке и сопоставь с пиком доли лонгов физиков.";
+    } else if (bpi != null && bpi >= 50 && na === "high") {
+      code = "bullish";
+      title = "Ширина и экспозиция поддерживают тренд";
+      text =
+        "BPI выше 50% и NAAIM-РФ в зоне высокой экспозиции — участие и позиции не противоречат росту, но следи за дивергенциями в фокусе BPI.";
+    } else if (!text) {
+      text = composeContext(bpiMarket(), s, rviSnap());
+    }
+
+    return {
+      code: code,
+      title: title,
+      text: text,
+      focus: focus,
+      now_do: v.now_do || "",
+      avoid: v.avoid || "",
+      as_of: bp.as_of || (s && s.as_of) || "",
+    };
+  }
+
+  function verdictHtml(ver) {
+    if (!ver) return "";
+    return (
+      '<div id="isSentimentVerdict" class="sh-verdict" data-code="' +
+      esc(ver.code) +
+      '">' +
+      '<div class="sh-verdict-code">Вердикт · ширина + настроение · IMOEX</div>' +
+      "<h3>" +
+      esc(ver.title) +
+      "</h3>" +
+      "<p>" +
+      esc(ver.text) +
+      "</p>" +
+      (ver.focus
+        ? '<p class="sh-verdict-focus"><strong>На графике:</strong> ' + esc(ver.focus) + "</p>"
+        : "") +
+      (ver.now_do
+        ? '<p class="sh-now-do"><strong>Контекст BPI:</strong> ' + esc(ver.now_do) + "</p>"
+        : "") +
+      (ver.avoid
+        ? '<p class="sh-avoid"><strong>Чего не делать:</strong> ' + esc(ver.avoid) + "</p>"
+        : "") +
+      (ver.as_of ? '<p class="sh-verdict-meta">Срез: ' + esc(ver.as_of) + "</p>" : "") +
+      "</div>"
+    );
+  }
+
   function composeContext(mkt, s, rvi) {
     const parts = [];
     if (mkt && mkt.bpi != null) {
@@ -202,12 +280,28 @@
     const xAt = function (i) {
       return L + (n <= 1 ? 0 : (i / (n - 1)) * iw);
     };
+    const d0 = hist[0].date || "";
+    const d1 = hist[n - 1].date || "";
     let svg =
-      '<svg class="sh-sent-chart" viewBox="0 0 ' +
+      '<svg class="sh-sent-chart bp-svg bp-dual" viewBox="0 0 ' +
       W +
       " " +
       H +
-      '" role="img" aria-label="IMOEX, физики и институционалы">';
+      '" role="img" aria-label="IMOEX, физики и институционалы" data-lupa-base=\'{"x":0,"y":0,"w":720,"h":360}\'>';
+    svg +=
+      '<text x="' +
+      L +
+      '" y="14" class="bp-title">IMOEX · физики · институционалы</text>';
+    svg +=
+      '<text x="' +
+      L +
+      '" y="28" class="bp-sub">стек позиционирования · можно рисовать линии</text>';
+    svg +=
+      '<text x="' +
+      (W - R) +
+      '" y="14" text-anchor="end" class="bp-asof">срез ' +
+      esc(d1) +
+      "</text>";
     panes.forEach(function (pane) {
       const vals = hist
         .map(function (p) {
@@ -228,6 +322,33 @@
       const yAt = function (v) {
         return pane.bot - ((v - lo) / (hi - lo || 1)) * (pane.bot - pane.top);
       };
+      const ph = pane.bot - pane.top;
+      for (let gi = 1; gi < 5; gi++) {
+        const gy = pane.top + (ph * gi) / 5;
+        svg +=
+          '<line x1="' +
+          L +
+          '" y1="' +
+          gy +
+          '" x2="' +
+          (W - R) +
+          '" y2="' +
+          gy +
+          '" stroke="#e8e0d0" stroke-width="0.6"/>';
+      }
+      for (let gi = 1; gi < 8; gi++) {
+        const gx = L + (iw * gi) / 8;
+        svg +=
+          '<line x1="' +
+          gx +
+          '" y1="' +
+          pane.top +
+          '" x2="' +
+          gx +
+          '" y2="' +
+          pane.bot +
+          '" stroke="#e8e0d0" stroke-width="0.6"/>';
+      }
       svg +=
         '<rect x="' +
         L +
@@ -236,7 +357,7 @@
         '" width="' +
         iw +
         '" height="' +
-        (pane.bot - pane.top) +
+        ph +
         '" fill="#fbf8f0" stroke="#d0c6b0"/>';
       svg +=
         '<text x="' +
@@ -265,7 +386,7 @@
           if (p.imoex == null || !Number.isFinite(Number(p.imoex))) return;
           d += (d ? "L" : "M") + xAt(i).toFixed(1) + "," + yAt(Number(p.imoex)).toFixed(1);
         });
-        if (d) svg += '<path d="' + d + '" fill="none" stroke="#2c4a6e" stroke-width="1.4"/>';
+        if (d) svg += '<path d="' + d + '" fill="none" stroke="#111" stroke-width="1.6"/>';
       } else {
         const bw = Math.max(1.1, (iw / n) * 0.72);
         hist.forEach(function (p, i) {
@@ -289,8 +410,26 @@
         });
       }
     });
+    svg +=
+      '<text x="' +
+      L +
+      '" y="' +
+      (H - 4) +
+      '" class="bp-axis">' +
+      esc(d0.slice(0, 7)) +
+      '</text><text x="' +
+      (W - R) +
+      '" y="' +
+      (H - 4) +
+      '" text-anchor="end" class="bp-axis">' +
+      esc(d1.slice(0, 7)) +
+      "</text>";
     svg += "</svg>";
-    return svg;
+    return (
+      '<div id="isSentimentChartHost" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentStack" data-svg-lupa="1">' +
+      svg +
+      "</div>"
+    );
   }
 
   function positionPanelHtml(s) {
@@ -309,7 +448,7 @@
       sensorHtml(s.naaim, "naaim") +
       "</div>" +
       chartHtml(s) +
-      '<p class="hint">Дальше в этом блоке: перевёрнутый RVI + BB, Put/Call IMOEX — тот же стек, что DecisionPoint.</p>' +
+      '<p class="hint">Лупа (панель над графиком) — зум по времени. Рисование: тренд и уровни, сохраняются локально под ключом sentimentStack.</p>' +
       "</div>"
     );
   }
@@ -348,27 +487,32 @@
     const mkt = bpiMarket();
     const s = sentimentPack();
     const rvi = rviSnap();
-    let strip = hub.querySelector("#isSentimentStrip");
-    const ctxId = "isSentimentContext";
-    let ctx = document.getElementById(ctxId);
-    if (!strip) {
+    const ver = buildHubVerdict();
+    let vEl = document.getElementById("isSentimentVerdict");
+    if (!vEl) {
       const head = hub.querySelector(".sentiment-hub-head");
+      if (head) head.insertAdjacentHTML("beforebegin", verdictHtml(ver));
+    } else {
+      vEl.outerHTML = verdictHtml(ver);
+    }
+    let strip = hub.querySelector("#isSentimentStrip");
+    if (!strip) {
       const tabs = hub.querySelector(".sentiment-hub-tabs");
-      const frag = stripHtml(mkt, s, rvi);
-      if (head && tabs) {
-        tabs.insertAdjacentHTML("beforebegin", frag);
-        tabs.insertAdjacentHTML(
-          "beforebegin",
-          '<p class="sentiment-hub-context" id="' + ctxId + '">' + esc(composeContext(mkt, s, rvi)) + "</p>"
-        );
-      }
+      if (tabs) tabs.insertAdjacentHTML("beforebegin", stripHtml(mkt, s, rvi));
     } else {
       strip.outerHTML = stripHtml(mkt, s, rvi);
-      ctx = document.getElementById(ctxId);
-      if (ctx) ctx.textContent = composeContext(mkt, s, rvi);
     }
     const posHost = document.getElementById("isSentimentPositionHost");
-    if (posHost) posHost.innerHTML = positionPanelHtml(s);
+    if (posHost) {
+      posHost.innerHTML = positionPanelHtml(s);
+      var chartHost = document.getElementById("isSentimentChartHost");
+      if (chartHost && window.ChartDrawOverlay) {
+        window.ChartDrawOverlay.attach(chartHost);
+        if (window.SvgLupa && typeof window.SvgLupa.scan === "function") {
+          window.SvgLupa.scan(chartHost);
+        }
+      }
+    }
     wireTabs(hub);
   }
 

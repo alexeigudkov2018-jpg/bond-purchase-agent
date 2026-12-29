@@ -396,6 +396,9 @@
       });
       var pane = host.querySelector(".bp-lupa-pane");
       if (pane) pane.innerHTML = svg;
+      if (window.ChartDrawOverlay && typeof window.ChartDrawOverlay.repaint === "function") {
+        window.ChartDrawOverlay.repaint(host);
+      }
     }
 
     host.innerHTML =
@@ -431,6 +434,11 @@
       var tg = host.querySelector(".svg-lupa-toggle");
       if (tg) tg.classList.add("active");
     };
+
+    host.setAttribute("data-chart-draw", "bpi:" + (group.id || "MOEX"));
+    if (window.ChartDrawOverlay && typeof window.ChartDrawOverlay.attach === "function") {
+      window.ChartDrawOverlay.attach(host);
+    }
 
     host.onwheel = function (ev) {
       if (!lupaOn && !ev.altKey) return;

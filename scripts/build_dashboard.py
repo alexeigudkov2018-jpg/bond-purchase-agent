@@ -78,6 +78,8 @@ BULLISH_PERCENT_JS = ROOT / "bullish-percent.js"
 BULLISH_PERCENT_CSS = ROOT / "bullish-percent.css"
 SENTIMENT_HUB_JS = ROOT / "sentiment-hub.js"
 SENTIMENT_HUB_CSS = ROOT / "sentiment-hub.css"
+CHART_DRAW_JS = ROOT / "chart-draw-overlay.js"
+CHART_DRAW_CSS = ROOT / "chart-draw-overlay.css"
 SEASONALITY_JS = ROOT / "seasonality.js"
 SEASONALITY_CSS = ROOT / "seasonality.css"
 FORTS_BASIS_JS = ROOT / "forts-basis.js"
@@ -3954,6 +3956,20 @@ def _inline_sentiment_hub_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def _inline_chart_draw_assets() -> tuple[str, str]:
+    if not CHART_DRAW_CSS.exists() or not CHART_DRAW_JS.exists():
+        raise FileNotFoundError("нет chart-draw-overlay.css / chart-draw-overlay.js")
+    css = CHART_DRAW_CSS.read_text(encoding="utf-8")
+    js = CHART_DRAW_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* CHART_DRAW_CSS_BEGIN */\n{css}\n/* CHART_DRAW_CSS_END */"
+    js_block = (
+        "<!-- CHART_DRAW_SCRIPT_BEGIN -->\n<script>\n"
+        f"{js}\n</script>\n<!-- CHART_DRAW_SCRIPT_END -->"
+    )
+    return css_block, js_block
+
+
 def build_seasonality_for_dashboard() -> dict:
     """Сезонность StockCharts-style; soft-fail при отсутствии истории."""
     try:
@@ -4434,6 +4450,7 @@ def build() -> None:
     zw_css, zw_js = _inline_zweig_rf_assets()
     bp_css, bp_js = _inline_bullish_percent_assets()
     sh_css, sh_js = _inline_sentiment_hub_assets()
+    cd_css, cd_js = _inline_chart_draw_assets()
     sn_css, sn_js = _inline_seasonality_assets()
     fb_css, fb_js = _inline_forts_basis_assets()
     yd_css, yd_js = _inline_yardeni_assets()
@@ -4488,6 +4505,8 @@ def build() -> None:
         .replace("__BULLISH_PERCENT_SCRIPT__", bp_js)
         .replace("__SENTIMENT_HUB_CSS__", sh_css)
         .replace("__SENTIMENT_HUB_SCRIPT__", sh_js)
+        .replace("__CHART_DRAW_CSS__", cd_css)
+        .replace("__CHART_DRAW_SCRIPT__", cd_js)
         .replace("__SEASONALITY_CSS__", sn_css)
         .replace("__SEASONALITY_SCRIPT__", sn_js)
         .replace("__FORTS_BASIS_CSS__", fb_css)
@@ -5579,6 +5598,7 @@ __PRING_CSS__
 __ZWEIG_RF_CSS__
 __BULLISH_PERCENT_CSS__
 __SENTIMENT_HUB_CSS__
+__CHART_DRAW_CSS__
 __SEASONALITY_CSS__
 __FORTS_BASIS_CSS__
 __YARDENI_CSS__
@@ -15273,6 +15293,7 @@ __INDICES_STOCKS_SCRIPT__
 __PRING_SCRIPT__
 __ZWEIG_RF_SCRIPT__
 __SVG_LUPA_SCRIPT__
+__CHART_DRAW_SCRIPT__
 __BULLISH_PERCENT_SCRIPT__
 __SENTIMENT_HUB_SCRIPT__
 __SEASONALITY_SCRIPT__

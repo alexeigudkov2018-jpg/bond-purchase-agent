@@ -33,6 +33,9 @@ class PringDashboardTests(unittest.TestCase):
         self.assertIn("isSentimentPositionHost", js)
         self.assertIn("SentimentHub.mount", js)
         self.assertIn("futoiSentiment", sh)
+        self.assertIn("isSentimentVerdict", sh)
+        draw = (ROOT / "chart-draw-overlay.js").read_text(encoding="utf-8")
+        self.assertIn("ChartDrawOverlay", draw)
 
     def test_panel_stays_on_indices_tab(self):
         js = (ROOT / "indices-stocks.js").read_text(encoding="utf-8")
