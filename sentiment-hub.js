@@ -431,22 +431,44 @@
     );
   }
 
-  function lastValueTag(W, R, y, text, color) {
+  function valueStripHtml(items) {
+    const rows = (items || [])
+      .map(function (it) {
+        const tone = it.tone ? " sh-strip-item--" + it.tone : "";
+        return (
+          '<div class="sh-strip-item' +
+          tone +
+          '">' +
+          '<span class="sh-strip-k">' +
+          esc(it.k || "сейчас") +
+          "</span>" +
+          '<span class="sh-strip-v">' +
+          esc(it.v == null ? "—" : it.v) +
+          "</span>" +
+          (it.sub
+            ? '<span class="sh-strip-s">' + esc(it.sub) + "</span>"
+            : "") +
+          "</div>"
+        );
+      })
+      .join("");
     return (
-      '<rect x="' +
-      (W - R - 44) +
-      '" y="' +
-      (y - 9) +
-      '" width="42" height="14" rx="2" fill="' +
-      (color || "#f2ebe0") +
-      '" stroke="#c8bda6"/>' +
-      '<text x="' +
-      (W - R - 4) +
-      '" y="' +
-      (y + 3) +
-      '" text-anchor="end" class="sh-val-tag">' +
-      esc(text) +
-      "</text>"
+      '<aside class="sh-value-strip" aria-label="текущие значения">' +
+      rows +
+      "</aside>"
+    );
+  }
+
+  function chartWithStrip(svgOrInner, H, stripItems) {
+    const graphic =
+      String(svgOrInner).indexOf("<svg") === 0
+        ? svgOrInner
+        : loneSvg(H, svgOrInner, H);
+    return (
+      '<div class="sh-chart-row">' +
+      graphic +
+      valueStripHtml(stripItems) +
+      "</div>"
     );
   }
 
@@ -470,7 +492,7 @@
     return out;
   }
 
-  function miniCard(title, lead, legendItems, svg, caption) {
+  function miniCard(title, lead, legendItems, svgInner, caption, stripItems) {
     return (
       '<article class="sh-mini-card">' +
       '<h4 class="sh-mini-card-h">' +
@@ -478,7 +500,7 @@
       "</h4>" +
       (lead ? '<p class="sh-mini-card-lead">' + esc(lead) + "</p>" : "") +
       chartLegend(legendItems) +
-      svg +
+      chartWithStrip(svgInner, 124, stripItems || []) +
       (caption ? '<p class="sh-chart-caption">' + esc(caption) + "</p>" : "") +
       "</article>"
     );
@@ -647,7 +669,7 @@
     const W = 720;
     const H = 124;
     const L = 56;
-    const R = 54;
+    const R = 28;
     const iw = W - L - R;
     const top = 18;
     const bot = 108;
@@ -703,8 +725,6 @@
     if (imPath) {
       imInner += '<path d="' + imPath + '" fill="none" stroke="#2c4a6e" stroke-width="1.8"/>';
     }
-    imInner += lastValueTag(W, R, imScale.yAt(Number(hist[n - 1].imoex)), fmtNum(hist[n - 1].imoex, 0), "#e8eef5");
-
     const aaScale = bindPane(0, 100);
     let aaInner = drawPaneFrame(L, iw, W, R, top, bot, 0, 100);
     aaInner += drawGuideLine(L, W, R, aaScale.yAt(75));
@@ -727,8 +747,6 @@
         '<path d="' + bearPath + '" fill="none" stroke="#8c2f2f" stroke-width="1.2" stroke-dasharray="5 3"/>';
     }
     aaInner += drawDivergencePane(divs, xAt, { aaii: aaScale }, "aaii");
-    aaInner += lastValueTag(W, R, aaScale.yAt(Number(hist[n - 1].aaii)), fmtShare(hist[n - 1].aaii), "#e6f4eb");
-
     const naScale = bindPane(0, 100);
     let naInner = drawPaneFrame(L, iw, W, R, top, bot, 0, 100);
     naInner += drawGuideLine(L, W, R, naScale.yAt(80));
@@ -785,8 +803,6 @@
         '" fill="none" stroke="#2c4a6e" stroke-width="1" stroke-dasharray="3 2" opacity="0.55"/>';
     }
     naInner += drawDivergencePane(divs, xAt, { naaim: naScale }, "naaim");
-    naInner += lastValueTag(W, R, naScale.yAt(Number(hist[n - 1].naaim)), fmtNum(hist[n - 1].naaim, 1), "#e8f0f5");
-
     const ryScale = bindPane(0, 100);
     const fundSmaRy = movingAvgSeries(hist, "fund_score", 12);
     let ryInner = drawPaneFrame(L, iw, W, R, top, bot, 0, 100);
@@ -811,21 +827,20 @@
       ryInner +=
         '<path d="' + smaPath + '" fill="none" stroke="#6b4fa0" stroke-width="1.8"/>';
     }
-    ryInner += lastValueTag(
-      W,
-      R,
-      ryScale.yAt(fundSmaRy[n - 1] != null ? fundSmaRy[n - 1] : hist[n - 1].fund_score),
-      fmtNum(fundSmaRy[n - 1] != null ? fundSmaRy[n - 1] : hist[n - 1].fund_score, 1),
-      "#f0eaf8"
-    );
     ryInner += axisFoot;
+
+    const asOf = d1.slice(0, 10);
+    const rySma =
+      fundSmaRy[n - 1] != null ? fundSmaRy[n - 1] : hist[n - 1].fund_score;
 
     const cards =
       miniCard(
         "Индекс MOEX",
         "Контекст цены для всех слоёв позиционирования.",
         [{ color: "#2c4a6e", label: "закрытие индекса" }],
-        loneSvg(H, imInner + axisFoot, H)
+        imInner + axisFoot,
+        "",
+        [{ k: "IMOEX", v: fmtNum(hist[n - 1].imoex, 0), sub: asOf, tone: "price" }]
       ) +
       miniCard(
         "Физики (AAII-РФ)",
@@ -834,8 +849,9 @@
           { color: "#1b6b3a", label: "лонги %" },
           { color: "#8c2f2f", label: "шорты % (пунктир)" },
         ],
-        loneSvg(H, aaInner + axisFoot, H),
-        "Пунктир 35 и 75 — зоны пессимизма и эйфории DecisionPoint."
+        aaInner + axisFoot,
+        "Пунктир 35 и 75 — зоны пессимизма и эйфории DecisionPoint.",
+        [{ k: "лонги", v: fmtShare(hist[n - 1].aaii), sub: asOf, tone: "aaii" }]
       ) +
       miniCard(
         "Институционалы (NAAIM-РФ)",
@@ -845,8 +861,9 @@
           { color: "#3d6f8c", label: "40–80 нейтрально" },
           { color: "#8c2f2f", label: "> 80 перегрев" },
         ],
-        loneSvg(H, naInner + axisFoot, H),
-        "Считаем лонги юрлиц в индексных фьючах и оборот БПИФов на акции к LQDT. Цвет столбика подсказывает режим."
+        naInner + axisFoot,
+        "Считаем лонги юрлиц в индексных фьючах и оборот БПИФов на акции к LQDT. Цвет столбика подсказывает режим.",
+        [{ k: "риск %", v: fmtNum(hist[n - 1].naaim, 1), sub: asOf, tone: "naaim" }]
       ) +
       miniCard(
         "Поток в акции vs кэш (аналог Rydex)",
@@ -855,8 +872,9 @@
           { color: "#6b4fa0", label: "сырой сигнал (бледный)" },
           { color: "#6b4fa0", label: "SMA(12) — основная линия" },
         ],
-        loneSvg(H, ryInner, H),
-        "100 — максимальный перекос в акции за последние ~60 сессий, 0 — в кэш. Сглаживание убирает дневной шум."
+        ryInner,
+        "100 — максимальный перекос в акции за последние ~60 сессий, 0 — в кэш. Сглаживание убирает дневной шум.",
+        [{ k: "SMA12", v: fmtNum(rySma, 1), sub: asOf, tone: "rydex" }]
       );
 
     return (
@@ -926,7 +944,6 @@
       ip += (ip ? "L" : "M") + xAt(i).toFixed(1) + "," + yP(Number(p.imoex)).toFixed(1);
     });
     svg += '<path d="' + ip + '" fill="none" stroke="#2c4a6e" stroke-width="1.6"/>';
-    svg += lastValueTag(W, R, yP(Number(hist[hist.length - 1].imoex)), fmtNum(hist[hist.length - 1].imoex, 0), "#e8eef5");
     svg += drawPaneFrame(L, iw, W, R, bTop, bBot, aLo, aHi);
     svg +=
       '<text x="' +
@@ -939,7 +956,6 @@
       apath += (apath ? "L" : "M") + xAt(i).toFixed(1) + "," + yA(Number(p.ad)).toFixed(1);
     });
     svg += '<path d="' + apath + '" fill="none" stroke="#1b6b3a" stroke-width="1.6"/>';
-    svg += lastValueTag(W, R, yA(Number(hist[hist.length - 1].ad)), fmtNum(hist[hist.length - 1].ad, 0), "#e6f4eb");
     svg +=
       '<text x="' +
       L +
@@ -958,12 +974,16 @@
       { color: "#2c4a6e", label: "IMOEX" },
       { color: "#1b6b3a", label: "линия A/D" },
     ]);
+    const adStrip = [
+      { k: "IMOEX", v: fmtNum(hist[hist.length - 1].imoex, 0), tone: "price" },
+      { k: "A/D", v: fmtNum(hist[hist.length - 1].ad, 0), tone: "ad" },
+    ];
     return (
       adLegend +
       '<div id="isSentimentAdChartHost" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentAd"' +
       DRAW_PLOT +
       ">" +
-      svg +
+      chartWithStrip(svg, 280, adStrip) +
       "</div>"
     );
   }
@@ -1071,18 +1091,7 @@
     });
     svg += '<path d="' + rp + '" fill="none" stroke="#111" stroke-width="1.8"/>';
     svg += "</g>";
-    const last = hist[hist.length - 1].pcr;
-    if (last != null) {
-      const ly = Math.min(bBot - 4, Math.max(bTop + 10, yR(Number(last))));
-      svg +=
-        '<text x="' +
-        (W - R) +
-        '" y="' +
-        ly.toFixed(1) +
-        '" text-anchor="end" class="sh-pcr-tag">' +
-        fmtNum(last, 2) +
-        "</text>";
-    }
+    const lastRow = hist[hist.length - 1];
     svg +=
       '<text x="' +
       L +
@@ -1113,7 +1122,14 @@
       '<div id="isSentimentPcrChartHost" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentPcr"' +
       DRAW_PLOT +
       ">" +
-      svg +
+      chartWithStrip(svg, 380, [
+        { k: "IMOEX", v: fmtNum(lastRow.imoex, 0), tone: "price" },
+        {
+          k: "PCR10",
+          v: lastRow.pcr != null ? fmtNum(lastRow.pcr, 2) : "—",
+          tone: "pcr",
+        },
+      ]) +
       "</div>" +
       '<p class="sh-chart-caption">' +
       esc(cap) +
@@ -1151,7 +1167,7 @@
     const W = 720;
     const H = 132;
     const L = 56;
-    const R = 54;
+    const R = 28;
     const iw = W - L - R;
     const top = 18;
     const bot = 112;
@@ -1209,8 +1225,6 @@
     if (dPx) {
       imInner += '<path d="' + dPx + '" fill="none" stroke="#2c4a6e" stroke-width="1.7"/>';
     }
-    imInner += lastValueTag(W, R, yPx(Number(hist[n - 1].imoex)), fmtNum(hist[n - 1].imoex, 0), "#e8eef5");
-
     let rviInner =
       '<clipPath id="shRviClip"><rect x="' +
       L +
@@ -1268,18 +1282,19 @@
       rviInner += '<path d="' + dRvi + '" fill="none" stroke="#1565c0" stroke-width="1.8"/>';
     }
     rviInner += "</g>";
-    const last = hist[n - 1];
-    if (last && last.rvi != null) {
-      rviInner += lastValueTag(W, R, yRviInv(Number(last.rvi)), fmtNum(last.rvi, 1), "#dce8f8");
-    }
     rviInner += axisFoot;
+
+    const last = hist[n - 1];
+    const asOfFear = d1.slice(0, 10);
 
     const cards =
       miniCard(
         "Индекс MOEX",
         "Сверяйте вершины и просадки с поведением RVI ниже.",
         [{ color: "#2c4a6e", label: "цена индекса" }],
-        loneSvg(H, imInner + axisFoot, H)
+        imInner + axisFoot,
+        "",
+        [{ k: "IMOEX", v: fmtNum(last.imoex, 0), sub: asOfFear, tone: "price" }]
       ) +
       miniCard(
         "Индекс страха RVI (перевёрнутая шкала)",
@@ -1289,8 +1304,16 @@
           { color: "#7c3aed", label: "SMA(20)" },
           { color: "rgba(124,58,237,0.35)", label: "полосы BB" },
         ],
-        loneSvg(H, rviInner, H),
-        "Если индекс на хаях, а RVI прижат к верху панели — рынок «спокоен» и уязвим к шоку."
+        rviInner,
+        "Если индекс на хаях, а RVI прижат к верху панели — рынок «спокоен» и уязвим к шоку.",
+        [
+          { k: "RVI", v: fmtNum(last.rvi, 1), sub: asOfFear, tone: "rvi" },
+          {
+            k: "SMA20",
+            v: last.sma20 != null ? fmtNum(last.sma20, 1) : "—",
+            tone: "rvi-sma",
+          },
+        ]
       );
 
     return (
