@@ -106,6 +106,7 @@
       rows: rows,
       period: "1y",
       mode: "osc",
+      pcrYMode: "fit",
       tool: "cursor",
       trendA: null,
       drawings: [],
@@ -122,8 +123,11 @@
       '<button type="button" data-per="1y" class="active">1г</button>' +
       '<button type="button" data-per="all">Всё</button>' +
       '<span class="pcr-w-sep">|</span>' +
-      '<button type="button" data-mode="osc" class="active">Осциллятор</button>' +
-      '<button type="button" data-mode="hist">Гистограмма</button>' +
+      '<button type="button" data-mode="osc" class="active">Линия PCR</button>' +
+      '<button type="button" data-mode="hist">Объёмы Put/Call</button>' +
+      '<span class="pcr-w-sep">|</span>' +
+      '<button type="button" data-pcry="fit" class="active">Масштаб: движение</button>' +
+      '<button type="button" data-pcry="fixed">Масштаб: 0.4–1.8</button>' +
       '<span class="pcr-w-sep">|</span>' +
       '<button type="button" data-tool="cursor" class="active">Курсор</button>' +
       '<button type="button" data-tool="vline">Вертикаль</button>' +
@@ -133,11 +137,7 @@
       '<button type="button" data-tool="clear">Очистить</button>' +
       "</div>" +
       '<div class="pcr-w-stage"><canvas data-cv></canvas><div class="pcr-w-tip" hidden data-tip></div></div>' +
-      '<p class="hint pcr-w-cap">PCR(10) из CSV/сборки · пунктир = прокси, сплошная = MIX · ось PCR ' +
-      Y_PCR_MIN +
-      "…" +
-      Y_PCR_MAX +
-      "</p>" +
+      '<p class="hint pcr-w-cap" data-cap></p>' +
       (options.showCsvLoad
         ? '<label class="pcr-w-file">CSV <input type="file" accept=".csv,text/csv" data-file></label>'
         : "") +
@@ -146,7 +146,43 @@
     var canvas = host.querySelector("[data-cv]");
     var hud = host.querySelector("[data-hud]");
     var tip = host.querySelector("[data-tip]");
+    var capEl = host.querySelector("[data-cap]");
     var ctx = canvas.getContext("2d");
+
+    function pcrScaleForData(data) {
+      if (state.pcrYMode === "fixed") {
+        return { lo: Y_PCR_MIN, hi: Y_PCR_MAX, fixed: true };
+      }
+      var vals = [];
+      data.forEach(function (r) {
+        var v = pcr10Of(r);
+        if (v != null && !Number.isNaN(v)) vals.push(v);
+      });
+      if (!vals.length) return { lo: Y_PCR_MIN, hi: Y_PCR_MAX, fixed: true };
+      var lo = Math.min.apply(null, vals);
+      var hi = Math.max.apply(null, vals);
+      if (hi - lo < 0.1) {
+        var mid = (hi + lo) / 2;
+        lo = mid - 0.05;
+        hi = mid + 0.05;
+      }
+      var pad = (hi - lo) * 0.18 || 0.02;
+      lo = Math.max(Y_PCR_MIN, lo - pad);
+      hi = Math.min(Y_PCR_MAX, hi + pad);
+      return { lo: lo, hi: hi, fixed: false };
+    }
+
+    function yPcrVal(v, pcrTop, pcrBot, sc) {
+      var c = Math.max(sc.lo, Math.min(sc.hi, v));
+      return pcrBot - ((c - sc.lo) / (sc.hi - sc.lo || 1)) * (pcrBot - pcrTop);
+    }
+
+    function hasMixVolumes(data) {
+      for (var i = 0; i < data.length; i++) {
+        if ((data[i].put_vol || 0) + (data[i].call_vol || 0) > 0) return true;
+      }
+      return false;
+    }
 
     function sliceRows() {
       var n = state.rows.length;
@@ -171,11 +207,6 @@
 
     function yPrice(v, pLo, pHi, yTop, yBot) {
       return yBot - ((v - pLo) / (pHi - pLo || 1)) * (yBot - yTop);
-    }
-
-    function yPcr(v, yTop, yBot) {
-      var c = Math.max(Y_PCR_MIN, Math.min(CLAMP_VIS, v));
-      return yBot - ((c - Y_PCR_MIN) / (Y_PCR_MAX - Y_PCR_MIN)) * (yBot - yTop);
     }
 
     function updateHud(data) {
@@ -214,11 +245,28 @@
       var L = layout();
       var w = L.w;
       var h = L.h;
-      var split = Math.floor(h * 0.65);
+      var split = Math.floor(h * 0.58);
       var priceTop = L.padT;
-      var priceBot = split - 12;
-      var pcrTop = split + 28;
+      var priceBot = split - 20;
+      var pcrTop = split + 6;
       var pcrBot = h - L.padB;
+      var pcrSc = pcrScaleForData(data);
+      var last = data[data.length - 1];
+      var lastIm = last ? Math.round(last.imoex) : "—";
+      var lastPcr = last && pcr10Of(last) != null ? pcr10Of(last).toFixed(2) : "—";
+
+      function yPcr(v) {
+        return yPcrVal(v, pcrTop, pcrBot, pcrSc);
+      }
+
+      if (capEl) {
+        capEl.textContent =
+          "Верхняя панель — цена IMOEX (индекс). Нижняя — PCR(10): отношение объёмов путов к коллам, это не цена. " +
+          "Пунктир = прокси (оценка), сплошная = реальные MIX. " +
+          (state.pcrYMode === "fit"
+            ? "Масштаб PCR сжат по выбранному периоду, чтобы видеть движение; шкала 0.4–1.8 — на цветной полосе выше."
+            : "Ось PCR зафиксирована 0.4–1.8 (как на шкале настроения).");
+      }
       var x0 = L.padL;
       var x1 = w - L.padR;
       var iw = x1 - x0;
@@ -226,6 +274,11 @@
 
       ctx.fillStyle = "#fffefb";
       ctx.fillRect(0, 0, w, h);
+
+      ctx.fillStyle = "rgba(44, 74, 110, 0.07)";
+      ctx.fillRect(x0, priceTop, iw, priceBot - priceTop);
+      ctx.fillStyle = "rgba(92, 26, 102, 0.06)";
+      ctx.fillRect(x0, pcrTop, iw, pcrBot - pcrTop);
 
       var imVals = data.map(function (r) {
         return r.imoex;
@@ -240,30 +293,61 @@
         return x0 + (n <= 1 ? 0 : (i / (n - 1)) * iw);
       }
 
-      ctx.strokeStyle = "#c8bda6";
+      ctx.strokeStyle = "#2c4a6e";
+      ctx.lineWidth = 1;
       ctx.strokeRect(x0, priceTop, iw, priceBot - priceTop);
+      ctx.strokeStyle = "#5c1a66";
       ctx.strokeRect(x0, pcrTop, iw, pcrBot - pcrTop);
 
+      var bandY = split - 6;
+      ctx.fillStyle = "#f0e8d8";
+      ctx.fillRect(x0, bandY, iw, 18);
       ctx.fillStyle = "#5c5648";
-      ctx.font = "11px IBM Plex Sans, sans-serif";
-      ctx.fillText("IMOEX", x0 + 4, priceTop + 12);
+      ctx.font = "10px IBM Plex Sans, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        "↑ IMOEX (цена)  ·  ↓ PCR (путы ÷ коллы — настроение, не цена)",
+        x0 + iw / 2,
+        bandY + 12
+      );
+      ctx.textAlign = "left";
 
       ctx.fillStyle = "#1a2744";
-      ctx.font = "12px IBM Plex Sans, sans-serif";
-      ctx.fillText("PCR(10) · опционы MIX", x0, pcrTop - 8);
+      ctx.font = "bold 12px IBM Plex Sans, sans-serif";
+      ctx.fillText("IMOEX · " + lastIm, x0 + 6, priceTop + 14);
+
+      ctx.fillStyle = "#5c1a66";
+      ctx.font = "bold 12px IBM Plex Sans, sans-serif";
+      ctx.fillText(
+        "PCR(10) · " +
+          lastPcr +
+          (last && isProxyRow(last) ? " · прокси" : " · MIX"),
+        x0 + 6,
+        pcrTop + 14
+      );
 
       ctx.fillStyle = "#5c5648";
       ctx.font = "10px JetBrains Mono, monospace";
       ctx.textAlign = "right";
-      ctx.fillText(String(Y_PCR_MAX.toFixed(1)), x0 - 4, pcrTop + 10);
-      ctx.fillText("1,0", x0 - 4, yPcr(1, pcrTop, pcrBot) + 3);
-      ctx.fillText(String(Y_PCR_MIN.toFixed(1)), x0 - 4, pcrBot);
+      ctx.fillText(pcrSc.hi.toFixed(2), x0 - 4, pcrTop + 10);
+      if (1 >= pcrSc.lo && 1 <= pcrSc.hi) {
+        ctx.fillText("1,00", x0 - 4, yPcr(1) + 3);
+      }
+      ctx.fillText(pcrSc.lo.toFixed(2), x0 - 4, pcrBot);
       ctx.textAlign = "left";
 
-      [0.8, 1, 1.2].forEach(function (g) {
-        var gy = yPcr(g, pcrTop, pcrBot);
+      var guides =
+        state.pcrYMode === "fixed"
+          ? [0.8, 1, 1.2]
+          : [pcrSc.lo, 1, pcrSc.hi].filter(function (g, i, a) {
+              return g >= pcrSc.lo && g <= pcrSc.hi && a.indexOf(g) === i;
+            });
+      guides.forEach(function (g) {
+        if (g < pcrSc.lo || g > pcrSc.hi) return;
+        var gy = yPcr(g);
         ctx.strokeStyle = g === 1 ? "#9a8f7a" : "#d4c4a0";
         ctx.setLineDash(g === 1 ? [4, 4] : []);
+        ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(x0, gy);
         ctx.lineTo(x1, gy);
@@ -272,7 +356,7 @@
         ctx.fillStyle = "#6a5f4a";
         ctx.font = "9px JetBrains Mono, monospace";
         ctx.textAlign = "right";
-        ctx.fillText(g.toFixed(1), x1 + 40, gy + 3);
+        ctx.fillText(g.toFixed(2), x1 + 40, gy + 3);
         ctx.textAlign = "left";
       });
 
@@ -295,8 +379,8 @@
             return;
           }
           var proxy = seg[0].proxy;
-          ctx.strokeStyle = "#111";
-          ctx.lineWidth = 1.8;
+          ctx.strokeStyle = proxy ? "#5c1a66" : "#111";
+          ctx.lineWidth = proxy ? 2.2 : 2.4;
           ctx.setLineDash(proxy ? [6, 4] : []);
           ctx.beginPath();
           seg.forEach(function (pt, j) {
@@ -315,8 +399,8 @@
           }
           var proxy = isProxyRow(r);
           if (seg.length && seg[0].proxy !== proxy) flush();
-          var y = yPcr(v, pcrTop, pcrBot);
-          var clipped = v > CLAMP_VIS;
+          var y = yPcr(v);
+          var clipped = v > pcrSc.hi || v < pcrSc.lo;
           if (clipped) y = pcrTop + 2;
           seg.push({ x: xAt(i), y: y, proxy: proxy, clip: clipped, v: v });
           if (seg.length === 1) return;
@@ -332,7 +416,7 @@
         });
       }
 
-      if (state.mode === "hist") {
+      if (state.mode === "hist" && hasMixVolumes(data)) {
         data.forEach(function (r, i) {
           var x = xAt(i);
           var bw = Math.max(1.5, (iw / n) * 0.45);
@@ -345,19 +429,13 @@
           ctx.fillRect(x - bw / 2, mid, bw, ph);
         });
       }
-      drawPcrSegments();
-
-      data.forEach(function (r, i) {
-        var v = pcr10Of(r);
-        if (v == null) return;
-        if (v > 1.25 || v < 0.75) {
-          ctx.fillStyle =
-            v > 1.25 ? "rgba(27,107,58,0.08)" : "rgba(140,47,47,0.08)";
-          var x = xAt(i);
-          var bw = Math.max(1, iw / n);
-          ctx.fillRect(x - bw / 2, priceTop, bw, priceBot - priceTop);
-        }
-      });
+      if (state.mode !== "hist" || !hasMixVolumes(data)) {
+        drawPcrSegments();
+      } else {
+        ctx.fillStyle = "#5c5648";
+        ctx.font="11px IBM Plex Sans, sans-serif";
+        ctx.fillText("Столбики — объёмы Put/Call (линия PCR скрыта)", x0 + 8, pcrTop + 32);
+      }
 
       state.drawings.forEach(function (d) {
         ctx.strokeStyle = "#6b4fa0";
@@ -373,7 +451,10 @@
             ctx.stroke();
           }
         } else if (d.kind === "hline") {
-          var yy = d.panel === "pcr" ? yPcr(d.val, pcrTop, pcrBot) : yPrice(d.val, pLo, pHi, priceTop, priceBot);
+          var yy =
+            d.panel === "pcr"
+              ? yPcrVal(d.val, pcrTop, pcrBot, pcrSc)
+              : yPrice(d.val, pLo, pHi, priceTop, priceBot);
           ctx.beginPath();
           ctx.moveTo(x0, yy);
           ctx.lineTo(x1, yy);
@@ -499,6 +580,12 @@
       if (b.hasAttribute("data-mode")) {
         state.mode = b.getAttribute("data-mode");
         host.querySelectorAll("[data-mode]").forEach(function (el) {
+          el.classList.toggle("active", el === b);
+        });
+      }
+      if (b.hasAttribute("data-pcry")) {
+        state.pcrYMode = b.getAttribute("data-pcry");
+        host.querySelectorAll("[data-pcry]").forEach(function (el) {
           el.classList.toggle("active", el === b);
         });
       }

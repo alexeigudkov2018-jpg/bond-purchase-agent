@@ -679,7 +679,7 @@
       esc(mood.long) +
       (asOf ? " · срез " + esc(String(asOf).slice(0, 10)) : "") +
       "</p>" +
-      '<p class="hint sh-pcr-gauge-hint">Ниже — динамика PCR и IMOEX; на графике шкала PCR сжата по последним месяцам, чтобы линия была читаемой.</p>' +
+      '<p class="hint sh-pcr-gauge-hint">Сверху — цена IMOEX, снизу — PCR(10). Цветная шкала здесь — «смысл» уровня; на графике PCR можно включить масштаб по движению.</p>' +
       "</div>"
     );
   }
@@ -1241,13 +1241,13 @@
     const lastRow = hist[hist.length - 1];
     const lastPcr = pcr10Val(lastRow);
     const pcrLegend = chartLegend([
-      { color: "#2c4a6e", label: "IMOEX" },
-      { color: "#111", label: "PCR(10) MIX · сплошная", dash: false },
-      { color: "#111", label: "PCR(10) прокси · пунктир", dash: true },
-      { color: "#d4c4a0", label: "ось PCR 0,4 … 1,8" },
+      { color: "#2c4a6e", label: "Верх: цена IMOEX" },
+      { color: "#5c1a66", label: "Низ: PCR(10) прокси · пунктир", dash: true },
+      { color: "#111", label: "Низ: PCR(10) MIX · сплошная", dash: false },
+      { color: "#d4c4a0", label: "смысл уровней — цветная шкала выше" },
     ]);
     const cap =
-      "PCR(10) берётся из сборки/CSV (колонка pcr10), без пересчёта в браузере. Пунктир — дни с is_proxy, сплошная — реальные объёмы MIX.";
+      "Две панели: индекс и отдельно PCR (путы÷коллы). По умолчанию нижняя ось сжата по периоду, чтобы линия не выглядела «полосой».";
     return (
       '<div class="sh-chart-card sh-pcr-chart-card">' +
       pcrGaugeHtml(lastPcr, d1) +
