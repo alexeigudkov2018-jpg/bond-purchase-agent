@@ -562,10 +562,79 @@
     );
   }
 
+  const PCR_GAUGE_MIN = 0.5;
+  const PCR_GAUGE_MAX = 1.85;
+
+  function pcrGaugePct(v) {
+    const x = Number(v);
+    if (!Number.isFinite(x)) return 50;
+    return Math.max(
+      0,
+      Math.min(100, ((x - PCR_GAUGE_MIN) / (PCR_GAUGE_MAX - PCR_GAUGE_MIN)) * 100)
+    );
+  }
+
+  function pcrMoodText(v) {
+    const x = Number(v);
+    if (!Number.isFinite(x)) return { short: "—", long: "нет данных" };
+    if (x < 0.85) return { short: "бычий", long: "бычий настрой — перекос в коллы (жадность)" };
+    if (x > 1.15) return { short: "медвежий", long: "медвежий настрой — перекос в путы (страх)" };
+    return { short: "нейтрально", long: "нейтральный рынок около 1.0" };
+  }
+
+  function pcrGaugeHtml(pcr, asOf) {
+    const v = pcr == null ? null : Number(pcr);
+    const mood = pcrMoodText(v);
+    const pct = pcrGaugePct(v);
+    const t75 = pcrGaugePct(0.75);
+    const t1 = pcrGaugePct(1);
+    const t17 = pcrGaugePct(1.7);
+    return (
+      '<div class="sh-pcr-gauge-card">' +
+      '<h4 class="sh-pcr-gauge-title">Коэффициент пут/колл (PCR) · сглаживание 10 дней</h4>' +
+      '<div class="sh-pcr-gauge-labels">' +
+      '<span class="sh-pcr-g-lbl sh-pcr-g-lbl--bull">Бычий настрой</span>' +
+      '<span class="sh-pcr-g-lbl sh-pcr-g-lbl--neut">Нейтральный рынок</span>' +
+      '<span class="sh-pcr-g-lbl sh-pcr-g-lbl--bear">Медвежий настрой</span>' +
+      "</div>" +
+      '<div class="sh-pcr-gauge-track" role="img" aria-label="PCR ' +
+      esc(v != null ? fmtNum(v, 2) : "—") +
+      '">' +
+      '<div class="sh-pcr-gauge-gradient"></div>' +
+      '<span class="sh-pcr-gauge-tick" style="left:' +
+      t75.toFixed(2) +
+      '%"><i></i><em>0,75</em></span>' +
+      '<span class="sh-pcr-gauge-tick" style="left:' +
+      t1.toFixed(2) +
+      '%"><i></i><em>1,0</em></span>' +
+      '<span class="sh-pcr-gauge-tick" style="left:' +
+      t17.toFixed(2) +
+      '%"><i></i><em>1,7</em></span>' +
+      (v != null
+        ? '<span class="sh-pcr-gauge-needle" style="left:' +
+          pct.toFixed(2) +
+          '%"><b>' +
+          esc(fmtNum(v, 2)) +
+          "</b></span>"
+        : "") +
+      "</div>" +
+      '<p class="sh-pcr-gauge-now">Сейчас: <strong>' +
+      esc(mood.short) +
+      "</strong> — " +
+      esc(mood.long) +
+      (asOf ? " · срез " + esc(String(asOf).slice(0, 10)) : "") +
+      "</p>" +
+      '<p class="hint sh-pcr-gauge-hint">Ниже — динамика PCR и IMOEX; на графике шкала PCR сжата по последним месяцам, чтобы линия была читаемой.</p>' +
+      "</div>"
+    );
+  }
+
   function pcrYScale(hist, bTop, bBot) {
     const lo = 0.8;
     const hi = 1.2;
-    const vals = hist
+    const recentN = Math.min(hist.length, 140);
+    const slice = hist.slice(Math.max(0, hist.length - recentN));
+    const vals = slice
       .map(function (p) {
         return p.pcr == null ? null : Number(p.pcr);
       })
@@ -575,21 +644,28 @@
       .sort(function (a, b) {
         return a - b;
       });
-    let rLo = 0.55;
-    let rHi = 1.45;
+    let rLo = 0.7;
+    let rHi = 1.35;
     if (vals.length > 8) {
       const q = function (p) {
         return vals[Math.min(vals.length - 1, Math.max(0, Math.floor(p * (vals.length - 1))))];
       };
-      rLo = Math.min(lo, q(0.08));
-      rHi = Math.max(hi, q(0.92));
+      rLo = Math.min(0.9, q(0.06));
+      rHi = Math.max(1.15, q(0.94));
     }
+    rLo = Math.max(0.55, rLo);
+    rHi = Math.min(1.8, Math.max(rHi, rLo + 0.22));
     const span = rHi - rLo || 0.5;
-    rLo -= span * 0.12;
-    rHi += span * 0.12;
+    rLo -= span * 0.06;
+    rHi += span * 0.06;
+    const toY = function (v) {
+      return bBot - ((v - rLo) / (rHi - rLo || 1)) * (bBot - bTop);
+    };
     return {
-      y: function (v) {
-        return bBot - ((v - rLo) / (rHi - rLo || 1)) * (bBot - bTop);
+      y: toY,
+      yClamp: function (v) {
+        const c = Math.max(rLo, Math.min(rHi, Number(v)));
+        return toY(c);
       },
       rLo: rLo,
       rHi: rHi,
@@ -1134,7 +1210,7 @@
       return tBot - ((v - pLo) / (pHi - pLo || 1)) * (tBot - tTop);
     };
     const pcrScale = pcrYScale(hist, bTop, bBot);
-    const yR = pcrScale.y;
+    const yR = pcrScale.yClamp;
     const d0 = hist[0].date;
     const d1 = hist[n - 1].date;
     let svg =
@@ -1155,13 +1231,13 @@
       ip += (ip ? "L" : "M") + xAt(i).toFixed(1) + "," + yP(Number(p.imoex)).toFixed(1);
     });
     svg += '<path d="' + ip + '" fill="none" stroke="#2c4a6e" stroke-width="1.6"/>';
-    svg += drawPaneFrame(L, iw, W, R, bTop, bBot, 0.4, 1.6);
+    svg += drawPaneFrame(L, iw, W, R, bTop, bBot, pcrScale.rHi, pcrScale.rLo);
     svg +=
       '<text x="' +
       (L + 4) +
       '" y="' +
       (bTop + 12) +
-      '" class="sh-pane-title">PCR(10) · опционы MIX (Put/Call)</text>';
+      '" class="sh-pane-title">PCR(10) · опционы MIX (масштаб по недавним данным)</text>';
     pcrScale.guides.forEach(function (g) {
       const y = yR(g);
       svg += drawGuideLine(L, W, R, y);
@@ -1217,10 +1293,12 @@
     ]);
     const cap =
       src === "mix_options"
-        ? "PCR по дневному объёму Put и Call на всех опционах MIX (ROPD). Шкала сжата по процентилям — пики не обрезаются."
-        : "Запасной режим: PCR по свечам IMOEX, пока накапливается история опционов MIX.";
+        ? "PCR по объёму Put и Call на опционах MIX (ROPD). Линия на графике сжата по недавнему диапазону; смысл уровня — на шкале выше."
+        : "Запасной PCR по свечам IMOEX, пока копится история опционов MIX.";
+    const lastPcr = lastRow.pcr;
     return (
       '<div class="sh-chart-card">' +
+      pcrGaugeHtml(lastPcr, d1) +
       pcrLegend +
       '<div id="' +
       chartHostId +
@@ -1240,12 +1318,7 @@
           {
             k: "PCR10",
             v: lastRow.pcr != null ? fmtNum(lastRow.pcr, 2) : "—",
-            hint:
-              lastRow.pcr != null && Number(lastRow.pcr) > 1.1
-                ? "много путов — страх"
-                : lastRow.pcr != null && Number(lastRow.pcr) < 0.9
-                  ? "много коллов — жадность"
-                  : "около нейтрали 1.0",
+            hint: pcrMoodText(lastRow.pcr).long,
             tone: "pcr",
           },
         ],
@@ -1276,13 +1349,10 @@
       '<div id="' +
       readoutId +
       '"></div>' +
-      '<p class="sh-foot">' +
+      '<p class="sh-foot sh-foot--pcr">' +
       esc(pack.note || "") +
-      ' Сейчас: <strong>' +
-      esc(note) +
-      "</strong> · срез " +
-      esc(pack.as_of || "") +
-      ".</p>" +
+      (note ? ' · зона: <strong>' + esc(note) + "</strong>" : "") +
+      "</p>" +
       pcrChartHtml(pack, { chartHostId: chartHostId, clipId: clipId }) +
       "</div>"
     );
