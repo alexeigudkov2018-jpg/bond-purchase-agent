@@ -177,6 +177,122 @@ def _position_readings(s: dict[str, Any]) -> list[dict[str, str]]:
                 "Оборот индексных БПИФов к LQDT низкий — деньги в кэше (rydex-like сигнал осторожности).",
             )
         )
+    divs = s.get("divergences") or []
+    for d in divs[:2]:
+        kind = d.get("kind") or ""
+        d1 = d.get("date1") or ""
+        d2 = d.get("date2") or ""
+        if kind == "bear":
+            out.append(
+                _bullet(
+                    "warn",
+                    f"Дивергенция smart/dumb (медвежья): физики выше на {d2}, юрики ниже — относительно {d1}.",
+                )
+            )
+        elif kind == "bull":
+            out.append(
+                _bullet(
+                    "ok",
+                    f"Дивергенция smart/dumb (бычья): физики ниже на {d2}, юрики выше — относительно {d1}.",
+                )
+            )
+    return out
+
+
+def _ad_readings(ad: dict[str, Any], bp: dict[str, Any] | None) -> list[dict[str, str]]:
+    out: list[dict[str, str]] = []
+    hist = ad.get("history") or []
+    if not hist:
+        return [_bullet("neutral", "Нет MOEX A/D.")]
+    out.append(
+        _bullet(
+            "neutral",
+            f"MOEX A/D — кумулятив по {ad.get('universe', '—')} акциям терминала. "
+            "Как у Zweig/DecisionPoint: смотреть дивергенции с IMOEX.",
+        )
+    )
+    net = ad.get("last_net")
+    if net is not None:
+        if net > 80:
+            out.append(_bullet("ok", f"Последняя сессия: чистый +{net} (adv−dec) — широкий подъём участия."))
+        elif net < -80:
+            out.append(_bullet("warn", f"Последняя сессия: чистый {net} — широкое давление."))
+    if len(hist) >= 21:
+        a0, a1 = hist[-21], hist[-1]
+        ix0, ix1 = float(a0.get("imoex") or 0), float(a1.get("imoex") or 0)
+        ad0, ad1 = float(a0.get("ad") or 0), float(a1.get("ad") or 0)
+        if ix1 > ix0 * 1.02 and ad1 < ad0 - 50:
+            out.append(
+                _bullet(
+                    "warn",
+                    "IMOEX выше, линия A/D ниже (~20 сессий) — негативная дивергенция ширины с ценой.",
+                )
+            )
+        if ix1 < ix0 * 0.97 and ad1 > ad0 + 50:
+            out.append(
+                _bullet(
+                    "ok",
+                    "IMOEX слабее, A/D растёт — позитивная дивергенция (накопление участия).",
+                )
+            )
+    m = (bp or {}).get("market") or {}
+    bpi = m.get("bpi")
+    if bpi is not None and float(bpi) < 45 and len(hist) >= 2 and float(hist[-1].get("ad") or 0) > float(hist[-21].get("ad") or 0):
+        out.append(
+            _bullet(
+                "hint",
+                "BPI слабый, но A/D ползёт вверх — «узкая» ширина по P&F vs широкий поток акций (сверять оба).",
+            )
+        )
+    return out
+
+
+def _pcr_readings(pcr: dict[str, Any]) -> list[dict[str, str]]:
+    out: list[dict[str, str]] = []
+    hist = pcr.get("history") or []
+    if not hist:
+        return [_bullet("neutral", "Нет PCR IMOEX.")]
+    last = hist[-1]
+    val = last.get("pcr")
+    win = pcr.get("win") or 10
+    lo = float(pcr.get("pcr_lo") or 0.8)
+    hi = float(pcr.get("pcr_hi") or 1.2)
+    out.append(
+        _bullet(
+            "neutral",
+            f"PCR({win}) прокси по свечам IMOEX — аналог Put/Call 10-DMA DecisionPoint (не OI опционов).",
+        )
+    )
+    if val is not None:
+        pv = float(val)
+        if pv > hi:
+            out.append(
+                _bullet(
+                    "ok",
+                    f"PCR {pv:.2f} > {hi} — Put-перевес; контрцикл: чаще ближе к страху/развороту вверх.",
+                )
+            )
+        elif pv < lo:
+            out.append(
+                _bullet(
+                    "warn",
+                    f"PCR {pv:.2f} < {lo} — Call-перевес; контрцикл: самоуспокоение, риск коррекции.",
+                )
+            )
+        else:
+            out.append(_bullet("neutral", f"PCR {pv:.2f} около 1 — нет перекоса Put/Call."))
+    if len(hist) >= 15:
+        i0, i1 = hist[-15], hist[-1]
+        p0, p1 = float(i0.get("imoex") or 0), float(i1.get("imoex") or 0)
+        c0, c1 = float(i0.get("pcr") or 1), float(i1.get("pcr") or 1)
+        if p1 > p0 * 1.02 and c1 < c0 * 0.9:
+            out.append(
+                _bullet("warn", "Рост IMOEX при падающем PCR — «покупки без страха» (эйфория потока).")
+            )
+        if p1 < p0 * 0.97 and c1 > c0 * 1.1:
+            out.append(
+                _bullet("ok", "Падение IMOEX при растущем PCR — страх в потоке, контрцикл к дну.")
+            )
     return out
 
 
@@ -230,16 +346,21 @@ def build_sentiment_brief(
     bullish_percent: dict[str, Any] | None,
     futoi: dict[str, Any] | None,
     rvi_pack: dict[str, Any] | None,
+    ad_pack: dict[str, Any] | None = None,
+    pcr_pack: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     bp = bullish_percent or {}
     fut = futoi if futoi and futoi.get("ok") else {}
     rvi = rvi_pack if rvi_pack and rvi_pack.get("ok") else {}
+    ad = ad_pack if ad_pack and ad_pack.get("ok") else {}
+    pcr = pcr_pack if pcr_pack and pcr_pack.get("ok") else {}
     hist_rvi = rvi.get("history") or []
     hist_fut = fut.get("history") or []
 
-    breadth = _breadth_readings(bp)
+    breadth = _breadth_readings(bp) + (_ad_readings(ad, bp) if ad else [])
     position = _position_readings(fut) if fut else [_bullet("neutral", "Нет futoiSentiment.")]
     fear = _rvi_readings(hist_rvi) if hist_rvi else [_bullet("neutral", "Нет истории RVI.")]
+    options = _pcr_readings(pcr) if pcr else [_bullet("neutral", "Нет PCR.")]
 
     # Сводный заголовок
     title = "Ширина и настроение · IMOEX"
@@ -268,6 +389,12 @@ def build_sentiment_brief(
     elif rvi.get("zone") == "fear":
         summary_parts.append("RVI: страх")
 
+    if pcr.get("zone") == "put_heavy":
+        summary_parts.append("PCR: Put-перевес")
+    elif pcr.get("zone") == "call_heavy":
+        code = "caution"
+        summary_parts.append("PCR: Call-перевес")
+
     summary = (
         " · ".join(summary_parts)
         if summary_parts
@@ -275,8 +402,8 @@ def build_sentiment_brief(
     )
 
     watch = (
-        "Сначала ширина (BPI), затем позиционирование (физики/юрики), затем страх (RVI). "
-        "Кульминация оптимизма по нескольким панелям — контрцикл к коррекции; кульминация страха — к поиску дна."
+        "Стек Swenlin: BPI + A/D → AAII/NAAIM (+ Rydex) → RVI → PCR(10). "
+        "Кульминация оптимизма на нескольких панелях — контрцикл к коррекции; кульминация страха — к поиску дна."
     )
 
     return {
@@ -304,9 +431,16 @@ def build_sentiment_brief(
                 "dp_ref": "Перевёрнутый VIX + BB(20,2)",
                 "bullets": fear,
             },
+            "pcr": {
+                "label": "Put/Call · PCR(10)",
+                "dp_ref": "CBOE Put/Call 10-day MA (прокси IMOEX)",
+                "bullets": options,
+            },
         },
         "history_span": {
             "rvi": len(hist_rvi),
             "futoi": len(hist_fut),
+            "ad": len(ad.get("history") or []),
+            "pcr": len(pcr.get("history") or []),
         },
     }

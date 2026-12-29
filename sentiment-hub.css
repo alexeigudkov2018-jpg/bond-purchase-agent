@@ -307,6 +307,20 @@
   background: rgba(242, 201, 76, 0.4);
 }
 
+#tab-indices .sh-ad-block {
+  margin: 0 0 14px;
+}
+
+#tab-indices .sh-ad-host .sh-chart-host {
+  margin-top: 4px;
+}
+
+#tab-indices .sh-pcr-tag {
+  font-size: 11px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  fill: #111;
+}
+
 #tab-indices .sh-foot {
   margin: 0;
   font-size: 12px;

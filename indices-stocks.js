@@ -1491,14 +1491,16 @@
       '<section id="isSentimentHub" class="sentiment-hub">' +
       '<div class="sentiment-hub-head">' +
       '<h3 class="is-section-title">Ширина и настроение · IMOEX</h3>' +
-      '<p class="hint sentiment-hub-lead">BPI — ширина · позиционирование (FORTS) · RVI (страх, перевёрнутая шкала). На графиках: лупа, тренд и уровни.</p>' +
+      '<p class="hint sentiment-hub-lead">Стек Swenlin: BPI + A/D · AAII/NAAIM · RVI · PCR(10). Лупа, тренд и уровни на графиках.</p>' +
       '<div class="sentiment-hub-tabs" role="tablist">' +
       '<button type="button" class="sentiment-hub-tab active" data-sh-panel="breadth" role="tab" aria-selected="true">BPI · ширина</button>' +
       '<button type="button" class="sentiment-hub-tab" data-sh-panel="position" role="tab" aria-selected="false">Позиционирование</button>' +
       '<button type="button" class="sentiment-hub-tab" data-sh-panel="fear" role="tab" aria-selected="false">Страх · RVI</button>' +
+      '<button type="button" class="sentiment-hub-tab" data-sh-panel="pcr" role="tab" aria-selected="false">Put/Call · PCR</button>' +
       "</div></div>" +
       '<div class="sentiment-hub-panel" data-sh-panel="breadth" id="isSentimentPanelBreadth">' +
       '<div id="isSentimentBreadthReadout" class="sh-dp-readout-host"></div>' +
+      '<div id="isSentimentAdHost" class="sh-ad-host"></div>' +
       '<div id="isBpiHost" class="is-bpi-host"></div>' +
       "</div>" +
       '<div class="sentiment-hub-panel" data-sh-panel="position" id="isSentimentPanelPosition" hidden>' +
@@ -1506,6 +1508,9 @@
       "</div>" +
       '<div class="sentiment-hub-panel" data-sh-panel="fear" id="isSentimentPanelFear" hidden>' +
       '<div id="isSentimentFearHost"></div>' +
+      "</div>" +
+      '<div class="sentiment-hub-panel" data-sh-panel="pcr" id="isSentimentPanelPcr" hidden>' +
+      '<div id="isSentimentPcrHost"></div>' +
       "</div>" +
       "</section>" +
       '<p class="is-disclaimer">' +

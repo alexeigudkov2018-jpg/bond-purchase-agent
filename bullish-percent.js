@@ -647,7 +647,7 @@
       "<span>" +
       escapeHtml(data.source || "") +
       "</span>" +
-      "<span>двойной график · A/D Цвейга отложено</span>" +
+      "<span>двойной график · MOEX A/D — блок выше BPI</span>" +
       "</div>" +
       '<details class="bp-howto bp-howto--top">' +
       "<summary>? Памятка</summary>" +

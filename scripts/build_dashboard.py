@@ -2740,8 +2740,14 @@ def build_payload() -> dict:
     bullish_percent = build_bullish_percent_for_dashboard()
     futoi_sentiment = build_futoi_sentiment_for_dashboard()
     sentiment_rvi = build_sentiment_rvi_for_dashboard(series)
+    sentiment_ad = build_sentiment_ad_for_dashboard(series)
+    sentiment_pcr = build_sentiment_pcr_for_dashboard()
     sentiment_brief = build_sentiment_brief_for_dashboard(
-        bullish_percent, futoi_sentiment, sentiment_rvi
+        bullish_percent,
+        futoi_sentiment,
+        sentiment_rvi,
+        sentiment_ad,
+        sentiment_pcr,
     )
     return {
         "kpi": kpi,
@@ -2829,6 +2835,8 @@ def build_payload() -> dict:
         "fortsBasis": build_forts_basis_for_dashboard(),
         "futoiSentiment": futoi_sentiment,
         "sentimentRvi": sentiment_rvi,
+        "sentimentAd": sentiment_ad,
+        "sentimentPcr": sentiment_pcr,
         "sentimentBrief": sentiment_brief,
         "retailFlows": build_retail_flows_for_dashboard(),
         "yardeniMacro": build_yardeni_macro_for_dashboard(),
@@ -4015,10 +4023,42 @@ def _inline_seasonality_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def build_sentiment_ad_for_dashboard(series: dict) -> dict:
+    try:
+        from scripts.sentiment_stack import build_moex_ad_pack
+
+        pack = build_moex_ad_pack(series)
+        print(
+            f"sentimentAd ok={pack.get('ok')} as_of={pack.get('as_of')} "
+            f"n={len(pack.get('history') or [])}"
+        )
+        return pack
+    except Exception as exc:  # noqa: BLE001
+        print(f"sentimentAd: soft-fail ({exc})")
+        return {"ok": False, "note": str(exc), "history": []}
+
+
+def build_sentiment_pcr_for_dashboard() -> dict:
+    try:
+        from scripts.sentiment_stack import build_imoex_pcr_pack
+
+        pack = build_imoex_pcr_pack()
+        print(
+            f"sentimentPcr ok={pack.get('ok')} as_of={pack.get('as_of')} "
+            f"zone={pack.get('zone')}"
+        )
+        return pack
+    except Exception as exc:  # noqa: BLE001
+        print(f"sentimentPcr: soft-fail ({exc})")
+        return {"ok": False, "note": str(exc), "history": []}
+
+
 def build_sentiment_brief_for_dashboard(
     bullish_percent: dict,
     futoi: dict,
     rvi_pack: dict,
+    ad_pack: dict | None = None,
+    pcr_pack: dict | None = None,
 ) -> dict:
     try:
         from scripts.sentiment_brief import build_sentiment_brief
@@ -4027,6 +4067,8 @@ def build_sentiment_brief_for_dashboard(
             bullish_percent=bullish_percent,
             futoi=futoi,
             rvi_pack=rvi_pack,
+            ad_pack=ad_pack,
+            pcr_pack=pcr_pack,
         )
     except Exception as exc:  # noqa: BLE001
         print(f"sentimentBrief: soft-fail ({exc})")

@@ -13,7 +13,9 @@ class SentimentBriefTests(unittest.TestCase):
         from scripts.build_dashboard import (
             build_bullish_percent_for_dashboard,
             build_futoi_sentiment_for_dashboard,
+            build_sentiment_ad_for_dashboard,
             build_sentiment_brief_for_dashboard,
+            build_sentiment_pcr_for_dashboard,
             build_sentiment_rvi_for_dashboard,
             load_index_series,
         )
@@ -22,10 +24,12 @@ class SentimentBriefTests(unittest.TestCase):
         bp = build_bullish_percent_for_dashboard()
         fut = build_futoi_sentiment_for_dashboard()
         rvi = build_sentiment_rvi_for_dashboard(series)
-        brief = build_sentiment_brief_for_dashboard(bp, fut, rvi)
+        ad = build_sentiment_ad_for_dashboard(series)
+        pcr = build_sentiment_pcr_for_dashboard()
+        brief = build_sentiment_brief_for_dashboard(bp, fut, rvi, ad, pcr)
         self.assertTrue(brief.get("ok"))
         panels = brief.get("panels") or {}
-        for key in ("breadth", "position", "fear"):
+        for key in ("breadth", "position", "fear", "pcr"):
             self.assertIn(key, panels)
             self.assertGreaterEqual(len(panels[key].get("bullets") or []), 1)
         comp = brief.get("composite") or {}
