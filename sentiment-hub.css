@@ -219,13 +219,76 @@
   opacity: 0.88;
 }
 
+#tab-indices .sh-chart-card {
+  margin: 10px 0 14px;
+  padding: 10px 12px 8px;
+  border: 1px solid #c8bda6;
+  background: rgba(255, 255, 255, 0.78);
+  max-width: 920px;
+}
+
+#tab-indices .sh-subpane-h {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+#tab-indices .sh-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+#tab-indices .sh-leg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+#tab-indices .sh-leg-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  flex-shrink: 0;
+}
+
+#tab-indices .sh-chart-caption {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  opacity: 0.92;
+  max-width: 88ch;
+}
+
+#tab-indices .sh-chart-host {
+  border: none;
+  padding: 0;
+}
+
 #tab-indices .sh-sent-chart {
   width: 100%;
   max-width: 900px;
   height: auto;
   display: block;
-  border: 1px solid var(--rule, #d0c6b0);
-  background: #fbf8f0;
+  border: none;
+  background: transparent;
+}
+
+#tab-indices .sh-pane-title {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  fill: #3d3528;
+}
+
+#tab-indices .sh-val-tag {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 9px;
+  fill: #1a1408;
 }
 
 #tab-indices .sh-sent-lbl {
