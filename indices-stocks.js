@@ -1498,6 +1498,7 @@
       '<button type="button" class="sentiment-hub-tab" data-sh-panel="fear" role="tab" aria-selected="false">Страх · RVI</button>' +
       "</div></div>" +
       '<div class="sentiment-hub-panel" data-sh-panel="breadth" id="isSentimentPanelBreadth">' +
+      '<div id="isSentimentBreadthReadout" class="sh-dp-readout-host"></div>' +
       '<div id="isBpiHost" class="is-bpi-host"></div>' +
       "</div>" +
       '<div class="sentiment-hub-panel" data-sh-panel="position" id="isSentimentPanelPosition" hidden>' +

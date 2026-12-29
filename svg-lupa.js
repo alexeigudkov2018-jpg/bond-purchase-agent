@@ -11,7 +11,7 @@
     ".bp-chart-host, .is-focus-host, .is-card-host, .is-gallery-card, " +
     ".ce-chart-host, .rl-chart-host, .zw-chart-host, " +
     ".rrg-chart-host, .rrg-chart-wrap, .murphy-host, .sctr-host, " +
-    ".sh-chart-host, [data-svg-lupa], .svg-lupa-wrap";
+    "[data-svg-lupa], .svg-lupa-wrap";
 
   // Доля ширины viewBox ≈ окно истории (правый край якорь).
   var PRESET_FRAC = { "6m": 0.16, "1y": 0.32, all: 1 };
@@ -80,6 +80,9 @@
 
   function enhanceHost(host) {
     if (!host) return;
+    // Лупа + рисование в одной панели (хаб настроения).
+    if (host.classList && host.classList.contains("chart-draw-host")) return;
+    if (host.querySelector && host.querySelector(":scope > .chart-draw-toolbar")) return;
     // Клиентская лупа по рядам (BPI) — не трогаем viewBox.
     if (host.getAttribute("data-series-lupa") === "1") return;
     if (host.closest && host.closest('[data-series-lupa="1"]')) return;
@@ -200,11 +203,7 @@
     Array.prototype.forEach.call(naked, function (svg) {
       if (svg.classList.contains("bp-spark")) return;
       if (svg.closest && svg.closest('[data-series-lupa="1"]')) return;
-      var drawHost = svg.closest && svg.closest(".chart-draw-host");
-      if (drawHost) {
-        enhanceHost(drawHost);
-        return;
-      }
+      if (svg.closest && svg.closest(".chart-draw-host")) return;
       var parent = svg.parentElement;
       if (!parent) return;
       if (parent.closest && parent.closest('[data-series-lupa="1"]')) return;

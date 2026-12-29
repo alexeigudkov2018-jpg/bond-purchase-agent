@@ -30,22 +30,30 @@
     return "mode-draw";
   }
 
+  var LUPA_FRAC = { "6m": 0.16, "1y": 0.32, all: 1 };
+
   var TOOLBAR_HTML =
     '<div class="chart-draw-toolbar">' +
+    '<button type="button" class="chart-draw-lupa-toggle" title="Лупа по времени">🔍</button>' +
+    '<button type="button" data-lupa-preset="6m">6м</button>' +
+    '<button type="button" data-lupa-preset="1y">1г</button>' +
+    '<button type="button" data-lupa-preset="all">всё</button>' +
+    '<button type="button" data-lupa-preset="reset">↺</button>' +
+    '<span class="chart-draw-sep">|</span>' +
     '<button type="button" data-draw-mode="cursor" class="active">Курсор</button>' +
     '<button type="button" data-draw-mode="trend">Тренд</button>' +
     '<button type="button" data-draw-mode="level">Уровень</button>' +
     '<button type="button" data-draw-action="undo">↺ шаг</button>' +
     '<button type="button" data-draw-action="clear">Очистить</button>' +
-    '<span class="chart-draw-hint">тренд — 2 клика · уровень — 1 · dblclick — удалить</span>' +
+    '<span class="chart-draw-hint">лупа · тренд 2 кл · уровень 1 кл</span>' +
     "</div>";
 
   function ensureStructure(host) {
     if (!host) return null;
+    var oldLupa = host.querySelector(":scope > .svg-lupa-bar");
+    if (oldLupa) oldLupa.remove();
     if (!host.querySelector(".chart-draw-toolbar")) {
-      var lupa = host.querySelector(":scope > .svg-lupa-bar");
-      if (lupa) lupa.insertAdjacentHTML("afterend", TOOLBAR_HTML);
-      else host.insertAdjacentHTML("afterbegin", TOOLBAR_HTML);
+      host.insertAdjacentHTML("afterbegin", TOOLBAR_HTML);
     }
     var stage = host.querySelector(".chart-draw-stage");
     if (!stage) {
@@ -309,7 +317,89 @@
       }
     }
 
+    wireLupa(host);
     paint(host);
+  }
+
+  function wireLupa(host) {
+    var stage = host.querySelector(".chart-draw-stage");
+    var svg = stage && stage.querySelector("svg[data-lupa-base], svg.bp-dual");
+    var bar = host.querySelector(".chart-draw-toolbar");
+    if (!svg || !bar || bar.dataset.lupaWired === "1") return;
+    bar.dataset.lupaWired = "1";
+    var base;
+    try {
+      base = JSON.parse(svg.getAttribute("data-lupa-base") || "");
+    } catch (e) {
+      base = null;
+    }
+    if (!base || !base.w) return;
+    var cur = { x: base.x, y: base.y, w: base.w, h: base.h };
+    var lupaOn = false;
+
+    function clampX(vb) {
+      var w = Math.min(Math.max(vb.w, base.w * 0.06), base.w);
+      var x = Math.min(Math.max(vb.x, base.x), base.x + base.w - w);
+      return { x: x, y: base.y, w: w, h: base.h };
+    }
+    function apply(vb) {
+      cur = clampX(vb);
+      svg.setAttribute(
+        "viewBox",
+        cur.x.toFixed(2) +
+          " " +
+          cur.y.toFixed(2) +
+          " " +
+          cur.w.toFixed(2) +
+          " " +
+          cur.h.toFixed(2)
+      );
+      paint(host);
+    }
+    function preset(key) {
+      var frac = LUPA_FRAC[key];
+      if (frac == null) frac = LUPA_FRAC["1y"];
+      var w = base.w * frac;
+      apply({ x: base.x + base.w - w, y: base.y, w: w, h: base.h });
+    }
+
+    bar.addEventListener("click", function (ev) {
+      var lp = ev.target && ev.target.closest ? ev.target.closest("[data-lupa-preset]") : null;
+      if (lp && bar.contains(lp)) {
+        var key = lp.getAttribute("data-lupa-preset");
+        if (key === "reset") preset("1y");
+        else preset(key);
+        lupaOn = true;
+        host.classList.add("svg-lupa-on");
+        var tg = bar.querySelector(".chart-draw-lupa-toggle");
+        if (tg) tg.classList.add("active");
+        ev.stopPropagation();
+        return;
+      }
+      if (ev.target && ev.target.closest && ev.target.closest(".chart-draw-lupa-toggle")) {
+        lupaOn = !lupaOn;
+        host.classList.toggle("svg-lupa-on", lupaOn);
+        ev.target.classList.toggle("active", lupaOn);
+        ev.stopPropagation();
+      }
+    });
+
+    svg.addEventListener(
+      "wheel",
+      function (ev) {
+        if (!lupaOn && !ev.altKey) return;
+        ev.preventDefault();
+        var rect = svg.getBoundingClientRect();
+        var mx = (ev.clientX - rect.left) / Math.max(rect.width, 1);
+        var nextLen =
+          ev.deltaY < 0 ? Math.max(base.w * 0.06, cur.w * 0.82) : Math.min(base.w, cur.w * 1.22);
+        var nx = cur.x + cur.w * mx - nextLen * mx;
+        apply({ x: nx, y: base.y, w: nextLen, h: base.h });
+        lupaOn = true;
+        host.classList.add("svg-lupa-on");
+      },
+      { passive: false }
+    );
   }
 
   function afterBpPaint(host, groupId) {

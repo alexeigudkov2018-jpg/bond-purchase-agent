@@ -240,6 +240,73 @@
   fill: #6a5f4a;
 }
 
+#tab-indices .sh-dp-readout {
+  margin: 0 0 12px;
+  padding: 10px 12px 8px;
+  border: 1px solid #c8bda6;
+  background: rgba(255, 255, 255, 0.65);
+}
+
+#tab-indices .sh-dp-readout-k {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+#tab-indices .sh-dp-readout-ref {
+  font-size: 11px;
+  opacity: 0.78;
+  margin-bottom: 8px;
+}
+
+#tab-indices .sh-dp-readout-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#tab-indices .sh-dp-b {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+#tab-indices .sh-dp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-top: 5px;
+  flex-shrink: 0;
+  background: #b89856;
+}
+
+#tab-indices .sh-dp-b--warn .sh-dp-dot {
+  background: #b45309;
+}
+
+#tab-indices .sh-dp-b--ok .sh-dp-dot {
+  background: #15803d;
+}
+
+#tab-indices .sh-dp-b--hint .sh-dp-dot {
+  background: #3d6f8c;
+}
+
+#tab-indices .chart-draw-sep {
+  opacity: 0.45;
+  padding: 0 2px;
+}
+
+#tab-indices .chart-draw-lupa-toggle.active {
+  border-color: var(--ink, #1a1408);
+  background: rgba(242, 201, 76, 0.4);
+}
+
 #tab-indices .sh-foot {
   margin: 0;
   font-size: 12px;

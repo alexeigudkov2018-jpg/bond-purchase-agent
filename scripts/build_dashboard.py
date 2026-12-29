@@ -2737,6 +2737,12 @@ def build_payload() -> dict:
         if name not in tickers:
             tickers.append(name)
     missing_ohlc = [name for name in sorted(always_list) if name not in bars or not bars.get(name)]
+    bullish_percent = build_bullish_percent_for_dashboard()
+    futoi_sentiment = build_futoi_sentiment_for_dashboard()
+    sentiment_rvi = build_sentiment_rvi_for_dashboard(series)
+    sentiment_brief = build_sentiment_brief_for_dashboard(
+        bullish_percent, futoi_sentiment, sentiment_rvi
+    )
     return {
         "kpi": kpi,
         "candles": {
@@ -2818,11 +2824,12 @@ def build_payload() -> dict:
         "creditEquity": build_credit_equity_for_dashboard(),
         "indicesStocks": build_indices_stocks_for_dashboard(),
         "zweigRf": build_zweig_rf_for_dashboard(),
-        "bullishPercent": build_bullish_percent_for_dashboard(),
+        "bullishPercent": bullish_percent,
         "seasonality": build_seasonality_for_dashboard(),
         "fortsBasis": build_forts_basis_for_dashboard(),
-        "futoiSentiment": build_futoi_sentiment_for_dashboard(),
-        "sentimentRvi": build_sentiment_rvi_for_dashboard(series),
+        "futoiSentiment": futoi_sentiment,
+        "sentimentRvi": sentiment_rvi,
+        "sentimentBrief": sentiment_brief,
         "retailFlows": build_retail_flows_for_dashboard(),
         "yardeniMacro": build_yardeni_macro_for_dashboard(),
         "macroPulse": build_macro_pulse_for_dashboard(),
@@ -4006,6 +4013,24 @@ def _inline_seasonality_assets() -> tuple[str, str]:
         f"{js}\n</script>\n<!-- SEASONALITY_SCRIPT_END -->"
     )
     return css_block, js_block
+
+
+def build_sentiment_brief_for_dashboard(
+    bullish_percent: dict,
+    futoi: dict,
+    rvi_pack: dict,
+) -> dict:
+    try:
+        from scripts.sentiment_brief import build_sentiment_brief
+
+        return build_sentiment_brief(
+            bullish_percent=bullish_percent,
+            futoi=futoi,
+            rvi_pack=rvi_pack,
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"sentimentBrief: soft-fail ({exc})")
+        return {"ok": False, "note": str(exc)}
 
 
 def build_sentiment_rvi_for_dashboard(series: dict) -> dict:

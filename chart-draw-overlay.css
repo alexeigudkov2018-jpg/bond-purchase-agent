@@ -31,6 +31,11 @@
   background: rgba(242, 201, 76, 0.4);
 }
 
+.chart-draw-toolbar .chart-draw-sep {
+  opacity: 0.45;
+  font-size: 10px;
+}
+
 .chart-draw-toolbar .chart-draw-hint {
   opacity: 0.75;
   font-size: 10px;

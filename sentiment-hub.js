@@ -35,6 +35,48 @@
     return (d && d.sentimentRvi) || null;
   }
 
+  function briefPack() {
+    const d = pageData();
+    return (d && d.sentimentBrief) || null;
+  }
+
+  function readoutHtml(panelKey) {
+    const b = briefPack();
+    const p = b && b.panels && b.panels[panelKey];
+    if (!p) return "";
+    const items = (p.bullets || [])
+      .map(function (row) {
+        const lv = row.level || "neutral";
+        return (
+          '<li class="sh-dp-b sh-dp-b--' +
+          esc(lv) +
+          '"><span class="sh-dp-dot"></span>' +
+          esc(row.text || "") +
+          "</li>"
+        );
+      })
+      .join("");
+    return (
+      '<div class="sh-dp-readout" data-panel="' +
+      esc(panelKey) +
+      '">' +
+      '<div class="sh-dp-readout-k">' +
+      esc(p.label || panelKey) +
+      "</div>" +
+      (p.dp_ref
+        ? '<div class="sh-dp-readout-ref">DecisionPoint: ' + esc(p.dp_ref) + "</div>"
+        : "") +
+      '<ul class="sh-dp-readout-list">' +
+      items +
+      "</ul></div>"
+    );
+  }
+
+  function fillReadout(hostId, panelKey) {
+    const el = document.getElementById(hostId);
+    if (el) el.innerHTML = readoutHtml(panelKey);
+  }
+
   const DRAW_PLOT = ' data-draw-plot-l="0.072" data-draw-plot-r="0.983"';
 
   function bpiMarket() {
@@ -63,40 +105,27 @@
     const bp = (pageData() && pageData().bullishPercent) || {};
     const v = bp.verdict || {};
     const s = sentimentPack();
-    const m = bp.market || {};
-    const bpi = m.bpi != null ? Number(m.bpi) : null;
-    const na = s && s.naaim && s.naaim.zone ? s.naaim.zone.id : "";
-    const aa = s && s.aaii && s.aaii.zone ? s.aaii.zone.id : "";
-    let code = v.code || "mixed";
-    let title = v.title || "Ширина и настроение";
-    let text = v.text || "";
-    let focus =
-      "Смотри dual IMOEX+BPI и стек позиционирования; линии рисования сохраняются в браузере.";
-
-    if (bpi != null && bpi < 50 && na === "low") {
-      code = "caution";
-      title = "Ширина слабая · институционалы осторожны";
-      text =
-        "BPI рынка " +
-        fmtNum(bpi, 1) +
-        "% (" +
-        (m.regime_title || m.regime || "режим P&F") +
-        "). NAAIM-РФ в зоне низкой экспозиции — крупные позиции не разогнаны. Цена может колебаться без устойчивого участия ширины.";
+    const b = briefPack();
+    const c = (b && b.composite) || {};
+    let code = c.code || v.code || "mixed";
+    let title = c.title || v.title || "Ширина и настроение · IMOEX";
+    let text = c.summary || v.text || "";
+    let focus = c.watch || "";
+    if (b && b.ok && c.watch) {
+      if (!text && v.text) text = v.text;
+    } else {
+      const m = bp.market || {};
+      const bpi = m.bpi != null ? Number(m.bpi) : null;
+      const na = s && s.naaim && s.naaim.zone ? s.naaim.zone.id : "";
+      if (bpi != null && bpi < 50 && na === "low") {
+        code = "caution";
+        title = "Ширина слабая · институционалы осторожны";
+        text = composeContext(bpiMarket(), s, rviSnap());
+      } else if (!text) {
+        text = composeContext(bpiMarket(), s, rviSnap());
+      }
       focus =
-        "Отмечай на графике вершины IMOEX и смотри, растёт ли BPI и экспозиция синхронно — если нет, отскок часто короткий.";
-    } else if (aa === "euphoria") {
-      code = "caution";
-      title = "Эйфория физиков во фьючах";
-      text =
-        "AAII-РФ выше порога 75% — контрциклический перегрев розницы. Сверяй с BPI: сильный BPI + эйфория усиливают риск коррекции.";
-      focus = "Горизонталью отметь последний максимум IMOEX на стеке и сопоставь с пиком доли лонгов физиков.";
-    } else if (bpi != null && bpi >= 50 && na === "high") {
-      code = "bullish";
-      title = "Ширина и экспозиция поддерживают тренд";
-      text =
-        "BPI выше 50% и NAAIM-РФ в зоне высокой экспозиции — участие и позиции не противоречат росту, но следи за дивергенциями в фокусе BPI.";
-    } else if (!text) {
-      text = composeContext(bpiMarket(), s, rviSnap());
+        "Читайте вкладки BPI → позиционирование → RVI; контрцикл: экстремум оптимизма — осторожность.";
     }
 
     return {
@@ -106,7 +135,7 @@
       focus: focus,
       now_do: v.now_do || "",
       avoid: v.avoid || "",
-      as_of: bp.as_of || (s && s.as_of) || "",
+      as_of: b && b.as_of ? b.as_of : bp.as_of || (s && s.as_of) || "",
     };
   }
 
@@ -124,7 +153,9 @@
       esc(ver.text) +
       "</p>" +
       (ver.focus
-        ? '<p class="sh-verdict-focus"><strong>На графике:</strong> ' + esc(ver.focus) + "</p>"
+        ? '<p class="sh-verdict-focus"><strong>Как читать (DP-style):</strong> ' +
+          esc(ver.focus) +
+          "</p>"
         : "") +
       (ver.now_do
         ? '<p class="sh-now-do"><strong>Контекст BPI:</strong> ' + esc(ver.now_do) + "</p>"
@@ -440,7 +471,7 @@
       "</text>";
     svg += "</svg>";
     return (
-      '<div id="isSentimentChartHost" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentStack" data-svg-lupa="1"' +
+      '<div id="isSentimentChartHost" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentStack"' +
       DRAW_PLOT +
       ">" +
       svg +
@@ -654,7 +685,7 @@
       "</text></svg>";
 
     return (
-      '<div id="isSentimentFearChartHost" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentRvi" data-svg-lupa="1"' +
+      '<div id="isSentimentFearChartHost" class="sh-chart-host chart-draw-host" data-chart-draw="sentimentRvi"' +
       DRAW_PLOT +
       ">" +
       svg +
@@ -677,6 +708,7 @@
     const snap = rviSnap();
     return (
       '<div class="sh-fear-wrap">' +
+      '<div id="isSentimentFearReadout"></div>' +
       '<p class="sh-foot">' +
       esc(pack.note || "") +
       " Сейчас: <strong>" +
@@ -695,9 +727,6 @@
   function attachChartDraw(host) {
     if (!host || !window.ChartDrawOverlay) return;
     window.ChartDrawOverlay.attach(host);
-    if (window.SvgLupa && typeof window.SvgLupa.scan === "function") {
-      window.SvgLupa.scan(host);
-    }
   }
 
   function positionPanelHtml(s) {
@@ -708,6 +737,7 @@
     }
     return (
       '<div class="sh-position-wrap">' +
+      '<div id="isSentimentPositionReadout"></div>' +
       '<p class="sh-foot">' +
       esc(s.delay_note || "") +
       " Пороги: физики &gt;75% эйфория, &lt;35% пессимизм; институционалы &gt;80 высокая экспозиция, &lt;40 низкая. Не является ИИР.</p>" +
@@ -771,13 +801,16 @@
       strip.outerHTML = stripHtml(mkt, s, rvi);
     }
     const posHost = document.getElementById("isSentimentPositionHost");
+    fillReadout("isSentimentBreadthReadout", "breadth");
     if (posHost) {
       posHost.innerHTML = positionPanelHtml(s);
+      fillReadout("isSentimentPositionReadout", "position");
       attachChartDraw(document.getElementById("isSentimentChartHost"));
     }
     const fearHost = document.getElementById("isSentimentFearHost");
     if (fearHost) {
       fearHost.innerHTML = fearPanelHtml(rviPack());
+      fillReadout("isSentimentFearReadout", "fear");
       attachChartDraw(document.getElementById("isSentimentFearChartHost"));
     }
     wireTabs(hub);
