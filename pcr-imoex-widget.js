@@ -192,15 +192,19 @@
       return state.rows.slice(i0);
     }
 
+    var lastLayout = { w: 0, h: 0 };
+
     function layout() {
       var rect = canvas.parentElement.getBoundingClientRect();
       var w = Math.max(320, Math.floor(rect.width));
       var h = Math.max(280, Math.floor(rect.height));
       var dpr = Math.min(2, global.devicePixelRatio || 1);
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      canvas.style.width = w + "px";
-      canvas.style.height = h + "px";
+      if (w !== lastLayout.w || h !== lastLayout.h) {
+        lastLayout.w = w;
+        lastLayout.h = h;
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+      }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       return { w: w, h: h, padL: 52, padR: 44, padT: 8, padB: 22 };
     }
@@ -510,10 +514,17 @@
       return { i: i, row: data[i] };
     }
 
+    var hoverPaintPending = false;
+    var lastHoverEv = null;
     canvas.addEventListener("mousemove", function (ev) {
-      var h = hitTest(ev);
-      state.hover = h;
-      draw();
+      lastHoverEv = ev;
+      if (hoverPaintPending) return;
+      hoverPaintPending = true;
+      requestAnimationFrame(function () {
+        hoverPaintPending = false;
+        state.hover = hitTest(lastHoverEv);
+        draw();
+      });
     });
     canvas.addEventListener("mouseleave", function () {
       state.hover = null;
@@ -632,16 +643,24 @@
       }
     }
 
-    global.addEventListener("resize", scheduleDraw);
+    var resizeTick = null;
+    function scheduleResizeDraw() {
+      if (resizeTick) return;
+      resizeTick = setTimeout(function () {
+        resizeTick = null;
+        scheduleDraw();
+      }, 80);
+    }
+
+    global.addEventListener("resize", scheduleResizeDraw);
     if (global.ResizeObserver && canvas.parentElement) {
       var ro = new ResizeObserver(function () {
-        scheduleDraw();
+        scheduleResizeDraw();
       });
       ro.observe(canvas.parentElement);
       host._pcrResizeObserver = ro;
     }
     scheduleDraw();
-    requestAnimationFrame(scheduleDraw);
     return {
       redraw: draw,
       setRows: function (r) {

@@ -1647,22 +1647,37 @@
     if (btn) btn.click();
   }
 
+  function hubAnchorInView(anchor) {
+    if (!anchor) return true;
+    const r = anchor.getBoundingClientRect();
+    const margin = 72;
+    return r.top >= margin && r.top <= window.innerHeight * 0.55;
+  }
+
   function navigateTo(panelId) {
     const panel = panelId || "breadth";
     openIndicesTab();
     const run = function () {
-      if (window.IndicesStocks && typeof window.IndicesStocks.mount === "function") {
+      let hub = document.getElementById("isSentimentHub");
+      if (!hub && window.IndicesStocks && typeof window.IndicesStocks.mount === "function") {
         window.IndicesStocks.mount();
+        hub = document.getElementById("isSentimentHub");
       }
-      mount();
-      const hub = document.getElementById("isSentimentHub");
       if (!hub) return;
+      if (!hub.dataset.shReady) {
+        mount();
+      }
       setPanel(hub, panel);
+      if (panel === "pcr") {
+        requestAnimationFrame(refreshPcrWidgetLayout);
+      }
       const anchor = document.getElementById("sentiment") || hub;
-      anchor.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (!hubAnchorInView(anchor)) {
+        anchor.scrollIntoView({ behavior: "auto", block: "nearest" });
+      }
     };
     requestAnimationFrame(function () {
-      setTimeout(run, 60);
+      setTimeout(run, 40);
     });
   }
 
@@ -1724,6 +1739,7 @@
       mountPcrWidget(pPack, { chartHostId: "isSentimentPcrChartHost" });
     }
     wireTabs(hub);
+    hub.dataset.shReady = "1";
   }
 
   window.SentimentHub = {
