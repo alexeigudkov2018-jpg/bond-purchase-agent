@@ -500,7 +500,7 @@
       "</h4>" +
       (lead ? '<p class="sh-mini-card-lead">' + esc(lead) + "</p>" : "") +
       chartLegend(legendItems) +
-      chartWithStrip(svgInner, 124, stripItems || []) +
+      chartWithStrip(svgInner, 132, stripItems || []) +
       (caption ? '<p class="sh-chart-caption">' + esc(caption) + "</p>" : "") +
       "</article>"
     );
@@ -667,7 +667,7 @@
     });
     if (hist.length < 2) return "";
     const W = 720;
-    const H = 124;
+    const H = 132;
     const L = 56;
     const R = 28;
     const iw = W - L - R;
