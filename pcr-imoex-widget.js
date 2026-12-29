@@ -190,11 +190,23 @@
       return pcrBot - ((c - sc.lo) / (sc.hi - sc.lo || 1)) * (pcrBot - pcrTop);
     }
 
-    function hasMixVolumes(data) {
+    function mixVolumeDayCount(data) {
+      var n = 0;
       for (var i = 0; i < data.length; i++) {
-        if ((data[i].put_vol || 0) + (data[i].call_vol || 0) > 0) return true;
+        if ((data[i].put_vol || 0) + (data[i].call_vol || 0) > 0) n++;
       }
-      return false;
+      return n;
+    }
+
+    function hasMixVolumes(data) {
+      return mixVolumeDayCount(data) > 0;
+    }
+
+    function useVolumeHistogram(data) {
+      var n = data.length || 0;
+      var volDays = mixVolumeDayCount(data);
+      if (!volDays) return false;
+      return volDays >= Math.max(5, Math.ceil(n * 0.08));
     }
 
     function sliceRows() {
@@ -288,9 +300,9 @@
       if (capEl) {
         var histNote =
           state.mode === "hist"
-            ? hasMixVolumes(data)
+            ? useVolumeHistogram(data)
               ? "Гистограмма: зелёный — Call, красный — Put (объёмы MIX)."
-              : "Гистограмма: столбик от линии 1.0 до PCR(10) (прокси — без объёмов MIX)."
+              : "Гистограмма: столбик от 1.0 до PCR(10) по каждому дню."
             : "Пунктир = прокси, сплошная = реальные MIX.";
         capEl.textContent =
           "Верх — IMOEX (цена). Низ — PCR(10), не цена. " +
@@ -490,7 +502,7 @@
       }
 
       if (state.mode === "hist") {
-        if (hasMixVolumes(data)) drawVolumeHist();
+        if (useVolumeHistogram(data)) drawVolumeHist();
         else drawPcrBarHist();
       } else {
         drawPcrSegments();
