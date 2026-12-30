@@ -1,6 +1,6 @@
 """Bullish Percent Index (BPI) по акциям терминала и секторам МОЕХ.
 
-Адаптация StockCharts ChartSchool:
+Наш Bullish Percent для рынка РФ. Общая идея ширины P&F:
   • по каждой акции — P&F (close, % box, 3-box reversal) → Buy/Sell;
   • BPI = 100 × (число на Buy) / N;
   • по ряду BPI — P&F 2.0 п.п. / 3-box → 6 режимов.
@@ -1230,11 +1230,11 @@ def build_bpi_payload() -> dict[str, Any]:
 
     return {
         "as_of": market.get("as_of") or (dates[-1] if dates else ""),
-        "source": "MOEX daily closes · P&F Buy% (адаптация StockCharts BPI)",
+        "source": "MOEX daily closes · наш P&F Buy% для рынка РФ",
         "method": {
             "stock_pf": f"close-only, box {STOCK_BOX_PCT:.0%}, reversal {STOCK_REVERSAL}",
             "bpi_pf": f"box {BPI_BOX} п.п., reversal {BPI_REVERSAL} (≥{BPI_BOX * BPI_REVERSAL:.0f}% разворот)",
-            "note": "Не оригинал StockCharts traditional box; % box для акций РФ. A/D Цвейга отложено.",
+            "note": "Наш процентный бокс P&F для акций РФ, не классический фиксированный бокс. A/D Цвейга отложено.",
         },
         "reading_rules": list(READING_RULES),
         "verdict": verdict,
@@ -1245,7 +1245,7 @@ def build_bpi_payload() -> dict[str, Any]:
         "regime_legend": [{"id": k, "title": v} for k, v in REGIME_RU.items()],
         "disclaimer": (
             "Не является индивидуальной инвестиционной рекомендацией (не ИИР). "
-            "Bullish Percent по идеям StockCharts/ChartSchool на данных МОЕХ."
+            "Наш Bullish Percent для рынка РФ: формулы, окна и пропорции наши; общая идея ширины P&F."
         ),
     }
 

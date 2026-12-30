@@ -1,6 +1,6 @@
 """Собирает radar/radar_chart.html из чистых свечей и таблицы событий.
 
-График — TradingView Lightweight Charts с CDN. Числа только из CSV.
+График — встроенный свечной модуль терминала. Числа только из CSV.
 """
 
 from __future__ import annotations

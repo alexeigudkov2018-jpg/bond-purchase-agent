@@ -1007,7 +1007,7 @@ def update_chart(
     return meta
 
 
-# Американский эталон StockCharts: фиксированные P/E, не квантили.
+# Фиксированные уровни P/E, не наши квантили рынка РФ.
 SPX_BANDS = {"overvalued": 20.0, "fair": 15.0, "undervalued": 10.0}
 SPX_EARNINGS_URL = "https://datahub.io/core/s-and-p-500/r/data.csv"
 SPX_START = date(1990, 1, 1)

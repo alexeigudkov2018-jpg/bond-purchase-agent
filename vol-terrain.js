@@ -5,7 +5,7 @@
  * Basement: ROC and 3D volume bars. VWAP stays on the main price chart.
  *
  * Classic VP math (buckets / POC / VA) is public-domain TA.
- * Visuals are original canvas (not a port of any TradingView CC BY-NC-SA script).
+ * Visuals are original canvas.
  * Exposes window.VolTerrain.
  */
 (function (global) {

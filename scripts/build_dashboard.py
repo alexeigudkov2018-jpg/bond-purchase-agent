@@ -87,6 +87,8 @@ FORTS_BASIS_JS = ROOT / "forts-basis.js"
 FORTS_BASIS_CSS = ROOT / "forts-basis.css"
 YARDENI_JS = ROOT / "yardeni-macro.js"
 YARDENI_CSS = ROOT / "yardeni-macro.css"
+MASTERS_JS = ROOT / "masters-rf.js"
+MASTERS_CSS = ROOT / "masters-rf.css"
 MACRO_PULSE_JS = ROOT / "macro-pulse.js"
 MACRO_PULSE_CSS = ROOT / "macro-pulse.css"
 FINANCIAL_VELOCITY_JS = ROOT / "financial-velocity.js"
@@ -1010,7 +1012,7 @@ def build_sr_moex_rotation(series: dict[str, dict[str, float]]) -> dict:
         "horizons": horizons_out,
         "default_horizon": "cycle",
         "note": (
-            "Новая стратегия по TradingView-скрипту. "
+            "Наша стратегия SR MOEX для рынка РФ. "
             "Score = Z(RS)+Z(MOM)+0.5·Z(ACC)+rate_bonus+cycle_bonus. "
             f"RS = (сектор/{SR_MOEX_BENCHMARK}) / SMA − 1. "
             "MOEXTL может быть stale."
@@ -3648,7 +3650,7 @@ def _inline_composite_assets() -> tuple[str, str]:
 
 
 def build_yardeni_macro_for_dashboard() -> dict:
-    """Барометр Ярдени (РФ); soft-fail + кэш data/yardeni_macro.json."""
+    """Наш макро-барометр рынка РФ; soft-fail + кэш data/yardeni_macro.json."""
     try:
         from scripts.fetch_yardeni_macro import build_yardeni_payload_soft, write_cache
     except Exception as exc:  # noqa: BLE001
@@ -3664,6 +3666,20 @@ def build_yardeni_macro_for_dashboard() -> dict:
     except OSError:
         pass
     return payload
+
+
+def _inline_masters_assets() -> tuple[str, str]:
+    if not MASTERS_CSS.exists() or not MASTERS_JS.exists():
+        raise FileNotFoundError("нет masters-rf.css / masters-rf.js")
+    css = MASTERS_CSS.read_text(encoding="utf-8")
+    js = MASTERS_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* MASTERS_CSS_BEGIN */\n{css}\n/* MASTERS_CSS_END */"
+    js_block = (
+        "<!-- MASTERS_SCRIPT_BEGIN -->\n<script>\n"
+        f"{js}\n</script>\n<!-- MASTERS_SCRIPT_END -->"
+    )
+    return css_block, js_block
 
 
 def _inline_yardeni_assets() -> tuple[str, str]:
@@ -4028,7 +4044,7 @@ def _inline_chart_draw_assets() -> tuple[str, str]:
 
 
 def build_seasonality_for_dashboard() -> dict:
-    """Сезонность StockCharts-style; soft-fail при отсутствии истории."""
+    """Сезонность рынка РФ: 12 месяцев; soft-fail при отсутствии истории."""
     try:
         from scripts.calc_seasonality import build_seasonality_payload, write_seasonality_json
     except Exception as exc:  # noqa: BLE001
@@ -4605,6 +4621,7 @@ def build() -> None:
     sn_css, sn_js = _inline_seasonality_assets()
     fb_css, fb_js = _inline_forts_basis_assets()
     yd_css, yd_js = _inline_yardeni_assets()
+    ms_css, ms_js = _inline_masters_assets()
     mp_css, mp_js = _inline_macro_pulse_assets()
     fv_css, fv_js = _inline_financial_velocity_assets()
     ci_css, ci_js = _inline_composite_assets()
@@ -4664,6 +4681,8 @@ def build() -> None:
         .replace("__FORTS_BASIS_SCRIPT__", fb_js)
         .replace("__YARDENI_CSS__", yd_css)
         .replace("__YARDENI_SCRIPT__", yd_js)
+        .replace("__MASTERS_CSS__", ms_css)
+        .replace("__MASTERS_SCRIPT__", ms_js)
         .replace("__MACRO_PULSE_CSS__", mp_css)
         .replace("__MACRO_PULSE_SCRIPT__", mp_js)
         .replace("__FINANCIAL_VELOCITY_CSS__", fv_css)
@@ -4764,6 +4783,27 @@ __LWC_SCRIPT__
   --chart-bg: #FCF8E3;
   --chart-text: #1C1915;
   --chart-grid: rgba(160, 125, 58, 0.35);
+  --bg-color: var(--paper);
+  --text-color: var(--ink);
+  --accent: var(--blue);
+}
+[data-theme="archive"] {
+  --paper: #EBDBB0;
+  --card: #F3E6C4;
+  --ink: #3C2C24;
+  --muted: #5A4638;
+  --rule: #6F5640;
+  --grid-minor: rgba(148, 102, 58, 0.26);
+  --grid-major: rgba(148, 102, 58, 0.48);
+  --up: #4E7A32;
+  --down: #A33E34;
+  --blue: #3E6A88;
+  --warn: #8A6230;
+  --chip: #E7D3A4;
+  --shadow: rgba(60, 44, 36, 0.16);
+  --chart-bg: #F3E6C4;
+  --chart-text: #3C2C24;
+  --chart-grid: rgba(148, 102, 58, 0.35);
   --bg-color: var(--paper);
   --text-color: var(--ink);
   --accent: var(--blue);
@@ -5753,6 +5793,7 @@ __CHART_DRAW_CSS__
 __SEASONALITY_CSS__
 __FORTS_BASIS_CSS__
 __YARDENI_CSS__
+__MASTERS_CSS__
 __MACRO_PULSE_CSS__
 __FINANCIAL_VELOCITY_CSS__
 __COMPOSITE_CSS__
@@ -5772,7 +5813,7 @@ __SVG_LUPA_CSS__
     <h1>Market Terminal · Millimeter Gann</h1>
     <p class="note">Справочно-образовательный срез рынка РФ: индексы, ОФЗ, акции и альманах на одной миллиметровке.</p>
   </div>
-  <button type="button" id="themeToggle" title="Переключить тему">Миллиметровка Ганна</button>
+  <button type="button" id="themeToggle" title="Переключить тему">Миллиметровка</button>
 </header>
 
 <section class="kpi" id="kpi"></section>
@@ -5790,6 +5831,7 @@ __SVG_LUPA_CSS__
   <button type="button" data-tab="credit">11. Кредит vs акции</button>
   <button type="button" data-tab="indices">12. Индексы и акции</button>
   <button type="button" data-tab="calc">13. Калькуляторы</button>
+  <button type="button" data-tab="masters">14. Эталоны и Мастера</button>
 </nav>
 
 <section class="panel" id="tab-candles">
@@ -6359,7 +6401,7 @@ __SVG_LUPA_CSS__
     </div>
     <div class="scroll"><table class="grid" id="sectorRotationTable"></table></div>
     <p class="hint" id="sectorRotationNote"></p>
-    <div id="snSectorBoard" class="sn-host" aria-label="Сезонность секторов StockCharts"></div>
+    <div id="snSectorBoard" class="sn-host" aria-label="Сезонность секторов рынка РФ"></div>
     <!-- legacy anchors kept for any external hooks -->
     <div id="stovallCycle" hidden></div>
     <div id="stovallTable" hidden></div>
@@ -6434,12 +6476,12 @@ __SVG_LUPA_CSS__
     <div class="scroll"><table class="grid" id="almanacBpiTable"></table></div>
 
     <h3 class="almanac-sub">Сезонные фавориты на следующий месяц</h3>
-    <p class="hint" id="almanacSeasonHint">Сектора и акции с Win Rate ≥ 65% · StockCharts-стиль.</p>
+    <p class="hint" id="almanacSeasonHint">Сектора и акции с Win Rate ≥ 65% · наш сезонный расчёт для рынка РФ.</p>
     <div class="scroll"><table class="grid" id="almanacSeasonTable"></table></div>
 
-    <h3 class="almanac-sub">Макро-барометр по методике Эдварда Ярдени (РФ)</h3>
+    <h3 class="almanac-sub">Наш макро-барометр рынка РФ</h3>
     <p class="hint">4 индикатора: Бум-Спад · E/P vs КБД · М2−ИПЦ · MCXSM/MOEXBC.</p>
-    <div id="ydAlmanacHost" aria-label="Индикаторы Ярдени в Альманахе"></div>
+    <div id="ydAlmanacHost" aria-label="Наши макро-индикаторы РФ в Альманахе"></div>
 
     <h3 class="almanac-sub">Макро-пульс РФ: Ставки, Бюджет, Кредит и Валюта</h3>
     <p class="hint">5 индикаторов: КБД1Y−RUSFAR · Breakeven · Brent₽ · кредит · долларизация.</p>
@@ -6631,7 +6673,7 @@ __SVG_LUPA_CSS__
       <div class="help-panel" id="ciGuide" hidden>
         <h3>Как читать Авторский Композитный Индекс РФ</h3>
         <ul>
-          <li><strong>Суть:</strong> сводит 5 контуров (ставки и М2, модель Ярдени E/P vs ОФЗ, ширину BPI, рублёвое сырьё и фандинг/NSI) в шкалу 0–100.</li>
+          <li><strong>Суть:</strong> сводит 5 контуров (ставки и М2, наша модель оценки РФ E/P vs ОФЗ, ширину BPI, рублёвое сырьё и фандинг/NSI) в шкалу 0–100.</li>
           <li><strong>Зоны:</strong> выше 65 — зелёная, бычий режим, фокус на акциях; 35–65 — жёлтая, нейтральный баланс; ниже 35 — красная, защитный режим, приоритет ОФЗ / Ступень 0 альманаха.</li>
           <li><strong>Ранние сигналы:</strong> пересечение синей линией индекса своей скользящей SMA(20) снизу вверх и синие точки дивергенции (минимум IMOEX при развороте композита вверх) — сигнал начинать осторожный набор акций до общего разворота.</li>
         </ul>
@@ -6663,13 +6705,13 @@ __SVG_LUPA_CSS__
             <h3>Матрица 4 макро-режимов (по методике Рэя Далио и С. Дракенмиллера)</h3>
             <button type="button" class="help-q" data-help="dmGuide" title="Как читать матрицу Далио и сигнал Дракенмиллера" aria-expanded="false">?</button>
           </div>
-          <p class="hint">Рост — кредитный импульс РФ и Бум-Спад Ярдени. Инфляция — breakeven ОФЗ-ПД−ОФЗ-ИН и ИПЦ г/г. Ликвидность — вторая производная М2−ИПЦ, КБД1Y−RUSFAR и композитного индекса.</p>
+          <p class="hint">Рост — кредитный импульс РФ и наш индекс Бум-Спад. Инфляция — breakeven ОФЗ-ПД−ОФЗ-ИН и ИПЦ г/г. Ликвидность — вторая производная М2−ИПЦ, КБД1Y−RUSFAR и композитного индекса.</p>
         </div>
       </div>
       <div class="help-panel" id="dmGuide" hidden>
         <h3>Как читать режимы Далио и поворот Дракенмиллера</h3>
         <ul>
-          <li><strong>Ось роста.</strong> Кредитный импульс РФ сравнивается с прошлым месяцем, индекс Бум-Спад Ярдени — со своей SMA50. Если оба ряда выше базы, рост ускоряется. Если оба ниже — замедляется. При расхождении ось следует за Бум-Спадом относительно значения около месяца назад.</li>
+          <li><strong>Ось роста.</strong> Кредитный импульс РФ сравнивается с прошлым месяцем, наш индекс Бум-Спад — со своей SMA50. Если оба ряда выше базы, рост ускоряется. Если оба ниже — замедляется. При расхождении ось следует за Бум-Спадом относительно значения около месяца назад.</li>
           <li><strong>Ось инфляции.</strong> Рыночный breakeven (ОФЗ-ПД − ОФЗ-ИН) сравнивается с уровнем около месяца назад, годовой ИПЦ — с прошлым месяцем. Рост обоих рядов значит, что инфляция ускоряется.</li>
           <li><strong>Квадрант 1, золотая середина:</strong> рост ↑ и инфляция ↓. Приоритет — акции роста и банки: SBER, T, YDEX, OZON.</li>
           <li><strong>Квадрант 2, инфляционный бум:</strong> рост ↑ и инфляция ↑. Приоритет — сырьевые экспортёры LKOH, ROSN, PLZL, GMKN и линкеры ОФЗ-ИН.</li>
@@ -6721,7 +6763,7 @@ __SVG_LUPA_CSS__
     <div class="mh-section-title">Аналитический вывод</div>
     <div id="narrative-output" data-tone="none">Нет данных</div>
 
-    <div id="ydMacroHost" aria-label="Макро-барометр Ярдени"></div>
+    <div id="ydMacroHost" aria-label="Наш макро-барометр рынка РФ"></div>
 
     <div id="mpMacroHost" aria-label="Макро-пульс РФ"></div>
 
@@ -6971,7 +7013,7 @@ __SVG_LUPA_CSS__
 <section class="panel" id="tab-credit">
   <div class="ce-board">
     <div class="ce-head">
-      <h2>Кредит vs акции · стек как StockCharts</h2>
+      <h2>Кредит vs акции · наш стек для рынка РФ</h2>
       <p class="hint">
         Три панели с общим смыслом образца SPY + junk OAS + BBB OAS, но на индексах МОЕХ:
         IMOEX + SMA200 сверху; прокси спредов ВДО и корп. IG снизу (RGBITR / RUCB*).
@@ -7150,6 +7192,12 @@ __SVG_LUPA_CSS__
   </div>
 </section>
 
+<section class="panel" id="tab-masters">
+  <div class="board">
+    <div id="mastersHost" aria-label="Эталоны и Мастера: Экономисты и Трейдеры"></div>
+  </div>
+</section>
+
 <section class="panel" id="tab-calc">
   <div class="board">
     <h2>Калькуляторы</h2>
@@ -7239,11 +7287,15 @@ const themeBtn = document.getElementById("themeToggle");
 const root = document.documentElement;
 
 function themeLabel() {
-  return root.getAttribute("data-theme") === "dark" ? "Тёмный терминал" : "Миллиметровка Ганна";
+  const theme = root.getAttribute("data-theme");
+  if (theme === "archive") return "Архив 1954";
+  if (theme === "dark") return "Тёмный терминал";
+  return "Миллиметровка";
 }
 if (themeBtn) themeBtn.textContent = themeLabel();
 if (themeBtn) themeBtn.addEventListener("click", () => {
-  const next = root.getAttribute("data-theme") === "dark" ? "gann" : "dark";
+  const cur = root.getAttribute("data-theme");
+  const next = cur === "gann" ? "archive" : cur === "archive" ? "dark" : "gann";
   root.setAttribute("data-theme", next);
   themeBtn.textContent = themeLabel();
   safeRun("applyChartTheme", applyChartTheme);
@@ -15310,9 +15362,9 @@ function exportAlmanacMarkdown() {
     const yd = YardeniMacro.markdownBlock();
     if (yd) lines.push(yd);
   } else {
-    lines.push("## Макро-барометр по методике Эдварда Ярдени (РФ)");
+    lines.push("## Наш макро-барометр рынка РФ");
     lines.push("");
-    lines.push("Нет модуля Ярдени.");
+    lines.push("Нет модуля нашего макро-барометра РФ.");
     lines.push("");
   }
   if (window.MacroPulse && typeof MacroPulse.markdownBlock === "function") {
@@ -15453,6 +15505,7 @@ __SENTIMENT_HUB_SCRIPT__
 __SEASONALITY_SCRIPT__
 __FORTS_BASIS_SCRIPT__
 __YARDENI_SCRIPT__
+__MASTERS_SCRIPT__
 __MACRO_PULSE_SCRIPT__
 __FINANCIAL_VELOCITY_SCRIPT__
 __COMPOSITE_SCRIPT__

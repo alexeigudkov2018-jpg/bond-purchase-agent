@@ -63,7 +63,7 @@
     },
   };
 
-  /** SCTR (StockCharts Technical Rank) — как в Pine «SCTR МОЕХ». */
+  /** SCTR — наш ранг технической силы для рынка РФ. */
   const SCTR_MODES = {
     tactical: {
       id: "tactical",

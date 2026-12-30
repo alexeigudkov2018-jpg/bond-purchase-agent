@@ -1,4 +1,4 @@
-/* Пивот-точки StockCharts: Standard, Fibonacci и DeMark.
+/* Наши пивот-точки для рынка РФ: Standard, Fibonacci и DeMark.
    Для D1 источник — предыдущий календарный месяц, для W1 — предыдущий календарный год.
    Переключатель периода может заменить это правило на день, неделю, месяц или квартал. */
 (function (global) {
@@ -65,7 +65,7 @@
   }
 
   function defaultPeriod(tf) {
-    // StockCharts: дневной график берёт прошлый месяц, недельный — прошлый год.
+    // Наше правило окон: дневной график берёт прошлый месяц, недельный — прошлый год.
     if (tf === "W1") return "year";
     if (tf === "M60") return "week";
     if (tf === "M15" || tf === "M5" || tf === "M1") return "day";
@@ -182,7 +182,7 @@
     var p = x / 4;
     var out = { x: x, p: p, r1: x / 2 - bar.low, s1: x / 2 - bar.high, dir: dir };
     if (extend) {
-      // R2/S2 у DeMark не входят в стандарт StockCharts, это только расширение диапазона.
+      // R2/S2 у DeMark — наше расширение диапазона, не базовый набор уровней.
       out.r2 = p + (bar.high - bar.low);
       out.s2 = p - (bar.high - bar.low);
     }

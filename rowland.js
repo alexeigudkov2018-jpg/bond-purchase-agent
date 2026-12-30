@@ -1278,7 +1278,7 @@
     var tfChanged = false;
     if (pivTf) {
       var nextTf = pivTf.value;
-      // Смена D1/W1 подставляет правило StockCharts: месяц или год.
+      // Смена D1/W1 подставляет наше правило окон: месяц или год.
       if (nextTf !== state.pivotTf && global.Pivots && Pivots.defaultPeriod) {
         state.pivotPeriod = Pivots.defaultPeriod(nextTf);
         tfChanged = true;

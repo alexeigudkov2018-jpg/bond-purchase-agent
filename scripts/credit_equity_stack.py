@@ -1,4 +1,4 @@
-"""Кредит vs акции (StockCharts-стек): IMOEX + прокси спредов ВДО/IG.
+"""Кредит vs акции, наш стек для рынка РФ: IMOEX + прокси спредов ВДО/IG.
 
 Прокси (не OAS ICE/BofA):
   HY stress ≈ RGBITR / RUCBHYTR  (рост = ВДО слабее ОФЗ = widening/stress)
@@ -812,7 +812,7 @@ def build_credit_equity_payload() -> dict[str, Any]:
 
     svg_eq = render_panel_svg(
         title="1) IMOEX · якорь акций РФ",
-        subtitle=f"Чёрная — Close, фиолетовая — SMA{SMA_EQ}. Как SPY на образце StockCharts.",
+        subtitle=f"Чёрная — Close, фиолетовая — SMA{SMA_EQ}. Наш стек IMOEX для рынка РФ.",
         dates=eq_dates,
         lines=[
             {"name": "IMOEX", "values": eq_vals, "color": "#111", "width": 1.7},

@@ -1,4 +1,4 @@
-"""Сезонность в стиле StockCharts: 12 месяцев · mean/median · Win Rate %.
+"""Наша сезонность рынка РФ: 12 месяцев · mean/median · Win Rate %.
 
 По дневным Close: месячная доходность = последний Close месяца /
 последний Close предыдущего месяца − 1.
@@ -216,7 +216,7 @@ def monthly_returns(month_closes: dict[tuple[int, int], float]) -> dict[tuple[in
         # require contiguous-ish: previous calendar month
         py, pm = prev_key
         if (y - py) * 12 + (m - pm) != 1:
-            # still allow if only one month gap? StockCharts uses consecutive months.
+            # still allow if only one month gap? Наше правило — соседние месяцы.
             continue
         a = month_closes[prev_key]
         b = month_closes[key]

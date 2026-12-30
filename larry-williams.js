@@ -405,7 +405,7 @@
   }
 
   /**
-   * StockCharts / Larry Williams True Seasonal DETREND(lookbackYears).
+   * Наша сезонность DETREND(lookbackYears) для рынка РФ. Общая идея — Ларри Уильямс.
    *
    * Pipeline (QA-hardened):
    * 1) Lookback window of closes.
@@ -429,7 +429,7 @@
     const cutoff =
       lastMs == null ? null : lastMs - lookback * 365.25 * 24 * 60 * 60 * 1000;
 
-    // Bucket raw closes by DOY inside lookback (StockCharts average-price path).
+    // Bucket raw closes by DOY inside lookback (наш путь средней цены).
     const buckets = Array.from({ length: 367 }, () => []);
     for (let i = 0; i < history.length; i++) {
       const bar = history[i];
@@ -510,7 +510,7 @@
   }
 
   /**
-   * Money Flow Index (StockCharts / LW classic), period default 14.
+   * Money Flow Index, наш расчёт для рынка РФ, период по умолчанию 14. Общая идея — Ларри Уильямс.
    * TP=(H+L+C)/3; MF=TP*Volume; split by TP vs prior TP; MFI=100-100/(1+pos/neg).
    */
   function moneyFlowIndex(bars, period) {
@@ -535,7 +535,7 @@
         used += 1;
         if (cur > prev) pos += mf;
         else if (cur < prev) neg += mf;
-        // cur === prev → zero flow (neither pos nor neg), StockCharts convention
+        // cur === prev → zero flow (neither pos nor neg), наше правило нулевого потока
       }
       if (used === 0) {
         out[i] = null;
@@ -1340,7 +1340,7 @@
           ...candleOpts(),
           priceFormat: priceFormatOpts(1),
         });
-        // WillTrend lives on the price scale (overlay), matching LW / StockCharts usage.
+        // WillTrend lives on the price scale (overlay), наше использование на шкале цены.
         series.willTrendOverlay = chart.addLineSeries({
           color:
             getComputedStyle(document.documentElement).getPropertyValue("--blue").trim() || "#1D3E6E",
@@ -1945,7 +1945,7 @@
     const mfiMin = Math.min(...crashMfi.filter((v) => v != null));
     assert("mfi_crash_min_lt_20", mfiMin < 20, `minMFI=${mfiMin}`);
 
-    // True Seasonal StockCharts: multi-year history → profile; short timeline → UI sync.
+    // Наша сезонность: multi-year history → profile; short timeline → UI sync.
     const seasonalBars = buildSeasonalBars(6);
     const timeline = seasonalBars.slice(-220); // like panel-1 window (e.g. Mar–Dec)
     const w1 = calculateTrueSeasonal(seasonalBars, 1, timeline);

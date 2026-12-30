@@ -1,6 +1,6 @@
 """Лестница рисков МОЕХ (SBER → YDEX → OZON → VKCO).
 
-Недельные Close TQBR, сшивка YNDX→YDEX, ratio + SMA(40), фазы, SVG StockCharts-style.
+Недельные Close TQBR, сшивка YNDX→YDEX, ratio + SMA(40), фазы, наш SVG для рынка РФ.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ DEFAULT_TICKERS = ("SBER", "YDEX", "OZON", "VKCO")
 PERF_START_DEFAULT = "2024-08-01"
 SMA_WEEKS = 40
 
-# Фазовые зоны (гипотеза чтения, не закон). Цвета — StockCharts-like pastel bands.
+# Фазовые зоны (гипотеза чтения, не закон). Цвета — наши пастельные полосы.
 PHASE_YDEX_SBER = (
     {"from": "2021-01-01", "to": "2021-10-31", "label": "цифровой бум", "color": "#c8e6c9"},
     {"from": "2021-11-01", "to": "2022-02-18", "label": "шум", "color": "#fff9c4"},
@@ -242,7 +242,7 @@ def render_line_chart(
     y_pad: float = 0.08,
     dual_top: dict[str, Any] | None = None,
 ) -> str:
-    """StockCharts-like SVG: зоны, чёрная/цветные линии, синяя SMA, красный last."""
+    """Наш SVG лестницы: зоны, чёрная/цветные линии, синяя SMA, красный last."""
     margin_l, margin_r, margin_t, margin_b = 58, 72, 36, 42
     if dual_top:
         split = 0.40

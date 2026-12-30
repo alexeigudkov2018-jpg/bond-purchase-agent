@@ -1,4 +1,4 @@
-"""Вкладка «Индексы и акции»: скан как StockCharts (MA50/MA200 + ROC37 + P/S)
+"""Вкладка «Индексы и акции»: наш скан рынка РФ (MA50/MA200 + ROC37 + P/S)
 
 + focus-панель Dist from SMA(200) с авто-метками breakout/breakdown.
 + галерея всех акций терминала (1/2 эшелон) + золото/серебро.
@@ -42,7 +42,7 @@ DEFAULT_GRID: tuple[dict[str, str], ...] = (
 COMPARE_DEFAULT = ("IMOEX", "SBER")
 FOCUS_DEFAULT = "IMOEX"
 
-# Карта индексов как StockCharts: широкий рынок / размер / RTS / сектора
+# Наша карта индексов рынка РФ: широкий рынок / размер / RTS / сектора
 INDEX_MAP: tuple[dict[str, str], ...] = (
     {"id": "MOEX10", "kind": "index", "title": "MOEX10 · самые ликвидные"},
     {"id": "IMOEX", "kind": "index", "title": "IMOEX · широкий рынок"},

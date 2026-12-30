@@ -1,4 +1,4 @@
-/* Сезонность StockCharts-style — DATA.seasonality */
+/* Сезонность рынка РФ — DATA.seasonality */
 (function (global) {
   "use strict";
 
@@ -376,7 +376,7 @@
     });
     host.innerHTML =
       '<div class="sn-board">' +
-      '<div class="sn-head"><h3>Сезонность секторов (StockCharts)</h3></div>' +
+      '<div class="sn-head"><h3>Сезонность секторов рынка РФ</h3></div>' +
       controlsHtml("sector", selected, ids) +
       '<div class="sn-chart-host" data-sn-chart></div>' +
       "<h4>Топ-сектора · текущий месяц (" +

@@ -3,7 +3,7 @@
  * IIR1 mean + realized / mean-displacement dispersion bands + basement diagnostic.
  * Exposes window.OnlineRecursion.
  *
- * Inspired by TradingView library "onlineRecursion" © xel_arjona (MPL-2.0 concepts).
+ * Inspired by the onlineRecursion library © xel_arjona (MPL-2.0 concepts).
  */
 (function (global) {
   "use strict";

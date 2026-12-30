@@ -26,6 +26,11 @@ on:
       - "pcr-imoex-widget.js"
       - "chart-draw-overlay.js"
       - "chart-draw-overlay.css"
+      - "masters-rf.js"
+      - "masters-rf.css"
+      - "yardeni-macro.js"
+      - "yardeni-macro.css"
+      - "macro-pulse.js"
 
 concurrency:
   group: update-market-terminal

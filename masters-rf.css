@@ -1,0 +1,38 @@
+/* Лист «Эталоны и Мастера» — Миллиметровка и Архив 1954 */
+.mr-masters { display: grid; gap: 14px; }
+.mr-masters h2 { margin: 0 0 6px; }
+.mr-lead, .mr-author {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+  line-height: 1.45;
+}
+.mr-author { border-left: 4px solid var(--blue); }
+.mr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.mr-card {
+  border: 1px solid var(--rule);
+  background: var(--card);
+  padding: 12px 14px;
+}
+.mr-card h3 { margin: 0 0 6px; font-size: 16px; }
+.mr-card h4 { margin: 10px 0 4px; font-size: 13px; }
+.mr-card p, .mr-card li { line-height: 1.42; }
+.mr-card ul { margin: 4px 0 0 18px; padding: 0; }
+.mr-k { font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.mr-own { border-color: var(--blue); }
+[data-theme="archive"] .mr-card,
+[data-theme="archive"] .mr-lead,
+[data-theme="archive"] .mr-author {
+  background: rgba(250, 240, 210, 0.88);
+  border-color: #3C2C24;
+}
+.rf-author-stamp {
+  margin: 8px 0 12px;
+  padding: 8px 10px;
+  border: 1px dashed var(--rule);
+  background: var(--chip);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+}
