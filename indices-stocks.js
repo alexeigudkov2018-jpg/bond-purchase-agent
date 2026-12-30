@@ -1503,7 +1503,7 @@
       '<section id="isSentimentHub" class="sentiment-hub">' +
       '<div class="sentiment-hub-head">' +
       '<h3 class="is-section-title">Ширина и настроение · IMOEX</h3>' +
-      '<p class="hint sentiment-hub-lead">Стек Swenlin: BPI + A/D · AAII/NAAIM · RVI · PCR(10). Единая панель: перекрестие, тренд, уровни, Фибо, пивоты, экспорт PNG.</p>' +
+      '<p class="hint sentiment-hub-lead">Стек Swenlin: BPI + A/D · AAII/NAAIM · RVI · PCR(10). Единая панель: перекрестие, тренд, уровни, сетка Фибо, экспорт PNG.</p>' +
       '<div class="sentiment-hub-tabs" role="tablist">' +
       '<button type="button" class="sentiment-hub-tab active" data-sh-panel="breadth" role="tab" aria-selected="true">BPI · ширина</button>' +
       '<button type="button" class="sentiment-hub-tab" data-sh-panel="position" role="tab" aria-selected="false">Позиционирование</button>' +

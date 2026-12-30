@@ -420,10 +420,12 @@
 
 #tab-indices .sh-chart-graphic-wrap {
   width: 100%;
+  max-width: none;
   border: 1px solid #c8bda6;
   background: #fffefb;
   aspect-ratio: 720 / 540;
-  max-height: min(56vh, 560px);
+  height: auto;
+  max-height: none;
   min-height: 320px;
 }
 
@@ -435,9 +437,10 @@
 
 #tab-indices .sh-chart-host--pring .sh-chart-graphic-wrap {
   width: 100%;
-  aspect-ratio: 632 / 595;
+  max-width: none;
+  aspect-ratio: 720 / 595;
   height: auto;
-  max-height: min(56vh, 580px);
+  max-height: none;
   position: relative;
   overflow: hidden;
 }
@@ -487,7 +490,9 @@
 }
 
 #tab-indices .sh-pcr-stage-wrap {
-  min-height: 540px;
+  aspect-ratio: auto;
+  height: auto;
+  min-height: 0;
 }
 
 #tab-indices .sh-pcr-stage-wrap .pcr-w-stage {

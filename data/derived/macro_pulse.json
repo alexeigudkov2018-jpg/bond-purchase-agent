@@ -1,27 +1,23 @@
 {
   "ok": true,
-  "as_of": "2026-12-29 05:47 UTC",
+  "as_of": "2026-12-30 22:48 UTC",
   "indicators": [
     {
       "id": "rate_expectations",
       "title": "Ожидания ставки ЦБ",
       "subtitle": "КБД 1Y − RUSFAR",
       "ok": true,
-      "tone": "bear",
-      "zone": "tightening",
-      "value": 0.57,
+      "tone": "neutral",
+      "zone": "stable",
+      "value": -0.4,
       "unit": "п.п.",
-      "chg_1m": -0.125,
-      "action": "Рынок ждёт ужесточения ДКП: приоритет флоатерам и фонду ликвидности.",
+      "chg_1m": -1.095,
+      "action": "Ближний конец около нейтрали (КБД1Y−RUSFAR -0.40 п.п.) — смешанный профиль дюрации.",
       "detail": "Спред ближнего конца кривой ОФЗ к ставке денежного рынка RUSFAR.",
       "chart": {
         "kind": "line_zero",
         "label": "КБД1Y − RUSFAR",
         "series": [
-          {
-            "d": "2025-12-10",
-            "v": -2.25
-          },
           {
             "d": "2025-12-11",
             "v": -1.96
@@ -1017,6 +1013,10 @@
           {
             "d": "2026-12-25",
             "v": 0.57
+          },
+          {
+            "d": "2026-12-30",
+            "v": -0.4
           }
         ],
         "zero": 0,
@@ -3054,9 +3054,9 @@
       "ok": true,
       "tone": "neutral",
       "zone": "mid",
-      "value": 7444.0,
+      "value": 7108.0,
       "unit": "₽/барр.",
-      "chg_1m": -180.0,
+      "chg_1m": -300.0,
       "action": "Brent₽ в зоне бюджетного коридора (6000–7500) — нейтральный фон для экспортёров.",
       "detail": "Ориентиры бюджетного правила: 6000 / 7500 ₽/барр.",
       "chart": {
@@ -3754,6 +3754,18 @@
           {
             "d": "2026-12-25",
             "v": 7444.0
+          },
+          {
+            "d": "2026-12-28",
+            "v": 7272.0
+          },
+          {
+            "d": "2026-12-29",
+            "v": 7188.0
+          },
+          {
+            "d": "2026-12-30",
+            "v": 7108.0
           }
         ],
         "lo": 6000.0,
@@ -3767,19 +3779,14 @@
       "ok": true,
       "tone": "bear",
       "zone": "cooling",
-      "value": -1.06,
+      "value": -78.25,
       "unit": "п.п.",
-      "chg_1m": -0.69,
+      "chg_1m": -77.2,
       "action": "Кредитное охлаждение: давление на циклический бизнес.",
       "detail": "Ускорение годового темпа прироста кредитования. Корп. + розница (ЦБ).",
       "chart": {
         "kind": "bars_zero",
         "bars": [
-          {
-            "d": "2024-12",
-            "v": -1.41,
-            "tone": "bear"
-          },
           {
             "d": "2025-01",
             "v": -4.29,
@@ -3817,12 +3824,12 @@
           },
           {
             "d": "2025-08",
-            "v": -55.31,
+            "v": -2.17,
             "tone": "bear"
           },
           {
             "d": "2025-09",
-            "v": -0.6,
+            "v": -53.74,
             "tone": "bear"
           },
           {
@@ -3893,6 +3900,11 @@
           {
             "d": "2026-11",
             "v": -1.06,
+            "tone": "bear"
+          },
+          {
+            "d": "2026-12",
+            "v": -78.25,
             "tone": "bear"
           }
         ],
@@ -4017,29 +4029,29 @@
   ],
   "verdict": {
     "bullish": 1,
-    "bearish": 2,
+    "bearish": 1,
     "total": 5,
-    "title": "1↑ / 2↓ из 5 — смешанно",
+    "title": "1↑ / 1↓ из 5 — смешанно",
     "text": "Сигналы Макро-пульса разнонаправленны — держите сбалансированный профиль.",
     "tone": "neutral"
   },
   "inputs": {
-    "kbd_1y_n": 1501,
-    "rusfar_n": 1470,
+    "kbd_1y_n": 1502,
+    "rusfar_n": 1472,
     "linker_n": 1492,
-    "nominal_n": 1501,
-    "brent_n": 173,
+    "nominal_n": 1502,
+    "brent_n": 176,
     "corp_n": 94,
     "retail_n": 28,
     "m2x_n": 312,
     "linker_dur_y": 4.12
   },
   "sources": {
-    "kbd_1y": "ofz_curve/ofz_daily n=1501",
-    "rusfar": "indices n=1470",
+    "kbd_1y": "ofz_curve/ofz_daily n=1502",
+    "rusfar": "indices n=1472",
     "linkers": "ofz_daily SU52002RMFS1,SU52003RMFS9,SU52004RMFS7,SU52005RMFS4 n=1492",
-    "nominal": "matched duration≈4.1y n=1501",
-    "brent_rub": "BR×USDRUBF n=173",
+    "nominal": "matched duration≈4.1y n=1502",
+    "brent_rub": "BR×USDRUBF n=176",
     "credit_corp": "https://www.cbr.ru/vfs/statistics/BankSector/Loans_to_corporations/01_02_A_Debt_corp_by_activity.xlsx",
     "credit_retail": "CBR 01_22 n=28",
     "m2_m2x": "https://www.cbr.ru/vfs/statistics/credit_statistics/monetary_agg.xlsx"

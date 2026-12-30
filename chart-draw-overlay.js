@@ -55,12 +55,6 @@
     '<button type="button" data-draw-mode="level" title="Уровень">─ Уровень</button>' +
     '<button type="button" data-draw-mode="fib" title="Фибоначчи">Fib Фибо</button>' +
     '<span class="chart-draw-sep">|</span>' +
-    '<span class="chart-draw-pivot-grp">' +
-    '<button type="button" data-draw-pivot="toggle" class="chart-draw-pivot-toggle" title="Пивоты">◎ Пивоты</button>' +
-    '<button type="button" data-draw-pivot-period="week" class="active" title="Неделя">Нед</button>' +
-    '<button type="button" data-draw-pivot-period="month" title="Месяц">Мес</button>' +
-    "</span>" +
-    '<span class="chart-draw-sep">|</span>' +
     '<button type="button" data-draw-action="undo" title="Шаг назад">↺ Назад</button>' +
     '<button type="button" data-draw-action="clear" title="Очистить">✕ Очистить</button>' +
     '<button type="button" data-draw-action="photo" class="chart-draw-ico" title="Фото PNG">📷 Фото PNG</button>' +
@@ -434,8 +428,6 @@
     ctx.clearRect(0, 0, w, h);
     var key = host.getAttribute("data-chart-draw") || "default";
     var lines = linesOf(key);
-    var xPivot0 = pivotWindowX0(host, x0, x1);
-    paintPivots(ctx, host, xPivot0, x1, h);
     lines.forEach(function (ln) {
       if (!ln) return;
       if (ln.type === "level") {
@@ -695,13 +687,13 @@
           baseNative = null;
         }
         if (baseNative && baseNative.w) {
+          var fullNative = baseNative.full || baseNative.x + baseNative.w;
           svgNative.setAttribute(
             "viewBox",
-            baseNative.x.toFixed(2) +
-              " " +
+            "0 " +
               baseNative.y.toFixed(2) +
               " " +
-              baseNative.w.toFixed(2) +
+              fullNative.toFixed(2) +
               " " +
               baseNative.h.toFixed(2)
           );
@@ -733,13 +725,15 @@
     if (frac == null) frac = LUPA_FRAC["1y"];
     var w = base.w * frac;
     var x = base.x + base.w - w;
+    var right = x + w;
+    var full = base.full || base.x + base.w;
+    var vbW = right >= base.x + base.w - 0.6 ? full : right;
     svg.setAttribute(
       "viewBox",
-      x.toFixed(2) +
-        " " +
+      "0 " +
         base.y.toFixed(2) +
         " " +
-        w.toFixed(2) +
+        vbW.toFixed(2) +
         " " +
         base.h.toFixed(2)
     );
@@ -1042,7 +1036,8 @@
     }
 
     var pr2 = prefOf(key || "default");
-    host._drawPivotShow = !!pr2.pivotOn;
+    host._drawPivotShow = false;
+    pr2.pivotOn = false;
     syncToolbarState(host);
     paint(host);
   }

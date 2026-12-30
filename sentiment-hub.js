@@ -112,14 +112,14 @@
     const iw = Math.max(1, W - L - R);
     return (
       " data-lupa-base='" +
-      JSON.stringify({ x: L, y: 0, w: iw, h: H }) +
+      JSON.stringify({ x: L, y: 0, w: iw, h: H, full: W }) +
       "'"
     );
   }
 
   const DRAW_PLOT = drawPlotAttrs(SH_DUAL_W, SH_DUAL_L, SH_DUAL_R);
   const DRAW_PLOT_CROP = ' data-draw-plot-l="0" data-draw-plot-r="1"';
-  const DRAW_PLOT_POS = DRAW_PLOT_CROP;
+  const DRAW_PLOT_POS = drawPlotAttrs(SH_DUAL_W, SH_POS_L, SH_POS_R);
 
   function shPosStackY() {
     return {
@@ -1116,10 +1116,8 @@
     }
 
     let svg =
-      '<svg class="sh-sent-chart bp-svg sh-pos-pring-stack" preserveAspectRatio="xMinYMid meet" viewBox="' +
-      L +
-      " 0 " +
-      iw +
+      '<svg class="sh-sent-chart bp-svg sh-pos-pring-stack" preserveAspectRatio="xMidYMid meet" viewBox="0 0 ' +
+      W +
       " " +
       H +
       '"' +
@@ -1271,7 +1269,7 @@
       '" class="bp-axis">' +
       esc(d0.slice(0, 10)) +
       '</text><text x="' +
-      (W - R) +
+      (W - R - 78) +
       '" y="' +
       (H - 6) +
       '" text-anchor="end" class="bp-axis">' +
@@ -1391,10 +1389,8 @@
   const d0 = hist[0].date;
   const d1 = hist[n - 1].date;
     let svg =
-      '<svg class="sh-sent-chart bp-svg bp-dual" preserveAspectRatio="xMidYMid meet" viewBox="' +
-      L +
-      " 0 " +
-      iw +
+      '<svg class="sh-sent-chart bp-svg bp-dual" preserveAspectRatio="xMidYMid meet" viewBox="0 0 ' +
+      W +
       " " +
       H +
       '"' +
@@ -1432,7 +1428,7 @@
       '" class="bp-axis">' +
       esc(d0.slice(0, 10)) +
       '</text><text x="' +
-      (W - R) +
+      (W - R - 78) +
       '" y="' +
       (H - 6) +
       '" text-anchor="end" class="bp-axis">' +
@@ -1465,7 +1461,7 @@
       ' data-photo-root="1" data-as-of="' +
       esc(d1.slice(0, 10)) +
       '"' +
-      DRAW_PLOT_CROP +
+      DRAW_PLOT +
       ">" +
       chartGraphicBlock(svg, H, adStrip, { asOf: d1 }) +
       "</div>"
@@ -1619,10 +1615,8 @@
     };
 
     let svg =
-      '<svg class="sh-sent-chart bp-svg bp-dual" preserveAspectRatio="xMidYMid meet" viewBox="' +
-      L +
-      " 0 " +
-      iw +
+      '<svg class="sh-sent-chart bp-svg bp-dual" preserveAspectRatio="xMidYMid meet" viewBox="0 0 ' +
+      W +
       " " +
       H +
       '"' +
@@ -1708,7 +1702,7 @@
       '" class="bp-axis">' +
       esc(d0.slice(0, 10)) +
       '</text><text x="' +
-      (W - R) +
+      (W - R - 78) +
       '" y="' +
       (H - 6) +
       '" text-anchor="end" class="bp-axis">' +
@@ -1752,7 +1746,7 @@
       '<div id="isSentimentFearChartHost" class="sh-chart-host chart-draw-host sh-chart-host--dual" data-chart-draw="sentimentFear" data-photo-root="1" data-as-of="' +
       esc(asOfFear) +
       '"' +
-      DRAW_PLOT_CROP +
+      DRAW_PLOT +
       ">" +
       chartGraphicBlock(svg, H, fearStrip, fearMeta) +
       "</div>" +

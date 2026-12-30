@@ -452,7 +452,11 @@
             return;
           }
           var proxy = isProxyRow(r);
-          if (seg.length && seg[0].proxy !== proxy) flush();
+          if (seg.length && seg[0].proxy !== proxy) {
+            var bridge = seg[seg.length - 1];
+            flush();
+            seg.push({ x: bridge.x, y: bridge.y, proxy: proxy, clip: bridge.clip, v: bridge.v });
+          }
           var y = yPcr(v);
           var clipped = v > pcrSc.hi || v < pcrSc.lo;
           if (clipped) y = pcrTop + 2;
