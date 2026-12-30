@@ -1030,6 +1030,33 @@ def last_two(series: dict[str, float]) -> tuple[str | None, float | None, float 
     return last, last_v, prev_v, day_pct
 
 
+def _session_cutoff_date() -> str | None:
+    """До вечернего клиринга МСК дневной бар «сегодня» с ISS — ход сессии, не EOD."""
+    stamp = now_msk()
+    if stamp.hour >= 19:
+        return None
+    return stamp.date().isoformat()
+
+
+def last_two_settled(series: dict[str, float]) -> tuple[str | None, float | None, float | None, float | None]:
+    cut = _session_cutoff_date()
+    if not cut:
+        return last_two(series)
+    trimmed = {d: v for d, v in series.items() if d < cut}
+    return last_two(trimmed) if trimmed else last_two(series)
+
+
+def _drop_incomplete_session_bars(bars: dict[str, list[dict]]) -> dict[str, list[dict]]:
+    cut = _session_cutoff_date()
+    if not cut:
+        return bars
+    out: dict[str, list[dict]] = {}
+    for ticker, rows in bars.items():
+        kept = [r for r in rows if str(r.get("time") or r.get("date") or "")[:10] != cut]
+        out[ticker] = kept if kept else rows
+    return out
+
+
 def ret_n(series: dict[str, float], sessions: int) -> float | None:
     dates = sorted(series)
     if len(dates) <= sessions:
@@ -2307,8 +2334,8 @@ def build_sectors(series: dict[str, dict[str, float]]) -> list[dict]:
 
 
 def build_kpi(series, curve, ps_history, extras, bars: dict | None = None) -> dict:
-    imoex_date, imoex, _, imoex_day = last_two(series.get("IMOEX", {}))
-    rgbi_date, rgbitr, _, rgbitr_day = last_two(series.get("RGBITR", {}))
+    imoex_date, imoex, _, imoex_day = last_two_settled(series.get("IMOEX", {}))
+    rgbi_date, rgbitr, _, rgbitr_day = last_two_settled(series.get("RGBITR", {}))
     y10 = _num(curve.get("t_10y"))
     y2 = _num(curve.get("t_2y"))
     spread = None if y10 is None or y2 is None else y10 - y2
@@ -2316,9 +2343,9 @@ def build_kpi(series, curve, ps_history, extras, bars: dict | None = None) -> di
     ps_last = ps_history[-1] if ps_history else {}
 
     # RVI / CNY: prefer live ISS series+bars; finradar markdown is only a fallback.
-    rvi_date, rvi_val, _, rvi_day = last_two(series.get("RVI", {}))
+    rvi_date, rvi_val, _, rvi_day = last_two_settled(series.get("RVI", {}))
     cny_map = _close_map_from_series_and_bars(series, bars or {}, "CNYRUBF")
-    cny_date, cny_val, _, cny_day = last_two(cny_map)
+    cny_date, cny_val, _, cny_day = last_two_settled(cny_map)
     extras = extras or {}
     if rvi_val is None and extras.get("rvi") is not None:
         rvi_val = extras.get("rvi")
@@ -2699,6 +2726,8 @@ def build_payload() -> dict:
     else:
         ensure_iss_candles(universe, min_bars=120)
     bars, history = load_bars(universe)
+    bars = _drop_incomplete_session_bars(bars)
+    history = _drop_incomplete_session_bars(history)
     ps_names = ps_floor_tickers()
     ps_missing = [name for name in ps_names if PS_BAR_ALIAS.get(name, name) not in bars]
     print(f"ps charts {len(ps_names) - len(ps_missing)}/{len(ps_names)}" + (f" missing={','.join(ps_missing)}" if ps_missing else ""))
