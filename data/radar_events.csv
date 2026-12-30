@@ -147,3 +147,13 @@ date,time_msk,ticker,heat,tone,category,short_label,thesis,source_channel
 2026-12-28,21:16,YDEX,3,-2,Корпоратив,YDEX −30% год,selfinvestor MAX: акции Яндекса −30% за 2026; удары по ЦОД в октябре; взгляд аналитиков на 2027.,selfinvestor
 2026-12-29,02:00,IMOEX,4,1,Геополитика,Обмен 700,Ъ 28.12 вечер: обмен военнопленными 700×700 30–31.12; эхо Песков о подготовке к НГ-перемирию (ТАСС/markettwits).,kommersant; tass_agency
 2026-12-29,19:45,MOEX,3,2,Инструменты,Штаб ФР 20+,Минфин: коордсовет по ФР — 20+ мер капитализации рынка (selfinvestor MAX 28.12); рядом USDT без НДС (banksta/selfinvestor).,selfinvestor; banksta
+2026-12-30,10:18,IMOEX,5,-3,Рынок,Низы утром,markettwits 29.12: IMOEX «обновил вчерашние низы» после пн −2%; контраст с последующим +1% intraday.,markettwits
+2026-12-30,12:50,IMOEX,5,2,Рынок,IMOEX +1%,markettwits: интрадей +1% в сессию 29.12; в паре с утренним нарративом «новые низы».,markettwits
+2026-12-30,19:22,IMOEX,4,1,Рынок,+0.41% закр.,vedomosti 19:22: IMOEX 2175.76 (+0.41%); Brent $90.14; ISS 29.12 в CSV репозитория ещё нет.,vedomosti
+2026-12-30,19:14,EVRZ,5,0,Делистинг,Оферта 50₽,СД Евраз: делистинг; оферта 50 ₽/акц. (markettwits/forbes/selfinvestor) — после пн +22% по делистингу.,markettwits; forbesrussia
+2026-12-30,21:55,IMOEX,5,-3,Геополитика,Куба СБ ООН,tass/rbc/kommersant/interfax/markettwits: экстренное СБ ООН и лента ударов США по Кубе; пн risk-off эхо.,tass_agency; markettwits
+2026-12-30,21:00,IMOEX,5,1,Геополитика,Обмен 700×700,Мединский/Трамп: обмен 700×700 30–31.12 и ожидание НГ-перемирия 31.12 00:01 мск (rian/kommersant/tass).,rian_ru; kommersant
+2026-12-30,17:02,RGBI,4,-1,Облигации,ОФЗ ~16%,Силуанов: комфортно ~16% по ОФЗ; при 17%+ не размещать ОФЗ-ПД в нач. 2027 — флоатеры/переговоры (markettwits/forbes/thebell).,markettwits; forbesrussia
+2026-12-30,17:30,IMOEX,4,-2,Макро,Бюджет +4.5T,thebell/rbc/markettwits: перерасход федерального бюджета 2026 +4.5 трлн ₽; нефть/газ −1 трлн к плану.,thebell_io; rbc_news
+2026-12-30,19:22,GMKN,3,2,Корпоратив,GMKN лидер,vedomosti итоги 29.12: среди голубых фишек лидер роста Норникель +1.77%.,vedomosti
+2026-12-30,07:03,SMLT,3,-2,Облигации,SMLT ВОСА,markettwits календарь: #SMLT ВОСА по реструктуризации долга и санации 29.12; channel_Bond1 — эхо стресса корп. долга.,markettwits; channel_Bond1

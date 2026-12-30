@@ -1,0 +1,72 @@
+{
+  "date": "2026-12-30",
+  "window_msk": "2026-12-29T06:05:00+03:00 — 2026-12-30T06:05:00+03:00",
+  "posts_total": 772,
+  "channels_budget": "25/25",
+  "channels_with_posts": 19,
+  "access": {
+    "P0": "cbr.ru ok (USD 82.0810 on 30.12); indices_daily thru 28.12; ISS SSL fail",
+    "P1": "25/25",
+    "P2": "MAX banksta/selfinvestor/channel_Bond1",
+    "git": "ok"
+  },
+  "market_mode": "смешанный",
+  "anchors": {
+    "IMOEX_rhetoric": 2175.76,
+    "IMOEX_csv_last": 2159.5,
+    "IMOEX_csv_date": "2026-12-28",
+    "RGBI_csv": 109.29,
+    "USD_CBR": 82.081,
+    "key_rate": 14.0,
+    "Brent_rhetoric": 90.14
+  },
+  "block0_top": [
+    {"time_msk": "2026-12-29 21:00", "platform": "TG", "channel": "rian_ru", "thesis": "обмен 700x700 НГ", "heat": 5, "tone": 1, "url": "https://t.me/rian_ru/352574"},
+    {"time_msk": "2026-12-29 22:01", "platform": "TG", "channel": "kommersant", "thesis": "вечерка обмен Куба", "heat": 5, "tone": 1, "url": "https://t.me/kommersant/122822"},
+    {"time_msk": "2026-12-29 21:55", "platform": "TG", "channel": "markettwits", "thesis": "СБ ООН Куба", "heat": 5, "tone": -3, "url": "https://t.me/markettwits/398770"},
+    {"time_msk": "2026-12-30 03:53", "platform": "TG", "channel": "tass_agency", "thesis": "Трамп Иран Куба", "heat": 5, "tone": -3, "url": "https://t.me/tass_agency/413460"},
+    {"time_msk": "2026-12-29 19:14", "platform": "TG", "channel": "markettwits", "thesis": "EVRZ оферта 50", "heat": 5, "tone": 0, "url": "https://t.me/markettwits/398761"},
+    {"time_msk": "2026-12-29 10:18", "platform": "TG", "channel": "markettwits", "thesis": "IMOEX новые низы", "heat": 5, "tone": -3, "url": "https://t.me/markettwits/398686"},
+    {"time_msk": "2026-12-29 12:50", "platform": "TG", "channel": "markettwits", "thesis": "IMOEX +1%", "heat": 5, "tone": 2, "url": "https://t.me/markettwits/398703"},
+    {"time_msk": "2026-12-29 19:22", "platform": "TG", "channel": "vedomosti", "thesis": "IMOEX +0.41%", "heat": 4, "tone": 1, "url": "https://t.me/vedomosti/91573"},
+    {"time_msk": "2026-12-29 17:02", "platform": "TG", "channel": "markettwits", "thesis": "ОФЗ 16% Силуанов", "heat": 4, "tone": -1, "url": "https://t.me/markettwits/398738"},
+    {"time_msk": "2026-12-29 17:30", "platform": "TG", "channel": "thebell_io", "thesis": "бюджет +4.5 трлн", "heat": 4, "tone": -2, "url": "https://t.me/thebell_io/40409"},
+    {"time_msk": "2026-12-29 21:37", "platform": "TG", "channel": "rbc_news", "thesis": "Axios планы Куба", "heat": 4, "tone": -3, "url": "https://t.me/rbc_news/163800"},
+    {"time_msk": "2026-12-30 05:25", "platform": "TG", "channel": "kommersant", "thesis": "Трамп Рубио Куба", "heat": 4, "tone": -1, "url": "https://t.me/kommersant/122832"}
+  ],
+  "echo_chambers": [
+    "Обмен 700×700 30–31.12 — rian, tass, kommersant, interfax, rbc, vedomosti",
+    "Куба / СБ ООН / удары США — tass, rbc, kommersant, interfax, markettwits, rian",
+    "EVRZ делистинг оферта 50 ₽ — markettwits, forbes, selfinvestor"
+  ],
+  "block1_themes": [
+    {"theme": "Куба / ООН", "heat": 5, "tone": -3, "lead": "tass_agency"},
+    {"theme": "Обмен 700×700", "heat": 5, "tone": 1, "lead": "rian_ru"},
+    {"theme": "IMOEX отскок", "heat": 5, "tone": 1, "lead": "markettwits"},
+    {"theme": "EVRZ делистинг", "heat": 5, "tone": 0, "lead": "markettwits"},
+    {"theme": "ОФЗ Минфин 2027", "heat": 4, "tone": -1, "lead": "markettwits"},
+    {"theme": "Бюджет +4.5 трлн", "heat": 4, "tone": -2, "lead": "thebell_io"},
+    {"theme": "Корп дефолты", "heat": 3, "tone": -2, "lead": "channel_Bond1"},
+    {"theme": "Рубль / FX ЦБ", "heat": 3, "tone": -1, "lead": "vedomosti"}
+  ],
+  "block1a_stocks": [
+    {"ticker": "IMOEX", "heat": 5, "pole": "спор"},
+    {"ticker": "EVRZ", "heat": 5, "pole": "спор"},
+    {"ticker": "GMKN", "heat": 3, "pole": "восторг"},
+    {"ticker": "SMLT", "heat": 3, "pole": "страх"}
+  ],
+  "block1b_bonds": [
+    {"segment": "ОФЗ тактика 16%", "heat": 4, "tone": -1},
+    {"segment": "техдефолты", "heat": 3, "tone": -2}
+  ],
+  "soros_loops": [
+    {"narrative": "Куба risk-off", "stage": "слом чистого risk-off"},
+    {"narrative": "EVRZ делистинг", "stage": "охлаждение петли"},
+    {"narrative": "деэскалация vs Куба", "stage": "когнитивная"}
+  ],
+  "discrepancies": [
+    {"case": "IMOEX 29.12", "rhetoric": "vedomosti 2175.76", "fact": "нет строки в indices_daily"},
+    {"case": "EVRZ", "rhetoric": "пн +22%", "fact": "оферта 50 ₽ СД"},
+    {"case": "Аксаков +700 п.", "rhetoric": "markettwits", "fact": "не позиция ЦБ"}
+  ]
+}
