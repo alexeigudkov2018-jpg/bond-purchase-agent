@@ -3919,10 +3919,13 @@ a[href*="tradingview.com"] { display: none !important; }
 }
 .chart-workspace.mode-draw .draw-overlay,
 .chart-workspace.mode-move .draw-overlay,
+.chart-workspace.mode-anno .draw-overlay,
 .ps-draw-workspace.mode-draw .draw-overlay,
 .ps-draw-workspace.mode-move .draw-overlay {
   pointer-events: auto;
 }
+.chart-workspace.mode-anno #price { cursor: crosshair; }
+.candles-journal-slot { margin: 6px 0 2px; }
 .ps-draw-workspace { margin: 0 0 4px; }
 .ps-draw-toolbar {
   display: flex;
@@ -4524,7 +4527,7 @@ __SVG_LUPA_CSS__
 
 <section class="panel" id="tab-candles">
   <div class="board">
-    <div id="chartWorkspace" class="chart-workspace">
+    <div id="chartWorkspace" class="chart-workspace chart-draw-host" data-chart-draw="candlesMain" data-chart-engine="lwc" data-draw-plot-l="0" data-draw-plot-r="1" data-draw-value-d="2">
       <div id="chartToolbar" class="chart-toolbar">
         <div class="chart-head">
           <div>
@@ -4537,7 +4540,7 @@ __SVG_LUPA_CSS__
             </div>
           </div>
           <div class="head-actions">
-            <div class="interact-toggle" id="interactToggle" title="Режим взаимодействия с графиком">
+            <div class="interact-toggle chart-draw-toolbar" id="interactToggle" title="Режим взаимодействия с графиком">
               <button type="button" data-interact="cursor" id="btnInteractCursor" class="active">🖱 Курсор</button>
               <button type="button" data-interact="magnifier" id="btnInteractMagnifier">🔍 Лупа / Масштаб</button>
               <button type="button" data-interact="trend" id="btnDrawTrend">／ Тренд</button>
@@ -4551,6 +4554,7 @@ __SVG_LUPA_CSS__
             <button type="button" id="btnMacroLei" class="fs-btn" title="Показать Российский LEI на нижнем графике">LEI</button>
             <button type="button" id="btnClearDraw" class="fs-btn" title="Удалить линии рисования">✕ Линии</button>
             <button type="button" class="help-q" data-help="drawHelpPanel" title="Как рисовать" aria-expanded="false">?</button>
+            <button type="button" id="btnCandlesJournal" class="fs-btn" title="Журнал меток и заметок на графике свечей">🗂 Журнал</button>
             <button type="button" id="btnNewsTape" class="fs-btn active" title="Маркеры событий на свечах + лента внизу · клавиша E">📰 События (E)</button>
             <button type="button" id="btnFullscreen" class="fs-btn" title="Развернуть график">⛶ На весь экран</button>
           </div>
@@ -4612,6 +4616,7 @@ __SVG_LUPA_CSS__
             <button type="button" data-mode="clear" id="btnClearModes">Очистить всё</button>
           </div>
         </div>
+        <div id="gaJournalSlot" class="candles-journal-slot" aria-label="Журнал меток и заметок"></div>
         <div id="activeBadges" class="active-badges"></div>
         <div id="fairMode">
           <span class="meta" style="margin-right:4px">Режим коридора:</span>
@@ -4634,9 +4639,9 @@ __SVG_LUPA_CSS__
           <label><input type="checkbox" data-study-ind="fair" /> Средний High / Low (накопл.)</label>
           <p class="meta" style="margin:8px 0 0;font-size:11px;color:#666">Kennedy Ch 3 3 5 в коде — это MA+HA Trend, не каналы с образца; не включаем.</p>
         </aside>
-        <div class="wrap chart-pane">
+        <div class="wrap chart-pane chart-draw-stage">
           <div class="chart" id="price"></div>
-          <canvas id="drawOverlay" class="draw-overlay" aria-hidden="true"></canvas>
+          <canvas id="drawOverlay" class="draw-overlay chart-draw-canvas" aria-hidden="true"></canvas>
           <div class="study-scale-labels" id="studyScaleLabels">
             <div class="row" id="studyLastLbl">Last —</div>
             <div class="row" id="studyHighLbl">High —</div>
@@ -6034,6 +6039,34 @@ const tipEl = document.getElementById("tip");
 const listEl = document.getElementById("eventList");
 const buttonRow = document.getElementById("tickers");
 const chartWorkspace = document.getElementById("chartWorkspace");
+function wireCandlesGannHost() {
+  if (!chartWorkspace || chartWorkspace._lwcAnnoWired) return;
+  chartWorkspace._lwcAnnoWired = true;
+  chartWorkspace._lwcPickAt = (ev) => {
+    const pt = pointFromEvent(ev, drawSurface("main"));
+    if (!pt || !priceEl) return null;
+    const w = Math.max(priceEl.clientWidth, 1);
+    const h = Math.max(priceEl.clientHeight, 1);
+    return { x: pt.x / w, y: pt.y / h, date: String(pt.time), value: pt.price };
+  };
+  chartWorkspace._annoDateForX = (xNorm) => {
+    if (!priceChart || !priceEl) return "";
+    try {
+      const x = xNorm * priceEl.clientWidth;
+      const raw = priceChart.timeScale().coordinateToTime(x);
+      const t = normalizeDrawTime(raw, drawSurface("main"), x);
+      return t ? String(t) : "";
+    } catch (e) { return ""; }
+  };
+  chartWorkspace._drawYAt = (yNorm) => {
+    try {
+      if (!priceSeries || !priceEl) return null;
+      const y = yNorm * priceEl.clientHeight;
+      return priceSeries.coordinateToPrice(y);
+    } catch (e) { return null; }
+  };
+}
+wireCandlesGannHost();
 const activeBadgesEl = document.getElementById("activeBadges");
 const btnFullscreen = document.getElementById("btnFullscreen");
 let priceChart = LightweightCharts.createChart(priceEl, chartBase(420));
@@ -7128,6 +7161,11 @@ function applyInteractionMode(mode) {
     chartWorkspace.classList.toggle("mode-cursor", interactMode === "cursor");
     chartWorkspace.classList.toggle("mode-draw", drawOn || moveOn);
     chartWorkspace.classList.toggle("mode-move", moveOn);
+    if (drawOn || moveOn || zoomOn || interactMode !== "cursor") {
+      chartWorkspace._annoTool = null;
+      chartWorkspace.classList.remove("mode-anno");
+      chartWorkspace.querySelectorAll("[data-anno-tool]").forEach((b) => b.classList.remove("active"));
+    }
   }
   const psWs = document.getElementById("psDrawWorkspace");
   if (psWs) {
@@ -7163,6 +7201,13 @@ function applyInteractionMode(mode) {
 }
 document.querySelectorAll("#interactToggle, #psInteractToggle").forEach((toggle) => {
   toggle.addEventListener("click", (event) => {
+  if (toggle.id === "interactToggle") {
+    const annoBtn = event.target.closest("[data-anno-tool]");
+    if (annoBtn) {
+      setDrawActive("main");
+      applyInteractionMode("cursor");
+    }
+  }
     const btn = event.target.closest("button[data-interact]");
     if (!btn) return;
     if (toggle.id === "psInteractToggle") setDrawActive("ps");
@@ -7612,6 +7657,11 @@ function paintDrawOverlay() {
       ctx.fill();
     });
   });
+  try {
+    if (window.GannAnnotations && typeof window.GannAnnotations.repaintCandles === "function") {
+      window.GannAnnotations.repaintCandles();
+    }
+  } catch (e) {}
 }
 function hitDrawing(pt, surf) {
   if (!pt) return null;
