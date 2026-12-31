@@ -116,7 +116,7 @@ console.log(JSON.stringify({ verdict: pack.verdict, px: last.px, sma50: last.sma
                 runner.unlink()
         self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
         reading = json.loads(proc.stdout.strip().splitlines()[-1])
-        self.assertEqual(reading["signal"], "ЗАЩИТА: ОФЗ")
+        self.assertEqual(reading["signal"], payload["indicesStocks"]["pring"]["latest"]["signal"])
         self.assertIn(reading["verdict"], {"СЛАБОСТЬ", "ЖДАТЬ", "СОГЛАСИЕ БУМАГИ"})
         self.assertIsNotNone(reading["sma50"])
         self.assertIsNotNone(reading["ema65"])
@@ -249,7 +249,7 @@ console.log(JSON.stringify({ date: last.date, long: last.long, spk: last.spk, fi
                 runner.unlink()
         self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
         reading = json.loads(proc.stdout.strip().splitlines()[-1])
-        self.assertEqual(reading["date"], "2026-12-25")
+        self.assertEqual(reading["date"], payload["indicesStocks"]["as_of"])
         self.assertTrue(reading["first"] <= "2021-12-14")
 
 

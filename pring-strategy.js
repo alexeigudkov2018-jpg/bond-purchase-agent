@@ -965,6 +965,7 @@
       '<label>Окно максимума<input id="pringCrLook" type="number" min="5" value="' + extra.crLook + '"></label>' +
       '<button type="button" class="pringExtraRefresh">Обновить</button></div>' +
       "<p class=\"hint\">" + escapeHtml(cr.risk + " / " + cr.safe + " · " + cr.regime) + "</p>" +
+      '<div class="pring-reading"><p><b>Что значит сигнал.</b> Confidence Ratio сравнивает рисковый актив с защитным. Risk-On — отношение выше своей средней и растёт: капитал идёт в риск. Risk-Off — отношение слабеет: капитал уходит в защиту. Это фильтр фона, веса Score не меняет.</p></div>' +
       (cr.notes.length ? '<p class="is-pring-warn">' + escapeHtml(cr.notes.join(" ")) + "</p>" : "") +
       (cr.divergence ? '<p class="is-pring-warn">' + escapeHtml(cr.divergence) + "</p>" : "") +
       chart("Confidence Ratio", dates, [
@@ -988,6 +989,7 @@
       '<label>Продажа<input id="pringBfSell" type="number" value="' + extra.bfSell + '"></label>' +
       '<button type="button" class="pringExtraRefresh">Обновить</button></div>' +
       "<p class=\"hint\">Загружено " + bf.loaded + " из " + bf.requested + " · последнее значение " + fmt(bf.last, 1) + " · " + escapeHtml(bf.buy) + "</p>" +
+      '<div class="pring-reading"><p><b>Что значит сигнал.</b> Bottom Fisher складывает короткий импульс корзины. Значение ниже зоны покупки — корзина перепродана, разворот вверх ещё нужно подтвердить. Значение выше зоны продажи — корзина перегрета. Середина — нейтральный фон, не вход.</p></div>' +
       '<p class="' + (bf.quality === "ok" ? "is-pring-ok" : bf.quality === "soft" ? "is-pring-soft" : "is-pring-warn") + '">' + escapeHtml(bf.qualityText) + "</p>" +
       (bf.notes.length ? '<p class="is-pring-warn">' + escapeHtml(bf.notes.slice(0, 6).join(" ")) + "</p>" : "") +
       chart("Bottom Fisher", dates, [
@@ -1006,6 +1008,7 @@
       '<button type="button" class="pringExtraRefresh">Обновить</button></div>' +
       "<p class=\"hint\">" + escapeHtml(ym.source + " · " + ym.label) + "</p>" +
       "<p class=\"hint\">" + escapeHtml(ym.pattern) + "</p>" +
+      '<div class="pring-reading"><p><b>Что значит сигнал.</b> Bond Yield Momentum — скорость изменения доходности ОФЗ. Моментум ниже нуля: доходность замедляется или падает, фон для облигаций и затем для акций мягче. Моментум выше нуля: доходность разгоняется вверх, ставки давят на оценку. Крайние зоны сильнее середины.</p></div>' +
       (ym.notes.length ? '<p class="is-pring-warn">' + escapeHtml(ym.notes.join(" ")) + "</p>" : "") +
       chart("Доходность ОФЗ", dates, [
         { name: ym.source, values: slice(ym.yields), color: "#1a2744" },
@@ -1038,6 +1041,57 @@
       "<p>Панель C: KST Ratio — скорость изменения отношения. Выше нуля и выше Signal = импульс подтверждён.</p>" +
       "</details>" +
       "</details>"
+    );
+  }
+
+  function strategyReading(now, weights) {
+    if (!now) {
+      return '<div class="pring-reading"><p><b>Решение.</b> Сводный сигнал ещё не готов: не хватает ряда KST, Money Flow или Diffusion.</p></div>';
+    }
+    const kstSide = now.kst == null || now.kst_signal == null
+      ? "KST ещё не готов"
+      : (now.kst > 0 && now.kst > now.kst_signal
+        ? "KST выше нуля и выше Signal"
+        : (now.kst < 0 && now.kst < now.kst_signal
+          ? "KST ниже нуля и ниже Signal"
+          : "KST и Signal расходятся"));
+    const scoreTxt = fmt(now.score, 2);
+    const thr = fmt(now.threshold, 2);
+    let meaning;
+    if (now.signal.indexOf("LONG") === 0) {
+      meaning = "Score выше порога " + thr + ". Импульс, поток денег и широта вместе дают большинство за акции. Это сводный фон стратегии, не отдельная сделка.";
+    } else if (now.defense === "cash") {
+      meaning = "Score не выше порога " + thr + ". Стратегия уходит в кэш: рисковая часть не подтверждена.";
+    } else {
+      meaning = "Score не выше порога " + thr + ". Стратегия уходит в защиту ОФЗ: рисковая часть не подтверждена.";
+    }
+    const kstMean = now.kst == null
+      ? "KST ещё не готов."
+      : (now.kst > 0 && now.kst_signal != null && now.kst > now.kst_signal
+        ? "KST подтверждает рост цены: импульс в плюсе и выше Signal. Вес в Score 0.55."
+        : (now.kst < 0 && now.kst_signal != null && now.kst < now.kst_signal
+          ? "KST не подтверждает рост: импульс в минусе и ниже Signal. Вес в Score 0.55."
+          : "KST и Signal расходятся: импульс переходный, голос KST слабее чистого бычьего или медвежьего."));
+    return (
+      '<div class="pring-reading">' +
+      "<p><b>Решение.</b> " + escapeHtml(now.signal) + " · Score " + escapeHtml(scoreTxt) + " при пороге " + escapeHtml(thr) + ".</p>" +
+      "<p><b>Сейчас.</b> IMOEX " + escapeHtml(fmt(now.price, 2)) +
+      ", KST " + escapeHtml(fmt(now.kst, 1)) + " / Signal " + escapeHtml(fmt(now.kst_signal, 1)) +
+      " (" + escapeHtml(kstSide) + "), Money Flow " + escapeHtml(now.mf_regime || "—") +
+      ", Diffusion " + escapeHtml(fmt(now.diffusion, 1)) + "%.</p>" +
+      "<p><b>Что значит сигнал.</b> " + escapeHtml(meaning) + "</p>" +
+      "<p><b>KST.</b> " + escapeHtml(kstMean) + "</p>" +
+      "<p><b>Money Flow.</b> Режим " + escapeHtml(now.mf_regime || "—") +
+      ". Бычий поток значит, что объём поддерживает рост цены. Медвежий — объём не подтверждает рост. Вес 0.20.</p>" +
+      "<p><b>Diffusion.</b> " + escapeHtml(fmt(now.diffusion, 1)) +
+      "% корзины выше своей средней. Выше 50 широта поддерживает индекс, ниже 50 рост узкий. Вес 0.25.</p>" +
+      "<p><b>Подтверждение.</b> Score держится выше порога, KST выше Signal, Diffusion выше 50.</p>" +
+      "<p><b>Отмена.</b> Score уходит ниже порога — стратегия переключается в защиту.</p>" +
+      "<p><b>Для цикла.</b> Сначала шаги 1–7, затем этот Score. Веса остаются " +
+      escapeHtml(String(weights.w_kst)) + " / " + escapeHtml(String(weights.w_mf)) + " / " + escapeHtml(String(weights.w_diff)) +
+      ". Масштаб, линия тренда и вертикаль ставятся кнопками над графиком.</p>" +
+      '<p class="pring-reading-note">Чтение индикатора, не индивидуальная инвестиционная рекомендация.</p>' +
+      "</div>"
     );
   }
 
@@ -1092,7 +1146,7 @@
         }
         return "<li>" + escapeHtml(text) + "</li>";
       }).join("") + "</ul>" : "") +
-      '<div class="pring-reading"><p><b>Как читать итог.</b> Сначала цена IMOEX, затем KST, Money Flow и Diffusion. Веса остаются 0.55 / 0.20 / 0.25. Масштаб, линия тренда и вертикаль ставятся кнопками над графиком.</p></div>' +
+      strategyReading(now, weights) +
       '<div class="is-pring-charts">' +
       chart("IMOEX", dates, [
         { name: "IMOEX", values: slice(model.close), color: "#1a2744", width: 1.8 },
@@ -1237,6 +1291,7 @@
       "), Signal: " + fmt(signal && signal.v, 2) + ", пересечение: " + (crossed ? "да" : "нет") + ".</p>" +
       "<p>Режим: " + regime + ".</p>" +
       "<p>Что это значит: " + meaning + ".</p>" +
+      "<p>Как читать KST Ratio: выше нуля и выше Signal — инфляционный импульс подтверждён. Ниже нуля и ниже Signal — импульс слабый. Если линия и Signal расходятся, отношение в переходе. Один дневной отскок Ratio при KST ниже нуля ещё не разворот: нужно Ratio выше своей средней.</p>" +
       "<p>Дата последнего бара: " + escapeHtml(stamp) + ".</p>"
     );
   }

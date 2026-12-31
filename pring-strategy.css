@@ -143,6 +143,26 @@
   margin: 0;
 }
 
+#tab-indices .is-pring-panel .pring-reading {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid #1a2744;
+  background: #fff;
+}
+
+#tab-indices .is-pring-panel .pring-reading p {
+  margin: 0;
+  font: 650 15px/1.4 "IBM Plex Sans", "Segoe UI", sans-serif;
+  color: #1a2744;
+}
+
+#tab-indices .is-pring-panel .pring-reading .pring-reading-note {
+  font: 600 12px/1.35 "IBM Plex Sans", "Segoe UI", sans-serif;
+  color: #5c5648;
+}
+
 #tab-indices #pringRecalcMetrics {
   padding: 7px 12px;
   border: 1px solid #1a2744;

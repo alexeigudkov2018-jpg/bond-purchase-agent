@@ -513,15 +513,22 @@
     return STEPS[0];
   }
 
-  function reading(now, confirm, cancel, verdict) {
-    return (
-      '<div class="pring-reading">' +
-      (verdict ? "<p><b>Решение.</b> " + escapeHtml(verdict) + "</p>" : "") +
-      "<p><b>Сейчас.</b> " + escapeHtml(now) + "</p>" +
-      "<p><b>Подтверждение.</b> " + escapeHtml(confirm) + "</p>" +
-      "<p><b>Отмена.</b> " + escapeHtml(cancel) + "</p>" +
-      "</div>"
-    );
+  function reading(now, confirm, cancel, verdict, extra) {
+    extra = extra || {};
+    var html = '<div class="pring-reading">';
+    if (verdict) html += "<p><b>Решение.</b> " + escapeHtml(verdict) + "</p>";
+    html += "<p><b>Сейчас.</b> " + escapeHtml(now) + "</p>";
+    if (extra.numbers) html += "<p><b>Цифры.</b> " + escapeHtml(extra.numbers) + "</p>";
+    if (extra.meaning) html += "<p><b>Что значит сигнал.</b> " + escapeHtml(extra.meaning) + "</p>";
+    (extra.markets || []).forEach(function (row) {
+      html += "<p><b>" + escapeHtml(row.title) + ".</b> " + escapeHtml(row.text) + "</p>";
+    });
+    html += "<p><b>Подтверждение.</b> " + escapeHtml(confirm) + "</p>";
+    html += "<p><b>Отмена.</b> " + escapeHtml(cancel) + "</p>";
+    if (extra.cycle) html += "<p><b>Для цикла.</b> " + escapeHtml(extra.cycle) + "</p>";
+    html += '<p class="pring-reading-note">Чтение индикатора, не индивидуальная инвестиционная рекомендация.</p>';
+    html += "</div>";
+    return html;
   }
 
   function indexedTogether(values, baseSeries) {
@@ -572,6 +579,45 @@
     if (k.v > 0 && k.v > s.v) return "KST выше нуля и выше Signal";
     if (k.v < 0 && k.v < s.v) return "KST ниже нуля и ниже Signal";
     return "KST и Signal расходятся";
+  }
+
+  function kstNums(pack) {
+    var k = lastFinite(pack && pack.kst);
+    var s = lastFinite(pack && pack.signal);
+    if (!k || !s) return { ready: false, k: null, s: null, side: "KST ещё не готов" };
+    return { ready: true, k: k.v, s: s.v, side: kstSide(pack) };
+  }
+
+  function kstExplain(name, pack, assetWord) {
+    var n = kstNums(pack);
+    var who = assetWord || name;
+    if (!n.ready) return name + ": KST ещё не готов, истории мало для чтения.";
+    var head = name + ": KST " + fmt(n.k, 1) + ", Signal " + fmt(n.s, 1) + ". " + n.side + ". ";
+    if (n.side === "KST выше нуля и выше Signal") {
+      return head + "Долгий импульс " + who + " в плюсе и ещё разгоняется. Длинный тренд бычий.";
+    }
+    if (n.side === "KST ниже нуля и ниже Signal") {
+      return head + "Долгий импульс " + who + " в минусе и ещё слабеет. Длинный тренд медвежий.";
+    }
+    if (n.k > 0 && n.k <= n.s) {
+      return head + "Линия ещё выше нуля, но уже не выше Signal: плюс есть, разгона нет. Это остывание внутри положительного фона.";
+    }
+    if (n.k < 0 && n.k >= n.s) {
+      return head + "Линия ещё ниже нуля, но уже не ниже Signal: минус есть, падение импульса замедлилось. Это отскок внутри слабого фона.";
+    }
+    if (n.k > 0 && n.s < 0) {
+      return head + "KST уже в плюсе, Signal ещё в минусе: импульс разворачивается вверх, подтверждение ещё неполное.";
+    }
+    if (n.k < 0 && n.s > 0) {
+      return head + "KST уже в минусе, Signal ещё в плюсе: импульс разворачивается вниз, слом ещё неполный.";
+    }
+    return head + "Нуль и Signal смотрят в разные стороны. Это переход, не чистый бычий и не чистый медвежий сигнал.";
+  }
+
+  function kstCard(pack) {
+    var n = kstNums(pack);
+    if (!n.ready) return n.side;
+    return n.side + " · " + fmt(n.k, 0) + " / " + fmt(n.s, 0);
   }
 
   function drawPlot(id, panels) {
@@ -1871,6 +1917,7 @@
       var rate = ffill((((pack.inputs || {}).rates || {}).key) || []);
       var lastLei = lei.last || lastFinite(leiValues);
       html += controlsHtml(commonInputs());
+      html += meaning("LEI — опережающий ряд экономики. Он смотрит вперёд относительно ВВП и прибыли. Если LEI растёт за 6 месяцев и его KST выше нуля и выше Signal, макрофон для рисковых активов благоприятный. Если LEI ниже своей средней и KST ниже Signal, опережающий фон слабый.");
       html += '<div class="pring-step-summary" id="pringLeiSummary">' +
         card("LEI", fmt(lastLei && (lastLei.value != null ? lastLei.value : lastLei.v), 2)) +
         card("1m", fmt(lei.change1m, 2) + "%") +
@@ -1897,7 +1944,19 @@
           ? "Опережающий фон благоприятный: LEI растёт за 6 месяцев, KST подтверждает."
           : (sideOf(leiValues, leiAvg) === "ниже своей средней" && kstAgrees(leiKst, false)
             ? "Опережающий фон неблагоприятный: LEI ниже средней, KST не подтверждает рост."
-            : "Опережающий фон смешанный: LEI и KST ещё не смотрят в одну сторону.")
+            : "Опережающий фон смешанный: LEI и KST ещё не смотрят в одну сторону."),
+        {
+          numbers: "Ставка ЦБ " + fmt(lastFinite(rate) && lastFinite(rate).v, 2) +
+            ", КБД 10Y " + fmt(lastFinite(key) && lastFinite(key).v, 2) +
+            ", спред КБД " + fmt(lastFinite(spread) && lastFinite(spread).v, 2) +
+            ". " + kstExplain("KST LEI", leiKst, "опережающего ряда"),
+          meaning: lei.change6m > 0 && kstAgrees(leiKst, true)
+            ? "Экономика по опережающим данным ещё набирает ход. Для акций это попутный ветер, не вход сам по себе."
+            : (sideOf(leiValues, leiAvg) === "ниже своей средней" && kstAgrees(leiKst, false)
+              ? "Опережающий ряд слабеет. Цикл чаще сначала бьёт по акциям, облигации и кэш смотрятся спокойнее."
+              : "Месячный ход, полугодовой ход и KST ещё спорят. Ждать, пока LEI и KST совпадут."),
+          cycle: "Шаг 1 задаёт макрофон. Дальше ставки, валюта, сырьё и ширина рынка либо подтверждают этот фон, либо спорят с ним.",
+        }
       );
       jobs.push(function () {
         drawPlot(leiChart.id, [
@@ -1923,6 +1982,7 @@
         notes.push("Доходность ОФЗ 10Y взята из кривой КБД.");
       }
       html += controlsHtml(commonInputs());
+      html += meaning("Шаг ставок смотрит доходность ОФЗ и её моментум. Когда доходность ниже своей средней и моментум ниже нуля, деньги дешевеют — фон для акций мягче. Когда доходность выше средней и моментум выше нуля, ставки давят на оценку акций.");
       [["RUONIA", ruonia], ["Ключевая ставка ЦБ", keyRate], ["Доходность ОФЗ", ofz]].forEach(function (pair) {
         if (filled(pair[1]) < 30) notes.push(pair[0] + ": ряда нет.");
       });
@@ -1941,7 +2001,18 @@
           ? "Ставки помогают акциям: доходность ОФЗ ниже средней, моментум доходности отрицательный."
           : (lastOfz && sma(ofz, state.sma)[lastOfz.i] != null && lastOfz.v > sma(ofz, state.sma)[lastOfz.i] && lastMom && lastMom.v > 0
             ? "Ставки давят на акции: доходность ОФЗ выше средней, моментум доходности положительный."
-            : "Ставки не дают однозначного фона: доходность и её моментум расходятся.")
+            : "Ставки не дают однозначного фона: доходность и её моментум расходятся."),
+        {
+          numbers: "RUONIA " + fmt(lastFinite(ruonia) && lastFinite(ruonia).v, 2) +
+            ", ключевая ставка " + fmt(lastFinite(keyRate) && lastFinite(keyRate).v, 2) +
+            ", ОФЗ " + sideOf(ofz, sma(ofz, state.sma)) + ".",
+          meaning: lastOfz && sma(ofz, state.sma)[lastOfz.i] != null && lastOfz.v < sma(ofz, state.sma)[lastOfz.i] && lastMom && lastMom.v < 0
+            ? "Доходность снижается. Облигации уже могли отыграть смягчение, акции получают более дешёвые деньги."
+            : (lastOfz && sma(ofz, state.sma)[lastOfz.i] != null && lastOfz.v > sma(ofz, state.sma)[lastOfz.i] && lastMom && lastMom.v > 0
+              ? "Доходность растёт. Для акций это встречный ветер: ставка дисконта выше, облигации тоже под давлением цены."
+              : "Уровень доходности и её скорость ещё не совпали. Ставочный фон переходный."),
+          cycle: "В цикле Принга облигации обычно разворачиваются раньше акций. Падение доходности часто опережает рост IMOEX.",
+        }
       );
       jobs.push(function () {
         drawPlot(rateChart.id, [
@@ -1989,6 +2060,7 @@
         '<label><input id="pringBnhQuantile" type="checkbox"' + (state.bnhQuantile ? " checked" : "") + '> Зоны по квантилям</label>' +
         '<label><input id="pringBnhBottom" type="checkbox"' + (state.bnhBottom ? " checked" : "") + '> Нижняя панель</label>'
       );
+      html += meaning("Bond Net New High считает, сколько облигационных индексов обновляют максимум минус сколько обновляют минимум. Выход вверх из нижней зоны при цене выше средней — широта облигаций оживает. Уход вниз из верхней зоны — широта облигаций слабеет.");
       html += warn(notes);
       var bnhChart = plotCard("Bond Net New High (РФ)", "pringBnhPlot");
       html += bnhChart.html;
@@ -1996,7 +2068,13 @@
         "Bond Net New High " + fmt(lastBnh && lastBnh.v, 1) + ", зона: " + zoneName + ". Сигнал: " + signal + ".",
         "Индикатор выходит вверх из нижней зоны, а цена облигаций держится выше своей средней.",
         "Индикатор уходит вниз из верхней зоны, а цена облигаций остаётся ниже своей средней.",
-        bnhMeaning(packBnh.bnh, packBnh.sma).replace("Что это значит: ", "")
+        bnhMeaning(packBnh.bnh, packBnh.sma).replace("Что это значит: ", ""),
+        {
+          numbers: "SMA(" + state.bnhSma + ") " + fmt(lastSma && lastSma.v, 1) +
+            ", загружено индексов " + packBnh.loaded.length + " из " + packBnh.wanted + ".",
+          meaning: "Плюс значит, что новых максимумов больше, чем минимумов: облигационная корзина расширяется вверх. Минус — корзина сыплется. Крайние зоны важнее середины: сигнал сильнее на выходе из края.",
+          cycle: "Оживление широты ОФЗ часто бывает ранней стадией цикла, ещё до устойчивого роста акций.",
+        }
       );
       html += '<div class="pring-bnh-summary">'
         "<p>Bond Net New High: " + fmt(lastBnh && lastBnh.v, 1) +
@@ -2061,6 +2139,7 @@
         '<label>USD ряд<input id="pringStepUsd" type="text" value="' + escapeHtml(state.fxUsd) + '"></label>' +
         '<label>CNY ряд<input id="pringStepCny" type="text" value="' + escapeHtml(state.fxCny) + '"></label>'
       );
+      html += meaning("Шаг валют смотрит CNY/RUB и USD/RUB. Рост пары значит ослабление рубля. Если обе пары выше своих средних и оба KST выше нуля и выше Signal, рубль слабеет широко. Для рублёвой цены сырья и экспортёров такой фон мягче.");
       html += '<div class="pring-step-summary">' + card("Тренд рубля", trend) + card("Валютный режим", risk) + "</div>";
       html += warn(notes);
       var fxChart = plotCard("CNY/RUB и USD/RUB, база 100");
@@ -2079,7 +2158,16 @@
           ? "Рубль слабеет к юаню и к доллару, KST подтверждает. Для рублёвого сырья и экспортёров фон мягче."
           : (!cnyUp && !usdUpFx && kstAgrees(cnyKst, false) && kstAgrees(usdKst, false)
             ? "Рубль крепнет к юаню и к доллару, KST подтверждает. Для рублёвого сырья фон жёстче."
-            : "Валютный сигнал смешанный: CNY/RUB и USD/RUB или их KST расходятся.")
+            : "Валютный сигнал смешанный: CNY/RUB и USD/RUB или их KST расходятся."),
+        {
+          numbers: kstExplain("CNY/RUB", cnyKst, "пары") + " " + kstExplain("USD/RUB", usdKst, "пары"),
+          meaning: cnyUp && usdUpFx && kstAgrees(cnyKst, true) && kstAgrees(usdKst, true)
+            ? "Ослабление рубля подтверждено и ценой, и импульсом. Рублёвые цены сырья и экспортная выручка получают поддержку."
+            : (!cnyUp && !usdUpFx && kstAgrees(cnyKst, false) && kstAgrees(usdKst, false)
+              ? "Укрепление рубля подтверждено. Импорт дешевеет, рублёвая цена сырья слабее."
+              : "Юань и доллар или их KST ещё не смотрят в одну сторону. Валютный фон не даёт чистого вывода."),
+          cycle: "Слабый рубль часто сопровождает сырьевую и инфляционную фазу. Крепкий рубль чаще совпадает с более спокойным внутренним фоном.",
+        }
       );
       jobs.push(function () {
         drawPlot(fxChart.id, [
@@ -2131,6 +2219,7 @@
         '<label>ROC<input id="pringRdRoc" type="number" min="2" value="' + state.rdRoc + '"></label>' +
         '<label><input id="pringRdBack" type="checkbox"' + (state.rdBack ? " checked" : "") + '> Показывать фоновые пары</label>'
       );
+      html += meaning("Ruble Diffusion считает, какая доля валютных пар стоит выше своей средней. Высокое значение — рубль слабеет к корзине. Низкое — рубль крепнет. CNY/RUB основная пара, USD/RUB проверка. Если они смотрят в разные стороны, широта не подтверждена.");
       html += warn(notes);
       var rdChart = plotCard("Ruble Diffusion (РФ)", "pringRdPlot");
       html += rdChart.html;
@@ -2143,7 +2232,20 @@
           ? "Валютная широта не подтверждена: CNY/RUB и USD/RUB смотрят в разные стороны."
           : (weak
             ? "Большинство пар подтверждают ослабление рубля: diffusion не ниже своей средней."
-            : "Большинство пар подтверждают укрепление рубля: diffusion ниже своей средней.")
+            : "Большинство пар подтверждают укрепление рубля: diffusion ниже своей средней."),
+        {
+          numbers: "CNY/RUB " + (cnyUp == null ? "нет данных" : (cnyUp ? "выше SMA" : "ниже SMA")) +
+            ", USD/RUB " + (usdUp == null ? "нет данных" : (usdUp ? "выше SMA" : "ниже SMA")) +
+            ", дивергенция: " + (cnyUp == null || usdUp == null ? "нет данных" : (diverged ? "есть" : "нет")) + ".",
+          meaning: diverged
+            ? "Главные пары спорят. Корзина может быть высокой или низкой, но вывод по рублю ещё сырой."
+            : (weak
+              ? "Большинство пар выше своих средних: рубль слабеет широко, не только к одной валюте."
+              : "Большинство пар ниже своих средних: рубль крепнет широко."),
+          cycle: weak
+            ? "Широкое ослабление рубля поддерживает рублёвую цену сырья и экспортёров."
+            : "Широкое укрепление рубля снижает рублёвую цену сырья и удешевляет импорт.",
+        }
       );
       html += '<div class="pring-rd-summary">'
         "<p>Ruble Diffusion: " + fmt(lastDiff && lastDiff.v, 1) +
@@ -2223,6 +2325,7 @@
         '<label>Золото РФ<input id="pringStepGold" type="text" value="' + escapeHtml(state.goldRf) + '"></label>' +
         '<label>Серебро<input id="pringStepSilver" type="text" value="' + escapeHtml(state.silver) + '"></label>'
       );
+      html += meaning("Золото — защитный металл. Если цена выше своей средней и KST выше нуля и выше Signal, защитный фон жив. Серебро и отношение золото/серебро проверяют, это защита или уже рисковый спрос на металлы.");
       html += '<div class="pring-step-summary">' +
         card("Золото", breakoutLabel(xau, goldKst.kst)) +
         card("Серебро", breakoutLabel(filled(xag) >= 40 ? xag : slv, silverKst.kst)) +
@@ -2246,7 +2349,18 @@
           ? "Металлы держат защитный фон: золото выше средней, KST золота подтверждает."
           : (sideOf(xau, goldAvg) === "ниже своей средней" && kstAgrees(goldKst, false)
             ? "Защитный фон металлов ослаб: золото ниже средней, KST золота не подтверждает рост."
-            : "Фон металлов смешанный: цена золота и его KST ещё не совпали.")
+            : "Фон металлов смешанный: цена золота и его KST ещё не совпали."),
+        {
+          numbers: kstExplain("Золото", goldKst, "золота") + " " + kstExplain("Серебро", silverKst, "серебра"),
+          meaning: sideOf(xau, goldAvg) === "выше своей средней" && kstAgrees(goldKst, true)
+            ? "Золото держит тренд и импульс. Это защитный фон: капитал ещё готов платить за металл."
+            : (sideOf(xau, goldAvg) === "ниже своей средней" && kstAgrees(goldKst, false)
+              ? "Золото ниже средней и импульс слабый. Защитный спрос на металл остыл."
+              : "Цена золота и его KST ещё не совпали. Защитный вывод рано считать чистым."),
+          cycle: sideOf(gs, gsAvg) === "выше своей средней"
+            ? "Отношение золото/серебро выше средней: рынок больше платит за защиту, чем за промышленный металл."
+            : "Отношение золото/серебро ниже средней: серебро сильнее золота, в металлах больше рискового спроса.",
+        }
       );
       jobs.push(function () {
         drawPlot(metalChart.id, [
@@ -2288,6 +2402,7 @@
         '<label>Вес металлов<input id="pringStepWMetal" type="number" min="0" max="1" step="0.05" value="' + state.wMetal + '"></label>' +
         '<label>Вес агро<input id="pringStepWAgro" type="number" min="0" max="1" step="0.05" value="' + state.wAgro + '"></label>'
       );
+      html += meaning("Отношение сырьевого прокси CRB к облигациям RGBI показывает, кто сильнее: сырьё или ОФЗ. Рост отношения и KST выше нуля и выше Signal — инфляционный импульс. Падение отношения и слабый KST — дезинфляционный фон, облигации сильнее сырья.");
       html += warn(notes);
       var infChart = plotCard("CRB / Inflation-Deflation Ratio / KST Ratio");
       var lastInfl = lastFinite(infl);
@@ -2300,7 +2415,17 @@
           ? "Сырьё сильнее облигаций: инфляционный импульс подтверждён KST отношения."
           : (lastInfl && sma(ffill(infl), state.sma)[lastInfl.i] != null && lastInfl.v < sma(ffill(infl), state.sma)[lastInfl.i] && kstAgrees(inflKst, false)
             ? "Облигации сильнее сырья: дезинфляционный фон подтверждён KST отношения."
-            : "Сырьё и облигации пока не дают одного сигнала.")
+            : "Сырьё и облигации пока не дают одного сигнала."),
+        {
+          numbers: kstExplain("KST отношения CRB/RGBI", inflKst, "отношения") +
+            " CRB " + sideOf(crb.values, sma(crb.values, state.sma)) + ".",
+          meaning: lastInfl && sma(ffill(infl), state.sma)[lastInfl.i] != null && lastInfl.v > sma(ffill(infl), state.sma)[lastInfl.i] && kstAgrees(inflKst, true)
+            ? "Сырьё обгоняет ОФЗ, импульс отношения подтверждён. Это инфляционная фаза цикла."
+            : (lastInfl && sma(ffill(infl), state.sma)[lastInfl.i] != null && lastInfl.v < sma(ffill(infl), state.sma)[lastInfl.i] && kstAgrees(inflKst, false)
+              ? "ОФЗ обгоняют сырьё, импульс отношения слабый. Это дезинфляционный фон."
+              : "Цена отношения и его KST ещё спорят. Инфляционный вывод рано считать чистым."),
+          cycle: "Сырьё в цикле Принга обычно включается позже облигаций и акций. Сильное сырьё при слабых акциях — поздняя или инфляционная фаза.",
+        }
       );
       jobs.push(function () {
         var marks = studyMarks(ffill(infl), dates);
@@ -2337,6 +2462,7 @@
       var confKst = kstOf(ffill(conf));
       var spk = specialK(imoex);
       html += controlsHtml(commonInputs());
+      html += meaning("Confidence Ratio — отношение IMOEX к RGBI. Рост отношения значит, что акции сильнее облигаций. KST отношения и Special K проверяют, держится ли этот перевес. Падение отношения — облигации сильнее акций.");
       if (filled(bonds) < 40) notes.push("RGBI недоступен, отношение акций к облигациям не построено.");
       html += warn(notes);
       var bondChart = plotCard("Акции, облигации и Special K");
@@ -2350,7 +2476,18 @@
           ? "Акции сильнее облигаций: Confidence Ratio выше средней, KST отношения подтверждает."
           : (lastConf && sma(ffill(conf), state.sma)[lastConf.i] != null && lastConf.v < sma(ffill(conf), state.sma)[lastConf.i] && kstAgrees(confKst, false)
             ? "Облигации сильнее акций: Confidence Ratio ниже средней, KST отношения подтверждает."
-            : "Акции и облигации пока спорят: отношение и его KST не совпали.")
+            : "Акции и облигации пока спорят: отношение и его KST не совпали."),
+        {
+          numbers: kstExplain("KST IMOEX/RGBI", confKst, "отношения") +
+            " Special K " + fmt(lastFinite(spk.spk) && lastFinite(spk.spk).v, 1) +
+            ", Signal " + fmt(lastFinite(spk.signal) && lastFinite(spk.signal).v, 1) + ".",
+          meaning: lastConf && sma(ffill(conf), state.sma)[lastConf.i] != null && lastConf.v > sma(ffill(conf), state.sma)[lastConf.i] && kstAgrees(confKst, true)
+            ? "Капитал предпочитает акции облигациям, импульс отношения подтверждён."
+            : (lastConf && sma(ffill(conf), state.sma)[lastConf.i] != null && lastConf.v < sma(ffill(conf), state.sma)[lastConf.i] && kstAgrees(confKst, false)
+              ? "Капитал предпочитает облигации акциям, импульс отношения слабый."
+              : "Отношение и его KST ещё не совпали. Перевес акций или облигаций пока спорный."),
+          cycle: "Переход лидерства от облигаций к акциям — середина бычьей фазы. Обратный переход — защита.",
+        }
       );
       jobs.push(function () {
         drawPlot(bondChart.id, [
@@ -2372,6 +2509,7 @@
 
     if (state.step === "7") {
       html += controlsHtml(commonInputs());
+      html += meaning("Широта рынка считает, какая доля корзины стоит выше своей средней. Если IMOEX выше средней, diffusion выше 50 и KST подтверждает, рост индекса широкий. Если индекс ниже средней и diffusion ниже 50, слабость тоже широкая. Bottom Fisher ищет разворот из низкой зоны.");
       html += '<p class="hint">Diffusion считается по корзине из 16 бумаг. Bottom Fisher — по корзине из 20 бумаг. Полные панели остаются на шаге 8. Макро-радар открывается кнопкой ниже.</p>';
       html += '<p><button type="button" id="pringOpenRadar">Открыть макро-радар</button></p>';
       html += warn(notes);
@@ -2396,7 +2534,19 @@
           ? "Широта подтверждает рост IMOEX: индекс выше средней, diffusion выше 50, KST подтверждает."
           : (lastImoex7 && imoexAvg7[lastImoex7.i] != null && lastImoex7.v < imoexAvg7[lastImoex7.i] && lastDiff7 && lastDiff7.v < 50
             ? "Широта подтверждает слабость IMOEX: индекс ниже средней, diffusion ниже 50."
-            : "Широта пока не подтверждает движение IMOEX: индекс, diffusion и KST расходятся.")
+            : "Широта пока не подтверждает движение IMOEX: индекс, diffusion и KST расходятся."),
+        {
+          numbers: "IMOEX " + sideOf(imoex7, imoexAvg7) + ". " + kstExplain("KST IMOEX", imoexKst7, "индекса") +
+            " Bottom Fisher " + fmt(lastBf && lastBf.v, 1) + ".",
+          meaning: lastImoex7 && imoexAvg7[lastImoex7.i] != null && lastImoex7.v > imoexAvg7[lastImoex7.i] && lastDiff7 && lastDiff7.v > 50 && kstAgrees(imoexKst7, true)
+            ? "Рост индекса широкий: больше половины корзины выше своих средних, импульс подтверждён."
+            : (lastImoex7 && imoexAvg7[lastImoex7.i] != null && lastImoex7.v < imoexAvg7[lastImoex7.i] && lastDiff7 && lastDiff7.v < 50
+              ? "Слабость индекса широкая: большинство бумаг ниже средних. Узкий отскок индекса этого не отменяет."
+              : "Индекс, доля бумаг выше средней и KST ещё спорят. Широта не подтверждает ход IMOEX."),
+          cycle: lastBf && lastBf.v < -20
+            ? "Bottom Fisher в низкой зоне: рынок перепродан по корзине, разворот ещё нужно дождаться."
+            : "Bottom Fisher вне крайней низкой зоны. Для входа важнее совпадение ширины и KST, чем один осциллятор.",
+        }
       );
       jobs.push(function () {
         drawPlot(d1.id, [
@@ -2451,7 +2601,16 @@
         "Рынок, который задаёт стадию, снова уходит под свою 12-месячную среднюю.",
         stage.last
           ? (STAGE_TEXT[stage.last.v] + " Для решения это фон, веса стратегии 0.55 / 0.20 / 0.25 не меняются.")
-          : "Стадию пока нельзя назвать: не хватает 12-месячной истории."
+          : "Стадию пока нельзя назвать: не хватает 12-месячной истории.",
+        {
+          numbers: "ОФЗ " + (stage.last && stage.b[stage.last.i] === 1 ? "выше" : "ниже") +
+            " 12м, IMOEX " + (stage.last && stage.s[stage.last.i] === 1 ? "выше" : "ниже") +
+            " 12м, сырьё " + (stage.last && stage.c[stage.last.i] === 1 ? "выше" : "ниже") + " 12м.",
+          meaning: stage.last
+            ? STAGE_TEXT[stage.last.v]
+            : "Без 12-месячной истории трёх рынков стадию не называют.",
+          cycle: "Классическая цепочка: сначала оживают облигации, потом акции, потом сырьё. Стадия говорит, какое звено сейчас выше своей годовой средней.",
+        }
       );
       jobs.push(function () {
         var stageNum = stage.stages.map(function (name) {
@@ -2511,7 +2670,20 @@
             ? "Фон для облигаций лучше, чем для акций: барометр акций ниже 50, облигационный выше 50."
             : (inflOk && !stockOk
               ? "Инфляционный фон сильный, акции барометр не поддерживает."
-              : "Барометры смешанные: ни один актив не получил чистого большинства."))
+              : "Барометры смешанные: ни один актив не получил чистого большинства.")),
+        {
+          numbers: "Порог 50. Акции " + (stockOk ? "выше порога" : "не выше порога") +
+            ", облигации " + (bondOk ? "выше порога" : "не выше порога") +
+            ", инфляция " + (inflOk ? "выше порога" : "не выше порога") + ".",
+          meaning: stockOk && !inflOk
+            ? "Большинство голосов за акции, инфляционный перегрев не подтверждён."
+            : (!stockOk && bondOk
+              ? "Акции не набрали большинства, облигации набрали. Защитный фон сильнее рискового."
+              : (inflOk && !stockOk
+                ? "Инфляционный барометр высокий, акции без большинства. Сырьё и защита важнее роста индекса."
+                : "Ни один барометр не дал чистого большинства. Фон смешанный.")),
+          cycle: "Барометры не заменяют Score стратегии. Они показывают, какой актив цикл сейчас поддерживает.",
+        }
       );
       jobs.push(function () {
         drawPlot(barChart.id, [
@@ -2548,7 +2720,14 @@
         (vv.headline || vv.phase_text || "Ряд ещё копится.") + " " + (vv.liquidity_hint || ""),
         "Темп рынков идёт вверх при слабой экономике — импульс (фаза I) или оба в плюсе (фаза II).",
         "Темп рынков ломается вниз, а экономика ещё жива — опережающее торможение (фаза III).",
-        (vv.inflation_chain && vv.inflation_chain.text) || "Цепочка инфляции без полного ряда."
+        (vv.inflation_chain && vv.inflation_chain.text) || "Цепочка инфляции без полного ряда.",
+        {
+          numbers: "Фаза " + String(vv.phase_id || "—") +
+            ", куда течёт: " + (vv.destination || "—") +
+            ", цепочка: " + ((vv.inflation_chain && vv.inflation_chain.stage) || "—") + ".",
+          meaning: vv.phase_text || vv.headline || "Ряд темпа рынков ещё копится, фазу рано называть.",
+          cycle: "Темп рынков сравнивает биржу с экономикой. Рынки часто разворачиваются раньше ВВП. Этот шаг не входит в веса 0.55 / 0.20 / 0.25.",
+        }
       );
       var months = ser.map(function (r) { return r.month; });
       var finN = ser.map(function (r) { return r.fin_pring_net; });
@@ -2572,22 +2751,45 @@
       var kImoex = kstLong(imoexK);
       var kOfz = kstLong(ofzK);
       var kCrb = kstLong(crbK);
-      html += meaning("Длинный KST складывает четыре медленных момента. Если линия выше нуля и выше Signal, долгий тренд актива бычий. Три панели рядом показывают, какой рынок цикл ведёт сейчас: облигации, акции или сырьё.");
+      html += meaning("Длинный KST («сводный импульс цены» на окне около 9–24 месяцев) складывает четыре медленных момента. Нуль отделяет плюс от минуса. Signal показывает, разгоняется импульс или остывает. Бычий длинный тренд — только когда линия выше нуля и выше Signal. Три панели рядом показывают, какой рынок цикл ведёт сейчас: облигации, акции или сырьё.");
       html += '<div class="pring-step-summary">' +
-        card("IMOEX", kstSide(kImoex)) +
-        card("RGBITR", kstSide(kOfz)) +
-        card("CRB", kstSide(kCrb)) +
+        card("IMOEX", kstCard(kImoex)) +
+        card("RGBITR", kstCard(kOfz)) +
+        card("CRB", kstCard(kCrb)) +
         "</div>";
       if (filled(kImoex.kst) < 20) notes.push("Длинный KST ещё не готов: нужно около трёх лет истории.");
       html += warn(notes);
       var kstChart = plotCard("Три длинных KST");
       html += kstChart.html;
       var lead = kstAgrees(kImoex, true) ? "акции" : (kstAgrees(kOfz, true) ? "облигации" : (kstAgrees(kCrb, true) ? "сырьё" : "ни один рынок"));
+      var nImoex = kstNums(kImoex);
+      var nOfz = kstNums(kOfz);
+      var nCrb = kstNums(kCrb);
       html += reading(
         "IMOEX: " + kstSide(kImoex) + ". RGBITR: " + kstSide(kOfz) + ". CRB: " + kstSide(kCrb) + ".",
         "Длинный KST выбранного рынка выше нуля и выше Signal.",
         "KST пересекает Signal вниз и уходит ниже нуля.",
-        "Длинный тренд сейчас ведёт: " + lead + "."
+        lead === "ни один рынок"
+          ? "Длинный KST не подтверждает бычий ход ни акций, ни ОФЗ, ни сырья."
+          : ("Длинный тренд сейчас ведёт: " + lead + "."),
+        {
+          numbers: "IMOEX KST " + fmt(nImoex.k, 1) + " / Signal " + fmt(nImoex.s, 1) +
+            ". RGBITR KST " + fmt(nOfz.k, 1) + " / Signal " + fmt(nOfz.s, 1) +
+            ". CRB KST " + fmt(nCrb.k, 1) + " / Signal " + fmt(nCrb.s, 1) + ".",
+          meaning: "Карточка «выше нуля и выше Signal» — долгий тренд бычий. «Ниже нуля и ниже Signal» — долгий тренд медвежий. «Расходятся» — переход: плюс уже остывает или минус уже отскакивает. Это не отдельный сигнал на вход.",
+          markets: [
+            { title: "IMOEX · акции", text: kstExplain("IMOEX", kImoex, "акций") },
+            { title: "RGBITR · ОФЗ", text: kstExplain("RGBITR", kOfz, "облигаций") },
+            { title: "CRB · сырьё", text: kstExplain("CRB", kCrb, "сырья") },
+          ],
+          cycle: lead === "акции"
+            ? "Длинный импульс подтверждает акции. Для цикла это рисковая фаза, если ширина рынка не спорит."
+            : (lead === "облигации"
+              ? "Длинный импульс подтверждает ОФЗ, акции ещё не взяли эстафету. Чаще это ранняя или защитная фаза."
+              : (lead === "сырьё"
+                ? "Длинный импульс подтверждает сырьё. Акции и ОФЗ этот шаг сейчас не ведут. Это поздняя или инфляционная фаза."
+                : "Ни один из трёх рынков не держит полный бычий длинный KST. Цикл без явного лидера по этому шагу.")),
+        }
       );
       jobs.push(function () {
         drawPlot(kstChart.id, [
@@ -2647,7 +2849,17 @@
           ? "Food Model бычья: рынок сильнее продовольственной корзины, 40-недельная средняя подтверждает."
           : (signal === "медвежий"
             ? "Food Model медвежья: продовольствие сильнее рынка, индекс ниже 40-недельной средней."
-            : "Food Model нейтральна: моментум рынка, еды и 40-недельная средняя не совпали.")
+            : "Food Model нейтральна: моментум рынка, еды и 40-недельная средняя не совпали."),
+        {
+          numbers: "IMOEX " + (above40 == null ? "без оценки 40 недель" : (above40 ? "выше 40-недельной средней" : "ниже 40-недельной средней")) +
+            ". Корзина " + used.length + " бумаг.",
+          meaning: signal === "бычий"
+            ? "Рынок сильнее еды, индекс выше длинной средней. Защитный спрос на продовольствие не перебивает акции."
+            : (signal === "медвежий"
+              ? "Еда сильнее рынка, индекс ниже длинной средней. Защитный и продовольственный спрос перебивает акции."
+              : "Моментум рынка, еды и 40-недельная средняя не совпали. Модель не даёт чистого фона."),
+          cycle: "Food Model — фильтр фона для акций. Бычий сигнал не заменяет Score стратегии, медвежий предупреждает о защитном рынке.",
+        }
       );
       jobs.push(function () {
         var tracesFood = [trace("Food proxy", dates, indexed(food), "#1a2744", 1.35)];
@@ -2720,7 +2932,17 @@
           ? "Кредитный риск подтверждают: корпоративные бумаги сильнее ОФЗ, KST отношения растёт."
           : (lastSpread && spreadAvg[lastSpread.i] != null && lastSpread.v < spreadAvg[lastSpread.i] && kstAgrees(spreadK, false)
             ? "Кредитный риск не подтверждают: ОФЗ сильнее корпоративных бумаг."
-            : "Кредитный спред смешанный: отношение и KST не смотрят в одну сторону.")
+            : "Кредитный спред смешанный: отношение и KST не смотрят в одну сторону."),
+        {
+          numbers: kstExplain("KST кредита/ОФЗ", spreadK, "спреда") +
+            " HY ряд: " + (filled(hy) >= 40 ? "есть" : "нет") + ".",
+          meaning: lastSpread && spreadAvg[lastSpread.i] != null && lastSpread.v > spreadAvg[lastSpread.i] && kstAgrees(spreadK, true)
+            ? "Корпоративные бумаги сильнее госдолга, аппетит к кредитному риску растёт. Это более рисковый облигационный фон."
+            : (lastSpread && spreadAvg[lastSpread.i] != null && lastSpread.v < spreadAvg[lastSpread.i] && kstAgrees(spreadK, false)
+              ? "ОФЗ сильнее корпоративных бумаг. Рынок уходит в качество, кредитный риск не берут."
+              : "Отношение и KST спреда ещё спорят. Кредитный вывод переходный."),
+          cycle: "Рост кредита относительно ОФЗ чаще совпадает с рисковой фазой. Бегство в ОФЗ — защита внутри облигаций.",
+        }
       );
       jobs.push(function () {
         var tracesC = [
@@ -2768,7 +2990,17 @@
           ? "Летние сектора подтверждают сезон: их длинный KST шире зимнего."
           : (season === "зима" && lastSum && lastWin && lastWin.v >= 50 && lastWin.v >= lastSum.v
             ? "Зимние сектора подтверждают сезон: их длинный KST шире летнего."
-            : "Сезон и широта секторов пока не совпали.")
+            : "Сезон и широта секторов пока не совпали."),
+        {
+          numbers: "Порог широты 50%. Летние " + fmt(lastSum && lastSum.v, 1) +
+            "%, зимние " + fmt(lastWin && lastWin.v, 1) + "%.",
+          meaning: season === "лето" && lastSum && lastWin && lastSum.v >= 50 && lastSum.v >= lastWin.v
+            ? "В летние месяцы большинство летних секторов держат бычий длинный KST, и эта группа шире зимней."
+            : (season === "зима" && lastSum && lastWin && lastWin.v >= 50 && lastWin.v >= lastSum.v
+              ? "В зимние месяцы большинство зимних секторов держат бычий длинный KST, и эта группа шире летней."
+              : "Календарный сезон и фактическая широта длинного KST ещё не совпали. Секторный фон смешанный."),
+          cycle: "Сезон не заменяет цикл Принга. Он показывает, какие сектора внутри акций сейчас несут длинный импульс.",
+        }
       );
       jobs.push(function () {
         drawPlot(seaChart.id, [
@@ -2809,7 +3041,16 @@
         "Избыток уходит ниже нуля: кэш обогнал полную доходность акций.",
         lastEx && lastEx.v > 0
           ? "Акции за 10 месяцев обогнали денежный рынок."
-          : "Денежный рынок за 10 месяцев не слабее полной доходности акций."
+          : "Денежный рынок за 10 месяцев не слабее полной доходности акций.",
+        {
+          numbers: "Ряд " + (filled(mcftr) >= 260 ? "MCFTR" : "IMOEX") +
+            ", полная доходность " + fmt(lastFinite(trRoc) && lastFinite(trRoc).v, 2) +
+            "%, кэш " + fmt(lastFinite(cashR) && lastFinite(cashR).v, 2) + "%.",
+          meaning: lastEx && lastEx.v > 0
+            ? "За 10 месяцев акции с дивидендами обогнали денежный рынок. Держать акции имело смысл относительно кэша."
+            : "За 10 месяцев кэш не слабее полной доходности акций. Премия за риск акций не подтверждена.",
+          cycle: "Положительный Total Return поддерживает рисковую фазу. Отрицательный — аргумент в пользу защиты и кэша.",
+        }
       );
       jobs.push(function () {
         drawPlot(trChart.id, [
@@ -2857,8 +3098,10 @@
     var leiValues = alignLei(lei, dates);
     var leiKst = kstOf(leiValues);
     add("1. Макро и LEI", lei.change6m > 0 && kstAgrees(leiKst, true)
-      ? "благоприятно: LEI растёт, KST подтверждает"
-      : "смешанно или неблагоприятно: LEI и KST не подтверждают рост вместе");
+      ? "благоприятно: LEI растёт за 6 месяцев, KST выше нуля и выше Signal — опережающий фон поддерживает риск"
+      : (sideOf(leiValues, sma(leiValues, state.sma)) === "ниже своей средней" && kstAgrees(leiKst, false)
+        ? "неблагоприятно: LEI ниже средней, KST ниже нуля и ниже Signal — опережающий фон слабый"
+        : "смешанно: LEI и KST ещё не смотрят в одну сторону"));
     var stageNow = stagePack(pack);
     add("1б. Стадии цикла", stageNow.last
       ? ("стадия " + stageNow.last.v + ": " + (STAGE_TEXT[stageNow.last.v] || ""))
@@ -2919,9 +3162,12 @@
     var kLeadImoex = kstLong(imoex);
     var kLeadOfz = kstLong(extra(pack, "rgbitr"));
     var kLeadCrb = kstLong(crb.values);
-    add("5б. Три KST", kstAgrees(kLeadImoex, true)
-      ? "длинный KST акций бычий"
-      : (kstAgrees(kLeadOfz, true) ? "длинный KST облигаций бычий" : (kstAgrees(kLeadCrb, true) ? "длинный KST сырья бычий" : "длинный KST не подтверждает рост")));
+    add("5б. Три KST", "акции: " + kstSide(kLeadImoex) + "; ОФЗ: " + kstSide(kLeadOfz) + "; сырьё: " + kstSide(kLeadCrb) +
+      (kstAgrees(kLeadImoex, true)
+        ? ". Ведёт длинный KST акций"
+        : (kstAgrees(kLeadOfz, true)
+          ? ". Ведёт длинный KST облигаций"
+          : (kstAgrees(kLeadCrb, true) ? ". Ведёт длинный KST сырья" : ". Ни один рынок не держит полный бычий длинный KST"))));
     var foodNow = foodProxy(pack);
     var foodRsNow = ratio(foodNow, imoex);
     var mktMid = kstMid(imoex);
@@ -2972,7 +3218,7 @@
       : "кэш не слабее полной доходности акций");
     return (
       '<div class="pring-checklist">' +
-      "<p><b>Сводка шагов 1–7.</b> Сначала эта цепочка, затем сводный Score. Веса остаются 0.55 / 0.20 / 0.25.</p>" +
+      "<p><b>Сводка шагов 1–7.</b> Сначала эта цепочка, затем сводный Score. Веса остаются 0.55 / 0.20 / 0.25. Каждая строка — автоматический вывод шага: что сейчас говорит индикатор и как это читать для цикла.</p>" +
       '<table><thead><tr><th>Шаг</th><th>Вывод для решения</th></tr></thead><tbody>' +
       rows.join("") +
       "</tbody></table></div>"

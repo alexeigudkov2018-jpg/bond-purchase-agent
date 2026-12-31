@@ -300,6 +300,11 @@
   color: #1a2744;
 }
 
+#tab-indices .pring-reading .pring-reading-note {
+  font: 600 12px/1.35 "IBM Plex Sans", "Segoe UI", sans-serif;
+  color: #5c5648;
+}
+
 #tab-indices .pring-params {
   border: 1px solid var(--rule, #d0c6b0);
   background: #fff;
