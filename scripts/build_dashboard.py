@@ -6013,8 +6013,15 @@ function chartBase(height) {
       vertLines: { color: getComputedStyle(root).getPropertyValue("--chart-grid").trim() || "rgba(160,125,58,0.35)" },
       horzLines: { color: getComputedStyle(root).getPropertyValue("--chart-grid").trim() || "rgba(160,125,58,0.35)" },
     },
-    rightPriceScale: { borderColor: rule, minimumWidth: 75 },
-    timeScale: { borderColor: rule },
+    rightPriceScale: { borderColor: rule, minimumWidth: 72 },
+    timeScale: {
+      borderColor: rule,
+      visible: true,
+      timeVisible: true,
+      secondsVisible: false,
+      minimumHeight: 30,
+    },
+    localization: { locale: "ru-RU" },
     crosshair: { mode: 0 },
     handleScroll: { mouseWheel: false, pressedMouseMove: false, horzTouchDrag: false, vertTouchDrag: false },
     handleScale: { axisPressedMouseMove: false, axisDoubleClickReset: false, mouseWheel: false, pinch: false },
@@ -6106,6 +6113,58 @@ function kennedyPaneLayout(bars) {
     rightOffset: 6,
     range: { from: Math.max(0, span - windowBars), to: span + 2 },
   };
+}
+function visibleBarWindow(bars, studyMode) {
+  if (!bars.length) return { from: 0, to: 1 };
+  if (studyMode) return { from: 0, to: bars.length + 2 };
+  const width = priceEl ? priceEl.clientWidth || 900 : 900;
+  const target = Math.min(bars.length, Math.max(72, Math.floor((width - 88) / 7.5)));
+  return { from: Math.max(0, bars.length - target), to: bars.length + 3 };
+}
+function smartFitCandlePanes(bars, studyMode) {
+  if (!bars.length) return;
+  const win = visibleBarWindow(bars, studyMode);
+  const visN = Math.max(8, win.to - win.from);
+  const width = priceEl ? priceEl.clientWidth || 900 : 900;
+  const barSpacing = Math.max(5, Math.min(13, (width - 88) / visN));
+  syncingRange = true;
+  paneCharts().forEach((chart) => {
+    try {
+      chart.timeScale().applyOptions({
+        visible: true,
+        timeVisible: true,
+        secondsVisible: false,
+        minimumHeight: 30,
+        barSpacing,
+        rightOffset: 10,
+      });
+      chart.timeScale().setVisibleLogicalRange(win);
+    } catch (e) {
+      try { chart.timeScale().fitContent(); } catch (e2) {}
+    }
+  });
+  syncingRange = false;
+  if (!studyMode) {
+    const i0 = Math.floor(win.from);
+    const vis = bars.slice(i0, Math.min(bars.length, Math.ceil(win.to)));
+    if (vis.length) {
+      let hi = -Infinity;
+      let lo = Infinity;
+      vis.forEach((b) => {
+        if (b.high > hi) hi = b.high;
+        if (b.low < lo) lo = b.low;
+      });
+      const pad = (hi - lo) * 0.07 || 1;
+      try {
+        priceSeries.applyOptions({
+          autoscaleInfoProvider: () => ({
+            priceRange: { minValue: lo - pad, maxValue: hi + pad },
+          }),
+        });
+        priceChart.priceScale("right").applyOptions({ autoScale: true });
+      } catch (e) {}
+    }
+  }
 }
 function applyKennedyPaneLayout(bars) {
   if (!isKennedyWeeklyMode() || !bars || !bars.length) return;
@@ -6647,18 +6706,22 @@ function toggleFloorPivot(key) {
   }
   setFloorPivotOn(key, !floorPivotOn[key]);
 }
-function drawFloorPivotPriceLine(price, label, color, width, style) {
+function drawFloorPivotPriceLine(price, label, color, width, style, showLabel) {
   try {
     const line = priceSeries.createPriceLine({
       price,
       color: color || "#666",
       lineWidth: width || 1,
       lineStyle: style == null ? 2 : style,
-      axisLabelVisible: true,
+      axisLabelVisible: showLabel !== false,
       title: label,
     });
     trackPriceLine(priceSeries, line);
   } catch (e) {}
+}
+function pivotShortLabel(type, key) {
+  const t = type === "fib" ? "Fib" : (type === "classic" ? "Classic" : FLOOR_PIVOT_LABELS[type]);
+  return t + " " + key;
 }
 function computeFloorPivotLevels(h, l, c, o, type) {
   const range = h - l;
@@ -6755,32 +6818,57 @@ function applyFloorPivots(bars) {
   const last = bars[bars.length - 1];
   const prev = bars.length >= 2 ? bars[bars.length - 2] : null;
   const tfLbl = isKennedyWeeklyMode() ? "W1" : "D1";
+  const drawOrder = ["PP", "R1", "R2", "R3", "S1", "S2", "S3", "R4", "S4"];
   const markers = [];
   if (prev) {
     const packsNow = types.map((t) => computeFloorPivotLevels(prev.high, prev.low, prev.close, prev.open, t));
-    packsNow.forEach((pack) => {
-      const col = FLOOR_PIVOT_COLORS[pack.type] || "#666";
-      pack.levels.forEach((lvl) => {
-        const isPp = lvl.key === "PP";
+    if (types.length === 1) {
+      const pack = packsNow[0];
+      const col = FLOOR_PIVOT_COLORS[pack.type] || "#6B5B95";
+      pack.levels
+        .filter((lvl) => drawOrder.includes(lvl.key))
+        .forEach((lvl) => {
+          const isPp = lvl.key === "PP";
+          drawFloorPivotPriceLine(
+            lvl.price,
+            pivotShortLabel(pack.type, lvl.key),
+            col,
+            isPp ? 2 : 1,
+            isPp ? 0 : 2,
+            true,
+          );
+        });
+    } else {
+      packsNow.forEach((pack) => {
+        const col = FLOOR_PIVOT_COLORS[pack.type] || "#888";
+        const pp = pack.levels.find((l) => l.key === "PP");
+        if (pp) {
+          drawFloorPivotPriceLine(
+            pp.price,
+            pivotShortLabel(pack.type, "PP"),
+            col,
+            1,
+            2,
+            types.length <= 3,
+          );
+        }
+      });
+      const clustersNow = clusterPivotLevels(packsNow, last.close);
+      const strong = clustersNow.filter((c) => c.types.size >= 2);
+      strong.slice(0, 2).forEach((c) => {
+        const gold = c.types.size >= types.length;
         drawFloorPivotPriceLine(
-          lvl.price,
-          FLOOR_PIVOT_LABELS[pack.type] + " " + lvl.key,
-          col, isPp ? 2 : 1, isPp ? 0 : 2,
+          c.avg,
+          (gold ? "★ " : "") + "Сход " + c.types.size,
+          gold ? "#B8860B" : "#9A8B5A",
+          gold ? 2 : 1,
+          gold ? 0 : 2,
+          true,
         );
       });
-    });
+    }
     const clustersNow = clusterPivotLevels(packsNow, last.close);
     const strong = clustersNow.filter((c) => c.types.size >= 2);
-    strong.slice(0, 6).forEach((c) => {
-      const gold = c.types.size >= types.length;
-      drawFloorPivotPriceLine(
-        c.avg,
-        (gold ? "★ " : "") + "Сход " + c.types.size + "/" + types.length,
-        gold ? "#B8860B" : "#9A8B5A",
-        gold ? 3 : 2,
-        0,
-      );
-    });
     if (pivotStatusEl) {
       const typeRows = packsNow.map((pack) => {
         const cells = pack.levels.map((lvl) => `${lvl.key} ${fmt(lvl.price, 4)}`).join(" · ");
@@ -6791,7 +6879,7 @@ function applyFloorPivots(bars) {
       )).join("") || "<tr><td colspan='3'>Совпадений ≥2 методов на текущем периоде нет</td></tr>";
       pivotStatusEl.innerHTML = `
         <h3 style="font-size:13px;margin:12px 0 6px">Пивоты floor · ${esc(tfLbl)} · опора ${esc(prev.time)} → период ${esc(last.time)}</h3>
-        <p class="hint">H=${fmt(prev.high, 4)} L=${fmt(prev.low, 4)} C=${fmt(prev.close, 4)}. Золотая линия — цена, где сходятся уровни нескольких включённых методов (допуск ${fmt(pivotLevelTolerance(last.close), 4)}).</p>
+        <p class="hint">H=${fmt(prev.high, 4)} L=${fmt(prev.low, 4)} C=${fmt(prev.close, 4)}.${types.length > 1 ? " На графике только PP каждого метода и до 2 зон сходимости; полный набор уровней — в таблице (как StockCharts: один метод = все линии)." : " Тонкие пунктирные линии R/S — как на StockCharts."}</p>
         <div class="scroll"><table class="grid" style="margin-bottom:8px">
           <tr><th>Метод</th><th>Уровни</th></tr>
           ${typeRows}
@@ -6800,25 +6888,6 @@ function applyFloorPivots(bars) {
           <tr><th>Зона</th><th>Сходимость</th><th>Состав</th></tr>
           ${confRows}
         </table></div>`;
-    }
-  }
-  if (types.length >= 2 && bars.length >= 3) {
-    const look = Math.min(120, bars.length - 1);
-    const from = bars.length - look;
-    for (let i = from; i < bars.length; i++) {
-      const p = bars[i - 1];
-      const packs = types.map((t) => computeFloorPivotLevels(p.high, p.low, p.close, p.open, t));
-      const clusters = clusterPivotLevels(packs, bars[i].close).filter((c) => c.types.size >= 2);
-      if (!clusters.length) continue;
-      const best = clusters[0];
-      const full = best.types.size >= types.length;
-      markers.push({
-        time: bars[i].time,
-        position: "aboveBar",
-        color: full ? "#B8860B" : "#8A7B50",
-        shape: full ? "circle" : "square",
-        text: "P×" + best.types.size,
-      });
     }
   }
   return markers;
@@ -8542,46 +8611,25 @@ function applyPlummer(bars, eventMarkers) {
   plummerStatusEl.innerHTML = "";
   if (!plummerOn || !bars.length) return eventMarkers;
   const pack = computePlummer(bars, 34, 1.618, 2.618);
-  const chartBg = getComputedStyle(root).getPropertyValue("--chart-bg").trim() || "#FCF8E3";
   const navy = getComputedStyle(root).getPropertyValue("--blue").trim() || "#1D3E6E";
   const blue = "#2F6FED";
   const red = getComputedStyle(root).getPropertyValue("--down").trim() || "#A62626";
   const green = getComputedStyle(root).getPropertyValue("--up").trim() || "#1B6B3A";
-  const band = (hiKey, loKey, fill) => {
-    plummerSeries[hiKey] = priceChart.addAreaSeries({
-      lineColor: "rgba(0,0,0,0)",
-      topColor: fill,
-      bottomColor: fill,
-      lineWidth: 1,
-      priceLineVisible: false,
-      lastValueVisible: false,
-      crosshairMarkerVisible: false,
-    });
-    plummerSeries[loKey] = priceChart.addAreaSeries({
-      lineColor: "rgba(0,0,0,0)",
-      topColor: chartBg,
-      bottomColor: chartBg,
-      lineWidth: 1,
-      priceLineVisible: false,
-      lastValueVisible: false,
-      crosshairMarkerVisible: false,
-    });
-  };
-  // Максимально прозрачные заливки, чтобы свечи читались чётко.
-  band("fillUpHi", "fillUpLo", "rgba(166, 38, 38, 0.1)");
-  band("fillDnHi", "fillDnLo", "rgba(27, 107, 58, 0.1)");
-  band("fillInnerHi", "fillInnerLo", "rgba(47, 111, 237, 0.12)");
-  plummerSeries.fillUpHi.setData(linePoints(bars, pack.upperEx));
-  plummerSeries.fillUpLo.setData(linePoints(bars, pack.upperIn));
-  plummerSeries.fillDnHi.setData(linePoints(bars, pack.lowerIn));
-  plummerSeries.fillDnLo.setData(linePoints(bars, pack.lowerEx));
-  plummerSeries.fillInnerHi.setData(linePoints(bars, pack.upperIn));
-  plummerSeries.fillInnerLo.setData(linePoints(bars, pack.lowerIn));
-  plummerSeries.basis = addTrackedPriceLine({ color: navy, lineWidth: 2, title: "Ось 0" });
-  plummerSeries.upperIn = addTrackedPriceLine({ color: blue, lineWidth: 1, title: "+1.618" });
-  plummerSeries.lowerIn = addTrackedPriceLine({ color: blue, lineWidth: 1, title: "-1.618" });
-  plummerSeries.upperEx = addTrackedPriceLine({ color: red, lineWidth: 2, title: "+2.618" });
-  plummerSeries.lowerEx = addTrackedPriceLine({ color: green, lineWidth: 2, title: "-2.618" });
+  plummerSeries.basis = addTrackedPriceLine({
+    color: navy, lineWidth: 1, lineStyle: 0, title: "Plummer ось 0", lastValueVisible: true,
+  });
+  plummerSeries.upperIn = addTrackedPriceLine({
+    color: blue, lineWidth: 1, lineStyle: 2, title: "Plummer +1.618", lastValueVisible: true,
+  });
+  plummerSeries.lowerIn = addTrackedPriceLine({
+    color: blue, lineWidth: 1, lineStyle: 2, title: "Plummer −1.618", lastValueVisible: true,
+  });
+  plummerSeries.upperEx = addTrackedPriceLine({
+    color: red, lineWidth: 1, lineStyle: 0, title: "Plummer +2.618", lastValueVisible: true,
+  });
+  plummerSeries.lowerEx = addTrackedPriceLine({
+    color: green, lineWidth: 1, lineStyle: 0, title: "Plummer −2.618", lastValueVisible: true,
+  });
   plummerSeries.basis.setData(linePoints(bars, pack.basis));
   plummerSeries.upperIn.setData(linePoints(bars, pack.upperIn));
   plummerSeries.lowerIn.setData(linePoints(bars, pack.lowerIn));
@@ -10550,7 +10598,7 @@ function borodenSwingChain(bars) {
       if (!alt.length || alt[alt.length - 1].kind !== s.kind) alt.push(s);
     });
   }
-  return alt.slice(-Math.min(16, Math.max(minSwings, alt.length)));
+  return alt.slice(-Math.min(10, Math.max(minSwings, alt.length)));
 }
 
 function horzSegmentSeries(bars, fromIdx, toIdx, value, label, color, width, style) {
@@ -10675,30 +10723,25 @@ function applyBoroden(bars, eventMarkers) {
   const fibs = [0.382, 0.5, 0.618, 0.786, 1.0, 1.272, 1.618];
   const allLevels = [];
   const lastIdx = bars.length - 1;
-  for (let i = 1; i < swings.length; i++) {
+  const legStart = Math.max(1, swings.length - 4);
+  for (let i = legStart; i < swings.length; i++) {
     const a = swings[i - 1];
     const b = swings[i];
     const legSer = addTrackedPriceLine({
-      color: "rgba(29, 62, 110, 0.85)",
-      lineWidth: 2,
-      title: "Boroden " + a.kind + "→" + b.kind,
+      color: "rgba(29, 62, 110, 0.55)",
+      lineWidth: 1,
+      lineStyle: 2,
+      title: "",
       lastValueVisible: false,
       priceLineVisible: false,
     });
     legSer.setData([{ time: a.time, value: a.price }, { time: b.time, value: b.price }]);
     borodenSeries.swings.push(legSer);
-    const extEnd = Math.min(lastIdx, b.index + Math.max(8, Math.round((b.index - a.index) * 0.5)));
+    const extEnd = Math.min(lastIdx, b.index + Math.max(5, Math.round((b.index - a.index) * 0.35)));
     fibs.forEach((f) => {
       const value = a.price + (b.price - a.price) * f;
       const legId = i - 1;
       allLevels.push({ value, fib: f, legId, from: b.index, to: extEnd });
-      if (f === 0.382 || f === 0.5 || f === 0.618) {
-        borodenSeries.clusters.push(horzSegmentSeries(
-          bars, b.index, extEnd, value,
-          "Fib " + f + " (" + legId + ")",
-          "rgba(29, 62, 110, 0.35)", 1, 2,
-        ));
-      }
     });
   }
   const refPx = bars[lastIdx].close || 1;
@@ -10722,24 +10765,17 @@ function applyBoroden(bars, eventMarkers) {
       const from = Math.min(...group.map((g) => g.from));
       const to = Math.max(...group.map((g) => g.to));
       clusters.push({ mid, count: group.length, legs: legs.size, fibs: group.map((g) => g.fib) });
-      borodenSeries.clusters.push(horzSegmentSeries(
-        bars, from, to, mid,
-        "Кластер ×" + group.length,
-        "#A62626", 3, 0,
-      ));
-      try {
-        const pl = priceSeries.createPriceLine({
-          price: mid,
-          color: "#A62626",
-          lineWidth: 2,
-          lineStyle: 0,
-          axisLabelVisible: true,
-          title: "Boroden " + fmt(mid, 2),
-        });
-        trackPriceLine(priceSeries, pl);
-      } catch (e) {}
     }
   }
+  clusters.sort((a, b) => b.count - a.count || b.legs - a.legs);
+  clusters.slice(0, 4).forEach((c, idx) => {
+    const from = Math.max(0, lastIdx - Math.round(bars.length * 0.22));
+    borodenSeries.clusters.push(horzSegmentSeries(
+      bars, from, lastIdx, c.mid,
+      idx === 0 ? ("Кластер " + fmt(c.mid, 2)) : "",
+      "#A62626", 1, 2,
+    ));
+  });
   // time clusters from swing durations
   const markers = [];
   if (swings.length >= 3) {
@@ -11162,36 +11198,18 @@ function showTicker(ticker) {
   const axisTimes = bars.length ? bars.map((bar) => bar.time) : ["2026-11-01","2026-11-25"];
   axis.setData(axisTimes.map((time) => ({ time, value: 0 })));
   const focus = () => {
-    syncingRange = true;
     if (bars.length) {
-      if (study) {
-        // Вся доступная история; годы на нижней шкале.
-        paneCharts().forEach((chart) => {
-          try {
-            const span = Math.max(8, bars.length);
-            const spacing = Math.max(1.2, Math.min(6, (priceEl.clientWidth || 900) / (span + 8)));
-            chart.timeScale().applyOptions({ barSpacing: spacing, rightOffset: 4 });
-            chart.timeScale().setVisibleLogicalRange({ from: 0, to: bars.length + 2 });
-          } catch (e) {
-            try { chart.timeScale().fitContent(); } catch (e2) {}
-          }
-        });
-      } else if (isKennedyWeeklyMode() && bars.length) {
+      if (isKennedyWeeklyMode()) {
         applyKennedyPaneLayout(bars);
+        try {
+          priceChart.timeScale().applyOptions({ visible: true, timeVisible: true, minimumHeight: 30 });
+        } catch (e) {}
       } else {
-        const i0 = bars.findIndex((item) => item.time >= "2026-10-01");
-        const logical = { from: i0 < 0 ? 0 : i0, to: bars.length + 5 };
-        paneCharts().forEach((chart) => {
-          try {
-            chart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
-            chart.timeScale().setVisibleLogicalRange(logical);
-          } catch (e) {}
-        });
+        smartFitCandlePanes(bars, study);
       }
     } else {
-      lowerChart.timeScale().fitContent();
+      try { lowerChart.timeScale().fitContent(); } catch (e) {}
     }
-    syncingRange = false;
     resizeAllCharts();
     try { renderDrawings(); } catch (e) {}
   };
