@@ -72,6 +72,9 @@
   }
   function resolveStage(host) {
     if (host.getAttribute("data-chart-engine") === "pcr") return host.querySelector(".pcr-w-stage");
+    if (host.getAttribute("data-chart-engine") === "lwc") {
+      return host.querySelector(".chart-draw-stage") || host.querySelector("#price");
+    }
     return host.querySelector(".chart-draw-stage");
   }
   function plotFrac(host) {
@@ -133,6 +136,10 @@
   /* дата под кликом: из _drawCrosshairSeries.format(idx) — первый <b>…</b> */
   function dateForX(host, xNorm) {
     try {
+      if (typeof host._annoDateForX === "function") {
+        var d0 = host._annoDateForX(xNorm);
+        if (d0) return d0;
+      }
       var s = host._drawCrosshairSeries;
       if (!s || !s.n) return "";
       var idx = Math.round(xNorm * Math.max(s.n - 1, 0));
@@ -143,6 +150,7 @@
     return "";
   }
   var HOST_TITLES = {
+    candlesMain: "Свечи · стратегии",
     sentimentAd: "Ширина · A/D",
     sentimentFear: "Страх · RVI",
     sentimentPcr: "Опционы · PCR",
@@ -297,6 +305,7 @@
     peers.forEach(function (ph) {
       ph._drawDraft = null;
       ph._drawMode = "cursor";
+      ph.classList.toggle("mode-anno", !!ph._annoTool);
       ph.classList.remove("mode-draw", "mode-trend", "mode-level", "mode-fib", "mode-ray");
       ph.querySelectorAll(".chart-draw-toolbar button[data-draw-mode]").forEach(function (b) {
         b.classList.toggle("active", b.getAttribute("data-draw-mode") === "cursor");
@@ -322,6 +331,14 @@
       var p = normFromEvent(host, ev);
       var date = dateForX(host, p.x);
       var value = yNormToValue(host, p.y);
+      if (host.getAttribute("data-chart-engine") === "lwc" && typeof host._lwcPickAt === "function") {
+        var pick = host._lwcPickAt(ev);
+        if (pick) {
+          p = { x: pick.x, y: pick.y };
+          if (pick.date) date = pick.date;
+          if (pick.value != null) value = pick.value;
+        }
+      }
       openPopover(host._annoTool === "mark" ? "marker" : "note", host, p, date, value, ev.clientX, ev.clientY);
     }, true);
   }
@@ -546,6 +563,19 @@
     snapshot: autoSnapshot,
     clear: function () { hist.data = {}; save(); renderDock(); }
   };
+  window.GannAnnotations = {
+    repaintHost: repaintHost,
+    repaintCandles: function () {
+      var h = document.querySelector('[data-chart-draw="candlesMain"]');
+      if (h) paintAnnotations(h);
+    },
+    openJournal: function () {
+      ensureDock();
+      dockOpen = true;
+      dock.classList.add("open");
+      renderDock();
+    }
+  };
 
   /* ============ журнал-док (FAB + панель) ============ */
   var dock = null, dockBody = null, dockOpen = false;
@@ -559,12 +589,16 @@
     fab.id = "gaFab";
     fab.title = "Журнал меток и заметок";
     fab.innerHTML = "🗂 <span>Журнал</span> <b id='gaFabCount'></b>";
-    fab.addEventListener("click", function () {
-      dockOpen = !dockOpen;
+    function toggleDock(force) {
+      dockOpen = typeof force === "boolean" ? force : !dockOpen;
       dock.classList.toggle("open", dockOpen);
       if (dockOpen) renderDock();
-    });
-    document.body.appendChild(fab);
+      try { window.dispatchEvent(new Event("resize")); } catch (e) {}
+    }
+    fab.addEventListener("click", function () { toggleDock(); });
+    var journalSlot = document.getElementById("gaJournalSlot");
+    if (journalSlot) dock.classList.add("ga-inline");
+    dock.appendChild(fab);
     var panel = document.createElement("div");
     panel.className = "ga-panel";
     panel.innerHTML =
@@ -583,7 +617,13 @@
       '<button type="button" id="gaImport" title="Импорт JSON">⤒ импорт</button>' +
       "</div>";
     dock.appendChild(panel);
-    document.body.appendChild(dock);
+    if (journalSlot) journalSlot.appendChild(dock);
+    else document.body.appendChild(dock);
+    var extJournal = document.getElementById("btnCandlesJournal");
+    if (extJournal && !extJournal._gaWired) {
+      extJournal._gaWired = true;
+      extJournal.addEventListener("click", function () { toggleDock(); });
+    }
     applySide();
     panel.querySelector("#gaSide").addEventListener("click", function () {
       ann.ui.side = ann.ui.side === "right" ? "left" : "right";
@@ -944,7 +984,18 @@
       ".ga-exp button{font:11px 'JetBrains Mono',Consolas,monospace;padding:5px 9px;cursor:pointer;" +
       "border:1px solid var(--rule,#B89856);background:var(--card,#FCF8E3);color:var(--ink,#1C1915)}" +
       ".ga-exp button:hover{background:var(--chip,#F3E7B8)}" +
-      ".chart-draw-toolbar [data-anno-tool].active{background:var(--ink,#1C1915);color:var(--paper,#F7F1D5);border-color:var(--ink,#1C1915)}";
+      ".chart-draw-toolbar [data-anno-tool].active{background:var(--ink,#1C1915);color:var(--paper,#F7F1D5);border-color:var(--ink,#1C1915)}" +
+      ".chart-draw-host.mode-anno #price{cursor:crosshair}" +
+      ".ga-dock.ga-inline{position:relative;margin:10px 0 0;z-index:4}" +
+      ".ga-dock.ga-inline .ga-fab{display:none}" +
+      ".ga-dock.ga-inline .ga-panel{position:relative;left:auto;right:auto;top:auto;bottom:auto;max-height:none;" +
+      "width:100%;display:none;box-shadow:none;border:1px solid var(--rule,#B89856);flex-direction:column;gap:6px;padding:8px 10px 10px}" +
+      ".ga-dock.ga-inline.open .ga-panel{display:flex}" +
+      ".ga-dock.ga-inline .ga-controls{width:100%}" +
+      ".ga-dock.ga-inline .ga-controls input{min-width:0}" +
+      ".ga-dock.ga-inline .ga-jlist{max-height:min(42vh,320px);width:100%}" +
+      ".ga-dock.ga-inline .ga-hist{max-height:200px;overflow:auto;width:100%}" +
+      ".ga-dock.ga-inline .ga-exp{width:100%}";
     var st = document.createElement("style");
     st.id = "ga-styles";
     st.textContent = css;
