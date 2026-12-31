@@ -4046,22 +4046,33 @@ tr[data-open-ticker]:hover { filter: brightness(0.97); }
 }
 .study-ind-dock input { margin-top: 2px; }
 .study-ohlc-bar {
-  display: none;
+  display: flex;
   flex-wrap: wrap;
-  gap: 10px 16px;
+  gap: 6px 14px;
   align-items: baseline;
   padding: 6px 8px;
   margin: 0 0 4px;
-  border: 1px solid #b0b0b0;
-  background: #f7f7f7;
+  border: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--chart-bg) 88%, var(--card));
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 12px;
 }
-.chart-workspace.study-rgb10y .study-ohlc-bar { display: flex; }
+.chart-workspace.study-rgb10y .study-ohlc-bar { background: #f7f7f7; border-color: #b0b0b0; }
 .study-ohlc-bar .name { font-weight: 700; }
 .study-ohlc-bar .tf { color: #666; }
 .study-ohlc-bar .chg.up { color: #1B6B3A; }
 .study-ohlc-bar .chg.down { color: #A62626; }
+#studySeriesLegend { flex: 1 1 100%; font-size: 11px; color: var(--muted); line-height: 1.45; }
+#studySeriesLegend .leg { display: inline-block; margin-right: 12px; white-space: nowrap; }
+#studySeriesLegend .leg strong { color: var(--ink); font-weight: 600; }
+#hoverSeriesTip {
+  display: none; position: absolute; z-index: 6; max-width: 280px;
+  background: rgba(28, 25, 21, 0.92); color: #fcf8e3; border-radius: 4px;
+  padding: 6px 10px; font-size: 12px; line-height: 1.35; pointer-events: none;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+}
+#hoverSeriesTip .sub { font-size: 10px; opacity: 0.85; margin-top: 2px; }
 .study-scale-labels {
   display: none;
   position: absolute;
@@ -4564,6 +4575,18 @@ __SVG_LUPA_CSS__
           </div>
         </div>
         <div class="mode-block">
+          <div class="mode-label">Пивоты floor · H/L/C предыдущего бара (D1 или W1) · горячие клавиши Alt+1…5, Alt+0 — все сразу</div>
+          <div class="modes" id="floorPivotRow">
+            <button type="button" data-floor-pivot="classic" id="btnPivotClassic" title="Standard pivot · Alt+1">Pivot Classic</button>
+            <button type="button" data-floor-pivot="fib" id="btnPivotFib" title="Fibonacci pivot · Alt+2">Pivot Fib</button>
+            <button type="button" data-floor-pivot="camarilla" id="btnPivotCam" title="Camarilla · Alt+3">Pivot Camarilla</button>
+            <button type="button" data-floor-pivot="woodie" id="btnPivotWoodie" title="Woodie · Alt+4">Pivot Woodie</button>
+            <button type="button" data-floor-pivot="demark" id="btnPivotDemark" title="DeMark · Alt+5">Pivot DeMark</button>
+            <button type="button" data-floor-pivot="all" id="btnPivotAll" title="Включить / выключить все типы · Alt+0">Все пивоты</button>
+          </div>
+          <p class="meta" style="margin:6px 0 0;font-size:11px;color:#666">Можно включить несколько типов одновременно: на графике — уровни текущего периода, маркеры P×N — бары, где совпали уровни ≥2 методов; золотые линии — зоны максимального совпадения сейчас.</p>
+        </div>
+        <div class="mode-block">
           <div class="mode-label">Genesis Kennedy (неделя W1) · шаблоны GenesisFT</div>
           <div class="modes" id="kennedyStrategies">
             <button type="button" data-ken-strategy="rsi_stoch" id="btnKenStrRsi">Genesis · RSI+Stoch</button>
@@ -4605,6 +4628,7 @@ __SVG_LUPA_CSS__
           <span class="tf" id="studyTf">D1 · вся история</span>
           <span id="studyOhlcText">OHLC —</span>
           <span class="chg" id="studyChg"></span>
+          <span id="studySeriesLegend" aria-live="polite"></span>
         </div>
       </div>
       <div class="study-layout" id="studyLayout">
@@ -4625,6 +4649,7 @@ __SVG_LUPA_CSS__
           </div>
           <div class="study-empty" id="studyEmpty">нет OHLC RGBITR10Y</div>
           <div id="tip"></div>
+          <div id="hoverSeriesTip" aria-hidden="true"></div>
           <div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div>
         </div>
       </div>
@@ -4830,6 +4855,7 @@ __SVG_LUPA_CSS__
         <h2 id="explainTitle">Пояснения · индикаторы</h2>
         <div id="kennedySummary"></div>
         <div id="gannStatus"></div>
+        <div id="pivotStatus"></div>
         <div id="borodenStatus"></div>
         <div id="elliottStatus"></div>
         <div id="kennedyStatus"></div>
@@ -6194,6 +6220,157 @@ function broadcastCrosshair(time, price, source) {
   syncingCrosshair = false;
 }
 window.broadcastCrosshair = broadcastCrosshair;
+const priceOverlayTracks = [];
+function resetPriceOverlayTracks() {
+  priceOverlayTracks.length = 0;
+  if (priceSeries) {
+    priceOverlayTracks.push({ series: priceSeries, label: "Close", kind: "candle", decimals: 2 });
+  }
+}
+function trackPriceOverlay(series, label, decimals) {
+  if (!series) return series;
+  const lbl = label || "MA";
+  priceOverlayTracks.push({ series, label: lbl, decimals: decimals == null ? 2 : decimals });
+  try {
+    series.applyOptions({ crosshairMarkerVisible: true, title: lbl });
+  } catch (e) {}
+  return series;
+}
+function addTrackedPriceLine(opts) {
+  const series = priceChart.addLineSeries(opts);
+  trackPriceOverlay(series, opts.title || "MA");
+  return series;
+}
+function updateStudyCrosshairBar(param) {
+  const txt = document.getElementById("studyOhlcText");
+  const leg = document.getElementById("studySeriesLegend");
+  const chg = document.getElementById("studyChg");
+  const name = document.getElementById("studyName");
+  const tfEl = document.getElementById("studyTf");
+  if (!param || param.time == null) {
+    if (leg) leg.innerHTML = "";
+    return;
+  }
+  const daily = candleData.bars[currentTicker] || [];
+  const bars = barsForChartMode(daily);
+  const t = typeof param.time === "string" ? param.time : "";
+  const ix = bars.findIndex((b) => b.time === t);
+  if (ix < 0) {
+    if (leg) leg.innerHTML = "";
+    return;
+  }
+  const b = bars[ix];
+  const prev = ix > 0 ? bars[ix - 1] : null;
+  if (name) name.textContent = currentTicker || "—";
+  if (tfEl) tfEl.textContent = (isKennedyWeeklyMode() ? "W1" : "D1") + " · " + t;
+  if (txt) {
+    txt.textContent = t + "  O " + fmt(b.open, 2)
+      + "  H " + fmt(b.high, 2)
+      + "  L " + fmt(b.low, 2)
+      + "  C " + fmt(b.close, 2);
+  }
+  if (chg) {
+    if (prev) {
+      const delta = b.close - prev.close;
+      const pct = prev.close ? (100 * delta) / prev.close : 0;
+      const sign = delta > 0 ? "+" : "";
+      chg.textContent = sign + fmt(delta, 2) + " (" + sign + fmt(pct, 2) + "%)";
+      chg.className = "chg " + (delta > 0 ? "up" : (delta < 0 ? "down" : ""));
+    } else {
+      chg.textContent = "";
+      chg.className = "chg";
+    }
+  }
+  if (!leg || !param.seriesData) return;
+  const parts = [];
+  priceOverlayTracks.forEach((tr) => {
+    if (tr.kind === "candle") return;
+    const row = param.seriesData.get(tr.series);
+    if (!row) return;
+    const v = row.value != null ? row.value : row.close;
+    if (v == null || Number.isNaN(v)) return;
+    parts.push(`<span class="leg"><strong>${esc(tr.label)}</strong> ${fmt(v, tr.decimals)}</span>`);
+  });
+  leg.innerHTML = parts.join("");
+}
+function updateHoverSeriesTip(param) {
+  const hoverEl = document.getElementById("hoverSeriesTip");
+  if (!hoverEl || !param || !param.point || param.time == null || !param.seriesData) {
+    if (hoverEl) hoverEl.style.display = "none";
+    return;
+  }
+  let hit = null;
+  let bestDy = 22;
+  priceOverlayTracks.forEach((tr) => {
+    if (tr.kind === "candle") return;
+    const row = param.seriesData.get(tr.series);
+    if (!row) return;
+    const v = row.value != null ? row.value : row.close;
+    if (v == null) return;
+    try {
+      const y = tr.series.priceToCoordinate(v);
+      if (y == null || !Number.isFinite(y)) return;
+      const dy = Math.abs(y - param.point.y);
+      if (dy < bestDy) {
+        bestDy = dy;
+        hit = { label: tr.label, value: v, decimals: tr.decimals };
+      }
+    } catch (e) {}
+  });
+  if (!hit) {
+    hoverEl.style.display = "none";
+    return;
+  }
+  const daily = candleData.bars[currentTicker] || [];
+  const bars = barsForChartMode(daily);
+  const t = typeof param.time === "string" ? param.time : "";
+  hoverEl.innerHTML = `<strong>${esc(hit.label)}</strong> · ${fmt(hit.value, hit.decimals)}<div class="sub">${esc(currentTicker)} · ${esc(t)}</div>`;
+  hoverEl.style.display = "block";
+  const host = priceEl.getBoundingClientRect();
+  const tipW = hoverEl.offsetWidth || 160;
+  const tipH = hoverEl.offsetHeight || 40;
+  let x = param.point.x + 14;
+  let y = param.point.y - tipH - 8;
+  if (x > host.width - tipW - 8) x = Math.max(8, param.point.x - tipW - 14);
+  if (y < 4) y = param.point.y + 14;
+  hoverEl.style.left = Math.max(4, x) + "px";
+  hoverEl.style.top = Math.max(4, y) + "px";
+}
+function updateNewsCrosshairTip(param) {
+  if (!tipEl) return;
+  if (!param || !param.time || !param.point) { tipEl.style.display = "none"; return; }
+  const day = typeof param.time === "string" ? param.time : "";
+  const rows = eventsOf(currentTicker).filter((row) => row.date === day);
+  if (!rows.length || !newsTapeOn || indicatorsStealNewsSpace()) { tipEl.style.display = "none"; return; }
+  tipEl.innerHTML = rows.map((row) => (
+    `<div class="meta">${esc(row.time_msk)} МСК · ${esc(row.short_label)} · жар ${esc(row.heat)} · тон ${esc(row.tone)}</div><div>${esc(row.thesis)}</div>`
+  )).join("<hr>");
+  tipEl.style.display = "block";
+  const host = priceEl.getBoundingClientRect();
+  const tipW = Math.min(340, host.width - 16);
+  tipEl.style.maxWidth = tipW + "px";
+  let x = param.point.x + 12;
+  let y = param.point.y + 12;
+  const tipH = tipEl.offsetHeight || 72;
+  if (x > host.width - tipW - 8) x = Math.max(8, param.point.x - tipW - 12);
+  if (y > host.height - tipH - 8) y = Math.max(8, param.point.y - tipH - 12);
+  tipEl.style.left = Math.max(4, Math.min(x, host.width - tipW - 4)) + "px";
+  tipEl.style.top = Math.max(4, Math.min(y, host.height - tipH - 4)) + "px";
+}
+function onPriceCrosshairMove(param) {
+  syncCrosshair(priceChart, param);
+  if (!param || param.time == null) {
+    updateStudyCrosshairBar(param);
+    updateHoverSeriesTip(param);
+    if (tipEl) tipEl.style.display = "none";
+    const hoverEl = document.getElementById("hoverSeriesTip");
+    if (hoverEl) hoverEl.style.display = "none";
+    return;
+  }
+  updateStudyCrosshairBar(param);
+  updateHoverSeriesTip(param);
+  updateNewsCrosshairTip(param);
+}
 function bindCrosshairSync(chart) {
   if (!chart || chart.__xhBound) return;
   chart.__xhBound = true;
@@ -6201,7 +6378,11 @@ function bindCrosshairSync(chart) {
 }
 bindRangeSync(priceChart);
 bindRangeSync(lowerChart);
-bindCrosshairSync(priceChart);
+resetPriceOverlayTracks();
+if (priceChart) {
+  priceChart.__xhBound = true;
+  priceChart.subscribeCrosshairMove(onPriceCrosshairMove);
+}
 bindCrosshairSync(lowerChart);
 
 const candleData = DATA.candles || { tickers: [], bars: {}, events: [], groups: {} };
@@ -6417,6 +6598,244 @@ const elliottSeries = { lines: [], labels: [] };
 const explainBoard = document.getElementById("explainBoard");
 const explainTitle = document.getElementById("explainTitle");
 const gannStatusEl = document.getElementById("gannStatus");
+const pivotStatusEl = document.getElementById("pivotStatus");
+const FLOOR_PIVOT_TYPES = ["classic", "fib", "camarilla", "woodie", "demark"];
+const FLOOR_PIVOT_LABELS = {
+  classic: "Classic",
+  fib: "Fibonacci",
+  camarilla: "Camarilla",
+  woodie: "Woodie",
+  demark: "DeMark",
+};
+const FLOOR_PIVOT_COLORS = {
+  classic: "#1D3E6E",
+  fib: "#7c3aed",
+  camarilla: "#C45A11",
+  woodie: "#0D6E6E",
+  demark: "#6B4E3D",
+};
+const floorPivotOn = { classic: false, fib: false, camarilla: false, woodie: false, demark: false };
+function anyFloorPivotOn() {
+  return FLOOR_PIVOT_TYPES.some((k) => floorPivotOn[k]);
+}
+function countFloorPivotOn() {
+  return FLOOR_PIVOT_TYPES.filter((k) => floorPivotOn[k]).length;
+}
+function syncFloorPivotButtons() {
+  FLOOR_PIVOT_TYPES.forEach((k) => {
+    const el = document.getElementById(
+      k === "classic" ? "btnPivotClassic"
+        : (k === "fib" ? "btnPivotFib"
+          : (k === "camarilla" ? "btnPivotCam"
+            : (k === "woodie" ? "btnPivotWoodie" : "btnPivotDemark")))
+    );
+    if (el) el.classList.toggle("active", !!floorPivotOn[k]);
+  });
+  const allBtn = document.getElementById("btnPivotAll");
+  if (allBtn) allBtn.classList.toggle("active", countFloorPivotOn() === FLOOR_PIVOT_TYPES.length);
+}
+function setFloorPivotOn(key, value) {
+  if (!FLOOR_PIVOT_TYPES.includes(key)) return;
+  floorPivotOn[key] = !!value;
+  syncFloorPivotButtons();
+  refreshActiveBadges();
+  if (currentTicker) showTicker(currentTicker);
+}
+function toggleFloorPivot(key) {
+  if (key === "all") {
+    const turnOn = countFloorPivotOn() < FLOOR_PIVOT_TYPES.length;
+    FLOOR_PIVOT_TYPES.forEach((k) => { floorPivotOn[k] = turnOn; });
+    syncFloorPivotButtons();
+    refreshActiveBadges();
+    if (currentTicker) showTicker(currentTicker);
+    return;
+  }
+  setFloorPivotOn(key, !floorPivotOn[key]);
+}
+function drawFloorPivotPriceLine(price, label, color, width, style) {
+  try {
+    const line = priceSeries.createPriceLine({
+      price,
+      color: color || "#666",
+      lineWidth: width || 1,
+      lineStyle: style == null ? 2 : style,
+      axisLabelVisible: true,
+      title: label,
+    });
+    trackPriceLine(priceSeries, line);
+  } catch (e) {}
+}
+function computeFloorPivotLevels(h, l, c, o, type) {
+  const range = h - l;
+  const levels = [];
+  const add = (key, price) => {
+    if (price == null || !Number.isFinite(price)) return;
+    levels.push({ key, price });
+  };
+  if (type === "classic") {
+    const pp = (h + l + c) / 3;
+    add("PP", pp);
+    add("R1", 2 * pp - l);
+    add("R2", pp + range);
+    add("R3", h + 2 * (pp - l));
+    add("S1", 2 * pp - h);
+    add("S2", pp - range);
+    add("S3", l - 2 * (h - pp));
+  } else if (type === "fib") {
+    const pp = (h + l + c) / 3;
+    add("PP", pp);
+    add("R1", pp + 0.382 * range);
+    add("R2", pp + 0.618 * range);
+    add("R3", pp + range);
+    add("S1", pp - 0.382 * range);
+    add("S2", pp - 0.618 * range);
+    add("S3", pp - range);
+  } else if (type === "camarilla") {
+    const k = 1.1;
+    add("R4", c + (range * k) / 2);
+    add("R3", c + (range * k) / 4);
+    add("R2", c + (range * k) / 6);
+    add("R1", c + (range * k) / 12);
+    add("PP", (h + l + c) / 3);
+    add("S1", c - (range * k) / 12);
+    add("S2", c - (range * k) / 6);
+    add("S3", c - (range * k) / 4);
+    add("S4", c - (range * k) / 2);
+  } else if (type === "woodie") {
+    const pp = (h + l + 2 * c) / 4;
+    add("PP", pp);
+    add("R1", 2 * pp - l);
+    add("R2", pp + range);
+    add("S1", 2 * pp - h);
+    add("S2", pp - range);
+  } else if (type === "demark") {
+    const op = o != null ? o : c;
+    const x = c < op ? h + 2 * l + c : (c > op ? 2 * h + l + c : h + l + 2 * c);
+    const pp = x / 4;
+    add("PP", pp);
+    add("R1", x / 2 - l);
+    add("S1", x / 2 - h);
+  }
+  return { type, levels };
+}
+function pivotLevelTolerance(refPrice) {
+  return Math.max(Math.abs(refPrice || 0) * 0.0015, 0.03);
+}
+function clusterPivotLevels(packs, refPrice) {
+  const tol = pivotLevelTolerance(refPrice);
+  const items = [];
+  packs.forEach((pack) => {
+    pack.levels.forEach((lvl) => {
+      items.push({
+        type: pack.type,
+        key: lvl.key,
+        price: lvl.price,
+        label: FLOOR_PIVOT_LABELS[pack.type] + " " + lvl.key,
+      });
+    });
+  });
+  items.sort((a, b) => a.price - b.price);
+  const clusters = [];
+  items.forEach((it) => {
+    let cluster = null;
+    for (const c of clusters) {
+      if (Math.abs(c.avg - it.price) <= tol) { cluster = c; break; }
+    }
+    if (!cluster) {
+      cluster = { sum: 0, n: 0, types: new Set(), labels: [], avg: it.price };
+      clusters.push(cluster);
+    }
+    cluster.sum += it.price;
+    cluster.n += 1;
+    cluster.types.add(it.type);
+    cluster.labels.push(it.label);
+    cluster.avg = cluster.sum / cluster.n;
+  });
+  return clusters.sort((a, b) => b.types.size - a.types.size || b.n - a.n);
+}
+function applyFloorPivots(bars) {
+  if (pivotStatusEl) pivotStatusEl.innerHTML = "";
+  if (!bars.length || !anyFloorPivotOn()) return [];
+  const types = FLOOR_PIVOT_TYPES.filter((k) => floorPivotOn[k]);
+  const last = bars[bars.length - 1];
+  const prev = bars.length >= 2 ? bars[bars.length - 2] : null;
+  const tfLbl = isKennedyWeeklyMode() ? "W1" : "D1";
+  const markers = [];
+  if (prev) {
+    const packsNow = types.map((t) => computeFloorPivotLevels(prev.high, prev.low, prev.close, prev.open, t));
+    packsNow.forEach((pack) => {
+      const col = FLOOR_PIVOT_COLORS[pack.type] || "#666";
+      pack.levels.forEach((lvl) => {
+        const isPp = lvl.key === "PP";
+        drawFloorPivotPriceLine(
+          lvl.price,
+          FLOOR_PIVOT_LABELS[pack.type] + " " + lvl.key,
+          col, isPp ? 2 : 1, isPp ? 0 : 2,
+        );
+      });
+    });
+    const clustersNow = clusterPivotLevels(packsNow, last.close);
+    const strong = clustersNow.filter((c) => c.types.size >= 2);
+    strong.slice(0, 6).forEach((c) => {
+      const gold = c.types.size >= types.length;
+      drawFloorPivotPriceLine(
+        c.avg,
+        (gold ? "★ " : "") + "Сход " + c.types.size + "/" + types.length,
+        gold ? "#B8860B" : "#9A8B5A",
+        gold ? 3 : 2,
+        0,
+      );
+    });
+    if (pivotStatusEl) {
+      const typeRows = packsNow.map((pack) => {
+        const cells = pack.levels.map((lvl) => `${lvl.key} ${fmt(lvl.price, 4)}`).join(" · ");
+        return `<tr><td>${esc(FLOOR_PIVOT_LABELS[pack.type])}</td><td class="mono">${esc(cells)}</td></tr>`;
+      }).join("");
+      const confRows = strong.map((c) => (
+        `<tr><td class="mono">${fmt(c.avg, 4)}</td><td>${c.types.size} / ${types.length} методов</td><td class="mono" style="font-size:11px">${esc(c.labels.slice(0, 6).join(" · "))}</td></tr>`
+      )).join("") || "<tr><td colspan='3'>Совпадений ≥2 методов на текущем периоде нет</td></tr>";
+      pivotStatusEl.innerHTML = `
+        <h3 style="font-size:13px;margin:12px 0 6px">Пивоты floor · ${esc(tfLbl)} · опора ${esc(prev.time)} → период ${esc(last.time)}</h3>
+        <p class="hint">H=${fmt(prev.high, 4)} L=${fmt(prev.low, 4)} C=${fmt(prev.close, 4)}. Золотая линия — цена, где сходятся уровни нескольких включённых методов (допуск ${fmt(pivotLevelTolerance(last.close), 4)}).</p>
+        <div class="scroll"><table class="grid" style="margin-bottom:8px">
+          <tr><th>Метод</th><th>Уровни</th></tr>
+          ${typeRows}
+        </table>
+        <table class="grid">
+          <tr><th>Зона</th><th>Сходимость</th><th>Состав</th></tr>
+          ${confRows}
+        </table></div>`;
+    }
+  }
+  if (types.length >= 2 && bars.length >= 3) {
+    const look = Math.min(120, bars.length - 1);
+    const from = bars.length - look;
+    for (let i = from; i < bars.length; i++) {
+      const p = bars[i - 1];
+      const packs = types.map((t) => computeFloorPivotLevels(p.high, p.low, p.close, p.open, t));
+      const clusters = clusterPivotLevels(packs, bars[i].close).filter((c) => c.types.size >= 2);
+      if (!clusters.length) continue;
+      const best = clusters[0];
+      const full = best.types.size >= types.length;
+      markers.push({
+        time: bars[i].time,
+        position: "aboveBar",
+        color: full ? "#B8860B" : "#8A7B50",
+        shape: full ? "circle" : "square",
+        text: "P×" + best.types.size,
+      });
+    }
+  }
+  return markers;
+}
+const floorPivotRow = document.getElementById("floorPivotRow");
+if (floorPivotRow) {
+  floorPivotRow.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-floor-pivot]");
+    if (!btn) return;
+    toggleFloorPivot(btn.getAttribute("data-floor-pivot"));
+  });
+}
 const borodenStatusEl = document.getElementById("borodenStatus");
 const elliottStatusEl = document.getElementById("elliottStatus");
 const optStatusEl = document.getElementById("optStatus");
@@ -6443,6 +6862,7 @@ const MODE_BADGES = [
   ["volroc", () => volRocOn, "VP3D"],
   ["rsistoch", () => rsiStochOn, "RSI/Stoch"],
   ["lei", () => !!(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn()), "Макро LEI"],
+  ["pivot", () => anyFloorPivotOn(), "Пивоты"],
   ["or", () => !!(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn()), "Online Recursion"],
   ["pt", () => !!(window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn()), "Режим (след)"],
   ["zc", () => !!(window.ZoneClusters && ZoneClusters.isOn && ZoneClusters.isOn()), "Кластеры цен"],
@@ -6467,6 +6887,7 @@ function refreshActiveBadges() {
 }
 function anyIndicatorOn() {
   return kennedyOn || kennedyWeeklyOn || !!kennedyStrategy || donchOn || pctROn || volRocOn || rsiStochOn || rsxOn || haOn || hillOn || fairOn || plummerOn
+    || anyFloorPivotOn()
     || !!(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn())
     || !!(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn())
     || !!(window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn())
@@ -6499,6 +6920,15 @@ if (btnNewsTape) {
 }
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && fullscreenOn) toggleFullscreen(false);
+  const tag = event.target && event.target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (event.target && event.target.isContentEditable)) return;
+  if (!event.altKey || event.ctrlKey || event.metaKey) return;
+  const hot = { "1": "classic", "2": "fib", "3": "camarilla", "4": "woodie", "5": "demark", "0": "all" };
+  const key = hot[event.key];
+  if (key) {
+    event.preventDefault();
+    toggleFloorPivot(key);
+  }
 });
 
 let interactMode = "cursor"; // cursor | magnifier
@@ -7800,6 +8230,8 @@ function clearAllIndicators() {
   borodenOn = false;
   elliottOn = false;
   optOn = false;
+  FLOOR_PIVOT_TYPES.forEach((k) => { floorPivotOn[k] = false; });
+  syncFloorPivotButtons();
   ["btnKennedy","btnKennedyWeekly","btnDonch","btnPctR","btnVolRoc","btnRsiStoch","btnRsx","btnHa","btnHill","btnFair","btnPlummer","btnGann9","btnGann18","btnBoroden","btnElliott","btnOpt","btnLeiBasement","btnMacroLei","btnOnlineRecursion","btnPhaseTrail","btnZoneClusters","btnRangeOsc"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.remove("active");
@@ -8131,11 +8563,11 @@ function applyPlummer(bars, eventMarkers) {
   plummerSeries.fillDnLo.setData(linePoints(bars, pack.lowerEx));
   plummerSeries.fillInnerHi.setData(linePoints(bars, pack.upperIn));
   plummerSeries.fillInnerLo.setData(linePoints(bars, pack.lowerIn));
-  plummerSeries.basis = priceChart.addLineSeries({ color: navy, lineWidth: 2, title: "Ось 0" });
-  plummerSeries.upperIn = priceChart.addLineSeries({ color: blue, lineWidth: 1, title: "+1.618" });
-  plummerSeries.lowerIn = priceChart.addLineSeries({ color: blue, lineWidth: 1, title: "-1.618" });
-  plummerSeries.upperEx = priceChart.addLineSeries({ color: red, lineWidth: 2, title: "+2.618" });
-  plummerSeries.lowerEx = priceChart.addLineSeries({ color: green, lineWidth: 2, title: "-2.618" });
+  plummerSeries.basis = addTrackedPriceLine({ color: navy, lineWidth: 2, title: "Ось 0" });
+  plummerSeries.upperIn = addTrackedPriceLine({ color: blue, lineWidth: 1, title: "+1.618" });
+  plummerSeries.lowerIn = addTrackedPriceLine({ color: blue, lineWidth: 1, title: "-1.618" });
+  plummerSeries.upperEx = addTrackedPriceLine({ color: red, lineWidth: 2, title: "+2.618" });
+  plummerSeries.lowerEx = addTrackedPriceLine({ color: green, lineWidth: 2, title: "-2.618" });
   plummerSeries.basis.setData(linePoints(bars, pack.basis));
   plummerSeries.upperIn.setData(linePoints(bars, pack.upperIn));
   plummerSeries.lowerIn.setData(linePoints(bars, pack.lowerIn));
@@ -8165,6 +8597,7 @@ function applyPlummer(bars, eventMarkers) {
 }
 
 function clearIndicatorOverlays() {
+  resetPriceOverlayTracks();
   Object.keys(kennedySeries).forEach((key) => {
     if (kennedySeries[key]) {
       try { priceChart.removeSeries(kennedySeries[key]); } catch (e) {}
@@ -8234,6 +8667,7 @@ function clearIndicatorOverlays() {
   fairStatusEl.innerHTML = "";
   plummerStatusEl.innerHTML = "";
   if (gannStatusEl) gannStatusEl.innerHTML = "";
+  if (pivotStatusEl) pivotStatusEl.innerHTML = "";
   const gannCard = document.getElementById("gann9Card");
   if (gannCard && !gann9On) { gannCard.classList.remove("is-on"); gannCard.innerHTML = ""; }
   if (borodenStatusEl) borodenStatusEl.innerHTML = "";
@@ -8886,8 +9320,8 @@ function applyHillCloud(bars, eventMarkers) {
   }
   if (segStart >= 0) addCloud(segStart, bars.length - 1, segBull);
 
-  hillSeries.sma5 = priceChart.addLineSeries({ color: "#5C378C", lineWidth: 2, title: "SMA5" });
-  hillSeries.sma200 = priceChart.addLineSeries({ color: muted, lineWidth: 2, title: "SMA200" });
+  hillSeries.sma5 = addTrackedPriceLine({ color: "#5C378C", lineWidth: 2, title: "SMA5" });
+  hillSeries.sma200 = addTrackedPriceLine({ color: muted, lineWidth: 2, title: "SMA200" });
   hillSeries.sma5.setData(linePoints(bars, sma5));
   hillSeries.sma200.setData(linePoints(bars, sma200));
 
@@ -8986,8 +9420,8 @@ function applyFairRange(bars) {
     }
     modeLabel = "накопленное среднее cum(High)/N · cum(Low)/N";
   }
-  fairSeries.hi = priceChart.addLineSeries({ color: down, lineWidth: 2, title: "Avg High" });
-  fairSeries.lo = priceChart.addLineSeries({ color: blue, lineWidth: 2, title: "Avg Low" });
+  fairSeries.hi = addTrackedPriceLine({ color: down, lineWidth: 2, title: "Avg High" });
+  fairSeries.lo = addTrackedPriceLine({ color: blue, lineWidth: 2, title: "Avg Low" });
   fairSeries.hi.setData(linePoints(bars, avgHi));
   fairSeries.lo.setData(linePoints(bars, avgLo));
   let i = bars.length - 1;
@@ -9538,9 +9972,9 @@ function applyGenesisFtPriceMas(bars) {
   const ema5 = ema(closes, 5);
   const blue = getComputedStyle(root).getPropertyValue("--blue").trim();
   const ink = "#1C1915";
-  kennedySeries.sma40 = priceChart.addLineSeries({ color: ink, lineWidth: 3, title: "SMA40" });
-  kennedySeries.sma10 = priceChart.addLineSeries({ color: blue, lineWidth: 2, title: "SMA10" });
-  kennedySeries.ema5 = priceChart.addLineSeries({ color: ink, lineWidth: 1, title: "EMA5" });
+  kennedySeries.sma40 = addTrackedPriceLine({ color: ink, lineWidth: 3, title: "SMA40" });
+  kennedySeries.sma10 = addTrackedPriceLine({ color: blue, lineWidth: 2, title: "SMA10" });
+  kennedySeries.ema5 = addTrackedPriceLine({ color: ink, lineWidth: 1, title: "EMA5" });
   kennedySeries.sma40.setData(linePoints(bars, sma40));
   kennedySeries.sma10.setData(linePoints(bars, sma10));
   kennedySeries.ema5.setData(linePoints(bars, ema5));
@@ -9697,9 +10131,9 @@ function applyKennedyCandlesticksPrice(bars, eventMarkers) {
   const up = getComputedStyle(root).getPropertyValue("--up").trim();
   const down = getComputedStyle(root).getPropertyValue("--down").trim();
   const blue = getComputedStyle(root).getPropertyValue("--blue").trim();
-  donchSeries.hh = priceChart.addLineSeries({ color: down, lineWidth: 1, title: "Donch HH" });
-  donchSeries.mid = priceChart.addLineSeries({ color: blue, lineWidth: 3, title: "Donch Mid" });
-  donchSeries.ll = priceChart.addLineSeries({ color: up, lineWidth: 1, title: "Donch LL" });
+  donchSeries.hh = addTrackedPriceLine({ color: down, lineWidth: 1, title: "Donch HH" });
+  donchSeries.mid = addTrackedPriceLine({ color: blue, lineWidth: 3, title: "Donch Mid" });
+  donchSeries.ll = addTrackedPriceLine({ color: up, lineWidth: 1, title: "Donch LL" });
   donchSeries.hh.setData(linePoints(bars, pack.hh));
   donchSeries.mid.setData(linePoints(bars, pack.mid));
   donchSeries.ll.setData(linePoints(bars, pack.ll));
@@ -9732,9 +10166,9 @@ function applyKennedyMacdPrice(bars, eventMarkers) {
   const sma52 = sma(closes, 52);
   const ink = "#1C1915";
   const blue = getComputedStyle(root).getPropertyValue("--blue").trim();
-  kennedyMacdPriceSeries.sma13 = priceChart.addLineSeries({ color: ink, lineWidth: 3, title: "SMA13" });
-  kennedyMacdPriceSeries.sma26 = priceChart.addLineSeries({ color: ink, lineWidth: 2, title: "SMA26" });
-  kennedyMacdPriceSeries.sma52 = priceChart.addLineSeries({ color: blue, lineWidth: 2, title: "SMA52" });
+  kennedyMacdPriceSeries.sma13 = addTrackedPriceLine({ color: ink, lineWidth: 3, title: "SMA13" });
+  kennedyMacdPriceSeries.sma26 = addTrackedPriceLine({ color: ink, lineWidth: 2, title: "SMA26" });
+  kennedyMacdPriceSeries.sma52 = addTrackedPriceLine({ color: blue, lineWidth: 2, title: "SMA52" });
   kennedyMacdPriceSeries.sma13.setData(linePoints(bars, sma13));
   kennedyMacdPriceSeries.sma26.setData(linePoints(bars, sma26));
   kennedyMacdPriceSeries.sma52.setData(linePoints(bars, sma52));
@@ -9850,11 +10284,11 @@ function applyKennedy(bars, eventMarkers) {
   const blue = getComputedStyle(root).getPropertyValue("--blue").trim();
   const warn = getComputedStyle(root).getPropertyValue("--warn").trim();
   const muted = getComputedStyle(root).getPropertyValue("--muted").trim();
-  kennedySeries.ema5 = priceChart.addLineSeries({ color: blue, lineWidth: 2, title: "EMA5" });
-  kennedySeries.sma10 = priceChart.addLineSeries({ color: warn, lineWidth: 2, title: "SMA10" });
-  kennedySeries.sma30 = priceChart.addLineSeries({ color: muted, lineWidth: 2, title: "SMA30" });
-  kennedySeries.haOpen = priceChart.addLineSeries({ color: down, lineWidth: 1, lineStyle: 2, title: "HA EMA9 Open" });
-  kennedySeries.haClose = priceChart.addLineSeries({ color: up, lineWidth: 1, lineStyle: 2, title: "HA EMA9 Close" });
+  kennedySeries.ema5 = addTrackedPriceLine({ color: blue, lineWidth: 2, title: "EMA5" });
+  kennedySeries.sma10 = addTrackedPriceLine({ color: warn, lineWidth: 2, title: "SMA10" });
+  kennedySeries.sma30 = addTrackedPriceLine({ color: muted, lineWidth: 2, title: "SMA30" });
+  kennedySeries.haOpen = addTrackedPriceLine({ color: down, lineWidth: 1, lineStyle: 2, title: "HA EMA9 Open" });
+  kennedySeries.haClose = addTrackedPriceLine({ color: up, lineWidth: 1, lineStyle: 2, title: "HA EMA9 Close" });
   kennedySeries.ema5.setData(linePoints(bars, pack.ema5));
   kennedySeries.sma10.setData(linePoints(bars, pack.sma10));
   kennedySeries.sma30.setData(linePoints(bars, pack.sma30));
@@ -9984,9 +10418,9 @@ function applyDonch(bars, eventMarkers) {
   const down = getComputedStyle(root).getPropertyValue("--down").trim();
   const blue = getComputedStyle(root).getPropertyValue("--blue").trim();
   const muted = getComputedStyle(root).getPropertyValue("--muted").trim();
-  donchSeries.hh = priceChart.addLineSeries({ color: down, lineWidth: 2, title: "Donch HH" });
-  donchSeries.mid = priceChart.addLineSeries({ color: blue, lineWidth: 1, lineStyle: 2, title: "Donch Mid" });
-  donchSeries.ll = priceChart.addLineSeries({ color: up, lineWidth: 2, title: "Donch LL" });
+  donchSeries.hh = addTrackedPriceLine({ color: down, lineWidth: 2, title: "Donch HH" });
+  donchSeries.mid = addTrackedPriceLine({ color: blue, lineWidth: 1, lineStyle: 2, title: "Donch Mid" });
+  donchSeries.ll = addTrackedPriceLine({ color: up, lineWidth: 2, title: "Donch LL" });
   donchSeries.hh.setData(linePoints(bars, pack.hh));
   donchSeries.mid.setData(linePoints(bars, pack.mid));
   donchSeries.ll.setData(linePoints(bars, pack.ll));
@@ -10521,6 +10955,8 @@ function showTicker(ticker) {
   const study = isRgb10yStudy(ticker);
   refreshHeadBadges(ticker, dailyBars);
   updateStudyChrome(ticker, bars);
+  const nameEl = document.getElementById("studyName");
+  if (nameEl && !isRgb10yStudy(ticker)) nameEl.textContent = ticker;
   const tfEl = document.getElementById("studyTf");
   if (tfEl && bars.length) {
     const last = bars[bars.length - 1];
@@ -10546,6 +10982,7 @@ function showTicker(ticker) {
     priceSeries.applyOptions(cOpts);
   }
   priceSeries.setData(bars);
+  resetPriceOverlayTracks();
   if (study && bars.length) {
     let hi = -Infinity;
     let lo = Infinity;
@@ -10606,6 +11043,7 @@ function showTicker(ticker) {
   if (window.RangeOscillator && RangeOscillator.isOn && RangeOscillator.isOn() && RangeOscillator.render) {
     RangeOscillator.render(bars);
   }
+  markers = markers.concat(applyFloorPivots(bars));
   renderKennedySummary(bars);
   refreshExplainVisibility();
   if (typeof priceSeries.setMarkers === "function") priceSeries.setMarkers(markers);
@@ -10682,29 +11120,6 @@ function showTicker(ticker) {
     `<article class="event-row"><div class="event-head"><div class="meta">${esc(row.date)} ${esc(row.time_msk)} МСК · жар ${esc(row.heat)} · тон ${esc(row.tone)} · ${esc(row.category)} · ${esc(row.source_channel)}</div>${eventReactionHtml(row, bars)}</div><div>${esc(row.thesis)}</div></article>`
   )).join("") || `<p class="hint">Событий нет.</p>`);
 }
-
-priceChart.subscribeCrosshairMove((event) => {
-  if (!event.time || !event.point) { tipEl.style.display = "none"; return; }
-  const day = typeof event.time === "string" ? event.time : "";
-  const rows = eventsOf(currentTicker).filter((row) => row.date === day);
-  if (!rows.length) { tipEl.style.display = "none"; return; }
-  tipEl.innerHTML = rows.map((row) => (
-    `<div class="meta">${esc(row.time_msk)} МСК · ${esc(row.short_label)} · жар ${esc(row.heat)} · тон ${esc(row.tone)}</div><div>${esc(row.thesis)}</div>`
-  )).join("<hr>");
-  tipEl.style.display = "block";
-  const host = priceEl.getBoundingClientRect();
-  const tipW = Math.min(340, host.width - 16);
-  tipEl.style.maxWidth = tipW + "px";
-  let x = event.point.x + 12;
-  let y = event.point.y + 12;
-  const tipH = tipEl.offsetHeight || 72;
-  if (x > host.width - tipW - 8) x = Math.max(8, event.point.x - tipW - 12);
-  if (y > host.height - tipH - 8) y = Math.max(8, event.point.y - tipH - 12);
-  x = Math.max(4, Math.min(x, host.width - tipW - 4));
-  y = Math.max(4, Math.min(y, host.height - tipH - 4));
-  tipEl.style.left = x + "px";
-  tipEl.style.top = y + "px";
-});
 
 safeRun("loops", () => {
 const loopsEl = document.getElementById("loops");
