@@ -4046,22 +4046,33 @@ tr[data-open-ticker]:hover { filter: brightness(0.97); }
 }
 .study-ind-dock input { margin-top: 2px; }
 .study-ohlc-bar {
-  display: none;
+  display: flex;
   flex-wrap: wrap;
-  gap: 10px 16px;
+  gap: 6px 14px;
   align-items: baseline;
   padding: 6px 8px;
   margin: 0 0 4px;
-  border: 1px solid #b0b0b0;
-  background: #f7f7f7;
+  border: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--chart-bg) 88%, var(--card));
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 12px;
 }
-.chart-workspace.study-rgb10y .study-ohlc-bar { display: flex; }
+.chart-workspace.study-rgb10y .study-ohlc-bar { background: #f7f7f7; border-color: #b0b0b0; }
 .study-ohlc-bar .name { font-weight: 700; }
 .study-ohlc-bar .tf { color: #666; }
 .study-ohlc-bar .chg.up { color: #1B6B3A; }
 .study-ohlc-bar .chg.down { color: #A62626; }
+#studySeriesLegend { flex: 1 1 100%; font-size: 11px; color: var(--muted); line-height: 1.45; }
+#studySeriesLegend .leg { display: inline-block; margin-right: 12px; white-space: nowrap; }
+#studySeriesLegend .leg strong { color: var(--ink); font-weight: 600; }
+#hoverSeriesTip {
+  display: none; position: absolute; z-index: 6; max-width: 280px;
+  background: rgba(28, 25, 21, 0.92); color: #fcf8e3; border-radius: 4px;
+  padding: 6px 10px; font-size: 12px; line-height: 1.35; pointer-events: none;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+}
+#hoverSeriesTip .sub { font-size: 10px; opacity: 0.85; margin-top: 2px; }
 .study-scale-labels {
   display: none;
   position: absolute;
@@ -4605,6 +4616,7 @@ __SVG_LUPA_CSS__
           <span class="tf" id="studyTf">D1 · вся история</span>
           <span id="studyOhlcText">OHLC —</span>
           <span class="chg" id="studyChg"></span>
+          <span id="studySeriesLegend" aria-live="polite"></span>
         </div>
       </div>
       <div class="study-layout" id="studyLayout">
@@ -4625,6 +4637,7 @@ __SVG_LUPA_CSS__
           </div>
           <div class="study-empty" id="studyEmpty">нет OHLC RGBITR10Y</div>
           <div id="tip"></div>
+          <div id="hoverSeriesTip" aria-hidden="true"></div>
           <div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div>
         </div>
       </div>
@@ -6194,6 +6207,157 @@ function broadcastCrosshair(time, price, source) {
   syncingCrosshair = false;
 }
 window.broadcastCrosshair = broadcastCrosshair;
+const priceOverlayTracks = [];
+function resetPriceOverlayTracks() {
+  priceOverlayTracks.length = 0;
+  if (priceSeries) {
+    priceOverlayTracks.push({ series: priceSeries, label: "Close", kind: "candle", decimals: 2 });
+  }
+}
+function trackPriceOverlay(series, label, decimals) {
+  if (!series) return series;
+  const lbl = label || "MA";
+  priceOverlayTracks.push({ series, label: lbl, decimals: decimals == null ? 2 : decimals });
+  try {
+    series.applyOptions({ crosshairMarkerVisible: true, title: lbl });
+  } catch (e) {}
+  return series;
+}
+function addTrackedPriceLine(opts) {
+  const series = priceChart.addLineSeries(opts);
+  trackPriceOverlay(series, opts.title || "MA");
+  return series;
+}
+function updateStudyCrosshairBar(param) {
+  const txt = document.getElementById("studyOhlcText");
+  const leg = document.getElementById("studySeriesLegend");
+  const chg = document.getElementById("studyChg");
+  const name = document.getElementById("studyName");
+  const tfEl = document.getElementById("studyTf");
+  if (!param || param.time == null) {
+    if (leg) leg.innerHTML = "";
+    return;
+  }
+  const daily = candleData.bars[currentTicker] || [];
+  const bars = barsForChartMode(daily);
+  const t = typeof param.time === "string" ? param.time : "";
+  const ix = bars.findIndex((b) => b.time === t);
+  if (ix < 0) {
+    if (leg) leg.innerHTML = "";
+    return;
+  }
+  const b = bars[ix];
+  const prev = ix > 0 ? bars[ix - 1] : null;
+  if (name) name.textContent = currentTicker || "—";
+  if (tfEl) tfEl.textContent = (isKennedyWeeklyMode() ? "W1" : "D1") + " · " + t;
+  if (txt) {
+    txt.textContent = t + "  O " + fmt(b.open, 2)
+      + "  H " + fmt(b.high, 2)
+      + "  L " + fmt(b.low, 2)
+      + "  C " + fmt(b.close, 2);
+  }
+  if (chg) {
+    if (prev) {
+      const delta = b.close - prev.close;
+      const pct = prev.close ? (100 * delta) / prev.close : 0;
+      const sign = delta > 0 ? "+" : "";
+      chg.textContent = sign + fmt(delta, 2) + " (" + sign + fmt(pct, 2) + "%)";
+      chg.className = "chg " + (delta > 0 ? "up" : (delta < 0 ? "down" : ""));
+    } else {
+      chg.textContent = "";
+      chg.className = "chg";
+    }
+  }
+  if (!leg || !param.seriesData) return;
+  const parts = [];
+  priceOverlayTracks.forEach((tr) => {
+    if (tr.kind === "candle") return;
+    const row = param.seriesData.get(tr.series);
+    if (!row) return;
+    const v = row.value != null ? row.value : row.close;
+    if (v == null || Number.isNaN(v)) return;
+    parts.push(`<span class="leg"><strong>${esc(tr.label)}</strong> ${fmt(v, tr.decimals)}</span>`);
+  });
+  leg.innerHTML = parts.join("");
+}
+function updateHoverSeriesTip(param) {
+  const hoverEl = document.getElementById("hoverSeriesTip");
+  if (!hoverEl || !param || !param.point || param.time == null || !param.seriesData) {
+    if (hoverEl) hoverEl.style.display = "none";
+    return;
+  }
+  let hit = null;
+  let bestDy = 22;
+  priceOverlayTracks.forEach((tr) => {
+    if (tr.kind === "candle") return;
+    const row = param.seriesData.get(tr.series);
+    if (!row) return;
+    const v = row.value != null ? row.value : row.close;
+    if (v == null) return;
+    try {
+      const y = tr.series.priceToCoordinate(v);
+      if (y == null || !Number.isFinite(y)) return;
+      const dy = Math.abs(y - param.point.y);
+      if (dy < bestDy) {
+        bestDy = dy;
+        hit = { label: tr.label, value: v, decimals: tr.decimals };
+      }
+    } catch (e) {}
+  });
+  if (!hit) {
+    hoverEl.style.display = "none";
+    return;
+  }
+  const daily = candleData.bars[currentTicker] || [];
+  const bars = barsForChartMode(daily);
+  const t = typeof param.time === "string" ? param.time : "";
+  hoverEl.innerHTML = `<strong>${esc(hit.label)}</strong> · ${fmt(hit.value, hit.decimals)}<div class="sub">${esc(currentTicker)} · ${esc(t)}</div>`;
+  hoverEl.style.display = "block";
+  const host = priceEl.getBoundingClientRect();
+  const tipW = hoverEl.offsetWidth || 160;
+  const tipH = hoverEl.offsetHeight || 40;
+  let x = param.point.x + 14;
+  let y = param.point.y - tipH - 8;
+  if (x > host.width - tipW - 8) x = Math.max(8, param.point.x - tipW - 14);
+  if (y < 4) y = param.point.y + 14;
+  hoverEl.style.left = Math.max(4, x) + "px";
+  hoverEl.style.top = Math.max(4, y) + "px";
+}
+function updateNewsCrosshairTip(param) {
+  if (!tipEl) return;
+  if (!param || !param.time || !param.point) { tipEl.style.display = "none"; return; }
+  const day = typeof param.time === "string" ? param.time : "";
+  const rows = eventsOf(currentTicker).filter((row) => row.date === day);
+  if (!rows.length || !newsTapeOn || indicatorsStealNewsSpace()) { tipEl.style.display = "none"; return; }
+  tipEl.innerHTML = rows.map((row) => (
+    `<div class="meta">${esc(row.time_msk)} МСК · ${esc(row.short_label)} · жар ${esc(row.heat)} · тон ${esc(row.tone)}</div><div>${esc(row.thesis)}</div>`
+  )).join("<hr>");
+  tipEl.style.display = "block";
+  const host = priceEl.getBoundingClientRect();
+  const tipW = Math.min(340, host.width - 16);
+  tipEl.style.maxWidth = tipW + "px";
+  let x = param.point.x + 12;
+  let y = param.point.y + 12;
+  const tipH = tipEl.offsetHeight || 72;
+  if (x > host.width - tipW - 8) x = Math.max(8, param.point.x - tipW - 12);
+  if (y > host.height - tipH - 8) y = Math.max(8, param.point.y - tipH - 12);
+  tipEl.style.left = Math.max(4, Math.min(x, host.width - tipW - 4)) + "px";
+  tipEl.style.top = Math.max(4, Math.min(y, host.height - tipH - 4)) + "px";
+}
+function onPriceCrosshairMove(param) {
+  syncCrosshair(priceChart, param);
+  if (!param || param.time == null) {
+    updateStudyCrosshairBar(param);
+    updateHoverSeriesTip(param);
+    if (tipEl) tipEl.style.display = "none";
+    const hoverEl = document.getElementById("hoverSeriesTip");
+    if (hoverEl) hoverEl.style.display = "none";
+    return;
+  }
+  updateStudyCrosshairBar(param);
+  updateHoverSeriesTip(param);
+  updateNewsCrosshairTip(param);
+}
 function bindCrosshairSync(chart) {
   if (!chart || chart.__xhBound) return;
   chart.__xhBound = true;
@@ -6201,7 +6365,11 @@ function bindCrosshairSync(chart) {
 }
 bindRangeSync(priceChart);
 bindRangeSync(lowerChart);
-bindCrosshairSync(priceChart);
+resetPriceOverlayTracks();
+if (priceChart) {
+  priceChart.__xhBound = true;
+  priceChart.subscribeCrosshairMove(onPriceCrosshairMove);
+}
 bindCrosshairSync(lowerChart);
 
 const candleData = DATA.candles || { tickers: [], bars: {}, events: [], groups: {} };
@@ -8131,11 +8299,11 @@ function applyPlummer(bars, eventMarkers) {
   plummerSeries.fillDnLo.setData(linePoints(bars, pack.lowerEx));
   plummerSeries.fillInnerHi.setData(linePoints(bars, pack.upperIn));
   plummerSeries.fillInnerLo.setData(linePoints(bars, pack.lowerIn));
-  plummerSeries.basis = priceChart.addLineSeries({ color: navy, lineWidth: 2, title: "Ось 0" });
-  plummerSeries.upperIn = priceChart.addLineSeries({ color: blue, lineWidth: 1, title: "+1.618" });
-  plummerSeries.lowerIn = priceChart.addLineSeries({ color: blue, lineWidth: 1, title: "-1.618" });
-  plummerSeries.upperEx = priceChart.addLineSeries({ color: red, lineWidth: 2, title: "+2.618" });
-  plummerSeries.lowerEx = priceChart.addLineSeries({ color: green, lineWidth: 2, title: "-2.618" });
+  plummerSeries.basis = addTrackedPriceLine({ color: navy, lineWidth: 2, title: "Ось 0" });
+  plummerSeries.upperIn = addTrackedPriceLine({ color: blue, lineWidth: 1, title: "+1.618" });
+  plummerSeries.lowerIn = addTrackedPriceLine({ color: blue, lineWidth: 1, title: "-1.618" });
+  plummerSeries.upperEx = addTrackedPriceLine({ color: red, lineWidth: 2, title: "+2.618" });
+  plummerSeries.lowerEx = addTrackedPriceLine({ color: green, lineWidth: 2, title: "-2.618" });
   plummerSeries.basis.setData(linePoints(bars, pack.basis));
   plummerSeries.upperIn.setData(linePoints(bars, pack.upperIn));
   plummerSeries.lowerIn.setData(linePoints(bars, pack.lowerIn));
@@ -8165,6 +8333,7 @@ function applyPlummer(bars, eventMarkers) {
 }
 
 function clearIndicatorOverlays() {
+  resetPriceOverlayTracks();
   Object.keys(kennedySeries).forEach((key) => {
     if (kennedySeries[key]) {
       try { priceChart.removeSeries(kennedySeries[key]); } catch (e) {}
@@ -8886,8 +9055,8 @@ function applyHillCloud(bars, eventMarkers) {
   }
   if (segStart >= 0) addCloud(segStart, bars.length - 1, segBull);
 
-  hillSeries.sma5 = priceChart.addLineSeries({ color: "#5C378C", lineWidth: 2, title: "SMA5" });
-  hillSeries.sma200 = priceChart.addLineSeries({ color: muted, lineWidth: 2, title: "SMA200" });
+  hillSeries.sma5 = addTrackedPriceLine({ color: "#5C378C", lineWidth: 2, title: "SMA5" });
+  hillSeries.sma200 = addTrackedPriceLine({ color: muted, lineWidth: 2, title: "SMA200" });
   hillSeries.sma5.setData(linePoints(bars, sma5));
   hillSeries.sma200.setData(linePoints(bars, sma200));
 
@@ -8986,8 +9155,8 @@ function applyFairRange(bars) {
     }
     modeLabel = "накопленное среднее cum(High)/N · cum(Low)/N";
   }
-  fairSeries.hi = priceChart.addLineSeries({ color: down, lineWidth: 2, title: "Avg High" });
-  fairSeries.lo = priceChart.addLineSeries({ color: blue, lineWidth: 2, title: "Avg Low" });
+  fairSeries.hi = addTrackedPriceLine({ color: down, lineWidth: 2, title: "Avg High" });
+  fairSeries.lo = addTrackedPriceLine({ color: blue, lineWidth: 2, title: "Avg Low" });
   fairSeries.hi.setData(linePoints(bars, avgHi));
   fairSeries.lo.setData(linePoints(bars, avgLo));
   let i = bars.length - 1;
@@ -9538,9 +9707,9 @@ function applyGenesisFtPriceMas(bars) {
   const ema5 = ema(closes, 5);
   const blue = getComputedStyle(root).getPropertyValue("--blue").trim();
   const ink = "#1C1915";
-  kennedySeries.sma40 = priceChart.addLineSeries({ color: ink, lineWidth: 3, title: "SMA40" });
-  kennedySeries.sma10 = priceChart.addLineSeries({ color: blue, lineWidth: 2, title: "SMA10" });
-  kennedySeries.ema5 = priceChart.addLineSeries({ color: ink, lineWidth: 1, title: "EMA5" });
+  kennedySeries.sma40 = addTrackedPriceLine({ color: ink, lineWidth: 3, title: "SMA40" });
+  kennedySeries.sma10 = addTrackedPriceLine({ color: blue, lineWidth: 2, title: "SMA10" });
+  kennedySeries.ema5 = addTrackedPriceLine({ color: ink, lineWidth: 1, title: "EMA5" });
   kennedySeries.sma40.setData(linePoints(bars, sma40));
   kennedySeries.sma10.setData(linePoints(bars, sma10));
   kennedySeries.ema5.setData(linePoints(bars, ema5));
@@ -9697,9 +9866,9 @@ function applyKennedyCandlesticksPrice(bars, eventMarkers) {
   const up = getComputedStyle(root).getPropertyValue("--up").trim();
   const down = getComputedStyle(root).getPropertyValue("--down").trim();
   const blue = getComputedStyle(root).getPropertyValue("--blue").trim();
-  donchSeries.hh = priceChart.addLineSeries({ color: down, lineWidth: 1, title: "Donch HH" });
-  donchSeries.mid = priceChart.addLineSeries({ color: blue, lineWidth: 3, title: "Donch Mid" });
-  donchSeries.ll = priceChart.addLineSeries({ color: up, lineWidth: 1, title: "Donch LL" });
+  donchSeries.hh = addTrackedPriceLine({ color: down, lineWidth: 1, title: "Donch HH" });
+  donchSeries.mid = addTrackedPriceLine({ color: blue, lineWidth: 3, title: "Donch Mid" });
+  donchSeries.ll = addTrackedPriceLine({ color: up, lineWidth: 1, title: "Donch LL" });
   donchSeries.hh.setData(linePoints(bars, pack.hh));
   donchSeries.mid.setData(linePoints(bars, pack.mid));
   donchSeries.ll.setData(linePoints(bars, pack.ll));
@@ -9732,9 +9901,9 @@ function applyKennedyMacdPrice(bars, eventMarkers) {
   const sma52 = sma(closes, 52);
   const ink = "#1C1915";
   const blue = getComputedStyle(root).getPropertyValue("--blue").trim();
-  kennedyMacdPriceSeries.sma13 = priceChart.addLineSeries({ color: ink, lineWidth: 3, title: "SMA13" });
-  kennedyMacdPriceSeries.sma26 = priceChart.addLineSeries({ color: ink, lineWidth: 2, title: "SMA26" });
-  kennedyMacdPriceSeries.sma52 = priceChart.addLineSeries({ color: blue, lineWidth: 2, title: "SMA52" });
+  kennedyMacdPriceSeries.sma13 = addTrackedPriceLine({ color: ink, lineWidth: 3, title: "SMA13" });
+  kennedyMacdPriceSeries.sma26 = addTrackedPriceLine({ color: ink, lineWidth: 2, title: "SMA26" });
+  kennedyMacdPriceSeries.sma52 = addTrackedPriceLine({ color: blue, lineWidth: 2, title: "SMA52" });
   kennedyMacdPriceSeries.sma13.setData(linePoints(bars, sma13));
   kennedyMacdPriceSeries.sma26.setData(linePoints(bars, sma26));
   kennedyMacdPriceSeries.sma52.setData(linePoints(bars, sma52));
@@ -9850,11 +10019,11 @@ function applyKennedy(bars, eventMarkers) {
   const blue = getComputedStyle(root).getPropertyValue("--blue").trim();
   const warn = getComputedStyle(root).getPropertyValue("--warn").trim();
   const muted = getComputedStyle(root).getPropertyValue("--muted").trim();
-  kennedySeries.ema5 = priceChart.addLineSeries({ color: blue, lineWidth: 2, title: "EMA5" });
-  kennedySeries.sma10 = priceChart.addLineSeries({ color: warn, lineWidth: 2, title: "SMA10" });
-  kennedySeries.sma30 = priceChart.addLineSeries({ color: muted, lineWidth: 2, title: "SMA30" });
-  kennedySeries.haOpen = priceChart.addLineSeries({ color: down, lineWidth: 1, lineStyle: 2, title: "HA EMA9 Open" });
-  kennedySeries.haClose = priceChart.addLineSeries({ color: up, lineWidth: 1, lineStyle: 2, title: "HA EMA9 Close" });
+  kennedySeries.ema5 = addTrackedPriceLine({ color: blue, lineWidth: 2, title: "EMA5" });
+  kennedySeries.sma10 = addTrackedPriceLine({ color: warn, lineWidth: 2, title: "SMA10" });
+  kennedySeries.sma30 = addTrackedPriceLine({ color: muted, lineWidth: 2, title: "SMA30" });
+  kennedySeries.haOpen = addTrackedPriceLine({ color: down, lineWidth: 1, lineStyle: 2, title: "HA EMA9 Open" });
+  kennedySeries.haClose = addTrackedPriceLine({ color: up, lineWidth: 1, lineStyle: 2, title: "HA EMA9 Close" });
   kennedySeries.ema5.setData(linePoints(bars, pack.ema5));
   kennedySeries.sma10.setData(linePoints(bars, pack.sma10));
   kennedySeries.sma30.setData(linePoints(bars, pack.sma30));
@@ -9984,9 +10153,9 @@ function applyDonch(bars, eventMarkers) {
   const down = getComputedStyle(root).getPropertyValue("--down").trim();
   const blue = getComputedStyle(root).getPropertyValue("--blue").trim();
   const muted = getComputedStyle(root).getPropertyValue("--muted").trim();
-  donchSeries.hh = priceChart.addLineSeries({ color: down, lineWidth: 2, title: "Donch HH" });
-  donchSeries.mid = priceChart.addLineSeries({ color: blue, lineWidth: 1, lineStyle: 2, title: "Donch Mid" });
-  donchSeries.ll = priceChart.addLineSeries({ color: up, lineWidth: 2, title: "Donch LL" });
+  donchSeries.hh = addTrackedPriceLine({ color: down, lineWidth: 2, title: "Donch HH" });
+  donchSeries.mid = addTrackedPriceLine({ color: blue, lineWidth: 1, lineStyle: 2, title: "Donch Mid" });
+  donchSeries.ll = addTrackedPriceLine({ color: up, lineWidth: 2, title: "Donch LL" });
   donchSeries.hh.setData(linePoints(bars, pack.hh));
   donchSeries.mid.setData(linePoints(bars, pack.mid));
   donchSeries.ll.setData(linePoints(bars, pack.ll));
@@ -10521,6 +10690,8 @@ function showTicker(ticker) {
   const study = isRgb10yStudy(ticker);
   refreshHeadBadges(ticker, dailyBars);
   updateStudyChrome(ticker, bars);
+  const nameEl = document.getElementById("studyName");
+  if (nameEl && !isRgb10yStudy(ticker)) nameEl.textContent = ticker;
   const tfEl = document.getElementById("studyTf");
   if (tfEl && bars.length) {
     const last = bars[bars.length - 1];
@@ -10546,6 +10717,7 @@ function showTicker(ticker) {
     priceSeries.applyOptions(cOpts);
   }
   priceSeries.setData(bars);
+  resetPriceOverlayTracks();
   if (study && bars.length) {
     let hi = -Infinity;
     let lo = Infinity;
@@ -10682,29 +10854,6 @@ function showTicker(ticker) {
     `<article class="event-row"><div class="event-head"><div class="meta">${esc(row.date)} ${esc(row.time_msk)} МСК · жар ${esc(row.heat)} · тон ${esc(row.tone)} · ${esc(row.category)} · ${esc(row.source_channel)}</div>${eventReactionHtml(row, bars)}</div><div>${esc(row.thesis)}</div></article>`
   )).join("") || `<p class="hint">Событий нет.</p>`);
 }
-
-priceChart.subscribeCrosshairMove((event) => {
-  if (!event.time || !event.point) { tipEl.style.display = "none"; return; }
-  const day = typeof event.time === "string" ? event.time : "";
-  const rows = eventsOf(currentTicker).filter((row) => row.date === day);
-  if (!rows.length) { tipEl.style.display = "none"; return; }
-  tipEl.innerHTML = rows.map((row) => (
-    `<div class="meta">${esc(row.time_msk)} МСК · ${esc(row.short_label)} · жар ${esc(row.heat)} · тон ${esc(row.tone)}</div><div>${esc(row.thesis)}</div>`
-  )).join("<hr>");
-  tipEl.style.display = "block";
-  const host = priceEl.getBoundingClientRect();
-  const tipW = Math.min(340, host.width - 16);
-  tipEl.style.maxWidth = tipW + "px";
-  let x = event.point.x + 12;
-  let y = event.point.y + 12;
-  const tipH = tipEl.offsetHeight || 72;
-  if (x > host.width - tipW - 8) x = Math.max(8, event.point.x - tipW - 12);
-  if (y > host.height - tipH - 8) y = Math.max(8, event.point.y - tipH - 12);
-  x = Math.max(4, Math.min(x, host.width - tipW - 4));
-  y = Math.max(4, Math.min(y, host.height - tipH - 4));
-  tipEl.style.left = x + "px";
-  tipEl.style.top = y + "px";
-});
 
 safeRun("loops", () => {
 const loopsEl = document.getElementById("loops");
