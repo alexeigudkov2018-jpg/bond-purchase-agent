@@ -9490,15 +9490,35 @@ function barsForChartMode(dailyBars) {
 function candlesColoredBySma10(bars, sma10arr) {
   const up = getComputedStyle(root).getPropertyValue("--up").trim();
   const down = getComputedStyle(root).getPropertyValue("--down").trim();
-  const ink = "#111111";
   return bars.map((b, i) => {
     const base = { time: b.time, open: b.open, high: b.high, low: b.low, close: b.close };
     const s10 = sma10arr[i];
     if (s10 == null) return base;
     const bull = b.close >= s10;
-    const color = bull ? up : (ink || down);
+    const color = bull ? up : down;
     return Object.assign(base, { color, borderColor: color, wickColor: color });
   });
+}
+
+/** GenesisFT price pane: SMA40/10, EMA5 + свечи SMA_10_Up / SMA_10_Dn */
+function applyGenesisFtPriceMas(bars) {
+  if (!bars.length) return null;
+  const closes = bars.map((b) => b.close);
+  const sma40 = sma(closes, 40);
+  const sma10 = sma(closes, 10);
+  const ema5 = ema(closes, 5);
+  const blue = getComputedStyle(root).getPropertyValue("--blue").trim();
+  const ink = "#1C1915";
+  kennedySeries.sma40 = priceChart.addLineSeries({ color: ink, lineWidth: 3, title: "SMA40" });
+  kennedySeries.sma10 = priceChart.addLineSeries({ color: blue, lineWidth: 2, title: "SMA10" });
+  kennedySeries.ema5 = priceChart.addLineSeries({ color: ink, lineWidth: 1, title: "EMA5" });
+  kennedySeries.sma40.setData(linePoints(bars, sma40));
+  kennedySeries.sma10.setData(linePoints(bars, sma10));
+  kennedySeries.ema5.setData(linePoints(bars, ema5));
+  try {
+    priceSeries.setData(candlesColoredBySma10(bars, sma10));
+  } catch (e) {}
+  return { sma40, sma10, ema5 };
 }
 
 function computeKennedyWeeklyPrimary(bars) {
@@ -9563,18 +9583,7 @@ function applyKennedyWeekly(bars, eventMarkers) {
   if (!kennedyWeeklyOn && kennedyStrategy !== "rsi_stoch") return eventMarkers;
   const pack = computeKennedyWeeklyPrimary(bars);
   if (!pack) return eventMarkers;
-  const blue = getComputedStyle(root).getPropertyValue("--blue").trim();
-  const ink = "#1C1915";
-  const muted = getComputedStyle(root).getPropertyValue("--muted").trim();
-  kennedySeries.sma40 = priceChart.addLineSeries({ color: ink, lineWidth: 3, title: "SMA40" });
-  kennedySeries.sma10 = priceChart.addLineSeries({ color: blue, lineWidth: 2, title: "SMA10" });
-  kennedySeries.ema5 = priceChart.addLineSeries({ color: blue, lineWidth: 1, title: "EMA5" });
-  kennedySeries.sma40.setData(linePoints(bars, pack.sma40));
-  kennedySeries.sma10.setData(linePoints(bars, pack.sma10));
-  kennedySeries.ema5.setData(linePoints(bars, pack.ema5));
-  try {
-    priceSeries.setData(candlesColoredBySma10(bars, pack.sma10));
-  } catch (e) {}
+  applyGenesisFtPriceMas(bars);
   const up = getComputedStyle(root).getPropertyValue("--up").trim();
   const down = getComputedStyle(root).getPropertyValue("--down").trim();
   const sigMarkers = pack.signals.map((sig) => ({
@@ -9653,6 +9662,7 @@ function bollingerBands(values, period, mult) {
 
 function applyKennedyCandlesticksPrice(bars, eventMarkers) {
   if (kennedyStrategy !== "candlesticks" || !bars.length) return eventMarkers;
+  applyGenesisFtPriceMas(bars);
   const pack = computeDonch(bars);
   if (!pack) return eventMarkers;
   const up = getComputedStyle(root).getPropertyValue("--up").trim();
@@ -9674,8 +9684,8 @@ function applyKennedyCandlesticksPrice(bars, eventMarkers) {
   const st = pack.status;
   const lastEb = pack.engulf.length ? pack.engulf[pack.engulf.length - 1] : null;
   kennedyStatusEl.innerHTML = `
-    <h3 style="font-size:13px;margin:0 0 6px">Kennedy W · Primary Candlesticks</h3>
-    <p class="hint">Тикер <span class="mono">${esc(currentTicker)}</span> · неделя ${esc(st.time)}. Donchian(20) + поглощения EB/ES, подвалы %R(5), %R(20), A/D+Bollinger(10,2).</p>
+    <h3 style="font-size:13px;margin:0 0 6px">Genesis Kennedy · Primary Candlesticks</h3>
+    <p class="hint">Тикер <span class="mono">${esc(currentTicker)}</span> · неделя ${esc(st.time)}. Свечи SMA_10_Up/Dn (зелёные/красные), MA 40/10/5, Donchian(20), поглощения EB/ES; подвалы %R(5), %R(20), A/D+Bollinger(10,2).</p>
     <div class="scroll"><table class="grid">
       <tr><th>Параметр</th><th>Статус</th></tr>
       <tr><td>HH / Mid / LL</td><td class="mono">${fmt(st.hh, 4)} / ${fmt(st.mid, 4)} / ${fmt(st.ll, 4)}</td></tr>
