@@ -5922,7 +5922,7 @@ __SVG_LUPA_CSS__
           <div class="mode-block">
             <div class="mode-label">Бороден</div>
             <div class="modes" id="modeRowBoroden">
-              <button type="button" data-mode="boroden" id="btnBoroden">Кластеры и Время Кэролайн Бороден</button>
+              <button type="button" data-mode="boroden" id="btnBoroden">Бороден · кластер / симметрия / two-step + время</button>
               <button type="button" data-mode="borodenema" id="btnBorodenEma">EMA 8 / 34</button>
               <button type="button" data-mode="cci" id="btnCci">Подвал: CCI(14)</button>
             </div>
@@ -8221,6 +8221,139 @@ function borodenSwingSet(bars) {
   if (alt.length >= 2) return alt.slice(-3);
   return major;
 }
+const BORODEN_RETR = [0.382, 0.5, 0.618, 0.786];
+const BORODEN_EXT = [1.272, 1.618, 2.618];
+const BORODEN_TIME_DAYS = [21, 34, 55, 89, 144];
+
+function borodenClusterTol(price) {
+  return Math.max(1e-9, (price || 1) * 0.008);
+}
+function borodenTrendDir(swings) {
+  if (swings.length < 2) return 0;
+  const a = swings[swings.length - 2];
+  const b = swings[swings.length - 1];
+  if (b.kind === "H" && b.price >= a.price) return 1;
+  if (b.kind === "L" && b.price <= a.price) return -1;
+  return b.price >= a.price ? 1 : -1;
+}
+function borodenClusterGroups(levels, tol) {
+  const used = new Array(levels.length).fill(false);
+  const clusters = [];
+  for (let i = 0; i < levels.length; i++) {
+    if (used[i]) continue;
+    const group = [levels[i]];
+    used[i] = true;
+    for (let j = i + 1; j < levels.length; j++) {
+      if (used[j]) continue;
+      if (Math.abs(levels[j].value - levels[i].value) <= tol) {
+        group.push(levels[j]);
+        used[j] = true;
+      }
+    }
+    if (group.length >= 3) {
+      const mid = group.reduce((s, g) => s + g.value, 0) / group.length;
+      clusters.push({
+        mid,
+        count: group.length,
+        kinds: Array.from(new Set(group.map((g) => g.kind))),
+        fibs: group.map((g) => g.fib),
+      });
+    }
+  }
+  return clusters;
+}
+function borodenSymmetryLevel(swings, trend) {
+  if (swings.length < 3 || !trend) return null;
+  const a = swings[swings.length - 3];
+  const b = swings[swings.length - 2];
+  const c = swings[swings.length - 1];
+  const corr = Math.abs(b.price - a.price);
+  if (!corr) return null;
+  if (trend > 0 && c.kind === "H") {
+    return { value: c.price - corr, label: "symmetry 100%", kind: "sym" };
+  }
+  if (trend < 0 && c.kind === "L") {
+    return { value: c.price + corr, label: "symmetry 100%", kind: "sym" };
+  }
+  return null;
+}
+function borodenTwoStepZone(swings, tol) {
+  if (swings.length < 4) return null;
+  const impA = swings[swings.length - 4];
+  const impB = swings[swings.length - 3];
+  const zB = swings[swings.length - 2];
+  const zC = swings[swings.length - 1];
+  const imp = impB.price - impA.price;
+  if (!imp) return null;
+  const leg1 = zB.price - impB.price;
+  const levels = [];
+  BORODEN_RETR.forEach((f) => levels.push(impA.price + imp * f));
+  levels.push(zB.price + leg1);
+  levels.push(impB.price + leg1 * 1.272);
+  levels.push(impB.price + leg1 * 1.618);
+  const mid = levels.reduce((s, v) => s + v, 0) / levels.length;
+  const tight = levels.filter((v) => Math.abs(v - mid) <= tol);
+  if (tight.length >= 3) {
+    return { mid, hits: tight.length, span: Math.max(...tight) - Math.min(...tight) };
+  }
+  return null;
+}
+function borodenTimeClusterHits(bars, swings) {
+  const weights = new Map();
+  const bump = (idx, w, label) => {
+    if (idx < 0 || idx >= bars.length) return;
+    const key = bars[idx].time;
+    const prev = weights.get(key) || { w: 0, labels: [] };
+    prev.w += w;
+    if (prev.labels.indexOf(label) < 0) prev.labels.push(label);
+    weights.set(key, prev);
+  };
+  swings.slice(-5).forEach((sw) => {
+    BORODEN_TIME_DAYS.forEach((n) => bump(sw.index + n, 1, n + "д"));
+    const prev = swings.find((s) => s.index < sw.index);
+    if (prev) {
+      const dur = Math.max(1, sw.index - prev.index);
+      bump(sw.index + Math.round(dur * 0.618), 1, "0.618T");
+    }
+  });
+  return Array.from(weights.entries())
+    .filter(([, meta]) => meta.w >= 2)
+    .map(([time, meta]) => ({ time, weight: meta.w, labels: meta.labels }));
+}
+function borodenTriggerPack(bars, swings, zonePrice, trend) {
+  const i = bars.length - 1;
+  const j = Math.max(1, i - 1);
+  const closes = bars.map((b) => b.close);
+  const e8 = ema(closes, 8);
+  const e34 = ema(closes, 34);
+  const e5 = ema(closes, 5);
+  const e13 = ema(closes, 13);
+  const s50 = sma(closes, 50);
+  const s200 = sma(closes, 200);
+  const cci = cciSeries(bars, 14);
+  const crossUp = e8[j] != null && e34[j] != null && e8[i] != null && e34[i] != null && e8[j] <= e34[j] && e8[i] > e34[i];
+  const crossDn = e8[j] != null && e34[j] != null && e8[i] != null && e34[i] != null && e8[j] >= e34[j] && e8[i] < e34[i];
+  const aggUp = e5[j] != null && e13[j] != null && e5[i] > e13[i] && e5[j] <= e13[j];
+  const aggDn = e5[j] != null && e13[j] != null && e5[i] < e13[i] && e5[j] >= e13[j];
+  const royalLong = s50[i] != null && s200[i] != null && closes[i] > s50[i] && closes[i] > s200[i] && e5[i] > e13[i];
+  const royalShort = s50[i] != null && s200[i] != null && closes[i] < s50[i] && closes[i] < s200[i] && e5[i] < e13[i];
+  const lastSw = swings.length ? swings[swings.length - 1] : null;
+  const breakHigh = lastSw && lastSw.kind === "H" && closes[i] > lastSw.price;
+  const breakLow = lastSw && lastSw.kind === "L" && closes[i] < lastSw.price;
+  const nearZone = zonePrice != null && Math.abs(closes[i] - zonePrice) / closes[i] <= 0.012;
+  const cciVal = cci[i];
+  const cciLong = cciVal != null && cciVal > -100 && cciVal > (cci[j] || -999);
+  const cciShort = cciVal != null && cciVal < 100 && cciVal < (cci[j] || 999);
+  const triggerLong = trend >= 0 && nearZone && crossUp && (breakHigh || aggUp) && cciLong;
+  const triggerShort = trend <= 0 && nearZone && crossDn && (breakLow || aggDn) && cciShort;
+  const overnightRisk = e8[i] != null && e34[i] != null && e8[i] < e34[i];
+  return {
+    crossUp, crossDn, aggUp, aggDn, royalLong, royalShort, nearZone,
+    triggerLong, triggerShort, overnightRisk, cciVal,
+    stopLong: zonePrice != null ? zonePrice - Math.max(0.3, closes[i] * 0.003) : null,
+    stopShort: zonePrice != null ? zonePrice + Math.max(0.3, closes[i] * 0.003) : null,
+  };
+}
 function futureBorodenDates(bars, swings, future, visibleFuture) {
   const found = [];
   const seen = new Set();
@@ -8229,6 +8362,9 @@ function futureBorodenDates(bars, swings, future, visibleFuture) {
     seen.add(date);
     found.push({ date, label });
   };
+  borodenTimeClusterHits(bars, swings).forEach((row) => {
+    if (visibleFuture.indexOf(row.time) >= 0) push(row.time, "TC×" + row.weight);
+  });
   if (swings.length >= 3) {
     const a = swings[swings.length - 3];
     const b = swings[swings.length - 2];
@@ -8245,11 +8381,9 @@ function futureBorodenDates(bars, swings, future, visibleFuture) {
     });
   }
   const anchor = swings.length ? swings[swings.length - 1].index : Math.max(0, bars.length - 1);
-  [8, 13, 21, 34].forEach((n) => {
-    push(sessionDateAt(bars, anchor + n, future), n + "д");
-  });
+  BORODEN_TIME_DAYS.forEach((n) => push(sessionDateAt(bars, anchor + n, future), n + "д"));
   found.sort((left, right) => String(left.date).localeCompare(String(right.date)));
-  return found.slice(0, 3);
+  return found.slice(0, 5);
 }
 function syncFutureWhitespace(bars) {
   const future = bars && bars.length ? futureSessions(bars[bars.length - 1].time, futurePadCount()) : [];
@@ -12265,9 +12399,9 @@ function buildTradePlan(bars) {
     },
     boroden: {
       title: "Стратегия Кэролин Бороден",
-      idea: "Бороден ждёт ценовой кластер: не меньше трёх уровней Фибоначчи, включая симметрию 1.00, в коридоре до 1%. Вход подтверждает пересечение EMA 8/34, а CCI(14) показывает, что импульс не пустой.",
-      signs: ["Кластер рядом с текущей ценой.", "EMA8 пересекает EMA34 в сторону сделки.", "CCI выходит из зоны ±100 в ту же сторону."],
-      avoid: "Не брать одиночный уровень Фибоначчи без кластера и без триггера EMA.",
+      idea: "Setup + Trigger = Entry. Три сетапа: price cluster (≥3 Фибо в ~0.8%), symmetry (100% measured move по тренду), two-step (откат + проекция + расширение в одной зоне). Time cluster: 21/34/55/89/144 и 0.618 длительности свинга. Триггер: 8×34 EMA + пробой свинга; ROYAL — выше 50/200 SMA и 5>13 EMA; CCI(14) в согласии.",
+      signs: ["Цена в зоне сетапа и time cluster (±1 дн).", "EMA8/34 кросс и пробой предыдущего свинга (или агрессивно 5/13).", "ROYAL и CCI не против сделки.", "Стоп ниже зоны или лоу триггера; цели 1.272 / 1.618 / 2.618."],
+      avoid: "Зона без триггера — не сделка. Одиночный 0.618 без кластера — только внимание, не автовход.",
     },
     kennedy: {
       title: "Стратегия Кеннеди (Волны + Дончиан + RSI/%R)",
@@ -12785,7 +12919,9 @@ function applyBoroden(bars, eventMarkers) {
   const future = futureSessions(bars[bars.length - 1].time, Math.max(futurePadCount(), 90));
   const visibleFuture = future.slice(0, futurePadCount());
   lastBorodenTargets = [];
-  const fibs = [0.382, 0.5, 0.618, 0.786, 1.0, 1.272, 1.618];
+  const lastPx = bars[bars.length - 1].close || 1;
+  const tol = borodenClusterTol(lastPx);
+  const trend = borodenTrendDir(swings);
   const allLevels = [];
   for (let i = 1; i < swings.length; i++) {
     const a = swings[i - 1], b = swings[i];
@@ -12794,32 +12930,32 @@ function applyBoroden(bars, eventMarkers) {
     });
     series.setData([{ time: a.time, value: a.price }, { time: b.time, value: b.price }]);
     borodenSeries.swings.push(series);
-    fibs.forEach((f) => {
-      const value = a.price + (b.price - a.price) * f;
-      allLevels.push({ value, fib: f, from: a.index, to: b.index });
+    BORODEN_RETR.forEach((f) => {
+      allLevels.push({ value: a.price + (b.price - a.price) * f, fib: f, kind: "ret" });
     });
+    BORODEN_EXT.forEach((f) => {
+      allLevels.push({ value: a.price + (b.price - a.price) * f, fib: f, kind: "ext" });
+    });
+    allLevels.push({ value: a.price + (b.price - a.price) * 1.0, fib: 1, kind: "proj" });
   }
-  // price clusters: 3+ fib levels within 1% of the close
-  const tol = Math.max(1e-9, (bars[bars.length - 1].close || 1) * 0.01);
-  const used = new Array(allLevels.length).fill(false);
-  const clusters = [];
-  for (let i = 0; i < allLevels.length; i++) {
-    if (used[i]) continue;
-    const group = [allLevels[i]];
-    used[i] = true;
-    for (let j = i + 1; j < allLevels.length; j++) {
-      if (used[j]) continue;
-      if (Math.abs(allLevels[j].value - allLevels[i].value) <= tol) {
-        group.push(allLevels[j]);
-        used[j] = true;
-      }
-    }
-    if (group.length >= 3) {
-      const mid = group.reduce((s, g) => s + g.value, 0) / group.length;
-      clusters.push({ mid, count: group.length, fibs: group.map((g) => g.fib) });
-      borodenSeries.clusters.push(levelLine(times, mid, "#A62626", 2, 0));
-    }
+  const sym = borodenSymmetryLevel(swings, trend);
+  if (sym) allLevels.push({ value: sym.value, fib: 1, kind: sym.kind });
+  const twoStep = borodenTwoStepZone(swings, tol);
+  if (twoStep) allLevels.push({ value: twoStep.mid, fib: 0, kind: "2step" });
+  const clusters = borodenClusterGroups(allLevels, tol);
+  clusters.forEach((c) => {
+    borodenSeries.clusters.push(levelLine(times, c.mid, "#A62626", 2, 0));
+  });
+  if (sym && clusters.every((c) => Math.abs(c.mid - sym.value) > tol)) {
+    borodenSeries.clusters.push(levelLine(times, sym.value, "#5C4F38", 2, 2));
   }
+  if (twoStep && clusters.every((c) => Math.abs(c.mid - twoStep.mid) > tol)) {
+    borodenSeries.clusters.push(levelLine(times, twoStep.mid, "#1D3E6E", 2, 2));
+  }
+  const zonePrice = clusters.length ? clusters[0].mid : (sym ? sym.value : (twoStep ? twoStep.mid : null));
+  const triggers = borodenTriggerPack(bars, swings, zonePrice, trend);
+  const timeClusters = borodenTimeClusterHits(bars, swings);
+  const pivotalTime = timeClusters.find((t) => t.time >= bars[Math.max(0, bars.length - 5)].time && t.weight >= 2);
   // time clusters from swing durations; past cycles roll forward into the 30-session field
   const markers = [];
   if (swings.length >= 3) {
@@ -12865,14 +13001,37 @@ function applyBoroden(bars, eventMarkers) {
     rememberWindow(visibleFuture[Math.min(12, visibleFuture.length - 1)], t1, "Target 1");
     rememberWindow(visibleFuture[Math.min(20, visibleFuture.length - 1)], t2, "Target 2");
   }
+  const setupBits = [];
+  if (clusters.length) setupBits.push("Price cluster ×" + clusters[0].count + " @ " + fmt(clusters[0].mid, 2));
+  else if (sym) setupBits.push("Symmetry 100% @ " + fmt(sym.value, 2));
+  if (twoStep) setupBits.push("Two-step ×" + twoStep.hits + " @ " + fmt(twoStep.mid, 2));
+  const setupOk = clusters.length || sym || twoStep;
+  const triggerOk = triggers.triggerLong || triggers.triggerShort;
+  const entryOk = setupOk && triggerOk;
+  const dirLabel = trend > 0 ? "аптренд" : trend < 0 ? "даунтренд" : "бок";
   if (borodenStatusEl) {
     borodenStatusEl.innerHTML = `
-      <h3 style="font-size:13px;margin:12px 0 6px">Кластеры и Время · Кэролайн Бороден</h3>
-      <p class="hint">3 свинга → Fib 0.382…1.618, включая симметрию 1.00. Кластер = ≥3 уровней в коридоре ≤1%. T* — временные проекции на 30 сессий.</p>
+      <h3 style="font-size:13px;margin:12px 0 6px">Бороден · Setup + Trigger = Entry</h3>
+      <p class="hint"><strong>Принцип:</strong> зона Фибо без триггера — не сделка. Зона + подтверждение разворота (8/34 EMA, пробой свинга, CCI) = вход; стоп ниже зоны/лоу триггера.</p>
+      <p class="hint">Тренд: <span class="mono">${dirLabel}</span>
+        · Setup: <span class="mono">${setupOk ? setupBits.join(" · ") : "нет (ждём кластер / симметрию / two-step)"}</span>
+        · Trigger: <span class="mono">${triggerOk ? (triggers.triggerLong ? "LONG ✓" : "SHORT ✓") : "нет"}</span>
+        · <span class="mono">${entryOk ? "ENTRY OK" : "ждём"}</span></p>
+      <div class="scroll"><table class="grid">
+        <tr><th>Сетап</th><th>Статус</th><th>Уровень</th></tr>
+        <tr><td>1 · Price cluster (≥3 Фибо в ~0.8%)</td><td>${clusters.length ? "да" : "—"}</td><td class="mono">${clusters.length ? fmt(clusters[0].mid, 4) : "—"}</td></tr>
+        <tr><td>2 · Symmetry (100% measured move)</td><td>${sym ? "да" : "—"}</td><td class="mono">${sym ? fmt(sym.value, 4) : "—"}</td></tr>
+        <tr><td>3 · Two-step (зигзаг + 3 совпадения)</td><td>${twoStep ? "да" : "—"}</td><td class="mono">${twoStep ? fmt(twoStep.mid, 4) : "—"}</td></tr>
+        <tr><td colspan="3">Time cluster (±1 дн): <span class="mono">${timeClusters.length ? timeClusters.map((t) => t.time.slice(5) + "×" + t.weight).join(", ") : "—"}</span>
+        ${pivotalTime ? " · <strong>pivotal</strong> " + esc(pivotalTime.time) : ""}</td></tr>
+        <tr><td>8/34 EMA кросс</td><td>${triggers.crossUp ? "вверх" : triggers.crossDn ? "вниз" : "—"}</td><td class="mono">5/13: ${triggers.aggUp ? "↑" : triggers.aggDn ? "↓" : "—"}</td></tr>
+        <tr><td>ROYAL (200/50 SMA + 5/13)</td><td>${triggers.royalLong ? "лонг" : triggers.royalShort ? "шорт" : "—"}</td><td class="mono">CCI(14): ${triggers.cciVal != null ? fmt(triggers.cciVal, 1) : "—"}</td></tr>
+        <tr><td>Overnight 30m 8&lt;34</td><td colspan="2">${triggers.overnightRisk ? "лонг на ночь не держать" : "ок"}</td></tr>
+        <tr><td>Стоп (черновик)</td><td colspan="2" class="mono">${triggers.triggerLong && triggers.stopLong ? fmt(triggers.stopLong, 2) : triggers.triggerShort && triggers.stopShort ? fmt(triggers.stopShort, 2) : "—"}</td></tr>
+      </table></div>
       <div class="scroll"><table class="grid">
         <tr><th>Свинг</th><th>Дата</th><th>Цена</th></tr>
         ${swings.map((s, i) => `<tr><td>${i + 1} · ${s.kind}</td><td class="mono">${esc(s.time)}</td><td class="mono">${fmt(s.price, 4)}</td></tr>`).join("")}
-        <tr><td colspan="3">Кластеров цены: <span class="mono">${clusters.length}</span>${clusters.length ? " · " + clusters.map((c) => fmt(c.mid, 2) + "×" + c.count).join(", ") : ""}</td></tr>
       </table></div>`;
   }
   return eventMarkers.concat(markers).sort((a, b) => String(a.time).localeCompare(String(b.time)));
