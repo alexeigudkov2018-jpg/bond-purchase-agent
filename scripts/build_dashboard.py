@@ -6062,13 +6062,44 @@ function paneCharts() {
   const leiCh = window.MacroRadar && MacroRadar.getLeiPaneChart ? MacroRadar.getLeiPaneChart() : null;
   const orCh = window.OnlineRecursion && OnlineRecursion.getPaneChart ? OnlineRecursion.getPaneChart() : null;
   const roCh = window.RangeOscillator && RangeOscillator.getPaneChart ? RangeOscillator.getPaneChart() : null;
-  return [priceChart, lowerChart, optChart, pctRChart, pctR20Chart, macdChart, kennedyAdChart, volRocChart, rsiStochChart, rsxChart, haChart, leiCh, orCh, roCh].filter(Boolean);
+  const all = [priceChart, lowerChart, optChart, pctRChart, pctR20Chart, macdChart, kennedyAdChart, volRocChart, rsiStochChart, rsxChart, haChart, leiCh, orCh, roCh].filter(Boolean);
+  if (kennedyStrategy) return all.filter((c) => c !== lowerChart);
+  return all;
+}
+function kennedyPaneLayout(bars) {
+  const span = Math.max(1, bars.length);
+  const width = priceEl ? priceEl.clientWidth || 900 : 900;
+  const windowBars = Math.min(span, 96);
+  const barSpacing = Math.max(6, Math.min(14, width / (windowBars + 4)));
+  return {
+    barSpacing,
+    rightOffset: 6,
+    range: { from: Math.max(0, span - windowBars), to: span + 2 },
+  };
+}
+function applyKennedyPaneLayout(bars) {
+  if (!kennedyStrategy || !bars || !bars.length) return;
+  const layout = kennedyPaneLayout(bars);
+  syncingRange = true;
+  paneCharts().forEach((chart) => {
+    try {
+      chart.timeScale().applyOptions({ barSpacing: layout.barSpacing, rightOffset: layout.rightOffset });
+      chart.timeScale().setVisibleLogicalRange(layout.range);
+    } catch (e) {
+      try { chart.timeScale().fitContent(); } catch (e2) {}
+    }
+  });
+  syncingRange = false;
+  try { paintDrawOverlay(); } catch (e) {}
 }
 function paneSeriesOf(chart) {
   if (chart === priceChart) return priceSeries;
   if (chart === lowerChart) return heat;
   if (chart === optChart) return optPcrLine || optCallHist;
   if (chart === pctRChart) return pctRHist || pctRSmaLine;
+  if (chart === pctR20Chart) return pctR20Hist || pctR20SmaLine;
+  if (chart === macdChart) return macdLineSeries || macdHistSeries;
+  if (chart === kennedyAdChart) return kennedyAdLine || kennedyAdSma10;
   if (chart === volRocChart) return rocLineSeries || volSmaSeries || volHistSeries;
   if (chart === rsiStochChart) return rsiStochMain;
   if (chart === rsxChart) return rsxLine;
@@ -7925,8 +7956,9 @@ function stochastic(bars, kPeriod = 8, kSmooth = 5, dPeriod = 3) {
 function linePoints(bars, values) {
   const out = [];
   for (let i = 0; i < bars.length; i++) {
-    if (values[i] == null || Number.isNaN(values[i])) continue;
-    out.push({ time: bars[i].time, value: values[i] });
+    const v = values[i];
+    if (v == null || Number.isNaN(v)) out.push({ time: bars[i].time });
+    else out.push({ time: bars[i].time, value: v });
   }
   return out;
 }
@@ -8199,7 +8231,8 @@ function syncBasementVisibility() {
     const rows = currentTicker ? eventsOf(currentTicker) : [];
     const empty = !rows.length;
     lowerEl.classList.toggle("is-empty", empty);
-    lowerEl.style.display = empty ? "none" : "";
+    const hideLower = empty || !!kennedyStrategy;
+    lowerEl.style.display = hideLower ? "none" : "";
   }
 }
 window.syncBasementVisibility = syncBasementVisibility;
@@ -8364,7 +8397,7 @@ function applyRsiStochPanel(bars) {
   const stoch = kennedyStrategy === "macd"
     ? stochastic(bars, 21, 5, 3)
     : stochastic(bars, 8, 5, 3);
-  const lvl = (seriesArr, level) => bars.map((b, i) => (seriesArr[i] == null ? null : { time: b.time, value: level })).filter(Boolean);
+  const lvl = (seriesArr, level) => bars.map((b, i) => (seriesArr[i] == null ? { time: b.time } : { time: b.time, value: level }));
   let note = "";
   let lastIdx = bars.length - 1;
   const rsiPane = rsiStochMode === "rsi" && kennedyStrategy !== "macd";
@@ -8437,17 +8470,14 @@ function applyRsiStochPanel(bars) {
         <tr><td>Диагностика</td><td>${esc(note)}</td></tr>
       </table></div>`;
   }
-  const spacing = kennedyStrategy ? 10 : 18;
-  rsiStochChart.timeScale().applyOptions({ barSpacing: spacing, rightOffset: 6 });
-  try {
-    if (kennedyStrategy) {
-      rsiStochChart.timeScale().setVisibleLogicalRange({ from: 0, to: bars.length + 2 });
-    } else {
+  if (!kennedyStrategy) {
+    rsiStochChart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
+    try {
       const range = priceChart.timeScale().getVisibleLogicalRange();
       if (range) rsiStochChart.timeScale().setVisibleLogicalRange(range);
+    } catch (e) {
+      try { rsiStochChart.timeScale().fitContent(); } catch (e2) {}
     }
-  } catch (e) {
-    try { rsiStochChart.timeScale().fitContent(); } catch (e2) {}
   }
 }
 
@@ -8966,19 +8996,25 @@ function applyPctRPanel(bars) {
   const avg = sma(values, 10);
   const hist = [];
   const smaPts = [];
-  const lvl = (level) => bars.map((b, i) => (values[i] == null ? null : { time: b.time, value: level })).filter(Boolean);
+  const lvl = (level) => bars.map((b, i) => (values[i] == null ? { time: b.time } : { time: b.time, value: level }));
   for (let i = 0; i < bars.length; i++) {
-    if (values[i] == null) continue;
+    if (values[i] == null) {
+      hist.push({ time: bars[i].time });
+      continue;
+    }
     hist.push({ time: bars[i].time, value: values[i], color: values[i] >= 50 ? up : down });
     if (avg[i] != null) smaPts.push({ time: bars[i].time, value: avg[i] });
+    else smaPts.push({ time: bars[i].time });
   }
   pctRHist.setData(hist);
-  pctRSmaLine.setData(smaPts);
+  pctRSmaLine.setData(linePoints(bars, avg));
   pctRLevel80.setData(lvl(80));
   pctRLevel50.setData(lvl(50));
   pctRLevel20.setData(lvl(20));
-  pctRChart.timeScale().applyOptions({ barSpacing: kennedyStrategy ? 10 : 18, rightOffset: 6 });
-  syncBasementTimeRange(pctRChart, bars);
+  if (!kennedyStrategy) {
+    pctRChart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
+    syncBasementTimeRange(pctRChart, bars);
+  }
   const last = bars.length - 1;
   let i = last;
   while (i >= 0 && values[i] == null) i -= 1;
@@ -9046,11 +9082,15 @@ function applyPctR20Panel(bars) {
   const avg = sma(values, 10);
   const hist = [];
   const smaPts = [];
-  const lvl = (level) => bars.map((b, i) => (values[i] == null ? null : { time: b.time, value: level })).filter(Boolean);
+  const lvl = (level) => bars.map((b, i) => (values[i] == null ? { time: b.time } : { time: b.time, value: level }));
   for (let i = 0; i < bars.length; i++) {
-    if (values[i] == null) continue;
+    if (values[i] == null) {
+      hist.push({ time: bars[i].time });
+      continue;
+    }
     hist.push({ time: bars[i].time, value: values[i], color: values[i] >= 50 ? up : down });
     if (avg[i] != null) smaPts.push({ time: bars[i].time, value: avg[i] });
+    else smaPts.push({ time: bars[i].time });
   }
   pctR20Hist.setData(hist);
   pctR20SmaLine.setData(smaPts);
@@ -9075,13 +9115,10 @@ function ensureMacdChart() {
 
 function syncBasementTimeRange(chart, bars) {
   if (!chart || !bars.length) return;
+  if (kennedyStrategy) return;
   try {
-    if (kennedyStrategy) {
-      chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, bars.length - 120), to: bars.length + 2 });
-    } else {
-      const range = priceChart.timeScale().getVisibleLogicalRange();
-      if (range) chart.timeScale().setVisibleLogicalRange(range);
-    }
+    const range = priceChart.timeScale().getVisibleLogicalRange();
+    if (range) chart.timeScale().setVisibleLogicalRange(range);
   } catch (e) {
     try { chart.timeScale().fitContent(); } catch (e2) {}
   }
@@ -9098,11 +9135,11 @@ function applyMacdPanel(bars) {
   const down = getComputedStyle(root).getPropertyValue("--down").trim();
   const closes = bars.map((b) => b.close);
   const pack = computeMacdPack(closes, 13, 26, 9);
-  const hist = [];
-  for (let i = 0; i < bars.length; i++) {
-    if (pack.hist[i] == null) continue;
-    hist.push({ time: bars[i].time, value: pack.hist[i], color: pack.hist[i] >= 0 ? up : down });
-  }
+  const hist = bars.map((b, i) => {
+    const v = pack.hist[i];
+    if (v == null) return { time: b.time };
+    return { time: b.time, value: v, color: v >= 0 ? up : down };
+  });
   macdHistSeries.setData(hist);
   macdLineSeries.setData(linePoints(bars, pack.line));
   macdSignalSeries.setData(linePoints(bars, pack.signal));
@@ -9113,7 +9150,11 @@ function ensureKennedyAdChart() {
   if (kennedyAdChart || !kennedyAdChartEl) return;
   kennedyAdChart = LightweightCharts.createChart(kennedyAdChartEl, Object.assign(chartBase(150), {
     height: 150,
-    rightPriceScale: { scaleMargins: { top: 0.1, bottom: 0.1 } },
+    rightPriceScale: {
+      minimumWidth: 78,
+      borderColor: getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856",
+      scaleMargins: { top: 0.1, bottom: 0.1 },
+    },
     leftPriceScale: { visible: false },
   }));
   kennedyAdLine = kennedyAdChart.addLineSeries({ color: "#1C1915", lineWidth: 2, title: "A/D", priceLineVisible: false });
@@ -9653,6 +9694,7 @@ function applyKennedyGenesisBasements(bars) {
     applyMacdPanel(bars);
     applyRsiStochPanel(bars);
   }
+  applyKennedyPaneLayout(bars);
 }
 
 function computeKennedy(bars) {
@@ -10344,6 +10386,8 @@ function resizeAllCharts() {
   if (pctR20Chart && pctR20ChartEl) pctR20Chart.applyOptions(Object.assign(chartBase(140), { width: pctR20ChartEl.clientWidth, height: pctR20ChartEl.clientHeight || 140 }));
   if (macdChart && macdChartEl) macdChart.applyOptions(Object.assign(chartBase(150), { width: macdChartEl.clientWidth, height: macdChartEl.clientHeight || 150 }));
   if (kennedyAdChart && kennedyAdChartEl) kennedyAdChart.applyOptions(Object.assign(chartBase(150), { width: kennedyAdChartEl.clientWidth, height: kennedyAdChartEl.clientHeight || 150 }));
+  const wkBars = kennedyStrategy && currentTicker ? (barsForChartMode(candleData.bars[currentTicker] || []) || []) : [];
+  if (wkBars.length) applyKennedyPaneLayout(wkBars);
   if (rsxChart && rsxChartEl) rsxChart.applyOptions(Object.assign(chartBase(paneH), { width: rsxChartEl.clientWidth, height: rsxChartEl.clientHeight || paneH }));
   if (haChart && haChartEl) haChart.applyOptions(Object.assign(chartBase(haH), { width: haChartEl.clientWidth, height: haChartEl.clientHeight || haH }));
   const leiChartEl = document.getElementById("leiChart");
@@ -10495,16 +10539,7 @@ function showTicker(ticker) {
           }
         });
       } else if (kennedyStrategy && bars.length) {
-        const span = bars.length;
-        const spacing = Math.max(6, Math.min(14, (priceEl.clientWidth || 900) / (span + 6)));
-        paneCharts().forEach((chart) => {
-          try {
-            chart.timeScale().applyOptions({ barSpacing: spacing, rightOffset: 6 });
-            chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, span - 120), to: span + 3 });
-          } catch (e) {
-            try { chart.timeScale().fitContent(); } catch (e2) {}
-          }
-        });
+        applyKennedyPaneLayout(bars);
       } else {
         const i0 = bars.findIndex((item) => item.time >= "2026-10-01");
         const logical = { from: i0 < 0 ? 0 : i0, to: bars.length + 5 };
@@ -10525,6 +10560,7 @@ function showTicker(ticker) {
   focus();
   requestAnimationFrame(() => {
     focus();
+    if (kennedyStrategy && bars.length) applyKennedyPaneLayout(bars);
     if (window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn() && MacroRadar.syncCandleOverlay) {
       MacroRadar.syncCandleOverlay(true);
     }
