@@ -597,7 +597,6 @@
     }
     fab.addEventListener("click", function () { toggleDock(); });
     var journalSlot = document.getElementById("gaJournalSlot");
-    if (journalSlot) dock.classList.add("ga-inline");
     dock.appendChild(fab);
     var panel = document.createElement("div");
     panel.className = "ga-panel";
@@ -617,13 +616,22 @@
       '<button type="button" id="gaImport" title="Импорт JSON">⤒ импорт</button>' +
       "</div>";
     dock.appendChild(panel);
-    if (journalSlot) journalSlot.appendChild(dock);
-    else document.body.appendChild(dock);
-    var extJournal = document.getElementById("btnCandlesJournal");
-    if (extJournal && !extJournal._gaWired) {
-      extJournal._gaWired = true;
-      extJournal.addEventListener("click", function () { toggleDock(); });
+    document.body.appendChild(dock);
+    if (journalSlot && !journalSlot.querySelector("[data-ga-open]")) {
+      journalSlot.innerHTML = '<button type="button" class="ga-open-inline" data-ga-open="1">Журнал меток и заметок</button>';
     }
+    ["btnCandlesJournal"].forEach(function (id) {
+      var extJournal = document.getElementById(id);
+      if (extJournal && !extJournal._gaWired) {
+        extJournal._gaWired = true;
+        extJournal.addEventListener("click", function () { toggleDock(); });
+      }
+    });
+    document.querySelectorAll("[data-ga-open]").forEach(function (btn) {
+      if (btn._gaWired) return;
+      btn._gaWired = true;
+      btn.addEventListener("click", function () { toggleDock(true); });
+    });
     applySide();
     panel.querySelector("#gaSide").addEventListener("click", function () {
       ann.ui.side = ann.ui.side === "right" ? "left" : "right";

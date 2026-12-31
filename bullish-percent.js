@@ -603,7 +603,7 @@
   }
 
   function mount() {
-    // Встраиваем в вкладку 12 (#isBpiHost); отдельной 14-й вкладки нет.
+    // Встраиваем во вкладку 13 (#isBpiHost) и в док свечей.
     const root =
       document.getElementById("isBpiHost") || document.getElementById("bpRoot");
     if (!root) return;
@@ -691,13 +691,11 @@
       '<h4 class="bp-subhead">Сводка по группам</h4>' +
       renderTable(tableRows) +
       '<div class="bp-gallery-bar">' +
-      '<button type="button" class="bp-gallery-btn" id="bpGalleryToggle" aria-expanded="false">' +
-      "Показать все " +
-      nCharts +
-      " графиков BPI" +
+      '<button type="button" class="bp-gallery-btn" id="bpGalleryToggle" aria-expanded="true">' +
+      "Скрыть графики BPI" +
       "</button>" +
       "</div>" +
-      '<div class="bp-gallery-panel" id="bpGalleryPanel" hidden>' +
+      '<div class="bp-gallery-panel" id="bpGalleryPanel">' +
       '<h4 class="bp-subhead">Рынок терминала</h4>' +
       renderCard(market) +
       '<h4 class="bp-subhead">Эшелоны</h4>' +
@@ -776,14 +774,22 @@
     }
 
     window.BullishPercent.focusGroup = focusGroup;
+    window.BullishPercent._focus = focusGroup;
     // Series-lupa сама рисует панель; SvgLupa.scan здесь даёт вторую полоску.
     wireBpLupas(root, groups);
+    const gallery = document.getElementById("bpGalleryPanel");
+    if (gallery) wireBpLupas(gallery, groups);
   }
 
-  window.BullishPercent = { mount: mount, focusGroup: function () {} };
+  window.BullishPercent = {
+    mount: mount,
+    focusGroup: function (id) {
+      if (window.BullishPercent._focus) window.BullishPercent._focus(id);
+    },
+  };
 
   function bootIfVisible() {
-    const tab = document.getElementById("tab-indices");
+    const tab = document.getElementById("tab-sentiment");
     if (tab && tab.classList.contains("active")) mount();
   }
   if (document.readyState === "loading") {

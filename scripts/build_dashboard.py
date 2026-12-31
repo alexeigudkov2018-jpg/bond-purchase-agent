@@ -5158,6 +5158,8 @@ a[href*="tradingview.com"] { display: none !important; }
 }
 .chart-workspace.mode-anno #price { cursor: crosshair; }
 .candles-journal-slot { margin: 6px 0 2px; }
+.candles-sentiment-dock { margin-top: 12px; }
+.candles-sentiment-dock[hidden] { display: none !important; }
 .ps-draw-workspace { margin: 0 0 4px; }
 .ps-draw-toolbar {
   display: flex;
@@ -5833,8 +5835,9 @@ __SVG_LUPA_CSS__
   <button type="button" data-tab="risk">10. Лестница рисков</button>
   <button type="button" data-tab="credit">11. Кредит vs акции</button>
   <button type="button" data-tab="indices">12. Индексы и акции</button>
-  <button type="button" data-tab="calc">13. Калькуляторы</button>
-  <button type="button" data-tab="masters">14. Эталоны и Мастера</button>
+  <button type="button" data-tab="sentiment">13. Ширина и настроение</button>
+  <button type="button" data-tab="calc">14. Калькуляторы</button>
+  <button type="button" data-tab="masters">15. Эталоны и Мастера</button>
 </nav>
 
 <section class="panel" id="tab-candles">
@@ -5893,8 +5896,9 @@ __SVG_LUPA_CSS__
           <button type="button" data-strategy="plummer" id="btnStratPlummer">🌀 Стратегия Тони Пламмера (Циклы, Вибрация и 3-фазный импульс)</button>
           <button type="button" data-strategy="wyckoff" id="btnStratWyckoff">🏛 Стратегия Вайкоффа</button>
           <button type="button" data-strategy="rowland" id="btnStratRowland">Джон Роуленд (John Rowland)</button>
+          <button type="button" data-strategy="structure" id="btnStratStructure">Структура · HH/HL и пивоты</button>
           <button type="button" data-strategy="trend" id="btnStratTrend">📊 Тренд и Диапазон</button>
-          <button type="button" data-strategy="sentiment" id="btnStratSentiment">🧭 Сентимент и Макро</button>
+          <button type="button" data-strategy="sentiment" id="btnStratSentiment">🧭 Ширина и настроение</button>
           <button type="button" data-strategy="volume" id="btnStratVolume">🧊 Объёмы и Кластеры</button>
           <button type="button" id="btnFibPivots">Fibonacci Pivot Points</button>
           <button type="button" id="btnDemarkPivots">DeMark Pivot Points</button>
@@ -5904,6 +5908,9 @@ __SVG_LUPA_CSS__
         <div id="gaJournalSlot" class="candles-journal-slot" aria-label="Журнал меток и заметок"></div>
         <div id="rowlandPanel" hidden>
           <div id="rowlandHost"></div>
+        </div>
+        <div id="candlesSentimentDock" class="candles-sentiment-dock" hidden>
+          <p class="hint">Сверху свечи выбранного тикера. Ниже — ширина и настроение IMOEX: BPI, A/D, позиционирование, RVI, PCR.</p>
         </div>
         <div id="pivotPanel" hidden>
           <div id="pivotHost"></div>
@@ -7042,14 +7049,58 @@ __SVG_LUPA_CSS__
         Оценка рынка — цена IMOEX против собственных квантилей P/E.
         Стратегия Мартина Принга — KST, Money Flow и Diffusion.
         Принг и KST по акции — несколько индикаторов и скользящие.
-        Блок «Ширина и настроение» — кнопки у вердикта вверху вкладки или якорь
-        <code>#sentiment-position</code> в адресе.
+        Ширина, BPI и настроение IMOEX — вкладка 13 «Ширина и настроение».
+        Прямая ссылка: <code>#sentiment-position</code>.
       </p>
     </div>
     <div id="isRoot"></div>
   </div>
 </section>
 <!-- INDICES_STOCKS_TAB_END -->
+
+<!-- SENTIMENT_TAB_BEGIN -->
+<section class="panel" id="tab-sentiment">
+  <div class="is-board">
+    <div class="is-head">
+      <h2>Ширина и настроение · IMOEX</h2>
+      <p class="hint">
+        Срез собирается при ежедневной пересборке: свечи MOEX дают BPI и линию A/D,
+        табло FORTS — AAII-РФ и NAAIM-РФ, индекс RVI — страх, опционы MIX — PCR(10).
+        Сверху цена, ниже индикаторы. Журнал: «Метка» или «Заметка» на графике, затем кнопка «Журнал».
+      </p>
+    </div>
+    <div id="tabSentimentHome">
+      <section id="isSentimentHub" class="sentiment-hub">
+        <div class="sentiment-hub-head">
+          <h3 class="is-section-title">Ширина и настроение · IMOEX</h3>
+          <p class="hint sentiment-hub-lead">Стек: BPI + A/D · AAII/NAAIM · RVI · PCR(10). Перекрестие встаёт на сессию. «Метка» и «Заметка» на графике, затем кнопка «Журнал» слева внизу.</p>
+          <button type="button" class="ga-open-inline" data-ga-open="1">Открыть журнал</button>
+          <div class="sentiment-hub-tabs" role="tablist">
+            <button type="button" class="sentiment-hub-tab active" data-sh-panel="breadth" role="tab" aria-selected="true">BPI · ширина</button>
+            <button type="button" class="sentiment-hub-tab" data-sh-panel="position" role="tab" aria-selected="false">Позиционирование</button>
+            <button type="button" class="sentiment-hub-tab" data-sh-panel="fear" role="tab" aria-selected="false">Страх · RVI</button>
+            <button type="button" class="sentiment-hub-tab" data-sh-panel="pcr" role="tab" aria-selected="false">Опционы MIX · PCR</button>
+          </div>
+        </div>
+        <div class="sentiment-hub-panel" data-sh-panel="breadth" id="isSentimentPanelBreadth">
+          <div id="isSentimentBreadthReadout" class="sh-dp-readout-host"></div>
+          <div id="isSentimentAdHost" class="sh-ad-host"></div>
+          <div id="isBpiHost" class="is-bpi-host"></div>
+        </div>
+        <div class="sentiment-hub-panel" data-sh-panel="position" id="isSentimentPanelPosition" hidden>
+          <div id="isSentimentPositionHost"></div>
+        </div>
+        <div class="sentiment-hub-panel" data-sh-panel="fear" id="isSentimentPanelFear" hidden>
+          <div id="isSentimentFearHost"></div>
+        </div>
+        <div class="sentiment-hub-panel" data-sh-panel="pcr" id="isSentimentPanelPcr" hidden>
+          <div id="isSentimentPcrHost"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+<!-- SENTIMENT_TAB_END -->
 
 <section class="panel" id="tab-bonds">
   <div class="board ba-board">
@@ -7547,11 +7598,32 @@ document.getElementById("tabs").addEventListener("click", (event) => {
   if (id === "indices") {
     requestAnimationFrame(() => {
       if (window.IndicesStocks && IndicesStocks.mount) IndicesStocks.mount();
-      if (window.BullishPercent && BullishPercent.mount) BullishPercent.mount();
+    });
+  }
+  if (id === "sentiment") {
+    requestAnimationFrame(() => {
+      if (typeof parkSentimentHub === "function") parkSentimentHub("home");
       if (window.SentimentHub && SentimentHub.mount) SentimentHub.mount();
+      if (window.BullishPercent && BullishPercent.mount) BullishPercent.mount();
     });
   }
 });
+
+function parkSentimentHub(where) {
+  const hub = document.getElementById("isSentimentHub");
+  const home = document.getElementById("tabSentimentHome");
+  const dock = document.getElementById("candlesSentimentDock");
+  if (!hub || !home || !dock) return;
+  if (where === "candles") {
+    dock.hidden = false;
+    if (hub.parentElement !== dock) dock.appendChild(hub);
+    if (window.SentimentHub && SentimentHub.mount) SentimentHub.mount();
+    if (window.BullishPercent && BullishPercent.mount) BullishPercent.mount();
+  } else {
+    dock.hidden = true;
+    if (hub.parentElement !== home) home.appendChild(hub);
+  }
+}
 
 document.getElementById("candleTfToggle") && document.getElementById("candleTfToggle").addEventListener("click", (event) => {
   const btn = event.target.closest("button[data-tf]");
@@ -9753,6 +9825,7 @@ function clearAllIndicators() {
   if (window.VolTerrain && VolTerrain.clear) VolTerrain.clear();
   if (window.Rowland && Rowland.close) Rowland.close();
   if (window.Pivots && Pivots.close) Pivots.close();
+  if (typeof parkSentimentHub === "function") parkSentimentHub("home");
   restorePriceLeftScale();
   syncBasementVisibility();
   refreshActiveBadges();
@@ -12754,11 +12827,15 @@ function applyStrategy(name) {
   } else if (name === "sentiment") {
     optOn = !!(currentTicker && optionsBookLabel(currentTicker).hasBook);
     if (window.MacroRadar && MacroRadar.syncCandleOverlay) MacroRadar.syncCandleOverlay(true);
+    if (typeof parkSentimentHub === "function") parkSentimentHub("candles");
   } else if (name === "volume") {
     volRocOn = true;
     if (window.ZoneClusters && ZoneClusters.setOn) ZoneClusters.setOn(true);
   } else if (name === "rowland") {
     if (window.Rowland && Rowland.open) Rowland.open();
+  } else if (name === "structure") {
+    if (window.Rowland && Rowland.openStructure) Rowland.openStructure();
+    else if (window.Rowland && Rowland.open) Rowland.open();
   }
   setFlagButton("btnGannSwing", gannSwingOn);
   setFlagButton("btnGannFan", gannFanOn);
@@ -13392,6 +13469,8 @@ function weekEndForDate(bars, iso) {
 
 function showTicker(ticker) {
   currentTicker = ticker;
+  window.currentTicker = ticker;
+  if (window.Rowland && typeof Rowland.followTicker === "function") Rowland.followTicker(ticker);
   priceScalePoints = [];
   Object.entries(buttons).forEach(([name, button]) => button.classList.toggle("active", name === ticker));
   clearTrackedPriceLines();

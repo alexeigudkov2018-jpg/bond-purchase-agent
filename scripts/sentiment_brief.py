@@ -204,44 +204,104 @@ def _ad_readings(ad: dict[str, Any], bp: dict[str, Any] | None) -> list[dict[str
     hist = ad.get("history") or []
     if not hist:
         return [_bullet("neutral", "Нет MOEX A/D.")]
+    last = hist[-1]
+    adv = last.get("adv")
+    dec = last.get("dec")
+    net = ad.get("last_net")
+    if net is None:
+        net = last.get("net")
     out.append(
         _bullet(
             "neutral",
-            f"MOEX A/D — кумулятив по {ad.get('universe', '—')} акциям терминала. "
-            "Как у Zweig/DecisionPoint: смотреть дивергенции с IMOEX.",
+            f"MOEX A/D — накопительная линия: каждый день плюс число выросших акций и минус число упавших, "
+            f"по {ad.get('universe', '—')} бумагам терминала. Уровень сам по себе не сигнал; смотрите, кто давит "
+            "и расходится ли линия с IMOEX.",
         )
     )
-    net = ad.get("last_net")
-    if net is not None:
-        if net > 80:
-            out.append(_bullet("ok", f"Последняя сессия: чистый +{net} (adv−dec) — широкий подъём участия."))
-        elif net < -80:
-            out.append(_bullet("warn", f"Последняя сессия: чистый {net} — широкое давление."))
+    if adv is not None and dec is not None and net is not None:
+        if int(net) > 0:
+            out.append(
+                _bullet(
+                    "ok",
+                    f"Последняя сессия: выросли {int(adv)}, упали {int(dec)}, чистый поток +{int(net)}. "
+                    "Давят покупатели: участие шире, чем падение.",
+                )
+            )
+        elif int(net) < 0:
+            out.append(
+                _bullet(
+                    "warn",
+                    f"Последняя сессия: выросли {int(adv)}, упали {int(dec)}, чистый поток {int(net)}. "
+                    "Давят продавцы: падающих бумаг больше, чем растущих.",
+                )
+            )
+        else:
+            out.append(_bullet("neutral", f"Последняя сессия: выросли {int(adv)}, упали {int(dec)} — поток ровный."))
+    elif net is not None:
+        if net > 0:
+            out.append(_bullet("ok", f"Последняя сессия: чистый поток +{net} — покупатели шире продавцов."))
+        elif net < 0:
+            out.append(_bullet("warn", f"Последняя сессия: чистый поток {net} — продавцы шире покупателей."))
+    if len(hist) >= 6:
+        net5 = sum(int(h.get("net") or 0) for h in hist[-5:])
+        if net5 <= -40:
+            out.append(_bullet("warn", f"За 5 сессий чистый поток {net5}: продавцы давят несколько дней подряд."))
+        elif net5 >= 40:
+            out.append(_bullet("ok", f"За 5 сессий чистый поток +{net5}: покупатели удерживают ширину."))
+        else:
+            out.append(_bullet("neutral", f"За 5 сессий чистый поток {net5:+d}: явного перевеса нет."))
     if len(hist) >= 21:
         a0, a1 = hist[-21], hist[-1]
         ix0, ix1 = float(a0.get("imoex") or 0), float(a1.get("imoex") or 0)
         ad0, ad1 = float(a0.get("ad") or 0), float(a1.get("ad") or 0)
+        ix_pct = ((ix1 / ix0) - 1.0) * 100.0 if ix0 else 0.0
+        ad_chg = ad1 - ad0
         if ix1 > ix0 * 1.02 and ad1 < ad0 - 50:
             out.append(
                 _bullet(
                     "warn",
-                    "IMOEX выше, линия A/D ниже (~20 сессий) — негативная дивергенция ширины с ценой.",
+                    f"За ~20 сессий IMOEX {ix_pct:+.1f}%, линия A/D {ad_chg:+.0f}. "
+                    "Цена выше, участие слабее — индекс тянут отдельные бумаги, широкий рынок не подтверждает рост.",
                 )
             )
-        if ix1 < ix0 * 0.97 and ad1 > ad0 + 50:
+        elif ix1 < ix0 * 0.97 and ad1 > ad0 + 50:
             out.append(
                 _bullet(
                     "ok",
-                    "IMOEX слабее, A/D растёт — позитивная дивергенция (накопление участия).",
+                    f"За ~20 сессий IMOEX {ix_pct:+.1f}%, линия A/D {ad_chg:+.0f}. "
+                    "Цена слабее, участие копится — продавцы давят на индекс, но ширина уже не ухудшается.",
+                )
+            )
+        else:
+            who = "покупатели" if ad_chg > 0 else "продавцы" if ad_chg < 0 else "обе стороны"
+            out.append(
+                _bullet(
+                    "neutral",
+                    f"За ~20 сессий IMOEX {ix_pct:+.1f}%, линия A/D {ad_chg:+.0f}. "
+                    f"Цена и ширина идут близко; перевес сейчас у стороны «{who}».",
                 )
             )
     m = (bp or {}).get("market") or {}
     bpi = m.get("bpi")
-    if bpi is not None and float(bpi) < 45 and len(hist) >= 2 and float(hist[-1].get("ad") or 0) > float(hist[-21].get("ad") or 0):
+    if (
+        bpi is not None
+        and float(bpi) < 45
+        and len(hist) >= 21
+        and float(hist[-1].get("ad") or 0) > float(hist[-21].get("ad") or 0)
+    ):
         out.append(
             _bullet(
                 "hint",
-                "BPI слабый, но A/D ползёт вверх — «узкая» ширина по P&F vs широкий поток акций (сверять оба).",
+                "BPI ниже 45%, а линия A/D за 20 сессий выше — P&F ещё в медвежьем контроле, "
+                "но ежедневный поток акций уже не такой слабый. Сверяйте оба ряда.",
+            )
+        )
+    elif bpi is not None and float(bpi) < 50 and net is not None and int(net) < 0:
+        out.append(
+            _bullet(
+                "warn",
+                f"BPI {float(bpi):.1f}% и отрицательный поток A/D в последнюю сессию: "
+                "и доля бумаг на P&F-покупке, и дневное участие на стороне продавцов.",
             )
         )
     return out
@@ -344,9 +404,36 @@ def _breadth_readings(bp: dict[str, Any]) -> list[dict[str, str]]:
         if s.get("bpi") is not None and float(s["bpi"]) <= 30
     ][:4]
     if sectors_strong:
-        out.append(_bullet("neutral", "Сильнее BPI: " + ", ".join(str(x) for x in sectors_strong) + "."))
+        out.append(
+            _bullet(
+                "ok",
+                "Сильнее рынка по BPI: "
+                + ", ".join(str(x) for x in sectors_strong)
+                + " — там больше бумаг на P&F-покупке, локальные покупатели держат сектор.",
+            )
+        )
     if sectors_weak:
-        out.append(_bullet("neutral", "Слабее BPI: " + ", ".join(str(x) for x in sectors_weak) + "."))
+        out.append(
+            _bullet(
+                "warn",
+                "Слабее рынка по BPI: "
+                + ", ".join(str(x) for x in sectors_weak)
+                + " — там почти нет бумаг на P&F-покупке, сектор давит на общую ширину.",
+            )
+        )
+    tiers = bp.get("tiers") or []
+    tier_bits = []
+    for t in tiers:
+        if t.get("bpi") is None:
+            continue
+        tier_bits.append(f"{t.get('id')} {float(t['bpi']):.1f}%")
+    if tier_bits:
+        out.append(
+            _bullet(
+                "neutral",
+                "Эшелоны: " + ", ".join(tier_bits) + ". Если второй эшелон слабее первого, рост рынка узкий.",
+            )
+        )
     return out
 
 
@@ -381,7 +468,15 @@ def build_sentiment_brief(
     if bpi is not None and float(bpi) < 50:
         code = "caution"
         title = "Ширина слабая · смешанное позиционирование"
-        summary_parts.append(f"BPI {float(bpi):.1f}% — медвежий контроль ширины")
+        summary_parts.append(
+            f"BPI {float(bpi):.1f}% — на P&F-покупке меньшинство бумаг, продавцы держат ширину"
+        )
+    ad_net = ad.get("last_net")
+    if ad_net is not None:
+        if int(ad_net) < 0:
+            summary_parts.append(f"A/D за сессию {int(ad_net)}: упавших бумаг больше")
+        elif int(ad_net) > 0:
+            summary_parts.append(f"A/D за сессию +{int(ad_net)}: выросших бумаг больше")
 
     na = (fut.get("naaim") or {}).get("zone") or {}
     if na.get("id") == "low":

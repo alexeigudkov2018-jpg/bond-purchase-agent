@@ -196,6 +196,8 @@
     let code = c.code || v.code || "mixed";
     let title = c.title || v.title || "Ширина и настроение · IMOEX";
     let text = c.summary || v.text || "";
+    const live = composeContext(bpiMarket(), s, rviSnap());
+    if (live && text.indexOf("BPI рынка") < 0) text = (text ? text + ". " : "") + live;
     let focus = c.watch || "";
     if (b && b.ok && c.watch) {
       if (!text && v.text) text = v.text;
@@ -1420,6 +1422,22 @@
       apath += (apath ? "L" : "M") + xAt(i).toFixed(1) + "," + yA(Number(p.ad)).toFixed(1);
     });
     svg += '<path d="' + apath + '" fill="none" stroke="#1b6b3a" stroke-width="1.6"/>';
+    if (hist.length) {
+      const lastP = hist[hist.length - 1];
+      const li = hist.length - 1;
+      svg +=
+        '<circle cx="' +
+        xAt(li).toFixed(1) +
+        '" cy="' +
+        yP(Number(lastP.imoex)).toFixed(1) +
+        '" r="3.2" fill="#2c4a6e"/>';
+      svg +=
+        '<circle cx="' +
+        xAt(li).toFixed(1) +
+        '" cy="' +
+        yA(Number(lastP.ad)).toFixed(1) +
+        '" r="3.2" fill="#1b6b3a"/>';
+    }
     svg +=
       '<text x="' +
       L +
@@ -1468,6 +1486,27 @@
     );
   }
 
+  function adPressureCaption(ad) {
+    const hist = ((ad && ad.history) || []).filter(function (p) {
+      return p && p.date;
+    });
+    if (!hist.length) {
+      return "Если IMOEX растёт, а зелёная A/D падает — участие рынка слабое. Сверяйте с BPI ниже.";
+    }
+    const last = hist[hist.length - 1];
+    const net = last.net != null ? Number(last.net) : ad.last_net;
+    let who = "поток ровный";
+    if (net > 0) who = "в последнюю сессию давят покупатели, чистый поток +" + net;
+    else if (net < 0) who = "в последнюю сессию давят продавцы, чистый поток " + net;
+    if (last.adv != null && last.dec != null) {
+      who += " (выросли " + last.adv + ", упали " + last.dec + ")";
+    }
+    return (
+      who +
+      ". Если IMOEX растёт, а зелёная A/D падает — индекс тянут отдельные бумаги, широкий рынок не подтверждает рост. Сверяйте с BPI ниже."
+    );
+  }
+
   function adBreadthHtml(ad, opts) {
     if (!ad || !ad.ok) {
       return '<p class="hint">MOEX A/D — нет данных при сборке.</p>';
@@ -1476,7 +1515,9 @@
       '<div class="sh-ad-block sh-chart-card">' +
       '<h4 class="sh-subpane-h">Ширина Zweig · A/D перед BPI</h4>' +
       adChartHtml(ad, opts) +
-      '<p class="sh-chart-caption">Если IMOEX растёт, а зелёная A/D падает — участие рынка слабое (дивергенция). Сверяйте с BPI ниже.</p>' +
+      '<p class="sh-chart-caption">' +
+      adPressureCaption(ad) +
+      "</p>" +
       "</div>"
     );
   }
@@ -2327,10 +2368,10 @@
 
   function openIndicesTab() {
     if (typeof window.openTabByName === "function") {
-      window.openTabByName("indices");
+      window.openTabByName("sentiment");
       return;
     }
-    const btn = document.querySelector('button[data-tab="indices"]');
+    const btn = document.querySelector('button[data-tab="sentiment"]');
     if (btn) btn.click();
   }
 
@@ -2435,7 +2476,7 @@
   };
 
   function bootIfVisible() {
-    const tab = document.getElementById("tab-indices");
+    const tab = document.getElementById("tab-sentiment");
     if (tab && tab.classList.contains("active")) mount();
     applySentimentHash();
   }

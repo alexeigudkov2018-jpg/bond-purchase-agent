@@ -113,6 +113,8 @@ def build_moex_ad_pack(series: dict[str, dict[str, float]] | None = None) -> dic
     cum = 0
     ad_by_day: dict[str, float] = {}
     net_by_day: dict[str, int] = {}
+    adv_by_day: dict[str, int] = {}
+    dec_by_day: dict[str, int] = {}
     for d in all_dates:
         adv = dec = used = 0
         for _t, closes in equity.items():
@@ -132,6 +134,8 @@ def build_moex_ad_pack(series: dict[str, dict[str, float]] | None = None) -> dic
             cum += adv - dec
             ad_by_day[d] = float(cum)
             net_by_day[d] = adv - dec
+            adv_by_day[d] = adv
+            dec_by_day[d] = dec
 
     imoex = dict((series or {}).get("IMOEX") or {})
     if not imoex:
@@ -157,6 +161,8 @@ def build_moex_ad_pack(series: dict[str, dict[str, float]] | None = None) -> dic
             "imoex": float(imoex[d]),
             "ad": ad_by_day[d],
             "net": net_by_day.get(d),
+            "adv": adv_by_day.get(d),
+            "dec": dec_by_day.get(d),
         }
         for d in dates
     ]

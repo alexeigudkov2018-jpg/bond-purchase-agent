@@ -1054,7 +1054,7 @@
 
   function openIndicesBpi(groupId) {
     if (typeof global.openTabByName === "function") {
-      global.openTabByName("indices");
+      global.openTabByName("sentiment");
     } else {
       const btn = document.querySelector('button[data-tab="indices"]');
       if (btn) btn.click();

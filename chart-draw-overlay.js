@@ -773,6 +773,11 @@
       if (stageEl) {
         stageEl.addEventListener("mousemove", function (ev) {
           var p = normFromEvent(host, ev);
+          var snapI = crosshairIndex(host, p.x);
+          var snapN = host._drawCrosshairSeries && host._drawCrosshairSeries.n;
+          if (snapN > 1 && snapI >= 0) {
+            p = { x: snapI / (snapN - 1), y: p.y, xFull: p.xFull };
+          }
           host._drawCrosshair = { x: p.x, y: p.y };
           updateCrosshairTip(host, ev, p);
           paint(host);

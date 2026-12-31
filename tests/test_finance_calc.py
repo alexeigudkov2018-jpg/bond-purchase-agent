@@ -14,7 +14,7 @@ class FinanceCalcTests(unittest.TestCase):
     def test_markup_and_tab(self):
         html = (ROOT / "scripts" / "build_dashboard.py").read_text(encoding="utf-8")
         self.assertIn('data-tab="calc"', html)
-        self.assertIn("13. Калькуляторы", html)
+        self.assertIn("14. Калькуляторы", html)
         self.assertIn('id="fcBondHost"', html)
         self.assertIn('id="fcStockHost"', html)
         self.assertIn("finance-calc.js", html)

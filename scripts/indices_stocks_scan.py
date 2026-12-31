@@ -759,20 +759,24 @@ def render_focus_svg(
     dist: list[float | None],
     events: list[dict[str, Any]],
     as_of: str,
+    roc37: list[float | None] | None = None,
     width: int = 960,
-    height: int = 420,
+    height: int = 540,
 ) -> str:
     margin_l, margin_r, margin_t, margin_b = 56, 72, 36, 28
-    split = 0.58
+    usable = height - margin_t - margin_b
     top0 = margin_t
-    top1 = margin_t + (height - margin_t - margin_b) * split - 8
-    bot0 = top1 + 24
-    bot1 = height - margin_b
+    top1 = margin_t + usable * 0.46
+    bot0 = top1 + 22
+    bot1 = bot0 + usable * 0.26
+    roc0 = bot1 + 22
+    roc1 = height - margin_b
     x0, x1 = float(margin_l), float(width - margin_r)
     n = len(dates)
     last_c = close[-1] if close else None
     last_d = last_valid(dist)
     last_s = last_valid(ma200)
+    last_roc = last_valid(roc37 or [])
 
     if title.startswith(f"{ticker} ") or title.startswith(f"{ticker}·") or title == ticker:
         head = _escape(title)
@@ -788,7 +792,7 @@ def render_focus_svg(
         f'<text x="{margin_l}" y="18" class="is-focus-title">{head}</text>'
         f'<text x="{width - margin_r}" y="18" text-anchor="end" class="is-card-meta">'
         f'выгрузка {_escape(as_of)} · last {_fmt(last_c)}</text>'
-        f'<text x="{margin_l}" y="32" class="is-card-sub">Close + SMA{SMA_SLOW} · Dist from SMA({SMA_SLOW})</text>',
+        f'<text x="{margin_l}" y="32" class="is-card-sub">Close + SMA{SMA_SLOW} · Dist from SMA({SMA_SLOW}) · ROC({ROC_LEN})</text>',
     ]
 
     def draw(y_top: float, y_bot: float, lines: list[dict[str, Any]], *, area_zero: bool = False, label_events: bool = False) -> None:
@@ -914,6 +918,16 @@ def render_focus_svg(
         bot0,
         bot1,
         [{"values": dist, "color": "#00695c", "width": 1.3}],
+        area_zero=True,
+    )
+    parts.append(
+        f'<text x="{x1}" y="{roc0 - 6}" text-anchor="end" class="is-card-sub">'
+        f'ROC({ROC_LEN}): {_fmt(last_roc)}%</text>'
+    )
+    draw(
+        roc0,
+        roc1,
+        [{"values": roc37 or [], "color": "#1a2744", "width": 1.3}],
         area_zero=True,
     )
     parts.append("</svg>")
@@ -1114,7 +1128,7 @@ def build_indices_stocks_payload(
     if focus_full:
         s = focus_full["series"]
         focus_block = {
-            **{k: focus_full[k] for k in ("id", "title", "kind", "last", "ma200", "dist_sma200", "vs_ma200", "look", "bias", "avoid", "events")},
+            **{k: focus_full[k] for k in ("id", "title", "kind", "last", "ma200", "dist_sma200", "roc37", "vs_ma200", "look", "bias", "avoid", "events")},
             "svg": render_focus_svg(
                 ticker=focus_full["id"],
                 title=str(focus_full.get("title") or focus_full["id"]),
@@ -1122,6 +1136,7 @@ def build_indices_stocks_payload(
                 close=s["close"],
                 ma200=s["ma200"],
                 dist=s["dist_sma200"],
+                roc37=s["roc37"],
                 events=focus_full.get("events") or [],
                 as_of=focus_full.get("as_of") or "",
             ),
@@ -1203,6 +1218,7 @@ def build_indices_stocks_payload(
             "last": full.get("last"),
             "ma200": full.get("ma200"),
             "dist_sma200": full.get("dist_sma200"),
+            "roc37": full.get("roc37"),
             "vs_ma200": full.get("vs_ma200"),
             "look": full.get("look"),
             "bias": full.get("bias"),
@@ -1214,6 +1230,7 @@ def build_indices_stocks_payload(
                 close=s["close"],
                 ma200=s["ma200"],
                 dist=s["dist_sma200"],
+                roc37=s["roc37"],
                 events=full.get("events") or [],
                 as_of=full.get("as_of") or "",
             ),

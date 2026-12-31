@@ -360,9 +360,15 @@
 
   function allStocks() {
     var data = pageData() || {};
-    var group = (((data.candles || {}).groups || {}).equities || {}).tickers || [];
+    var candles = data.candles || {};
+    var group = (((candles.groups || {}).equities || {}).tickers || []);
     if (group.length) return group.slice();
-    var bars = (data.candles || {}).bars || {};
+    if ((candles.tickers || []).length) {
+      return candles.tickers.filter(function (t) {
+        return t && t !== "IMOEX" && !String(t).startsWith("MOEX");
+      });
+    }
+    var bars = candles.bars || {};
     return Object.keys(bars).filter(function (t) {
       return t !== "IMOEX" && !String(t).startsWith("MOEX") && (bars[t] || []).length > 40;
     });
@@ -1340,9 +1346,30 @@
     return document.getElementById("chartWorkspace");
   }
 
+  function adoptMainTicker() {
+    var t = global.currentTicker;
+    if (!t) return;
+    if (t === "IMOEX" || allStocks().indexOf(t) >= 0) state.ticker = t;
+  }
+
+  function followTicker(ticker) {
+    if (!state.open || !ticker) return;
+    if (ticker !== "IMOEX" && allStocks().indexOf(ticker) < 0) return;
+    if (state.ticker === ticker) return;
+    state.ticker = ticker;
+    cache = {};
+    render();
+  }
+
+  function openStructure() {
+    state.tab = "R6";
+    open();
+  }
+
   function open() {
     state.open = true;
     if (global.Pivots && Pivots.close) Pivots.close();
+    adoptMainTicker();
     if (state.ticker !== "IMOEX" && allStocks().indexOf(state.ticker) < 0) state.ticker = "IMOEX";
     var ws = workspace();
     if (ws) ws.classList.remove("pivots-open");
@@ -1375,6 +1402,9 @@
   global.Rowland = {
     mount: mount,
     open: open,
+    openStructure: openStructure,
+    followTicker: followTicker,
+    isOpen: function () { return !!state.open; },
     close: close,
     analyze: analyze,
     scanUniverse: scanUniverse,
