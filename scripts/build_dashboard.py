@@ -4551,7 +4551,7 @@ __SVG_LUPA_CSS__
             <button type="button" id="btnMacroLei" class="fs-btn" title="Показать Российский LEI на нижнем графике">LEI</button>
             <button type="button" id="btnClearDraw" class="fs-btn" title="Удалить линии рисования">✕ Линии</button>
             <button type="button" class="help-q" data-help="drawHelpPanel" title="Как рисовать" aria-expanded="false">?</button>
-            <button type="button" id="btnNewsTape" class="fs-btn active" title="Лента событий и heat под ценой. При стратегиях скрывается автоматически.">📰 События</button>
+            <button type="button" id="btnNewsTape" class="fs-btn active" title="Маркеры событий на свечах + лента внизу · клавиша E">📰 События (E)</button>
             <button type="button" id="btnFullscreen" class="fs-btn" title="Развернуть график">⛶ На весь экран</button>
           </div>
         </div>
@@ -4572,19 +4572,14 @@ __SVG_LUPA_CSS__
             <button type="button" data-mode="boroden" id="btnBoroden">Кластеры и Время Кэролайн Бороден</button>
             <button type="button" data-mode="elliott" id="btnElliott">Волны Эллиотта (1-2-3-4-5)</button>
             <button type="button" data-mode="plummer" id="btnPlummer">Канал Вибрации Пламмера</button>
+            <button type="button" data-floor-pivot="classic" id="btnPivotClassic" title="F2 или Alt+1">F2 · Pivot Classic</button>
+            <button type="button" data-floor-pivot="fib" id="btnPivotFib" title="F3 или Alt+2">F3 · Pivot Fib</button>
+            <button type="button" data-floor-pivot="camarilla" id="btnPivotCam" title="F4 или Alt+3">F4 · Camarilla</button>
+            <button type="button" data-floor-pivot="woodie" id="btnPivotWoodie" title="F5 или Alt+4">F5 · Woodie</button>
+            <button type="button" data-floor-pivot="demark" id="btnPivotDemark" title="F6 или Alt+5">F6 · DeMark</button>
+            <button type="button" data-floor-pivot="all" id="btnPivotAll" title="F7 или Alt+0">F7 · Все пивоты</button>
           </div>
-        </div>
-        <div class="mode-block">
-          <div class="mode-label">Пивоты floor · H/L/C предыдущего бара (D1 или W1) · горячие клавиши Alt+1…5, Alt+0 — все сразу</div>
-          <div class="modes" id="floorPivotRow">
-            <button type="button" data-floor-pivot="classic" id="btnPivotClassic" title="Standard pivot · Alt+1">Pivot Classic</button>
-            <button type="button" data-floor-pivot="fib" id="btnPivotFib" title="Fibonacci pivot · Alt+2">Pivot Fib</button>
-            <button type="button" data-floor-pivot="camarilla" id="btnPivotCam" title="Camarilla · Alt+3">Pivot Camarilla</button>
-            <button type="button" data-floor-pivot="woodie" id="btnPivotWoodie" title="Woodie · Alt+4">Pivot Woodie</button>
-            <button type="button" data-floor-pivot="demark" id="btnPivotDemark" title="DeMark · Alt+5">Pivot DeMark</button>
-            <button type="button" data-floor-pivot="all" id="btnPivotAll" title="Включить / выключить все типы · Alt+0">Все пивоты</button>
-          </div>
-          <p class="meta" style="margin:6px 0 0;font-size:11px;color:#666">Можно включить несколько типов одновременно: на графике — уровни текущего периода, маркеры P×N — бары, где совпали уровни ≥2 методов; золотые линии — зоны максимального совпадения сейчас.</p>
+          <p class="meta" style="margin:4px 0 0;font-size:11px;color:#666">Пивоты: предыдущий бар H/L/C · F2–F7 или Alt+1…0 · «Все» — совпадения P×N и золотые линии.</p>
         </div>
         <div class="mode-block">
           <div class="mode-label">Genesis Kennedy (неделя W1) · шаблоны GenesisFT</div>
@@ -6828,12 +6823,15 @@ function applyFloorPivots(bars) {
   }
   return markers;
 }
-const floorPivotRow = document.getElementById("floorPivotRow");
-if (floorPivotRow) {
-  floorPivotRow.addEventListener("click", (ev) => {
-    const btn = ev.target.closest("[data-floor-pivot]");
-    if (!btn) return;
-    toggleFloorPivot(btn.getAttribute("data-floor-pivot"));
+const modeRowLevelsEl = document.getElementById("modeRowLevels");
+if (modeRowLevelsEl) {
+  modeRowLevelsEl.addEventListener("click", (ev) => {
+    const pbtn = ev.target.closest("[data-floor-pivot]");
+    if (pbtn) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      toggleFloorPivot(pbtn.getAttribute("data-floor-pivot"));
+    }
   });
 }
 const borodenStatusEl = document.getElementById("borodenStatus");
@@ -6911,17 +6909,33 @@ function toggleFullscreen(force) {
 }
 if (btnFullscreen) btnFullscreen.addEventListener("click", () => toggleFullscreen());
 const btnNewsTape = document.getElementById("btnNewsTape");
+function toggleNewsTape() {
+  newsTapeOn = !newsTapeOn;
+  if (btnNewsTape) btnNewsTape.classList.toggle("active", newsTapeOn);
+  if (tipEl) tipEl.style.display = "none";
+  syncStudyNewsLayout();
+  if (currentTicker) showTicker(currentTicker);
+}
 if (btnNewsTape) {
-  btnNewsTape.addEventListener("click", () => {
-    newsTapeOn = !newsTapeOn;
-    btnNewsTape.classList.toggle("active", newsTapeOn);
-    syncStudyNewsLayout();
-  });
+  btnNewsTape.addEventListener("click", () => toggleNewsTape());
 }
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && fullscreenOn) toggleFullscreen(false);
   const tag = event.target && event.target.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (event.target && event.target.isContentEditable)) return;
+  if (event.key === "e" || event.key === "E" || event.key === "у" || event.key === "У") {
+    if (!event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      toggleNewsTape();
+      return;
+    }
+  }
+  const fHot = { F2: "classic", F3: "fib", F4: "camarilla", F5: "woodie", F6: "demark", F7: "all" };
+  if (fHot[event.key] && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    event.preventDefault();
+    toggleFloorPivot(fHot[event.key]);
+    return;
+  }
   if (!event.altKey || event.ctrlKey || event.metaKey) return;
   const hot = { "1": "classic", "2": "fib", "3": "camarilla", "4": "woodie", "5": "demark", "0": "all" };
   const key = hot[event.key];
@@ -10508,6 +10522,55 @@ function pickMajorSwings(bars, count) {
   return alt.slice(-count);
 }
 
+/** Свинги для Бороден: больше опорных точек, чередование H/L по времени. */
+function borodenSwingChain(bars) {
+  const raw = findPivotSwings(bars, 4, 4);
+  if (!raw.length) return [];
+  const byIdx = new Map();
+  raw.forEach((s) => {
+    const prev = byIdx.get(s.index);
+    if (!prev) byIdx.set(s.index, s);
+    else if (s.kind === "H" && s.price >= prev.price) byIdx.set(s.index, s);
+    else if (s.kind === "L" && s.price <= prev.price) byIdx.set(s.index, s);
+  });
+  const chain = Array.from(byIdx.values()).sort((a, b) => a.index - b.index);
+  const alt = [];
+  chain.forEach((s) => {
+    if (!alt.length) { alt.push(s); return; }
+    const last = alt[alt.length - 1];
+    if (last.kind !== s.kind) alt.push(s);
+    else if (s.kind === "H" && s.price > last.price) alt[alt.length - 1] = s;
+    else if (s.kind === "L" && s.price < last.price) alt[alt.length - 1] = s;
+  });
+  const minSwings = 4;
+  if (alt.length < minSwings) {
+    const zig = findPivotSwings(bars, 2, 2);
+    zig.sort((a, b) => a.index - b.index);
+    zig.forEach((s) => {
+      if (!alt.length || alt[alt.length - 1].kind !== s.kind) alt.push(s);
+    });
+  }
+  return alt.slice(-Math.min(16, Math.max(minSwings, alt.length)));
+}
+
+function horzSegmentSeries(bars, fromIdx, toIdx, value, label, color, width, style) {
+  const i0 = Math.max(0, Math.min(fromIdx, bars.length - 1));
+  const i1 = Math.max(i0, Math.min(toIdx, bars.length - 1));
+  const ser = addTrackedPriceLine({
+    color: color || "#A62626",
+    lineWidth: width || 1,
+    lineStyle: style == null ? 0 : style,
+    title: label || "",
+    lastValueVisible: !!label,
+    priceLineVisible: false,
+  });
+  ser.setData([
+    { time: bars[i0].time, value },
+    { time: bars[i1].time, value },
+  ]);
+  return ser;
+}
+
 function addCalendarDays(iso, days) {
   const d = new Date(String(iso) + "T12:00:00Z");
   if (Number.isNaN(d.getTime())) return String(iso);
@@ -10602,25 +10665,44 @@ function applyGannGrid18(bars) {
 function applyBoroden(bars, eventMarkers) {
   if (borodenStatusEl) borodenStatusEl.innerHTML = "";
   if (!borodenOn || bars.length < 30) return eventMarkers;
-  const swings = pickMajorSwings(bars, 3);
-  if (swings.length < 2) return eventMarkers;
-  const times = bars.map((b) => b.time);
+  const swings = borodenSwingChain(bars);
+  if (swings.length < 2) {
+    if (borodenStatusEl) {
+      borodenStatusEl.innerHTML = `<h3 style="font-size:13px;margin:12px 0 6px">Кластеры Бороден</h3><p class="hint">Мало свингов на ряде (${swings.length}). Попробуйте другой тикер или уменьшите зум.</p>`;
+    }
+    return eventMarkers;
+  }
   const fibs = [0.382, 0.5, 0.618, 0.786, 1.0, 1.272, 1.618];
   const allLevels = [];
+  const lastIdx = bars.length - 1;
   for (let i = 1; i < swings.length; i++) {
-    const a = swings[i - 1], b = swings[i];
-    const series = priceChart.addLineSeries({
-      color: "#1D3E6E", lineWidth: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false,
+    const a = swings[i - 1];
+    const b = swings[i];
+    const legSer = addTrackedPriceLine({
+      color: "rgba(29, 62, 110, 0.85)",
+      lineWidth: 2,
+      title: "Boroden " + a.kind + "→" + b.kind,
+      lastValueVisible: false,
+      priceLineVisible: false,
     });
-    series.setData([{ time: a.time, value: a.price }, { time: b.time, value: b.price }]);
-    borodenSeries.swings.push(series);
+    legSer.setData([{ time: a.time, value: a.price }, { time: b.time, value: b.price }]);
+    borodenSeries.swings.push(legSer);
+    const extEnd = Math.min(lastIdx, b.index + Math.max(8, Math.round((b.index - a.index) * 0.5)));
     fibs.forEach((f) => {
       const value = a.price + (b.price - a.price) * f;
-      allLevels.push({ value, fib: f, from: a.index, to: b.index });
+      const legId = i - 1;
+      allLevels.push({ value, fib: f, legId, from: b.index, to: extEnd });
+      if (f === 0.382 || f === 0.5 || f === 0.618) {
+        borodenSeries.clusters.push(horzSegmentSeries(
+          bars, b.index, extEnd, value,
+          "Fib " + f + " (" + legId + ")",
+          "rgba(29, 62, 110, 0.35)", 1, 2,
+        ));
+      }
     });
   }
-  // price clusters: 3+ fib levels within 0.35% of mid
-  const tol = (Math.max(...bars.map((b) => b.high)) - Math.min(...bars.map((b) => b.low))) * 0.006;
+  const refPx = bars[lastIdx].close || 1;
+  const tol = Math.max(refPx * 0.0035, 0.08);
   const used = new Array(allLevels.length).fill(false);
   const clusters = [];
   for (let i = 0; i < allLevels.length; i++) {
@@ -10634,10 +10716,28 @@ function applyBoroden(bars, eventMarkers) {
         used[j] = true;
       }
     }
-    if (group.length >= 2) {
+    const legs = new Set(group.map((g) => g.legId));
+    if (group.length >= 2 && legs.size >= 2) {
       const mid = group.reduce((s, g) => s + g.value, 0) / group.length;
-      clusters.push({ mid, count: group.length, fibs: group.map((g) => g.fib) });
-      borodenSeries.clusters.push(levelLine(times, mid, "#A62626", 2, 0));
+      const from = Math.min(...group.map((g) => g.from));
+      const to = Math.max(...group.map((g) => g.to));
+      clusters.push({ mid, count: group.length, legs: legs.size, fibs: group.map((g) => g.fib) });
+      borodenSeries.clusters.push(horzSegmentSeries(
+        bars, from, to, mid,
+        "Кластер ×" + group.length,
+        "#A62626", 3, 0,
+      ));
+      try {
+        const pl = priceSeries.createPriceLine({
+          price: mid,
+          color: "#A62626",
+          lineWidth: 2,
+          lineStyle: 0,
+          axisLabelVisible: true,
+          title: "Boroden " + fmt(mid, 2),
+        });
+        trackPriceLine(priceSeries, pl);
+      } catch (e) {}
     }
   }
   // time clusters from swing durations
@@ -10964,13 +11064,15 @@ function showTicker(ticker) {
   }
   const rows = eventsOf(ticker);
   const barDays = new Set(bars.map((bar) => bar.time));
-  let markers = rows.filter((row) => barDays.has(row.date)).map((row) => ({
-    time: row.date,
-    position: row.tone < 0 ? "aboveBar" : "belowBar",
-    color: markerColor(row.tone),
-    shape: row.tone < 0 ? "arrowDown" : "circle",
-    text: row.short_label,
-  }));
+  let markers = newsTapeOn
+    ? rows.filter((row) => barDays.has(row.date)).map((row) => ({
+      time: row.date,
+      position: row.tone < 0 ? "aboveBar" : "belowBar",
+      color: markerColor(row.tone),
+      shape: row.tone < 0 ? "arrowDown" : "circle",
+      text: row.short_label,
+    }))
+    : [];
   // Всегда свечи: синтез OHLC уже в DATA.
   const cOpts = candleOptions(study);
   if (priceKind !== "candle") {
