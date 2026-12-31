@@ -4559,18 +4559,19 @@ __SVG_LUPA_CSS__
           </div>
         </div>
         <div class="mode-block">
-          <div class="mode-label">Kennedy · GenesisFT (неделя W1) — один пресет, без смешивания</div>
+          <div class="mode-label">Genesis Kennedy (неделя W1) · шаблоны GenesisFT</div>
           <div class="modes" id="kennedyStrategies">
-            <button type="button" data-ken-strategy="rsi_stoch" id="btnKenStrRsi">Primary RSI+Stoch</button>
-            <button type="button" data-ken-strategy="candlesticks" id="btnKenStrCandle">Primary Candlesticks</button>
-            <button type="button" data-ken-strategy="macd" id="btnKenStrMacd">Primary MACD</button>
+            <button type="button" data-ken-strategy="rsi_stoch" id="btnKenStrRsi">Genesis · RSI+Stoch</button>
+            <button type="button" data-ken-strategy="candlesticks" id="btnKenStrCandle">Genesis · Candlesticks</button>
+            <button type="button" data-ken-strategy="macd" id="btnKenStrMacd">Genesis · MACD</button>
           </div>
-          <p class="meta" style="margin:6px 0 0;font-size:11px;color:#666">Переключение снимает другие наложения строки 2 и подставляет только индикаторы выбранного шаблона (как на фото GenesisFT).</p>
+          <p class="meta" style="margin:6px 0 0;font-size:11px;color:#666">Только один Genesis-пресет за раз (цена + свои подвалы на W1). Стратегии строки 2 ниже — как раньше, отдельными кнопками.</p>
         </div>
         <div class="mode-block">
           <div class="mode-label">Строка 2 · Трендовые наложения и Нижние подвалы</div>
           <div class="modes" id="modeRowTrend">
             <button type="button" data-mode="kennedy" id="btnKennedy">Kennedy Trend (MA+HA)</button>
+            <button type="button" data-mode="kennedyW" id="btnKennedyWeekly">Kennedy W · RSI+Stoch</button>
             <button type="button" data-mode="donch" id="btnDonch">Donchian 20 + Поглощения</button>
             <button type="button" data-mode="hill" id="btnHill">5 vs 200 (Arthur Hill)</button>
             <button type="button" data-mode="fair" id="btnFair">Средний High/Low</button>
@@ -6063,8 +6064,11 @@ function paneCharts() {
   const orCh = window.OnlineRecursion && OnlineRecursion.getPaneChart ? OnlineRecursion.getPaneChart() : null;
   const roCh = window.RangeOscillator && RangeOscillator.getPaneChart ? RangeOscillator.getPaneChart() : null;
   const all = [priceChart, lowerChart, optChart, pctRChart, pctR20Chart, macdChart, kennedyAdChart, volRocChart, rsiStochChart, rsxChart, haChart, leiCh, orCh, roCh].filter(Boolean);
-  if (kennedyStrategy) return all.filter((c) => c !== lowerChart);
+  if (isKennedyWeeklyMode()) return all.filter((c) => c !== lowerChart);
   return all;
+}
+function isKennedyWeeklyMode() {
+  return !!kennedyStrategy || kennedyWeeklyOn;
 }
 function kennedyPaneLayout(bars) {
   const span = Math.max(1, bars.length);
@@ -6078,7 +6082,7 @@ function kennedyPaneLayout(bars) {
   };
 }
 function applyKennedyPaneLayout(bars) {
-  if (!kennedyStrategy || !bars || !bars.length) return;
+  if (!isKennedyWeeklyMode() || !bars || !bars.length) return;
   const layout = kennedyPaneLayout(bars);
   syncingRange = true;
   paneCharts().forEach((chart) => {
@@ -6341,7 +6345,8 @@ function markerColor(toneValue) {
 }
 
 let kennedyOn = false;
-/** GenesisFT weekly preset: "", "rsi_stoch", "candlesticks", "macd" */
+let kennedyWeeklyOn = false;
+/** Genesis Kennedy (W1): "", "rsi_stoch", "candlesticks", "macd" */
 let kennedyStrategy = "";
 let donchOn = false;
 let pctROn = false;
@@ -6411,6 +6416,7 @@ const MODE_BADGES = [
   ["elliott", () => elliottOn, "Elliott"],
   ["plummer", () => plummerOn, "Пламмер"],
   ["kennedy", () => kennedyOn, "Kennedy"],
+  ["kennedyW", () => kennedyWeeklyOn, "Kennedy W"],
   ["donch", () => donchOn, "Donchian"],
   ["hill", () => hillOn, "5 vs 200"],
   ["fair", () => fairOn, "Fair Range"],
@@ -6427,9 +6433,9 @@ const MODE_BADGES = [
   ["ha", () => haOn, "Heikin-Ashi"],
 ];
 function kennedyStrategyLabel() {
-  if (kennedyStrategy === "rsi_stoch") return "Ken·RSI+Stoch W1";
-  if (kennedyStrategy === "candlesticks") return "Ken·Candles W1";
-  if (kennedyStrategy === "macd") return "Ken·MACD W1";
+  if (kennedyStrategy === "rsi_stoch") return "Genesis·RSI+Stoch";
+  if (kennedyStrategy === "candlesticks") return "Genesis·Candles";
+  if (kennedyStrategy === "macd") return "Genesis·MACD";
   return "";
 }
 function refreshActiveBadges() {
@@ -6442,7 +6448,7 @@ function refreshActiveBadges() {
   activeBadgesEl.innerHTML = badges.join("");
 }
 function anyIndicatorOn() {
-  return kennedyOn || !!kennedyStrategy || donchOn || pctROn || volRocOn || rsiStochOn || rsxOn || haOn || hillOn || fairOn || plummerOn
+  return kennedyOn || kennedyWeeklyOn || !!kennedyStrategy || donchOn || pctROn || volRocOn || rsiStochOn || rsxOn || haOn || hillOn || fairOn || plummerOn
     || !!(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn())
     || !!(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn())
     || !!(window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn())
@@ -7270,7 +7276,9 @@ function refreshHeadBadges(ticker, bars) {
   const label = document.getElementById("chartTickerLabel");
   if (label) {
     const base = ticker || "—";
-    label.textContent = kennedyStrategy ? base + " · W1 · " + kennedyStrategyLabel() : base;
+    if (kennedyStrategy) label.textContent = base + " · W1 · " + kennedyStrategyLabel();
+    else if (kennedyWeeklyOn) label.textContent = base + " · W1 · Kennedy";
+    else label.textContent = base;
   }
   const lastEl = document.getElementById("badgeLastCandleVal");
   const builtEl = document.getElementById("badgeBuiltAtVal");
@@ -7309,7 +7317,12 @@ function bindStudyDockOnce() {
     const key = el.getAttribute("data-study-ind");
     const on = !!el.checked;
     if (key === "donch") {
+      clearGenesisKennedyIfActive();
       donchOn = on;
+      if (on) {
+        pctROn = true;
+        document.getElementById("btnPctR").classList.add("active");
+      }
       const btn = document.getElementById("btnDonch");
       if (btn) btn.classList.toggle("active", on);
     } else if (key === "hill") {
@@ -7536,40 +7549,16 @@ function setKennedyStrategy(next) {
   if (kennedyStrategy === next) {
     kennedyStrategy = "";
     clearKennedyStrategyUi();
-    clearRow2IndicatorFlags();
-    deactivateRow2Buttons();
-    syncStudyDockFromFlags();
     if (currentTicker) showTicker(currentTicker);
     return;
   }
   clearRow2IndicatorFlags();
-  kennedyStrategy = next;
   deactivateRow2Buttons();
-  if (next === "rsi_stoch") {
-    rsiStochOn = true;
-    rsiStochMode = "rsi";
-    const rsBtn = document.getElementById("btnRsiStoch");
-    if (rsBtn) rsBtn.classList.add("active");
-    const rsm = document.getElementById("rsiStochMode");
-    if (rsm) rsm.style.display = "";
-    document.getElementById("rsiStochTitle").textContent = "Kennedy W · RSI (14 / SMA9 / EMA45)";
-  } else if (next === "candlesticks") {
-    pctROn = true;
-    pctRPeriod = 5;
-    const prBtn = document.getElementById("btnPctR");
-    if (prBtn) prBtn.classList.add("active");
-    const spd = document.getElementById("pctRSpeed");
-    if (spd) spd.style.display = "none";
-    document.getElementById("pctRTitle").textContent = "Kennedy W · PercentR (5)";
-  } else if (next === "macd") {
-    rsiStochOn = true;
-    rsiStochMode = "stoch";
-    const rsBtn = document.getElementById("btnRsiStoch");
-    if (rsBtn) rsBtn.classList.add("active");
-    const rsm = document.getElementById("rsiStochMode");
-    if (rsm) rsm.style.display = "none";
-    document.getElementById("rsiStochTitle").textContent = "Kennedy W · StochK (21, 5) / StochD (5)";
-  }
+  kennedyWeeklyOn = false;
+  kennedyOn = false;
+  kennedyStrategy = next;
+  if (next === "rsi_stoch") rsiStochMode = "rsi";
+  if (next === "macd") rsiStochMode = "stoch";
   document.querySelectorAll("#kennedyStrategies [data-ken-strategy]").forEach((el) => {
     el.classList.toggle("active", el.getAttribute("data-ken-strategy") === next);
   });
@@ -7584,33 +7573,54 @@ if (kennedyStrategiesEl) {
     setKennedyStrategy(btn.getAttribute("data-ken-strategy"));
   });
 }
-function bumpRow2IfKennedyLocked() {
-  if (!kennedyStrategy) return false;
+function clearGenesisKennedyIfActive() {
+  if (!kennedyStrategy) return;
   setKennedyStrategy("");
-  return true;
 }
 document.getElementById("btnKennedy").addEventListener("click", () => {
-  bumpRow2IfKennedyLocked();
+  clearGenesisKennedyIfActive();
   kennedyOn = !kennedyOn;
+  if (kennedyOn) {
+    kennedyWeeklyOn = false;
+    document.getElementById("btnKennedyWeekly").classList.remove("active");
+  }
   document.getElementById("btnKennedy").classList.toggle("active", kennedyOn);
   syncStudyDockFromFlags();
   if (currentTicker) showTicker(currentTicker);
 });
+document.getElementById("btnKennedyWeekly").addEventListener("click", () => {
+  clearGenesisKennedyIfActive();
+  kennedyWeeklyOn = !kennedyWeeklyOn;
+  if (kennedyWeeklyOn) {
+    kennedyOn = false;
+    rsiStochOn = true;
+    rsiStochMode = "rsi";
+    document.getElementById("btnKennedy").classList.remove("active");
+    document.getElementById("btnRsiStoch").classList.add("active");
+  }
+  document.getElementById("btnKennedyWeekly").classList.toggle("active", kennedyWeeklyOn);
+  syncStudyDockFromFlags();
+  if (currentTicker) showTicker(currentTicker);
+});
 document.getElementById("btnDonch").addEventListener("click", () => {
-  bumpRow2IfKennedyLocked();
+  clearGenesisKennedyIfActive();
   donchOn = !donchOn;
+  if (donchOn) {
+    pctROn = true;
+    document.getElementById("btnPctR").classList.add("active");
+  }
   document.getElementById("btnDonch").classList.toggle("active", donchOn);
   syncStudyDockFromFlags();
   if (currentTicker) showTicker(currentTicker);
 });
 document.getElementById("btnPctR").addEventListener("click", () => {
-  bumpRow2IfKennedyLocked();
+  clearGenesisKennedyIfActive();
   pctROn = !pctROn;
   document.getElementById("btnPctR").classList.toggle("active", pctROn);
   if (currentTicker) showTicker(currentTicker);
 });
 document.getElementById("btnVolRoc").addEventListener("click", () => {
-  bumpRow2IfKennedyLocked();
+  clearGenesisKennedyIfActive();
   volRocOn = !volRocOn;
   document.getElementById("btnVolRoc").classList.toggle("active", volRocOn);
   if (currentTicker) showTicker(currentTicker);
@@ -7654,7 +7664,7 @@ function readVolRocInputs() {
   });
 });
 document.getElementById("btnRsiStoch").addEventListener("click", () => {
-  bumpRow2IfKennedyLocked();
+  clearGenesisKennedyIfActive();
   rsiStochOn = !rsiStochOn;
   document.getElementById("btnRsiStoch").classList.toggle("active", rsiStochOn);
   if (currentTicker) showTicker(currentTicker);
@@ -7741,6 +7751,7 @@ document.getElementById("rsiStochMode").addEventListener("click", (event) => {
 });
 function clearAllIndicators() {
   kennedyOn = false;
+  kennedyWeeklyOn = false;
   kennedyStrategy = "";
   clearKennedyStrategyUi();
   donchOn = false;
@@ -7757,7 +7768,7 @@ function clearAllIndicators() {
   borodenOn = false;
   elliottOn = false;
   optOn = false;
-  ["btnKennedy","btnDonch","btnPctR","btnVolRoc","btnRsiStoch","btnRsx","btnHa","btnHill","btnFair","btnPlummer","btnGann9","btnGann18","btnBoroden","btnElliott","btnOpt","btnLeiBasement","btnMacroLei","btnOnlineRecursion","btnPhaseTrail","btnZoneClusters","btnRangeOsc"].forEach((id) => {
+  ["btnKennedy","btnKennedyWeekly","btnDonch","btnPctR","btnVolRoc","btnRsiStoch","btnRsx","btnHa","btnHill","btnFair","btnPlummer","btnGann9","btnGann18","btnBoroden","btnElliott","btnOpt","btnLeiBasement","btnMacroLei","btnOnlineRecursion","btnPhaseTrail","btnZoneClusters","btnRangeOsc"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.remove("active");
   });
@@ -8202,11 +8213,11 @@ function clearIndicatorOverlays() {
 }
 function syncBasementVisibility() {
   const pairs = [
-    ["pctRBox", () => !!pctROn || kennedyStrategy === "candlesticks"],
-    ["pctR20Box", () => kennedyStrategy === "candlesticks"],
+    ["pctRBox", () => !!pctROn || donchOn || kennedyStrategy === "candlesticks"],
+    ["pctR20Box", () => (donchOn && !kennedyStrategy) || kennedyStrategy === "candlesticks"],
     ["macdBox", () => kennedyStrategy === "macd"],
     ["kennedyAdBox", () => kennedyStrategy === "candlesticks"],
-    ["rsiStochBox", () => !!rsiStochOn || kennedyStrategy === "rsi_stoch" || kennedyStrategy === "macd"],
+    ["rsiStochBox", () => !!rsiStochOn || kennedyWeeklyOn || kennedyStrategy === "rsi_stoch" || kennedyStrategy === "macd"],
     ["rsxBox", () => !!rsxOn],
     ["haBox", () => !!haOn],
     ["optBox", () => !!optOn],
@@ -8231,7 +8242,7 @@ function syncBasementVisibility() {
     const rows = currentTicker ? eventsOf(currentTicker) : [];
     const empty = !rows.length;
     lowerEl.classList.toggle("is-empty", empty);
-    const hideLower = empty || !!kennedyStrategy;
+    const hideLower = empty || isKennedyWeeklyMode();
     lowerEl.style.display = hideLower ? "none" : "";
   }
 }
@@ -8248,6 +8259,20 @@ function refreshExplainVisibility() {
 function renderKennedySummary(bars) {
   kennedySummaryEl.innerHTML = "";
   if (!bars.length || !anyIndicatorOn()) return;
+  if (kennedyWeeklyOn && !kennedyStrategy) {
+    const wk = computeKennedyWeeklyPrimary(bars);
+    if (!wk) return;
+    kennedySummaryEl.innerHTML = `
+    <h3 style="font-size:13px;margin:0 0 6px">Сводка · Kennedy W · ${esc(currentTicker)}</h3>
+    <div class="scroll"><table class="grid">
+      <tr><th>Параметр</th><th>Значение</th></tr>
+      <tr><td>Тренд SMA10/40</td><td class="${wk.status.maTrend === "Бычий" ? "up" : (wk.status.maTrend === "Медвежий" ? "down" : "flat")}">${esc(wk.status.maTrend)}</td></tr>
+      <tr><td>RSI(14)</td><td class="mono">${fmt(wk.status.rsi, 2)}</td></tr>
+      <tr><td>Stoch %K / %D</td><td class="mono">${fmt(wk.status.stochK, 2)} / ${fmt(wk.status.stochD, 2)}</td></tr>
+      <tr><td>Сигнал</td><td><strong>${esc(wk.status.signal)}</strong></td></tr>
+    </table></div>`;
+    return;
+  }
   if (kennedyStrategy === "rsi_stoch") {
     const wk = computeKennedyWeeklyPrimary(bars);
     if (!wk) return;
@@ -8290,8 +8315,9 @@ function renderKennedySummary(bars) {
     </table></div>`;
     return;
   }
-  const trend = computeKennedy(bars);
-  const donch = computeDonch(bars);
+  if (kennedyStrategy) return;
+  const trend = kennedyOn ? computeKennedy(bars) : null;
+  const donch = donchOn ? computeDonch(bars) : null;
   const pr5 = percentR(bars, 5);
   const pr20 = percentR(bars, 20);
   const last = bars.length - 1;
@@ -8371,7 +8397,8 @@ function ensureRsiStochChart() {
 
 function applyRsiStochPanel(bars) {
   rsiStochStatusEl.innerHTML = "";
-  if (!rsiStochOn || !bars.length) {
+  const rsiPaneOn = rsiStochOn || kennedyWeeklyOn || kennedyStrategy === "rsi_stoch" || kennedyStrategy === "macd";
+  if (!rsiPaneOn || !bars.length) {
     rsiStochBox.style.display = "none";
     return;
   }
@@ -8409,7 +8436,7 @@ function applyRsiStochPanel(bars) {
     rsiStochMain.setData(linePoints(bars, rsi));
     rsiStochSec.setData(linePoints(bars, rsiSma9));
     rsiStochThird.setData(linePoints(bars, rsiEma45));
-    const rsiHi = kennedyStrategy === "rsi_stoch" ? 75 : 70;
+    const rsiHi = (kennedyStrategy === "rsi_stoch" || kennedyWeeklyOn) ? 75 : 70;
     rsiStochLvlA.setData(lvl(rsi, rsiHi));
     rsiStochLvlB.setData(lvl(rsi, 50));
     rsiStochLvlC.setData(lvl(rsi, 25));
@@ -8419,7 +8446,7 @@ function applyRsiStochPanel(bars) {
     const e45 = lastIdx >= 0 ? rsiEma45[lastIdx] : null;
     const fan = r != null && s9 != null && e45 != null && r > s9 && s9 > e45;
     if (r == null) note = "RSI ещё не посчитан";
-    else if (r > (kennedyStrategy === "rsi_stoch" ? 75 : 70)) note = `перегрев RSI > ${kennedyStrategy === "rsi_stoch" ? 75 : 70} (сейчас ${fmt(r, 1)})`;
+    else if (r > ((kennedyStrategy === "rsi_stoch" || kennedyWeeklyOn) ? 75 : 70)) note = `перегрев RSI > ${(kennedyStrategy === "rsi_stoch" || kennedyWeeklyOn) ? 75 : 70} (сейчас ${fmt(r, 1)})`;
     else if (r < 25) note = `перепроданность RSI < 25 (сейчас ${fmt(r, 1)})`;
     else note = `RSI в рабочей зоне (${fmt(r, 1)})`;
     if (fan) note += " · бычий веер RSI > SMA9 > EMA45";
@@ -8430,7 +8457,7 @@ function applyRsiStochPanel(bars) {
     else if (r != null && r < 50) zoneMode = "МЕДВЕЖИЙ 20–60";
     rsiStochStatusEl.innerHTML = `
       <h3 style="font-size:13px;margin:12px 0 6px">Панель RSI + Stoch · RSI</h3>
-      <p class="hint">Kennedy RSI/Stoch pane: RSI(14), SMA9 и EMA45, уровни ${kennedyStrategy === "rsi_stoch" ? "75 / 50 / 25 (неделя)" : "70 / 50 / 25"}; заливка зон 40–80 (бычья) и 20–60 (медвежья).</p>
+      <p class="hint">Kennedy RSI/Stoch pane: RSI(14), SMA9 и EMA45, уровни ${(kennedyStrategy === "rsi_stoch" || kennedyWeeklyOn) ? "75 / 50 / 25 (неделя)" : "70 / 50 / 25"}; заливка зон 40–80 (бычья) и 20–60 (медвежья).</p>
       <div class="scroll"><table class="grid">
         <tr><th>Параметр</th><th>Статус</th></tr>
         <tr><td>RSI / SMA9 / EMA45</td><td class="mono">${fmt(r, 2)} / ${fmt(s9, 2)} / ${fmt(e45, 2)}</td></tr>
@@ -8470,7 +8497,7 @@ function applyRsiStochPanel(bars) {
         <tr><td>Диагностика</td><td>${esc(note)}</td></tr>
       </table></div>`;
   }
-  if (!kennedyStrategy) {
+  if (!isKennedyWeeklyMode()) {
     rsiStochChart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
     try {
       const range = priceChart.timeScale().getVisibleLogicalRange();
@@ -8978,11 +9005,13 @@ function ensurePctRChart() {
 
 function applyPctRPanel(bars) {
   pctRStatusEl.innerHTML = "";
-  if (!pctROn || !bars.length) {
+  const showPctR = pctROn || donchOn || kennedyStrategy === "candlesticks";
+  if (!showPctR || !bars.length) {
     pctRBox.style.display = "none";
     return;
   }
   if (kennedyStrategy === "candlesticks") pctRPeriod = 5;
+  else if (donchOn && !kennedyStrategy && pctRPeriod !== 5 && pctRPeriod !== 20) pctRPeriod = 5;
   pctRBox.style.display = "block";
   ensurePctRChart();
   const up = getComputedStyle(root).getPropertyValue("--up").trim() || "#1B6B3A";
@@ -9011,7 +9040,7 @@ function applyPctRPanel(bars) {
   pctRLevel80.setData(lvl(80));
   pctRLevel50.setData(lvl(50));
   pctRLevel20.setData(lvl(20));
-  if (!kennedyStrategy) {
+  if (!isKennedyWeeklyMode()) {
     pctRChart.timeScale().applyOptions({ barSpacing: 18, rightOffset: 6 });
     syncBasementTimeRange(pctRChart, bars);
   }
@@ -9070,11 +9099,18 @@ function ensurePctR20Chart() {
 }
 
 function applyPctR20Panel(bars) {
-  if (kennedyStrategy !== "candlesticks" || !bars.length) {
+  const want = kennedyStrategy === "candlesticks" || (donchOn && !kennedyStrategy);
+  if (!want || !bars.length) {
     if (pctR20Box) pctR20Box.style.display = "none";
     return;
   }
   pctR20Box.style.display = "block";
+  const t20 = document.getElementById("pctR20Title");
+  if (t20) {
+    t20.textContent = kennedyStrategy === "candlesticks"
+      ? "Genesis Kennedy · PercentR (20)"
+      : "Панель %R · медленный (20) · Donchian";
+  }
   ensurePctR20Chart();
   const up = getComputedStyle(root).getPropertyValue("--up").trim();
   const down = getComputedStyle(root).getPropertyValue("--down").trim();
@@ -9448,7 +9484,7 @@ function aggregateDailyToWeekly(bars) {
 
 function barsForChartMode(dailyBars) {
   if (!dailyBars || !dailyBars.length) return [];
-  return kennedyStrategy ? aggregateDailyToWeekly(dailyBars) : dailyBars;
+  return isKennedyWeeklyMode() ? aggregateDailyToWeekly(dailyBars) : dailyBars;
 }
 
 function candlesColoredBySma10(bars, sma10arr) {
@@ -9522,7 +9558,9 @@ function computeKennedyWeeklyPrimary(bars) {
 }
 
 function applyKennedyWeekly(bars, eventMarkers) {
-  if (kennedyStrategy !== "rsi_stoch" || !bars.length) return eventMarkers;
+  if (!bars.length) return eventMarkers;
+  if (kennedyStrategy === "candlesticks" || kennedyStrategy === "macd") return eventMarkers;
+  if (!kennedyWeeklyOn && kennedyStrategy !== "rsi_stoch") return eventMarkers;
   const pack = computeKennedyWeeklyPrimary(bars);
   if (!pack) return eventMarkers;
   const blue = getComputedStyle(root).getPropertyValue("--blue").trim();
@@ -9548,9 +9586,12 @@ function applyKennedyWeekly(bars, eventMarkers) {
   }));
   const st = pack.status;
   const toneCls = st.signal === "LONG" ? "up" : (st.signal === "SHORT" ? "down" : "flat");
+  const wkTitle = kennedyStrategy === "rsi_stoch"
+    ? "Genesis Kennedy · Primary RSI+Stoch"
+    : "Kennedy W · RSI+Stoch";
   kennedyStatusEl.innerHTML = `
-    <h3 style="font-size:13px;margin:0 0 6px">Kennedy W · Primary RSI+Stoch</h3>
-    <p class="hint">Тикер <span class="mono">${esc(currentTicker)}</span> · неделя ${esc(st.time)} · close ${fmt(st.close, 4)}. Шаблон GenesisFT: SMA(40/10), EMA(5), окраска баров по SMA10, подвал RSI(14)+Stoch(8,5,3).</p>
+    <h3 style="font-size:13px;margin:0 0 6px">${wkTitle}</h3>
+    <p class="hint">Тикер <span class="mono">${esc(currentTicker)}</span> · неделя ${esc(st.time)} · close ${fmt(st.close, 4)}. SMA(40/10), EMA(5), окраска баров по SMA10, подвал RSI(14)+Stoch(8,5,3).</p>
     <div class="scroll"><table class="grid">
       <tr><th>Параметр</th><th>Статус</th></tr>
       <tr><td>Тренд SMA10 vs SMA40</td><td class="${st.maTrend === "Бычий" ? "up" : (st.maTrend === "Медвежий" ? "down" : "flat")}">${esc(st.maTrend)}</td></tr>
@@ -9759,7 +9800,7 @@ function computeKennedy(bars) {
 }
 
 function applyKennedy(bars, eventMarkers) {
-  if (kennedyStrategy || !kennedyOn || !bars.length) {
+  if (kennedyStrategy || kennedyWeeklyOn || !kennedyOn || !bars.length) {
     return eventMarkers;
   }
   const pack = computeKennedy(bars);
@@ -10386,7 +10427,7 @@ function resizeAllCharts() {
   if (pctR20Chart && pctR20ChartEl) pctR20Chart.applyOptions(Object.assign(chartBase(140), { width: pctR20ChartEl.clientWidth, height: pctR20ChartEl.clientHeight || 140 }));
   if (macdChart && macdChartEl) macdChart.applyOptions(Object.assign(chartBase(150), { width: macdChartEl.clientWidth, height: macdChartEl.clientHeight || 150 }));
   if (kennedyAdChart && kennedyAdChartEl) kennedyAdChart.applyOptions(Object.assign(chartBase(150), { width: kennedyAdChartEl.clientWidth, height: kennedyAdChartEl.clientHeight || 150 }));
-  const wkBars = kennedyStrategy && currentTicker ? (barsForChartMode(candleData.bars[currentTicker] || []) || []) : [];
+  const wkBars = isKennedyWeeklyMode() && currentTicker ? (barsForChartMode(candleData.bars[currentTicker] || []) || []) : [];
   if (wkBars.length) applyKennedyPaneLayout(wkBars);
   if (rsxChart && rsxChartEl) rsxChart.applyOptions(Object.assign(chartBase(paneH), { width: rsxChartEl.clientWidth, height: rsxChartEl.clientHeight || paneH }));
   if (haChart && haChartEl) haChart.applyOptions(Object.assign(chartBase(haH), { width: haChartEl.clientWidth, height: haChartEl.clientHeight || haH }));
@@ -10430,7 +10471,7 @@ function showTicker(ticker) {
   const tfEl = document.getElementById("studyTf");
   if (tfEl && bars.length) {
     const last = bars[bars.length - 1];
-    tfEl.textContent = (kennedyStrategy ? "W1" : "D1") + " · " + bars[0].time.slice(0, 4) + "→" + last.time.slice(0, 4);
+    tfEl.textContent = (isKennedyWeeklyMode() ? "W1" : "D1") + " · " + bars[0].time.slice(0, 4) + "→" + last.time.slice(0, 4);
   }
   const rows = eventsOf(ticker);
   const barDays = new Set(bars.map((bar) => bar.time));
@@ -10482,16 +10523,19 @@ function showTicker(ticker) {
     applyKennedyGenesisBasements(bars);
   } else {
     markers = applyKennedy(bars, markers);
+    markers = applyKennedyWeekly(bars, markers);
     markers = applyDonch(bars, markers);
     markers = applyHillCloud(bars, markers);
     applyFairRange(bars);
     markers = applyPlummer(bars, markers);
     applyOptPanel(bars);
     applyPctRPanel(bars);
+    if (donchOn) applyPctR20Panel(bars);
     applyVolRocPanel(bars);
     applyRsiStochPanel(bars);
     markers = applyRsxPanel(bars, markers);
     applyHaPanel(bars);
+    if (kennedyWeeklyOn && bars.length) applyKennedyPaneLayout(bars);
   }
   if (window.MacroRadar && MacroRadar.syncCandleOverlay && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn()) {
     MacroRadar.syncCandleOverlay(true);
@@ -10538,7 +10582,7 @@ function showTicker(ticker) {
             try { chart.timeScale().fitContent(); } catch (e2) {}
           }
         });
-      } else if (kennedyStrategy && bars.length) {
+      } else if (isKennedyWeeklyMode() && bars.length) {
         applyKennedyPaneLayout(bars);
       } else {
         const i0 = bars.findIndex((item) => item.time >= "2026-10-01");
@@ -10560,7 +10604,7 @@ function showTicker(ticker) {
   focus();
   requestAnimationFrame(() => {
     focus();
-    if (kennedyStrategy && bars.length) applyKennedyPaneLayout(bars);
+    if (isKennedyWeeklyMode() && bars.length) applyKennedyPaneLayout(bars);
     if (window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn() && MacroRadar.syncCandleOverlay) {
       MacroRadar.syncCandleOverlay(true);
     }
