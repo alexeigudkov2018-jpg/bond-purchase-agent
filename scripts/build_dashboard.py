@@ -4575,6 +4575,18 @@ __SVG_LUPA_CSS__
           </div>
         </div>
         <div class="mode-block">
+          <div class="mode-label">Пивоты floor · H/L/C предыдущего бара (D1 или W1) · горячие клавиши Alt+1…5, Alt+0 — все сразу</div>
+          <div class="modes" id="floorPivotRow">
+            <button type="button" data-floor-pivot="classic" id="btnPivotClassic" title="Standard pivot · Alt+1">Pivot Classic</button>
+            <button type="button" data-floor-pivot="fib" id="btnPivotFib" title="Fibonacci pivot · Alt+2">Pivot Fib</button>
+            <button type="button" data-floor-pivot="camarilla" id="btnPivotCam" title="Camarilla · Alt+3">Pivot Camarilla</button>
+            <button type="button" data-floor-pivot="woodie" id="btnPivotWoodie" title="Woodie · Alt+4">Pivot Woodie</button>
+            <button type="button" data-floor-pivot="demark" id="btnPivotDemark" title="DeMark · Alt+5">Pivot DeMark</button>
+            <button type="button" data-floor-pivot="all" id="btnPivotAll" title="Включить / выключить все типы · Alt+0">Все пивоты</button>
+          </div>
+          <p class="meta" style="margin:6px 0 0;font-size:11px;color:#666">Можно включить несколько типов одновременно: на графике — уровни текущего периода, маркеры P×N — бары, где совпали уровни ≥2 методов; золотые линии — зоны максимального совпадения сейчас.</p>
+        </div>
+        <div class="mode-block">
           <div class="mode-label">Genesis Kennedy (неделя W1) · шаблоны GenesisFT</div>
           <div class="modes" id="kennedyStrategies">
             <button type="button" data-ken-strategy="rsi_stoch" id="btnKenStrRsi">Genesis · RSI+Stoch</button>
@@ -4843,6 +4855,7 @@ __SVG_LUPA_CSS__
         <h2 id="explainTitle">Пояснения · индикаторы</h2>
         <div id="kennedySummary"></div>
         <div id="gannStatus"></div>
+        <div id="pivotStatus"></div>
         <div id="borodenStatus"></div>
         <div id="elliottStatus"></div>
         <div id="kennedyStatus"></div>
@@ -6585,6 +6598,244 @@ const elliottSeries = { lines: [], labels: [] };
 const explainBoard = document.getElementById("explainBoard");
 const explainTitle = document.getElementById("explainTitle");
 const gannStatusEl = document.getElementById("gannStatus");
+const pivotStatusEl = document.getElementById("pivotStatus");
+const FLOOR_PIVOT_TYPES = ["classic", "fib", "camarilla", "woodie", "demark"];
+const FLOOR_PIVOT_LABELS = {
+  classic: "Classic",
+  fib: "Fibonacci",
+  camarilla: "Camarilla",
+  woodie: "Woodie",
+  demark: "DeMark",
+};
+const FLOOR_PIVOT_COLORS = {
+  classic: "#1D3E6E",
+  fib: "#7c3aed",
+  camarilla: "#C45A11",
+  woodie: "#0D6E6E",
+  demark: "#6B4E3D",
+};
+const floorPivotOn = { classic: false, fib: false, camarilla: false, woodie: false, demark: false };
+function anyFloorPivotOn() {
+  return FLOOR_PIVOT_TYPES.some((k) => floorPivotOn[k]);
+}
+function countFloorPivotOn() {
+  return FLOOR_PIVOT_TYPES.filter((k) => floorPivotOn[k]).length;
+}
+function syncFloorPivotButtons() {
+  FLOOR_PIVOT_TYPES.forEach((k) => {
+    const el = document.getElementById(
+      k === "classic" ? "btnPivotClassic"
+        : (k === "fib" ? "btnPivotFib"
+          : (k === "camarilla" ? "btnPivotCam"
+            : (k === "woodie" ? "btnPivotWoodie" : "btnPivotDemark")))
+    );
+    if (el) el.classList.toggle("active", !!floorPivotOn[k]);
+  });
+  const allBtn = document.getElementById("btnPivotAll");
+  if (allBtn) allBtn.classList.toggle("active", countFloorPivotOn() === FLOOR_PIVOT_TYPES.length);
+}
+function setFloorPivotOn(key, value) {
+  if (!FLOOR_PIVOT_TYPES.includes(key)) return;
+  floorPivotOn[key] = !!value;
+  syncFloorPivotButtons();
+  refreshActiveBadges();
+  if (currentTicker) showTicker(currentTicker);
+}
+function toggleFloorPivot(key) {
+  if (key === "all") {
+    const turnOn = countFloorPivotOn() < FLOOR_PIVOT_TYPES.length;
+    FLOOR_PIVOT_TYPES.forEach((k) => { floorPivotOn[k] = turnOn; });
+    syncFloorPivotButtons();
+    refreshActiveBadges();
+    if (currentTicker) showTicker(currentTicker);
+    return;
+  }
+  setFloorPivotOn(key, !floorPivotOn[key]);
+}
+function drawFloorPivotPriceLine(price, label, color, width, style) {
+  try {
+    const line = priceSeries.createPriceLine({
+      price,
+      color: color || "#666",
+      lineWidth: width || 1,
+      lineStyle: style == null ? 2 : style,
+      axisLabelVisible: true,
+      title: label,
+    });
+    trackPriceLine(priceSeries, line);
+  } catch (e) {}
+}
+function computeFloorPivotLevels(h, l, c, o, type) {
+  const range = h - l;
+  const levels = [];
+  const add = (key, price) => {
+    if (price == null || !Number.isFinite(price)) return;
+    levels.push({ key, price });
+  };
+  if (type === "classic") {
+    const pp = (h + l + c) / 3;
+    add("PP", pp);
+    add("R1", 2 * pp - l);
+    add("R2", pp + range);
+    add("R3", h + 2 * (pp - l));
+    add("S1", 2 * pp - h);
+    add("S2", pp - range);
+    add("S3", l - 2 * (h - pp));
+  } else if (type === "fib") {
+    const pp = (h + l + c) / 3;
+    add("PP", pp);
+    add("R1", pp + 0.382 * range);
+    add("R2", pp + 0.618 * range);
+    add("R3", pp + range);
+    add("S1", pp - 0.382 * range);
+    add("S2", pp - 0.618 * range);
+    add("S3", pp - range);
+  } else if (type === "camarilla") {
+    const k = 1.1;
+    add("R4", c + (range * k) / 2);
+    add("R3", c + (range * k) / 4);
+    add("R2", c + (range * k) / 6);
+    add("R1", c + (range * k) / 12);
+    add("PP", (h + l + c) / 3);
+    add("S1", c - (range * k) / 12);
+    add("S2", c - (range * k) / 6);
+    add("S3", c - (range * k) / 4);
+    add("S4", c - (range * k) / 2);
+  } else if (type === "woodie") {
+    const pp = (h + l + 2 * c) / 4;
+    add("PP", pp);
+    add("R1", 2 * pp - l);
+    add("R2", pp + range);
+    add("S1", 2 * pp - h);
+    add("S2", pp - range);
+  } else if (type === "demark") {
+    const op = o != null ? o : c;
+    const x = c < op ? h + 2 * l + c : (c > op ? 2 * h + l + c : h + l + 2 * c);
+    const pp = x / 4;
+    add("PP", pp);
+    add("R1", x / 2 - l);
+    add("S1", x / 2 - h);
+  }
+  return { type, levels };
+}
+function pivotLevelTolerance(refPrice) {
+  return Math.max(Math.abs(refPrice || 0) * 0.0015, 0.03);
+}
+function clusterPivotLevels(packs, refPrice) {
+  const tol = pivotLevelTolerance(refPrice);
+  const items = [];
+  packs.forEach((pack) => {
+    pack.levels.forEach((lvl) => {
+      items.push({
+        type: pack.type,
+        key: lvl.key,
+        price: lvl.price,
+        label: FLOOR_PIVOT_LABELS[pack.type] + " " + lvl.key,
+      });
+    });
+  });
+  items.sort((a, b) => a.price - b.price);
+  const clusters = [];
+  items.forEach((it) => {
+    let cluster = null;
+    for (const c of clusters) {
+      if (Math.abs(c.avg - it.price) <= tol) { cluster = c; break; }
+    }
+    if (!cluster) {
+      cluster = { sum: 0, n: 0, types: new Set(), labels: [], avg: it.price };
+      clusters.push(cluster);
+    }
+    cluster.sum += it.price;
+    cluster.n += 1;
+    cluster.types.add(it.type);
+    cluster.labels.push(it.label);
+    cluster.avg = cluster.sum / cluster.n;
+  });
+  return clusters.sort((a, b) => b.types.size - a.types.size || b.n - a.n);
+}
+function applyFloorPivots(bars) {
+  if (pivotStatusEl) pivotStatusEl.innerHTML = "";
+  if (!bars.length || !anyFloorPivotOn()) return [];
+  const types = FLOOR_PIVOT_TYPES.filter((k) => floorPivotOn[k]);
+  const last = bars[bars.length - 1];
+  const prev = bars.length >= 2 ? bars[bars.length - 2] : null;
+  const tfLbl = isKennedyWeeklyMode() ? "W1" : "D1";
+  const markers = [];
+  if (prev) {
+    const packsNow = types.map((t) => computeFloorPivotLevels(prev.high, prev.low, prev.close, prev.open, t));
+    packsNow.forEach((pack) => {
+      const col = FLOOR_PIVOT_COLORS[pack.type] || "#666";
+      pack.levels.forEach((lvl) => {
+        const isPp = lvl.key === "PP";
+        drawFloorPivotPriceLine(
+          lvl.price,
+          FLOOR_PIVOT_LABELS[pack.type] + " " + lvl.key,
+          col, isPp ? 2 : 1, isPp ? 0 : 2,
+        );
+      });
+    });
+    const clustersNow = clusterPivotLevels(packsNow, last.close);
+    const strong = clustersNow.filter((c) => c.types.size >= 2);
+    strong.slice(0, 6).forEach((c) => {
+      const gold = c.types.size >= types.length;
+      drawFloorPivotPriceLine(
+        c.avg,
+        (gold ? "★ " : "") + "Сход " + c.types.size + "/" + types.length,
+        gold ? "#B8860B" : "#9A8B5A",
+        gold ? 3 : 2,
+        0,
+      );
+    });
+    if (pivotStatusEl) {
+      const typeRows = packsNow.map((pack) => {
+        const cells = pack.levels.map((lvl) => `${lvl.key} ${fmt(lvl.price, 4)}`).join(" · ");
+        return `<tr><td>${esc(FLOOR_PIVOT_LABELS[pack.type])}</td><td class="mono">${esc(cells)}</td></tr>`;
+      }).join("");
+      const confRows = strong.map((c) => (
+        `<tr><td class="mono">${fmt(c.avg, 4)}</td><td>${c.types.size} / ${types.length} методов</td><td class="mono" style="font-size:11px">${esc(c.labels.slice(0, 6).join(" · "))}</td></tr>`
+      )).join("") || "<tr><td colspan='3'>Совпадений ≥2 методов на текущем периоде нет</td></tr>";
+      pivotStatusEl.innerHTML = `
+        <h3 style="font-size:13px;margin:12px 0 6px">Пивоты floor · ${esc(tfLbl)} · опора ${esc(prev.time)} → период ${esc(last.time)}</h3>
+        <p class="hint">H=${fmt(prev.high, 4)} L=${fmt(prev.low, 4)} C=${fmt(prev.close, 4)}. Золотая линия — цена, где сходятся уровни нескольких включённых методов (допуск ${fmt(pivotLevelTolerance(last.close), 4)}).</p>
+        <div class="scroll"><table class="grid" style="margin-bottom:8px">
+          <tr><th>Метод</th><th>Уровни</th></tr>
+          ${typeRows}
+        </table>
+        <table class="grid">
+          <tr><th>Зона</th><th>Сходимость</th><th>Состав</th></tr>
+          ${confRows}
+        </table></div>`;
+    }
+  }
+  if (types.length >= 2 && bars.length >= 3) {
+    const look = Math.min(120, bars.length - 1);
+    const from = bars.length - look;
+    for (let i = from; i < bars.length; i++) {
+      const p = bars[i - 1];
+      const packs = types.map((t) => computeFloorPivotLevels(p.high, p.low, p.close, p.open, t));
+      const clusters = clusterPivotLevels(packs, bars[i].close).filter((c) => c.types.size >= 2);
+      if (!clusters.length) continue;
+      const best = clusters[0];
+      const full = best.types.size >= types.length;
+      markers.push({
+        time: bars[i].time,
+        position: "aboveBar",
+        color: full ? "#B8860B" : "#8A7B50",
+        shape: full ? "circle" : "square",
+        text: "P×" + best.types.size,
+      });
+    }
+  }
+  return markers;
+}
+const floorPivotRow = document.getElementById("floorPivotRow");
+if (floorPivotRow) {
+  floorPivotRow.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-floor-pivot]");
+    if (!btn) return;
+    toggleFloorPivot(btn.getAttribute("data-floor-pivot"));
+  });
+}
 const borodenStatusEl = document.getElementById("borodenStatus");
 const elliottStatusEl = document.getElementById("elliottStatus");
 const optStatusEl = document.getElementById("optStatus");
@@ -6611,6 +6862,7 @@ const MODE_BADGES = [
   ["volroc", () => volRocOn, "VP3D"],
   ["rsistoch", () => rsiStochOn, "RSI/Stoch"],
   ["lei", () => !!(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn()), "Макро LEI"],
+  ["pivot", () => anyFloorPivotOn(), "Пивоты"],
   ["or", () => !!(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn()), "Online Recursion"],
   ["pt", () => !!(window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn()), "Режим (след)"],
   ["zc", () => !!(window.ZoneClusters && ZoneClusters.isOn && ZoneClusters.isOn()), "Кластеры цен"],
@@ -6635,6 +6887,7 @@ function refreshActiveBadges() {
 }
 function anyIndicatorOn() {
   return kennedyOn || kennedyWeeklyOn || !!kennedyStrategy || donchOn || pctROn || volRocOn || rsiStochOn || rsxOn || haOn || hillOn || fairOn || plummerOn
+    || anyFloorPivotOn()
     || !!(window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn())
     || !!(window.OnlineRecursion && OnlineRecursion.isOn && OnlineRecursion.isOn())
     || !!(window.PhaseTrail && PhaseTrail.isOn && PhaseTrail.isOn())
@@ -6667,6 +6920,15 @@ if (btnNewsTape) {
 }
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && fullscreenOn) toggleFullscreen(false);
+  const tag = event.target && event.target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (event.target && event.target.isContentEditable)) return;
+  if (!event.altKey || event.ctrlKey || event.metaKey) return;
+  const hot = { "1": "classic", "2": "fib", "3": "camarilla", "4": "woodie", "5": "demark", "0": "all" };
+  const key = hot[event.key];
+  if (key) {
+    event.preventDefault();
+    toggleFloorPivot(key);
+  }
 });
 
 let interactMode = "cursor"; // cursor | magnifier
@@ -7968,6 +8230,8 @@ function clearAllIndicators() {
   borodenOn = false;
   elliottOn = false;
   optOn = false;
+  FLOOR_PIVOT_TYPES.forEach((k) => { floorPivotOn[k] = false; });
+  syncFloorPivotButtons();
   ["btnKennedy","btnKennedyWeekly","btnDonch","btnPctR","btnVolRoc","btnRsiStoch","btnRsx","btnHa","btnHill","btnFair","btnPlummer","btnGann9","btnGann18","btnBoroden","btnElliott","btnOpt","btnLeiBasement","btnMacroLei","btnOnlineRecursion","btnPhaseTrail","btnZoneClusters","btnRangeOsc"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.remove("active");
@@ -8403,6 +8667,7 @@ function clearIndicatorOverlays() {
   fairStatusEl.innerHTML = "";
   plummerStatusEl.innerHTML = "";
   if (gannStatusEl) gannStatusEl.innerHTML = "";
+  if (pivotStatusEl) pivotStatusEl.innerHTML = "";
   const gannCard = document.getElementById("gann9Card");
   if (gannCard && !gann9On) { gannCard.classList.remove("is-on"); gannCard.innerHTML = ""; }
   if (borodenStatusEl) borodenStatusEl.innerHTML = "";
@@ -10778,6 +11043,7 @@ function showTicker(ticker) {
   if (window.RangeOscillator && RangeOscillator.isOn && RangeOscillator.isOn() && RangeOscillator.render) {
     RangeOscillator.render(bars);
   }
+  markers = markers.concat(applyFloorPivots(bars));
   renderKennedySummary(bars);
   refreshExplainVisibility();
   if (typeof priceSeries.setMarkers === "function") priceSeries.setMarkers(markers);
