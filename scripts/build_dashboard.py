@@ -4099,6 +4099,10 @@ tr[data-open-ticker]:hover { filter: brightness(0.97); }
 #optBox .pct-head h3, #pctRBox .pct-head h3, #pctR20Box .pct-head h3, #macdBox .pct-head h3, #kennedyAdBox .pct-head h3, #rsiStochBox .pct-head h3, #haBox .pct-head h3, #rsxBox .pct-head h3, #leiBox .pct-head h3, #volRocBox .pct-head h3 { margin: 0; font-size: 13px; }
 #kennedyStrategies button.active { font-weight: 700; }
 #lower.is-empty { display: none !important; }
+#tab-candles .board.study-compact .event-feed-head,
+#tab-candles .board.study-compact #eventList { display: none !important; }
+#tab-candles .board.study-compact #lower { display: none !important; margin: 0; height: 0 !important; border: none; overflow: hidden; }
+#btnNewsTape.active { background: var(--ink); color: var(--paper); }
 #volRocBox .volroc-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
 #volRocBox .volroc-controls label { display: inline-flex; gap: 4px; align-items: center; }
 #volRocBox .volroc-controls input { width: 56px; font-family: "JetBrains Mono", Consolas, monospace; }
@@ -4536,6 +4540,7 @@ __SVG_LUPA_CSS__
             <button type="button" id="btnMacroLei" class="fs-btn" title="Показать Российский LEI на нижнем графике">LEI</button>
             <button type="button" id="btnClearDraw" class="fs-btn" title="Удалить линии рисования">✕ Линии</button>
             <button type="button" class="help-q" data-help="drawHelpPanel" title="Как рисовать" aria-expanded="false">?</button>
+            <button type="button" id="btnNewsTape" class="fs-btn active" title="Лента событий и heat под ценой. При стратегиях скрывается автоматически.">📰 События</button>
             <button type="button" id="btnFullscreen" class="fs-btn" title="Развернуть график">⛶ На весь экран</button>
           </div>
         </div>
@@ -4577,14 +4582,14 @@ __SVG_LUPA_CSS__
             <button type="button" data-mode="fair" id="btnFair">Средний High/Low</button>
             <button type="button" data-mode="opt" id="btnOpt">Подвал: Опционы Put/Call</button>
             <button type="button" data-mode="pctr" id="btnPctR">Подвал: %R (5/20)</button>
+            <button type="button" data-mode="ro" id="btnRangeOsc">Подвал: Range Osc</button>
             <button type="button" data-mode="rsistoch" id="btnRsiStoch">Подвал: RSI + Stoch</button>
             <button type="button" data-mode="rsx" id="btnRsx">Подвал: Jurik RSX</button>
             <button type="button" data-mode="ha" id="btnHa">Подвал: Heikin-Ashi</button>
             <button type="button" data-mode="lei" id="btnLeiBasement">Подвал: Макро LEI</button>
             <button type="button" data-mode="or" id="btnOnlineRecursion">Подвал: Online Recursion</button>
-            <button type="button" data-mode="pt" id="btnPhaseTrail">Подвал: Режим (след)</button>
+            <button type="button" data-mode="pt" id="btnPhaseTrail" hidden aria-hidden="true">Подвал: Режим (след)</button>
             <button type="button" data-mode="zc" id="btnZoneClusters">Полки: Кластеры цен</button>
-            <button type="button" data-mode="ro" id="btnRangeOsc">Подвал: Range Osc</button>
             <button type="button" data-mode="volroc" id="btnVolRoc">VP 3D + ROC</button>
             <button type="button" data-mode="clear" id="btnClearModes">Очистить всё</button>
           </div>
@@ -4628,7 +4633,7 @@ __SVG_LUPA_CSS__
       <div id="leiBox">
         <div class="pct-head">
           <h3 id="leiTitle">Подвал · Российский LEI (Макро-Радар)</h3>
-          <span class="meta" id="leiHint">зелёный = ускорение · красный = замедление</span>
+          <span class="meta" id="leiHint">состав: Ключ. ставка 30%, наклон КБД 20%, RGBI 20%, IMOEX 15%, USD/RUB 15% (z-score, база 100). Зелёный = ускорение, красный = замедление.</span>
         </div>
         <div id="leiChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
       </div>
@@ -6096,6 +6101,18 @@ function applyKennedyPaneLayout(bars) {
   syncingRange = false;
   try { paintDrawOverlay(); } catch (e) {}
 }
+function syncAllBasementRangesFromPrice() {
+  if (!priceChart) return;
+  let range;
+  try { range = priceChart.timeScale().getVisibleLogicalRange(); } catch (e) { return; }
+  if (!range) return;
+  syncingRange = true;
+  paneCharts().forEach((chart) => {
+    if (chart === priceChart) return;
+    try { chart.timeScale().setVisibleLogicalRange(range); } catch (e) {}
+  });
+  syncingRange = false;
+}
 function paneSeriesOf(chart) {
   if (chart === priceChart) return priceSeries;
   if (chart === lowerChart) return heat;
@@ -6383,6 +6400,7 @@ let borodenOn = false;
 let elliottOn = false;
 let optOn = false;
 let fullscreenOn = false;
+let newsTapeOn = true;
 const kennedySeries = { ema5: null, sma10: null, sma30: null, sma40: null, haOpen: null, haClose: null };
 const kennedyMacdPriceSeries = { sma13: null, sma26: null, sma52: null };
 const donchSeries = { hh: null, mid: null, ll: null };
@@ -6471,6 +6489,14 @@ function toggleFullscreen(force) {
   });
 }
 if (btnFullscreen) btnFullscreen.addEventListener("click", () => toggleFullscreen());
+const btnNewsTape = document.getElementById("btnNewsTape");
+if (btnNewsTape) {
+  btnNewsTape.addEventListener("click", () => {
+    newsTapeOn = !newsTapeOn;
+    btnNewsTape.classList.toggle("active", newsTapeOn);
+    syncStudyNewsLayout();
+  });
+}
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && fullscreenOn) toggleFullscreen(false);
 });
@@ -7732,22 +7758,28 @@ document.getElementById("fairMode").addEventListener("click", (event) => {
 document.getElementById("pctRSpeed").addEventListener("click", (event) => {
   const btn = event.target.closest("button[data-speed]");
   if (!btn) return;
+  if (donchOn && !kennedyStrategy) {
+    document.querySelectorAll("#pctRSpeed button").forEach((el) => el.classList.toggle("active", el.getAttribute("data-speed") === "5"));
+    if (currentTicker) showTicker(currentTicker);
+    return;
+  }
   pctRPeriod = Number(btn.getAttribute("data-speed")) || 5;
   document.querySelectorAll("#pctRSpeed button").forEach((el) => el.classList.toggle("active", el === btn));
   document.getElementById("pctRTitle").textContent = pctRPeriod === 5
     ? "Панель %R · быстрый (5)"
     : "Панель %R · медленный (20)";
-  if (pctROn && currentTicker) applyPctRPanel(candleData.bars[currentTicker] || []);
+  if (currentTicker) showTicker(currentTicker);
 });
 document.getElementById("rsiStochMode").addEventListener("click", (event) => {
   const btn = event.target.closest("button[data-pane]");
   if (!btn) return;
   rsiStochMode = btn.getAttribute("data-pane") === "stoch" ? "stoch" : "rsi";
   document.querySelectorAll("#rsiStochMode button").forEach((el) => el.classList.toggle("active", el === btn));
+  const stochLbl = kennedyStrategy === "macd" ? "Stochastic (21, 5, 3)" : "Stochastic (8, 5, 3)";
   document.getElementById("rsiStochTitle").textContent = rsiStochMode === "rsi"
-    ? "Панель RSI (14 / SMA9 / EMA45)"
-    : "Панель Stochastic (8, 5, 3)";
-  if (rsiStochOn && currentTicker) applyRsiStochPanel(candleData.bars[currentTicker] || []);
+    ? (kennedyStrategy === "macd" ? "Genesis MACD · RSI (14)" : "Панель RSI (14 / SMA9 / EMA45)")
+    : stochLbl;
+  if (currentTicker) showTicker(currentTicker);
 });
 function clearAllIndicators() {
   kennedyOn = false;
@@ -8090,9 +8122,9 @@ function applyPlummer(bars, eventMarkers) {
     });
   };
   // Максимально прозрачные заливки, чтобы свечи читались чётко.
-  band("fillUpHi", "fillUpLo", "rgba(166, 38, 38, 0.05)");
-  band("fillDnHi", "fillDnLo", "rgba(27, 107, 58, 0.05)");
-  band("fillInnerHi", "fillInnerLo", "rgba(47, 111, 237, 0.06)");
+  band("fillUpHi", "fillUpLo", "rgba(166, 38, 38, 0.1)");
+  band("fillDnHi", "fillDnLo", "rgba(27, 107, 58, 0.1)");
+  band("fillInnerHi", "fillInnerLo", "rgba(47, 111, 237, 0.12)");
   plummerSeries.fillUpHi.setData(linePoints(bars, pack.upperEx));
   plummerSeries.fillUpLo.setData(linePoints(bars, pack.upperIn));
   plummerSeries.fillDnHi.setData(linePoints(bars, pack.lowerIn));
@@ -8238,13 +8270,26 @@ function syncBasementVisibility() {
     gannCard.classList.remove("is-on");
     gannCard.style.display = "none";
   }
+  syncStudyNewsLayout();
+}
+function indicatorsStealNewsSpace() {
+  return anyIndicatorOn() || isKennedyWeeklyMode();
+}
+function syncStudyNewsLayout() {
+  const board = document.querySelector("#tab-candles > .board");
+  const autoHide = indicatorsStealNewsSpace();
+  const showFeed = newsTapeOn && !autoHide;
+  const showHeat = showFeed && !isKennedyWeeklyMode();
+  if (board) board.classList.toggle("study-compact", !showFeed || autoHide);
+  const feedHead = document.querySelector("#tab-candles .event-feed-head");
+  if (feedHead) feedHead.style.display = showFeed ? "" : "none";
+  if (listEl) listEl.style.display = showFeed ? "" : "none";
   if (lowerEl) {
     const rows = currentTicker ? eventsOf(currentTicker) : [];
-    const empty = !rows.length;
-    lowerEl.classList.toggle("is-empty", empty);
-    const hideLower = empty || isKennedyWeeklyMode();
-    lowerEl.style.display = hideLower ? "none" : "";
+    lowerEl.classList.toggle("is-empty", !rows.length);
+    lowerEl.style.display = showHeat && rows.length ? "" : "none";
   }
+  try { resizeAllCharts(); } catch (e) {}
 }
 window.syncBasementVisibility = syncBasementVisibility;
 
@@ -8427,7 +8472,7 @@ function applyRsiStochPanel(bars) {
   const lvl = (seriesArr, level) => bars.map((b, i) => (seriesArr[i] == null ? { time: b.time } : { time: b.time, value: level }));
   let note = "";
   let lastIdx = bars.length - 1;
-  const rsiPane = rsiStochMode === "rsi" && kennedyStrategy !== "macd";
+  const rsiPane = rsiStochMode === "rsi";
   if (rsiPane) {
     rsiZoneBearHi.setData(lvl(rsi, 60));
     rsiZoneBearLo.setData(lvl(rsi, 20));
@@ -8774,8 +8819,8 @@ function applyHillCloud(bars, eventMarkers) {
   const paper = getComputedStyle(root).getPropertyValue("--chart-bg").trim()
     || getComputedStyle(root).getPropertyValue("--card").trim()
     || "#FCF8E3";
-  const purple = "rgba(92, 55, 140, 0.28)";
-  const red = "rgba(166, 38, 38, 0.28)";
+  const purple = "rgba(92, 55, 140, 0.42)";
+  const red = "rgba(166, 38, 38, 0.38)";
   const muted = getComputedStyle(root).getPropertyValue("--muted").trim() || "#5C4F38";
   const up = getComputedStyle(root).getPropertyValue("--up").trim() || "#1B6B3A";
   const down = getComputedStyle(root).getPropertyValue("--down").trim() || "#A62626";
@@ -9010,8 +9055,7 @@ function applyPctRPanel(bars) {
     pctRBox.style.display = "none";
     return;
   }
-  if (kennedyStrategy === "candlesticks") pctRPeriod = 5;
-  else if (donchOn && !kennedyStrategy && pctRPeriod !== 5 && pctRPeriod !== 20) pctRPeriod = 5;
+  const usePeriod = (kennedyStrategy === "candlesticks" || (donchOn && !kennedyStrategy)) ? 5 : pctRPeriod;
   pctRBox.style.display = "block";
   ensurePctRChart();
   const up = getComputedStyle(root).getPropertyValue("--up").trim() || "#1B6B3A";
@@ -9021,7 +9065,7 @@ function applyPctRPanel(bars) {
   pctRChart.applyOptions(Object.assign(chartBase(160), { height: 160 }));
   pctRSmaLine.applyOptions({ color: ink });
   [pctRLevel80, pctRLevel50, pctRLevel20].forEach((series) => series.applyOptions({ color: muted, lineStyle: 2 }));
-  const values = percentR(bars, pctRPeriod);
+  const values = percentR(bars, usePeriod);
   const avg = sma(values, 10);
   const hist = [];
   const smaPts = [];
@@ -9053,10 +9097,10 @@ function applyPctRPanel(bars) {
   const prevS = i > 0 ? avg[i - 1] : null;
   let note = "данных %R пока мало";
   if (v != null) {
-    if (v > 80) note = `зона силы (> 80): %R(${pctRPeriod}) = ${fmt(v, 1)}`;
-    else if (v < 20) note = `зона слабости (< 20): %R(${pctRPeriod}) = ${fmt(v, 1)}`;
-    else if (v >= 50) note = `выше середины (50–80): %R(${pctRPeriod}) = ${fmt(v, 1)}`;
-    else note = `ниже середины (20–50): %R(${pctRPeriod}) = ${fmt(v, 1)}`;
+    if (v > 80) note = `зона силы (> 80): %R(${usePeriod}) = ${fmt(v, 1)}`;
+    else if (v < 20) note = `зона слабости (< 20): %R(${usePeriod}) = ${fmt(v, 1)}`;
+    else if (v >= 50) note = `выше середины (50–80): %R(${usePeriod}) = ${fmt(v, 1)}`;
+    else note = `ниже середины (20–50): %R(${usePeriod}) = ${fmt(v, 1)}`;
     if (prevV != null && prevS != null && s != null) {
       if (prevV <= prevS && v > s) note += ` · пересечение SMA10 снизу вверх`;
       else if (prevV >= prevS && v < s) note += ` · пересечение SMA10 сверху вниз`;
@@ -9065,11 +9109,11 @@ function applyPctRPanel(bars) {
     }
   }
   pctRStatusEl.innerHTML = `
-    <h3 style="font-size:13px;margin:12px 0 6px">Панель %R (${pctRPeriod})</h3>
+    <h3 style="font-size:13px;margin:12px 0 6px">Панель %R (${usePeriod})</h3>
     <p class="hint">Формула Kennedy PercentR: <span class="mono">100 * (Close − LL(N)) / (HH(N) − LL(N))</span>, линия — SMA(10).</p>
     <div class="scroll"><table class="grid">
       <tr><th>Параметр</th><th>Статус</th></tr>
-      <tr><td>Режим</td><td>${pctRPeriod === 5 ? "Быстрый %R(5)" : "Медленный %R(20)"}</td></tr>
+      <tr><td>Режим</td><td>${usePeriod === 5 ? "Быстрый %R(5)" : "Медленный %R(20)"}</td></tr>
       <tr><td>%R / SMA10</td><td class="mono">${fmt(v, 2)} / ${fmt(s, 2)}</td></tr>
       <tr><td>Интерпретация</td><td>${esc(note)}</td></tr>
     </table></div>`;
@@ -9346,21 +9390,6 @@ function applyVolRocPanel(bars) {
       }
     } catch (e) {}
     try { volRocChart.applyOptions(interactionOptions(interactMode === "magnifier")); } catch (e) {}
-    // Match left gutter with ROC pane so main-chart columns share the same plot origin.
-    try {
-      let leftW = 56;
-      try {
-        const w = volRocChart.priceScale("left").width();
-        if (Number.isFinite(w) && w > leftW) leftW = w;
-      } catch (e) {}
-      priceChart.applyOptions({
-        leftPriceScale: {
-          visible: true,
-          borderVisible: false,
-          minimumWidth: leftW,
-        },
-      });
-    } catch (e) {}
   }
 
   let meta = null;
@@ -9746,6 +9775,7 @@ function applyKennedyGenesisBasements(bars) {
     applyRsiStochPanel(bars);
   }
   applyKennedyPaneLayout(bars);
+  syncAllBasementRangesFromPrice();
 }
 
 function computeKennedy(bars) {
@@ -10092,8 +10122,21 @@ function applyGannSquare9(bars) {
       <tr><th>Цикл</th><th>Дата (календ.)</th><th>Бар в ряде</th></tr>
       ${revRows.map((r) => `<tr><td>${r.deg}°</td><td class="mono">${esc(r.date)}</td><td class="mono">${esc(r.bar)}</td></tr>`).join("")}
     </table></div>`;
+  const times = bars.map((b) => b.time);
+  const lastClose = bars[bars.length - 1].close;
+  levelRows.forEach((r) => {
+    if (r.deg !== 90 && r.deg !== 180) return;
+    if (Math.abs(r.up - lastClose) / Math.max(lastClose, 1) < 0.35) {
+      gann9Series.lines.push(levelLine(times, r.up, "#8A5A12", 1, 2));
+    }
+    if (Math.abs(r.down - lastClose) / Math.max(lastClose, 1) < 0.35) {
+      gann9Series.lines.push(levelLine(times, r.down, "#1B6B3A", 1, 2));
+    }
+  });
   if (card) card.innerHTML = html;
-  if (gannStatusEl) gannStatusEl.innerHTML = `<h3 style="font-size:13px;margin:12px 0 6px">Квадрат 9 Ганна</h3><p class="hint">Лучи на холсте отключены. Карточка уровней — под графиком свечей.</p>`;
+  if (gannStatusEl) {
+    gannStatusEl.innerHTML = `<h3 style="font-size:13px;margin:12px 0 6px">Квадрат 9 Ганна</h3><p class="hint">Горизонтальные уровни 90°/180° у цены на графике + таблица расчёта в карточке под свечами.</p>`;
+  }
 }
 
 function applyGannGrid18(bars) {
@@ -10143,7 +10186,7 @@ function applyBoroden(bars, eventMarkers) {
     });
   }
   // price clusters: 3+ fib levels within 0.35% of mid
-  const tol = (Math.max(...bars.map((b) => b.high)) - Math.min(...bars.map((b) => b.low))) * 0.0035;
+  const tol = (Math.max(...bars.map((b) => b.high)) - Math.min(...bars.map((b) => b.low))) * 0.006;
   const used = new Array(allLevels.length).fill(false);
   const clusters = [];
   for (let i = 0; i < allLevels.length; i++) {
@@ -10157,7 +10200,7 @@ function applyBoroden(bars, eventMarkers) {
         used[j] = true;
       }
     }
-    if (group.length >= 3) {
+    if (group.length >= 2) {
       const mid = group.reduce((s, g) => s + g.value, 0) / group.length;
       clusters.push({ mid, count: group.length, fibs: group.map((g) => g.fib) });
       borodenSeries.clusters.push(levelLine(times, mid, "#A62626", 2, 0));
@@ -10195,7 +10238,7 @@ function applyBoroden(bars, eventMarkers) {
   if (borodenStatusEl) {
     borodenStatusEl.innerHTML = `
       <h3 style="font-size:13px;margin:12px 0 6px">Кластеры и Время · Кэролайн Бороден</h3>
-      <p class="hint">3 свинга → Fib 0.382…1.618. Кластер = ≥3 уровней в узком коридоре. T* — временные проекции.</p>
+      <p class="hint">3 свинга → Fib 0.382…1.618. Кластер = ≥2 уровней в коридоре. T* — временные проекции.</p>
       <div class="scroll"><table class="grid">
         <tr><th>Свинг</th><th>Дата</th><th>Цена</th></tr>
         ${swings.map((s, i) => `<tr><td>${i + 1} · ${s.kind}</td><td class="mono">${esc(s.time)}</td><td class="mono">${fmt(s.price, 4)}</td></tr>`).join("")}
@@ -10546,6 +10589,7 @@ function showTicker(ticker) {
     markers = applyRsxPanel(bars, markers);
     applyHaPanel(bars);
     if (kennedyWeeklyOn && bars.length) applyKennedyPaneLayout(bars);
+    else if (bars.length && anyIndicatorOn()) syncAllBasementRangesFromPrice();
   }
   if (window.MacroRadar && MacroRadar.syncCandleOverlay && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn()) {
     MacroRadar.syncCandleOverlay(true);
@@ -10615,6 +10659,7 @@ function showTicker(ticker) {
   requestAnimationFrame(() => {
     focus();
     if (isKennedyWeeklyMode() && bars.length) applyKennedyPaneLayout(bars);
+    syncAllBasementRangesFromPrice();
     if (window.MacroRadar && MacroRadar.isLeiPaneOn && MacroRadar.isLeiPaneOn() && MacroRadar.syncCandleOverlay) {
       MacroRadar.syncCandleOverlay(true);
     }
