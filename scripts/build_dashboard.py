@@ -15516,6 +15516,7 @@ __MINERVINI_SCRIPT__
 __PIVOTS_SCRIPT__
 __ROWLAND_SCRIPT__
 __ALMANAC_PUBLISH_SCRIPT__
+<script src="gann-annotations.js" defer></script>
 </body>
 </html>
 """
