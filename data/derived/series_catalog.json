@@ -1,0 +1,216 @@
+{
+  "version": 1,
+  "built_for": "chart-constructor",
+  "series": [
+    {
+      "id": "candle.close",
+      "label": "Цена закрытия",
+      "role": "price",
+      "cadence": "D",
+      "dataPath": "candles.bars.{ticker}",
+      "valueField": "close",
+      "tickerScoped": true,
+      "tags": [
+        "price",
+        "candles"
+      ]
+    },
+    {
+      "id": "bpi.market",
+      "label": "BPI · рынок терминала",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "bullishPercent.market.history",
+      "valueField": "bpi",
+      "tickerScoped": false,
+      "tags": [
+        "sentiment",
+        "breadth",
+        "overlay"
+      ]
+    },
+    {
+      "id": "sentiment.rvi",
+      "label": "RVI · страх",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "sentimentRvi.history",
+      "valueField": "rvi",
+      "tickerScoped": false,
+      "tags": [
+        "sentiment",
+        "overlay"
+      ]
+    },
+    {
+      "id": "sentiment.pcr",
+      "label": "PCR(10) · MIX",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "sentimentPcr.history",
+      "valueField": "pcr10",
+      "tickerScoped": false,
+      "tags": [
+        "sentiment",
+        "panel"
+      ]
+    },
+    {
+      "id": "sentiment.aaii",
+      "label": "AAII-РФ",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "futoiSentiment.aaii.history",
+      "valueField": "aaii",
+      "tickerScoped": false,
+      "tags": [
+        "sentiment",
+        "overlay"
+      ]
+    },
+    {
+      "id": "sentiment.naaim",
+      "label": "NAAIM-РФ",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "futoiSentiment.naaim.history",
+      "valueField": "naaim",
+      "tickerScoped": false,
+      "tags": [
+        "sentiment",
+        "overlay"
+      ]
+    },
+    {
+      "id": "sentiment.ad",
+      "label": "A/D · линия",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "sentimentAd.history",
+      "valueField": "ad",
+      "tickerScoped": false,
+      "tags": [
+        "sentiment",
+        "panel"
+      ]
+    },
+    {
+      "id": "macro.lei",
+      "label": "Российский LEI",
+      "role": "line",
+      "cadence": "M",
+      "dataPath": "macroPulse.blocks",
+      "valueField": "value",
+      "tickerScoped": false,
+      "tags": [
+        "macro",
+        "overlay",
+        "panel"
+      ],
+      "seriesKey": "lei_rf"
+    },
+    {
+      "id": "macro.composite",
+      "label": "Композитный индекс РФ",
+      "role": "line",
+      "cadence": "M",
+      "dataPath": "compositeIndex.history",
+      "valueField": "index",
+      "tickerScoped": false,
+      "tags": [
+        "macro",
+        "overlay"
+      ]
+    },
+    {
+      "id": "macro.yardeni",
+      "label": "Yardeni · макро",
+      "role": "line",
+      "cadence": "M",
+      "dataPath": "yardeniMacro.history",
+      "valueField": "score",
+      "tickerScoped": false,
+      "tags": [
+        "macro",
+        "panel"
+      ]
+    },
+    {
+      "id": "macro.pulse",
+      "label": "Macro Pulse",
+      "role": "line",
+      "cadence": "M",
+      "dataPath": "macroPulse.verdict",
+      "valueField": "score",
+      "tickerScoped": false,
+      "tags": [
+        "macro"
+      ]
+    },
+    {
+      "id": "zweig.rf",
+      "label": "Zweig · РФ",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "zweigRf.history",
+      "valueField": "zweig",
+      "tickerScoped": false,
+      "tags": [
+        "sentiment",
+        "panel"
+      ]
+    },
+    {
+      "id": "risk.ladder",
+      "label": "Лестница рисков",
+      "role": "line",
+      "cadence": "W",
+      "dataPath": "riskLadder.history",
+      "valueField": "score",
+      "tickerScoped": false,
+      "tags": [
+        "macro",
+        "panel"
+      ]
+    },
+    {
+      "id": "credit.equity",
+      "label": "Кредит vs акции",
+      "role": "line",
+      "cadence": "W",
+      "dataPath": "creditEquity.history",
+      "valueField": "ratio",
+      "tickerScoped": false,
+      "tags": [
+        "macro",
+        "panel"
+      ]
+    },
+    {
+      "id": "curve.rgbi",
+      "label": "RGBI",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "curve",
+      "valueField": "rgbi",
+      "tickerScoped": false,
+      "tags": [
+        "macro",
+        "overlay"
+      ]
+    },
+    {
+      "id": "index.imoex",
+      "label": "IMOEX",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "candles.bars.IMOEX",
+      "valueField": "close",
+      "tickerScoped": false,
+      "tags": [
+        "price",
+        "benchmark"
+      ]
+    }
+  ]
+}

@@ -50,8 +50,9 @@ class RowlandPanelTests(unittest.TestCase):
         self.assertIn('id="rowlandPanel"', src)
         self.assertIn("ROWLAND_JS", src)
         js = (ROOT / "rowland.js").read_text(encoding="utf-8")
-        for label in ("R0", "R1", "R2", "R3", "R4", "R5", "R6", "Назад к панели стратегий", "СТЕРЕТЬ"):
+        for label in ("R0", "R1", "R2", "R3", "R4", "R5", "R6", "Назад к панели стратегий", "СТЕРЕТЬ", "Шаг назад", "rwChartTf"):
             self.assertIn(label, js)
+        self.assertIn("syncDrawToolbar", js)
         self.assertNotIn("Covered Call", js)
         self.assertNotIn("Long Calls", js)
         self.assertIn("ohlcCandles", js)
@@ -72,6 +73,7 @@ class RowlandPanelTests(unittest.TestCase):
         ctx.DATA = {json.dumps(payload)};
         ctx.globalThis = ctx;
         vm.createContext(ctx);
+        vm.runInContext(fs.readFileSync({json.dumps(str(ROOT / "candle-tiers.js"))}, 'utf8'), ctx);
         vm.runInContext(fs.readFileSync({json.dumps(str(ROOT / "pivots.js"))}, 'utf8'), ctx);
         vm.runInContext(fs.readFileSync({json.dumps(str(ROOT / "rowland.js"))}, 'utf8'), ctx);
         const pack = ctx.Rowland.analyze('SBER');

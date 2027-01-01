@@ -4,17 +4,13 @@
 (function (global) {
   "use strict";
 
-  var TIER1 = {
-    SBER: 1, SBERP: 1, GAZP: 1, LKOH: 1, ROSN: 1, NVTK: 1, GMKN: 1, PLZL: 1, YDEX: 1, T: 1,
-    TATN: 1, TATNP: 1, SURG: 1, SNGSP: 1, CHMF: 1, NLMK: 1, MAGN: 1, ALRS: 1, MOEX: 1, VTBR: 1,
-    MGNT: 1, MTSS: 1, FIVE: 1, IRAO: 1, OZON: 1, PHOR: 1, RUAL: 1, HEAD: 1
-  };
-
   var state = {
     open: false,
     tab: "R0",
     ticker: "IMOEX",
     tier: "all",
+    chartTf: "D1",
+    r3View: "W1_HA",
     atrN: 10,
     atrMult: 2.5,
     dojiThr: 0.25,
@@ -375,8 +371,20 @@
   }
 
   function tierOf(ticker) {
+    if (global.CandleTiers && CandleTiers.tierOf) return CandleTiers.tierOf(ticker);
     if (ticker === "IMOEX") return "индекс";
-    return TIER1[ticker] ? "1" : "2";
+    return "2";
+  }
+
+  function chartBars(pack) {
+    var bars = (pack && pack.bars) || [];
+    if (state.chartTf === "W1") return resampleWeekly(bars);
+    return bars;
+  }
+
+  function chartWindow(bars, n) {
+    var b = bars || [];
+    return b.slice(-Math.min(n || 160, b.length));
   }
 
   function barsOf(ticker) {
@@ -680,8 +688,8 @@
   }
 
   function drawKey(pane) {
-    // Рисунки живут отдельно для тикера и таймфрейма: недельный HA не делит слой с дневными панелями.
-    var tf = String(pane).indexOf("r3w") === 0 ? "W" : "D";
+    var tf = state.chartTf === "W1" ? "W" : "D";
+    if (state.tab === "R3" && state.r3View === "W1_HA" && String(pane).indexOf("r3") === 0) tf = "W";
     return "rowland-draw:" + state.ticker + ":" + tf + ":" + pane;
   }
 
@@ -901,13 +909,22 @@
     if (state.tier === "2") list = allStocks().filter(function (t) { return tierOf(t) === "2"; });
     if (list.indexOf(state.ticker) < 0 && list.length) state.ticker = list[0];
     return list.map(function (t) {
-      var label = t === "IMOEX" ? "IMOEX" : (t + " · эшелон " + tierOf(t));
+      var label =
+        global.CandleTiers && CandleTiers.pickerLabel
+          ? CandleTiers.pickerLabel(t)
+          : t === "IMOEX"
+            ? "IMOEX"
+            : t + " · эшелон " + tierOf(t);
       return '<option value="' + esc(t) + '"' + (t === state.ticker ? " selected" : "") + ">" + esc(label) + "</option>";
     }).join("");
   }
 
   function controlsHtml(opts) {
     return '<div class="rw-controls">' +
+      '<label>Таймфрейм <select id="rwChartTf"><option value="D1"' + (state.chartTf === "D1" ? " selected" : "") + '>D1 · День</option><option value="W1"' + (state.chartTf === "W1" ? " selected" : "") + ">W1 · Неделя</option></select></label>" +
+      (state.tab === "R3"
+        ? '<label>R3 график <select id="rwR3View"><option value="W1_HA"' + (state.r3View === "W1_HA" ? " selected" : "") + ">W1 · Heikin-Ashi</option><option value=\"D1\"" + (state.r3View === "D1" ? " selected" : "") + ">D1 · свечи</option></select></label>"
+        : "") +
       '<label>Эшелон <select id="rwTier"><option value="all"' + (state.tier === "all" ? " selected" : "") + '>все</option><option value="1"' + (state.tier === "1" ? " selected" : "") + '>1</option><option value="2"' + (state.tier === "2" ? " selected" : "") + ">2</option></select></label>" +
       '<label>Тикер <select id="rwTicker">' + opts + "</select></label>" +
       '<label>ATR <input id="rwAtrN" type="number" min="10" max="14" step="1" value="' + state.atrN + '"></label>' +
@@ -927,55 +944,77 @@
       '<button type="button" data-rw-draw="trend">Тренд</button>' +
       '<button type="button" data-rw-draw="zone">Зона</button>' +
       '<button type="button" data-rw-draw="mark">Метка</button>' +
+      '<button type="button" id="rwUndoDraw">Шаг назад</button>' +
       '<button type="button" id="rwErase">СТЕРЕТЬ</button>' +
       "</div>";
   }
 
+  function syncDrawToolbar(host) {
+    if (!host) return;
+    host.querySelectorAll("[data-rw-draw]").forEach(function (btn) {
+      btn.classList.toggle("active", btn.getAttribute("data-rw-draw") === state.drawTool);
+    });
+  }
+
+  function repaintDrawings(host) {
+    if (!host) return;
+    host.querySelectorAll("[data-rw-pane]").forEach(function (wrap) {
+      var pane = wrap.getAttribute("data-rw-pane");
+      var n = Number(wrap.getAttribute("data-rw-n") || 0);
+      bindDraw(wrap, pane, { x: new Array(Math.max(2, n)) });
+    });
+  }
+
   function renderR1(pack) {
     if (!pack.ok) return '<p class="rw-warn">' + esc(pack.error) + "</p>";
-    var n = 160;
-    var bars = pack.bars.slice(-n);
-    var dir = pack.r1.dir.slice(-n);
-    var stop = pack.r1.stop.slice(-n);
-    var ema50 = pack.r1.ema50.slice(-n);
+    var n = state.chartTf === "W1" ? 80 : 160;
+    var bars = chartWindow(chartBars(pack), n);
+    var lines = [];
     var dots = [];
-    var holdAt = {};
-    // После смены тренда минимум один бар помечаем двумя точками HOLD.
-    for (var hi = 1; hi < dir.length; hi++) {
-      if (dir[hi] && dir[hi - 1] && dir[hi] !== dir[hi - 1]) {
-        holdAt[hi] = true;
-        if (hi + 1 < dir.length) holdAt[hi + 1] = true;
+    if (state.chartTf === "D1") {
+      var dir = pack.r1.dir.slice(-n);
+      var stop = pack.r1.stop.slice(-n);
+      var ema50 = pack.r1.ema50.slice(-n);
+      var holdAt = {};
+      for (var hi = 1; hi < dir.length; hi++) {
+        if (dir[hi] && dir[hi - 1] && dir[hi] !== dir[hi - 1]) {
+          holdAt[hi] = true;
+          if (hi + 1 < dir.length) holdAt[hi + 1] = true;
+        }
       }
+      bars.forEach(function (b, i) {
+        if (!dir[i] || stop[i] == null) return;
+        dots.push({ i: i, y: stop[i], color: dir[i] === 1 ? "#1d6b3a" : "#a62626" });
+        if (holdAt[i]) {
+          dots.push({ i: i, y: b.high, color: "#8a6a12" });
+          dots.push({ i: i, y: b.low, color: "#8a6a12" });
+        }
+      });
+      lines.push({ values: ema50, color: "#B89856", dash: true, width: 1 });
     }
-    bars.forEach(function (b, i) {
-      if (!dir[i] || stop[i] == null) return;
-      dots.push({ i: i, y: stop[i], color: dir[i] === 1 ? "#1d6b3a" : "#a62626" });
-      if (holdAt[i]) {
-        dots.push({ i: i, y: b.high, color: "#8a6a12" });
-        dots.push({ i: i, y: b.low, color: "#8a6a12" });
-      }
-    });
     return '<p class="rw-note">Режим ' + esc(pack.r1.mode) + ". Стоп " + fmt(lastFinite(pack.r1.stop), 2) +
       ". Дистанция " + fmt(pack.r1.dist, 2) + "%. Сигнал " + esc(pack.r1.signal) + (pack.r1.hold ? " · HOLD" : "") + ".</p>" +
       chartBlock("r1", "Trend Seeker", {
         x: bars.map(function (b) { return b.time; }),
         candles: ohlcCandles(bars),
-        lines: [
-          { values: ema50, color: "#B89856", dash: true, width: 1 }
-        ],
+        lines: lines,
         dots: dots
-      }, "Свечи, точки Trend Seeker, EMA50 пунктиром.");
+      }, state.chartTf === "W1" ? "Недельные свечи; Trend Seeker — на D1." : "Свечи, точки Trend Seeker, EMA50 пунктиром.");
   }
 
   function renderR2(pack) {
     if (!pack.ok) return '<p class="rw-warn">' + esc(pack.error) + "</p>";
-    var n = 160;
-    var bars = pack.bars.slice(-n);
+    var n = state.chartTf === "W1" ? 80 : 160;
+    var bars = state.chartTf === "W1" ? chartWindow(chartBars(pack), n) : pack.bars.slice(-n);
+    var indN = 160;
+    var daily = pack.bars.slice(-indN);
     var dots = [];
-    pack.r1.dir.slice(-n).forEach(function (d, i) {
-      if (!d || pack.r1.stop.slice(-n)[i] == null) return;
-      dots.push({ i: i, y: pack.r1.stop.slice(-n)[i], color: d === 1 ? "#1d6b3a" : "#a62626" });
-    });
+    if (state.chartTf === "D1") {
+      pack.r1.dir.slice(-n).forEach(function (d, i) {
+        if (!d || pack.r1.stop.slice(-n)[i] == null) return;
+        dots.push({ i: i, y: pack.r1.stop.slice(-n)[i], color: d === 1 ? "#1d6b3a" : "#a62626" });
+      });
+    }
     var checks = pack.r2.layers.map(function (layer) {
       return "<li>" + mark(layer.ok, false) + " " + esc(layer.text) + "</li>";
     }).join("");
@@ -986,70 +1025,80 @@
       chartBlock("r2p", "Цена, EMA и Trend Seeker", {
         x: bars.map(function (b) { return b.time; }),
         candles: ohlcCandles(bars),
-        lines: [
+        lines: state.chartTf === "D1" ? [
           { values: pack.r2.ema20.slice(-n), color: "#1d6b3a", width: 1 },
           { values: pack.r2.ema50.slice(-n), color: "#B89856", dash: true, width: 1 },
           { values: pack.r2.ema100.slice(-n), color: "#8a6a12", dash: true, width: 1 },
           { values: pack.r2.ema200.slice(-n), color: "#a62626", dash: true, width: 1 }
-        ],
+        ] : [],
         dots: dots
-      }, "Свечи, EMA 20/50/100/200 и точки Trend Seeker.") +
+      }, state.chartTf === "W1" ? "Недельные свечи; EMA — на D1." : "Свечи, EMA 20/50/100/200 и точки Trend Seeker.") +
       chartBlock("r2rsi", "RSI", {
-        x: bars.map(function (b) { return b.time; }),
+        x: daily.map(function (b) { return b.time; }),
         h: 110,
-        lines: [{ values: pack.r2.rsi.slice(-n), color: "#1D3E6E", width: 1.1 }],
+        lines: [{ values: pack.r2.rsi.slice(-indN), color: "#1D3E6E", width: 1.1 }],
         hlines: [{ y: 50, color: "#8a6a12" }]
       }, "RSI(14) и уровень 50.") +
       chartBlock("r2macd", "MACD", {
-        x: bars.map(function (b) { return b.time; }),
+        x: daily.map(function (b) { return b.time; }),
         h: 110,
         lines: [
-          { values: pack.r2.macd.line.slice(-n), color: "#1d6b3a", width: 1 },
-          { values: pack.r2.macd.signal.slice(-n), color: "#a62626", dash: true, width: 1 }
+          { values: pack.r2.macd.line.slice(-indN), color: "#1d6b3a", width: 1 },
+          { values: pack.r2.macd.signal.slice(-indN), color: "#a62626", dash: true, width: 1 }
         ]
       }, "MACD и сигнальная, пунктир.") +
       chartBlock("r2bb", "Bollinger", {
-        x: bars.map(function (b) { return b.time; }),
+        x: daily.map(function (b) { return b.time; }),
         h: 130,
-        candles: ohlcCandles(bars),
+        candles: ohlcCandles(daily),
         lines: [
-          { values: pack.r2.bb.upper.slice(-n), color: "#8a6a12", dash: true, width: 1 },
-          { values: pack.r2.bb.mid.slice(-n), color: "#B89856", dash: true, width: 1 },
-          { values: pack.r2.bb.lower.slice(-n), color: "#8a6a12", dash: true, width: 1 }
+          { values: pack.r2.bb.upper.slice(-indN), color: "#8a6a12", dash: true, width: 1 },
+          { values: pack.r2.bb.mid.slice(-indN), color: "#B89856", dash: true, width: 1 },
+          { values: pack.r2.bb.lower.slice(-indN), color: "#8a6a12", dash: true, width: 1 }
         ]
       }, "Свечи и полосы Боллинджера 20, 2.") +
       chartBlock("r2atr", "ATR", {
-        x: bars.map(function (b) { return b.time; }),
+        x: daily.map(function (b) { return b.time; }),
         h: 100,
-        lines: [{ values: pack.r2.atr.slice(-n), color: "#8a6a12", width: 1.1 }]
+        lines: [{ values: pack.r2.atr.slice(-indN), color: "#8a6a12", width: 1.1 }]
       }, "ATR(14).") +
       chartBlock("r2vol", "Объём", {
-        x: bars.map(function (b) { return b.time; }),
+        x: daily.map(function (b) { return b.time; }),
         h: 100,
-        hist: pack.r2.volume.slice(-n),
-        lines: [{ values: pack.r2.volSma.slice(-n), color: "#1D3E6E", dash: true, width: 1 }]
+        hist: pack.r2.volume.slice(-indN),
+        lines: [{ values: pack.r2.volSma.slice(-indN), color: "#1D3E6E", dash: true, width: 1 }]
       }, "Объём и SMA(20) пунктиром.");
   }
 
   function renderR3(pack) {
     if (!pack.ok) return '<p class="rw-warn">' + esc(pack.error) + "</p>";
-    var ha = pack.r3.ha.slice(-48);
-    var candles = ha.map(function (b, idx) {
-      var abs = pack.r3.ha.length - ha.length + idx;
-      return {
-        open: b.open, high: b.high, low: b.low, close: b.close,
-        doji: isDoji(b, pack.r3.dojiThr),
-        confirm: pack.r3.lastDoji >= 0 && abs === pack.r3.lastDoji + 1
-      };
-    });
     var daily = pack.bars.slice(-160);
-    return '<p class="rw-note">Последняя доджи: ' + esc(pack.r3.lastDoji >= 0 ? pack.r3.ha[pack.r3.lastDoji].time : "нет") +
-      ". Статус: " + esc(pack.r3.status) + ". Сигнал " + esc(pack.r3.signal) + ".</p>" +
-      chartBlock("r3w", "Недельный Heikin Ashi", {
+    var mainBlock = "";
+    if (state.r3View === "D1") {
+      var dBars = chartWindow(pack.bars, 160);
+      mainBlock = chartBlock("r3w", "Дневные свечи", {
+        x: dBars.map(function (b) { return b.time; }),
+        candles: ohlcCandles(dBars)
+      }, "Дневной OHLC (подтверждение HA).");
+    } else {
+      var ha = pack.r3.ha.slice(-48);
+      var candles = ha.map(function (b, idx) {
+        var abs = pack.r3.ha.length - ha.length + idx;
+        return {
+          open: b.open, high: b.high, low: b.low, close: b.close,
+          doji: isDoji(b, pack.r3.dojiThr),
+          confirm: pack.r3.lastDoji >= 0 && abs === pack.r3.lastDoji + 1
+        };
+      });
+      mainBlock = chartBlock("r3w", "Недельный Heikin Ashi", {
         x: ha.map(function (b) { return b.time; }),
         candles: candles,
         lines: [{ values: ha.map(function (b) { return b.realClose; }), color: "#1D3E6E", width: 1 }]
-      }, "Недельные HA, тонкая реальная цена, доджи и свеча подтверждения.") +
+      }, "Недельные HA, тонкая реальная цена, доджи и свеча подтверждения.");
+    }
+    return '<p class="rw-note">Последняя доджи: ' + esc(pack.r3.lastDoji >= 0 ? pack.r3.ha[pack.r3.lastDoji].time : "нет") +
+      ". Статус: " + esc(pack.r3.status) + ". Сигнал " + esc(pack.r3.signal) + ".</p>" +
+      mainBlock +
       chartBlock("r3rsi", "Дневное подтверждение · RSI", {
         x: daily.map(function (b) { return b.time; }),
         h: 110,
@@ -1070,8 +1119,8 @@
 
   function renderR4(pack) {
     if (!pack.ok) return '<p class="rw-warn">' + esc(pack.error) + "</p>";
-    var n = 160;
-    var bars = pack.bars.slice(-n);
+    var n = state.chartTf === "W1" ? 80 : 160;
+    var bars = state.chartTf === "W1" ? chartWindow(chartBars(pack), n) : pack.bars.slice(-n);
     return '<p class="rw-note">Squeeze ' + (pack.r4.squeeze[pack.r4.squeeze.length - 1] ? "ON" : pack.r4.fired ? "fired" : "OFF") +
       ". Моментум " + fmt(lastFinite(pack.r4.mom), 2) + ". Стек " + (pack.r4.stackUp ? "вверх" : pack.r4.stackDn ? "вниз" : "смешан") +
       ". Сигнал " + esc(pack.r4.signal) + ".</p>" +
@@ -1113,8 +1162,8 @@
       }).join("") + "</tbody></table>";
     var chart = "";
     if (pack.ok) {
-      var n = 160;
-      var bars = pack.bars.slice(-n);
+      var n = state.chartTf === "W1" ? 80 : 160;
+      var bars = state.chartTf === "W1" ? chartWindow(chartBars(pack), n) : pack.bars.slice(-n);
       var dots = [];
       pack.r1.dir.slice(-n).forEach(function (d, i) {
         if (!d || pack.r1.stop.slice(-n)[i] == null) return;
@@ -1146,8 +1195,8 @@
 
   function renderR6(pack) {
     if (!pack.ok) return '<p class="rw-warn">' + esc(pack.error) + "</p>";
-    var n = 160;
-    var bars = pack.bars.slice(-n);
+    var n = state.chartTf === "W1" ? 80 : 160;
+    var bars = chartWindow(chartBars(pack), n);
     var offset = pack.bars.length - bars.length;
     var zz = new Array(bars.length).fill(null);
     pack.r6.swings.forEach(function (s) {
@@ -1297,6 +1346,10 @@
     if (pivShow) state.pivotShow = pivShow.checked;
     var pivR3 = host.querySelector("#rwPivotR3");
     if (pivR3) state.pivotR3 = pivR3.checked;
+    var ctf = host.querySelector("#rwChartTf");
+    if (ctf) state.chartTf = ctf.value === "W1" ? "W1" : "D1";
+    var r3v = host.querySelector("#rwR3View");
+    if (r3v) state.r3View = r3v.value === "D1" ? "D1" : "W1_HA";
     cache = {};
     scanCache = null;
   }
@@ -1313,26 +1366,39 @@
         render();
       };
     });
-    ["rwTier", "rwTicker", "rwAtrN", "rwAtrMult", "rwDoji", "rwHaConfirm", "rwZzMode", "rwZzPct", "rwZzAtr", "rwDrop", "rwVol", "rwHits", "rwPivotTf", "rwPivotPeriod", "rwPivotShow", "rwPivotR3"].forEach(function (id) {
+    ["rwChartTf", "rwR3View", "rwTier", "rwTicker", "rwAtrN", "rwAtrMult", "rwDoji", "rwHaConfirm", "rwZzMode", "rwZzPct", "rwZzAtr", "rwDrop", "rwVol", "rwHits", "rwPivotTf", "rwPivotPeriod", "rwPivotShow", "rwPivotR3"].forEach(function (id) {
       var el = host.querySelector("#" + id);
       if (!el) return;
       el.onchange = function () { readInputs(host); render(); };
     });
+    syncDrawToolbar(host);
     host.querySelectorAll("[data-rw-draw]").forEach(function (btn) {
-      btn.classList.toggle("active", btn.getAttribute("data-rw-draw") === state.drawTool);
       btn.onclick = function () {
         state.drawTool = btn.getAttribute("data-rw-draw") || "cursor";
         state.pending = null;
-        render();
+        syncDrawToolbar(host);
       };
     });
+    var undo = host.querySelector("#rwUndoDraw");
+    if (undo) undo.onclick = function () {
+      host.querySelectorAll("[data-rw-pane]").forEach(function (wrap) {
+        var pane = wrap.getAttribute("data-rw-pane");
+        var items = loadDraws(pane);
+        if (items.length) {
+          items.pop();
+          saveDraws(pane, items);
+        }
+      });
+      state.pending = null;
+      repaintDrawings(host);
+    };
     var erase = host.querySelector("#rwErase");
     if (erase) erase.onclick = function () {
       host.querySelectorAll("[data-rw-pane]").forEach(function (wrap) {
         saveDraws(wrap.getAttribute("data-rw-pane"), []);
       });
       state.pending = null;
-      render();
+      repaintDrawings(host);
     };
     host.querySelectorAll("[data-rw-pick]").forEach(function (row) {
       row.onclick = function () {

@@ -55,6 +55,7 @@
     '<button type="button" data-draw-mode="level" title="Уровень">─ Уровень</button>' +
     '<button type="button" data-draw-mode="fib" title="Фибоначчи">Fib Фибо</button>' +
     '<span class="chart-draw-sep">|</span>' +
+    '<button type="button" data-draw-structure="1" title="ZigZag HH/HL и пивоты">◇ Структура</button>' +
     '<button type="button" data-draw-action="undo" title="Шаг назад">↺ Назад</button>' +
     '<button type="button" data-draw-action="clear" title="Очистить">✕ Очистить</button>' +
     '<button type="button" data-draw-action="photo" class="chart-draw-ico" title="Фото PNG">📷 Фото PNG</button>' +
@@ -500,6 +501,9 @@
     var syncFollow =
       host.getAttribute("data-draw-sync-group") &&
       !host.getAttribute("data-draw-sync-lead");
+    if (host._drawStructureOn && host._drawStructurePack && window.StructureMarkup) {
+      paintStructureLayer(ctx, host, x0, x1, h);
+    }
     if (ch && ch.x != null && host._crosshairOn !== false) {
       var cx = xl + ch.x * (xr - xl) * w;
       var cy = ch.y * h;
@@ -586,6 +590,98 @@
     tip.style.top = Math.max(8, top) + "px";
   }
 
+  function paintStructureLayer(ctx, host, x0, x1, h) {
+    var pack = host._drawStructurePack;
+    if (!pack || !pack.ok) return;
+    var labels = pack.labels || [];
+    var lastTime = pack.bars && pack.bars.length ? pack.bars[pack.bars.length - 1].time : null;
+    function xy(time, price) {
+      if (host.getAttribute("data-chart-engine") === "lwc") {
+        try {
+          var surf = host._drawLwcSurf;
+          var chart = surf && surf.chart;
+          var series = surf && surf.series;
+          if (chart && series) {
+            var xL = chart.timeScale().timeToCoordinate(time);
+            var yL = series.priceToCoordinate(price);
+            if (xL != null && yL != null && !Number.isNaN(xL) && !Number.isNaN(yL)) {
+              return { x: xL, y: yL };
+            }
+          }
+        } catch (eLwc) {}
+      }
+      if (host._drawPanePrice && price != null) {
+        var yn = 1 - (price - host._drawPanePrice.lo) / (host._drawPanePrice.hi - host._drawPanePrice.lo || 1);
+        yn = host._drawPanePrice.y0 + yn * (host._drawPanePrice.y1 - host._drawPanePrice.y0);
+        var ch = host._drawCrosshairSeries;
+        var n = ch && ch.n ? ch.n : labels.length;
+        var idx = 0;
+        for (var i = 0; i < (pack.bars || []).length; i++) {
+          if (pack.bars[i].time === time) {
+            idx = i;
+            break;
+          }
+        }
+        var xn = n > 1 ? idx / (n - 1) : 0;
+        return { x: x0 + xn * (x1 - x0), y: yn * h };
+      }
+      return null;
+    }
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = "#B89856";
+    for (var li = 1; li < labels.length; li++) {
+      var a = xy(labels[li - 1].time, labels[li - 1].price);
+      var b = xy(labels[li].time, labels[li].price);
+      if (!a || !b) continue;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    labels.forEach(function (s) {
+      var p = xy(s.time, s.price);
+      if (!p) return;
+      ctx.fillStyle = s.kind === "H" ? "#a62626" : "#1d6b3a";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = "10px JetBrains Mono, monospace";
+      ctx.fillStyle = "#1C1915";
+      ctx.fillText(s.tag || s.kind, p.x + 4, p.y - 4);
+    });
+    (pack.hlines || []).forEach(function (hl) {
+      var yPt = xy(lastTime, hl.y);
+      if (!yPt) return;
+      ctx.strokeStyle = hl.color || "#8a6a12";
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(x0, yPt.y);
+      ctx.lineTo(x1, yPt.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      drawLevelBadge(ctx, x1, yPt.y, hl.name + " " + Math.round(hl.y), hl.color);
+    });
+  }
+
+  function paintStructureOnCanvas(ctx, surf, pack, canvas) {
+    if (!ctx || !surf || !pack || !pack.ok) return;
+    var host = surf.workspace;
+    if (!host) return;
+    var prev = host._drawStructurePack;
+    host._drawStructurePack = pack;
+    host._drawStructureOn = true;
+    host._drawLwcSurf = surf;
+    var fakeHost = host;
+    var w = canvas.width;
+    var h = canvas.height;
+    var fr = plotFrac(fakeHost);
+    var x0 = w * fr.xl;
+    var x1 = w * fr.xr;
+    paintStructureLayer(ctx, fakeHost, x0, x1, h);
+    delete host._drawLwcSurf;
+    host._drawStructurePack = prev;
+  }
+
   function syncToolbarState(host) {
     var key = host.getAttribute("data-chart-draw") || "default";
     var pr = prefOf(key);
@@ -600,6 +696,8 @@
     });
     var pt = tb.querySelector(".chart-draw-pivot-toggle");
     if (pt) pt.classList.toggle("active", !!host._drawPivotShow || !!pr.pivotOn);
+    var st = tb.querySelector("[data-draw-structure]");
+    if (st) st.classList.toggle("active", !!host._drawStructureOn);
   }
 
   function loadHtml2Canvas(cb) {
@@ -851,6 +949,16 @@
             paint(host);
             return;
           }
+          var structBtn = ev.target.closest("[data-draw-structure]");
+          if (structBtn) {
+            host._drawStructureOn = !host._drawStructureOn;
+            if (host._drawStructureOn && window.StructureMarkup && typeof host._drawStructureRefresh === "function") {
+              host._drawStructureRefresh();
+            }
+            syncToolbarState(host);
+            paint(host);
+            return;
+          }
           var modeBtn = ev.target.closest("button[data-draw-mode]");
           if (modeBtn) {
             host._drawMode = modeBtn.getAttribute("data-draw-mode") || "cursor";
@@ -1056,6 +1164,7 @@
     attach: attach,
     afterBpPaint: afterBpPaint,
     repaint: paint,
+    paintStructureOnCanvas: paintStructureOnCanvas,
     applyHubPeriod: applyHubPeriod,
     applyLupaPreset: applyLupaPreset,
     exportPhoto: exportPhoto,

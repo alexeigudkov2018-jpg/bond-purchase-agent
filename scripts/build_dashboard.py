@@ -101,6 +101,10 @@ MINERVINI_JS = ROOT / "minervini.js"
 MINERVINI_CSS = ROOT / "minervini.css"
 ROWLAND_JS = ROOT / "rowland.js"
 ROWLAND_CSS = ROOT / "rowland.css"
+CANDLE_TIERS_JS = ROOT / "candle-tiers.js"
+STRUCTURE_MARKUP_JS = ROOT / "structure-markup.js"
+TIME_ALIGN_JS = ROOT / "time-align.js"
+SERIES_RESOLVER_JS = ROOT / "series-resolver.js"
 PIVOTS_JS = ROOT / "pivots.js"
 PIVOTS_CSS = ROOT / "pivots.css"
 ALMANAC_PUBLISH_JS = ROOT / "almanac-publish.js"
@@ -2884,6 +2888,9 @@ def build_payload() -> dict:
         "almanac_issue": build_almanac_issue_for_dashboard(
             series, bars, kpi, stovall, sr_moex, bonds, stock_div
         ),
+        "seriesCatalog": __import__(
+            "scripts.build_series_catalog", fromlist=["build_catalog"]
+        ).build_catalog(),
         "disclaimer": LEGAL_DISCLAIMER,
     }
 
@@ -3886,6 +3893,23 @@ def build_dalio_matrix_for_dashboard() -> dict:
         return {"ok": False, "note": f"build: {exc}"}
 
 
+def _inline_chart_lab_scripts() -> str:
+    chunks: list[str] = []
+    for path, tag in (
+        (CANDLE_TIERS_JS, "CANDLE_TIERS"),
+        (TIME_ALIGN_JS, "TIME_ALIGN"),
+        (STRUCTURE_MARKUP_JS, "STRUCTURE_MARKUP"),
+        (SERIES_RESOLVER_JS, "SERIES_RESOLVER"),
+    ):
+        if not path.exists():
+            chunks.append(f"<!-- {tag}_MISSING -->")
+            continue
+        js = path.read_text(encoding="utf-8")
+        js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+        chunks.append(f"<!-- {tag}_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- {tag}_SCRIPT_END -->")
+    return "\n".join(chunks)
+
+
 def _inline_pair(css_path: Path, js_path: Path, tag: str) -> tuple[str, str]:
     if not css_path.exists() or not js_path.exists():
         print(f"{tag.lower()} unavailable: нет {css_path.name} / {js_path.name}")
@@ -4591,6 +4615,9 @@ def build_stock_div_for_dashboard(ps_rows: list[dict], bars: dict) -> dict:
 
 
 def build() -> None:
+    from scripts.build_series_catalog import write_catalog
+
+    write_catalog()
     payload = build_payload()
     stamp = now_msk()
     payload["built_at"] = stamp.strftime("%Y-%m-%dT%H:%M:%S%z")
@@ -4637,6 +4664,7 @@ def build() -> None:
     html = (
         HTML.replace("__DATA__", _json_blob(payload))
         .replace("__LWC_SCRIPT__", _inline_lwc_script())
+        .replace("__CHART_LAB_SCRIPTS__", _inline_chart_lab_scripts())
         .replace("__BOND_AGENT_CSS__", ba_css)
         .replace("__BOND_AGENT_SCRIPT__", ba_js)
         .replace("__FINANCE_CALC_CSS__", fc_css)
@@ -4765,6 +4793,7 @@ HTML = r"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TERMINAL · GANN / RADAR</title>
 __LWC_SCRIPT__
+__CHART_LAB_SCRIPTS__
 <style>
 :root, [data-theme="gann"] {
   --paper: #F7F1D5;
@@ -4950,6 +4979,11 @@ header.app .note { margin: 6px 0 0; font-size: 12px; color: var(--muted); max-wi
   border: 1px solid var(--rule);
   background: var(--paper);
   color: var(--ink);
+}
+.ticker-combo {
+  flex: 1 1 200px;
+  min-width: 160px;
+  max-width: 300px;
 }
 .tickers { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; max-height: 120px; overflow: auto; }
 .tickers button {
@@ -5867,6 +5901,7 @@ __SVG_LUPA_CSS__
               <button type="button" data-interact="trend" id="btnDrawTrend">／ Тренд</button>
               <button type="button" data-interact="channel" id="btnDrawChannel">☰ Канал</button>
               <button type="button" data-interact="level" id="btnDrawLevel">― Уровень</button>
+              <button type="button" id="btnStructureOverlay" title="ZigZag HH/HL и пивоты поверх графика">◇ Структура</button>
               <button type="button" data-interact="fibret" id="btnFibRet" title="Коррекция Фибоначчи · 2 клика">Φ Корр.</button>
               <button type="button" data-interact="fibproj" id="btnFibProj" title="Проекция Фибоначчи · 3 клика A–B–C">Φ Проек.</button>
               <button type="button" data-interact="fibtime" id="btnFibTime" title="Проекция времени Фибоначчи · 2 клика">Φ Время</button>
@@ -7357,6 +7392,7 @@ const DATA = Object.assign({
   disclaimer: "",
   built_at: "",
   built_at_label: "",
+  seriesCatalog: null,
 }, __DATA__ || {});
 window.DATA = DATA;
 window.addEventListener("error", (event) => {
@@ -7764,9 +7800,23 @@ const tipEl = document.getElementById("tip");
 const listEl = document.getElementById("eventList");
 const buttonRow = document.getElementById("tickers");
 const chartWorkspace = document.getElementById("chartWorkspace");
+function refreshStructureOverlay() {
+  if (!chartWorkspace || !structureOverlayOn || !window.StructureMarkup) {
+    if (chartWorkspace) chartWorkspace._drawStructureOn = false;
+    try { paintDrawOverlay(); } catch (e) {}
+    return;
+  }
+  const bars = mainScreenBars.length ? mainScreenBars : chartBars(currentTicker || "");
+  const pack = StructureMarkup.compute(bars.slice(-160), { pivots: true, zzPct: 5 });
+  chartWorkspace._drawStructurePack = pack;
+  chartWorkspace._drawStructureOn = true;
+  try { paintDrawOverlay(); } catch (e) {}
+}
+
 function wireCandlesGannHost() {
   if (!chartWorkspace || chartWorkspace._lwcAnnoWired) return;
   chartWorkspace._lwcAnnoWired = true;
+  chartWorkspace._drawStructureRefresh = refreshStructureOverlay;
   chartWorkspace._lwcPickAt = (ev) => {
     const pt = pointFromEvent(ev, drawSurface("main"));
     if (!pt || !priceEl) return null;
@@ -8015,10 +8065,28 @@ function defaultCandleTicker() {
   return list[0] || "";
 }
 let currentTicker = defaultCandleTicker();
+let mainScreenBars = [];
 const buttons = {};
 const tickerCatsEl = document.getElementById("tickerCats");
 let activeTickerGroup = (candleData.default_group || "equities");
 let tickerSearchQuery = "";
+
+function tierPickerLabel(ticker) {
+  if (window.CandleTiers && CandleTiers.pickerLabel) return CandleTiers.pickerLabel(ticker);
+  return ticker;
+}
+
+function tickerFromComboValue(raw) {
+  const q = String(raw || "").trim();
+  if (!q) return "";
+  const sym = q.split(/[·\s—]/)[0].trim().toUpperCase();
+  if (candleTickerHasBars(sym)) return sym;
+  const all = allGroupTickers();
+  const exact = all.find((t) => tierPickerLabel(t).toLowerCase() === q.toLowerCase());
+  if (exact) return exact;
+  const partial = all.find((t) => t.toUpperCase().startsWith(sym));
+  return partial || sym;
+}
 
 function allGroupTickers() {
   const groups = candleData.groups || {};
@@ -8055,7 +8123,7 @@ function renderTickerPicker() {
   const search = document.createElement("input");
   search.type = "search";
   search.className = "ticker-search";
-  search.placeholder = "Поиск тикера…";
+  search.placeholder = "Фильтр кнопок…";
   search.value = tickerSearchQuery;
   search.addEventListener("input", () => {
     tickerSearchQuery = search.value || "";
@@ -8063,6 +8131,44 @@ function renderTickerPicker() {
     search.focus();
   });
   tickerCatsEl.appendChild(search);
+  let combo = tickerCatsEl.querySelector("#tickerCombo");
+  if (!combo) {
+    combo = document.createElement("input");
+    combo.id = "tickerCombo";
+    combo.className = "ticker-search ticker-combo";
+    combo.setAttribute("list", "tickerDatalist");
+    combo.placeholder = "Поиск тикера · эшелон…";
+    combo.addEventListener("change", () => {
+      const pick = tickerFromComboValue(combo.value);
+      if (pick && (candleTickerHasBars(pick) || pick === "RGBITR10Y")) {
+        showTicker(pick);
+        combo.value = tierPickerLabel(pick);
+      }
+    });
+    combo.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter") return;
+      ev.preventDefault();
+      const pick = tickerFromComboValue(combo.value);
+      if (pick && (candleTickerHasBars(pick) || pick === "RGBITR10Y")) {
+        showTicker(pick);
+        combo.value = tierPickerLabel(pick);
+      }
+    });
+    tickerCatsEl.appendChild(combo);
+    const datalist = document.createElement("datalist");
+    datalist.id = "tickerDatalist";
+    tickerCatsEl.appendChild(datalist);
+  }
+  const datalist = document.getElementById("tickerDatalist");
+  if (datalist) {
+    datalist.innerHTML = "";
+    allGroupTickers().forEach((t) => {
+      const opt = document.createElement("option");
+      opt.value = tierPickerLabel(t);
+      datalist.appendChild(opt);
+    });
+  }
+  if (combo && document.activeElement !== combo) combo.value = tierPickerLabel(currentTicker);
 
   buttonRow.innerHTML = "";
   Object.keys(buttons).forEach((key) => { delete buttons[key]; });
@@ -8075,6 +8181,7 @@ function renderTickerPicker() {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = ticker;
+    button.title = tierPickerLabel(ticker);
     const hasBars = !!(candleData.bars && candleData.bars[ticker] && candleData.bars[ticker].length);
     const allowEmptyStudy = ticker === "RGBITR10Y";
     if (!hasBars) button.classList.add("missing");
@@ -8647,6 +8754,7 @@ const FIB_PROJ_RATIOS = [0.618, 1, 1.272, 1.618, 2.618];
 const FIB_TIME_RATIOS = [0.382, 0.5, 0.618, 1, 1.618, 2.618];
 let drawDraft = null;
 let drawDrag = null;
+let structureOverlayOn = false;
 let drawActiveKey = "main";
 const drawSeriesBagByKey = { main: [], ps: [] };
 let drawingsByTicker = {};
@@ -8731,7 +8839,7 @@ function drawSurface(key) {
     overlay: document.getElementById("drawOverlay"),
     workspace: chartWorkspace,
     ticker: () => currentTicker || "",
-    bars: () => (candleData.bars && candleData.bars[currentTicker]) || [],
+    bars: () => (mainScreenBars.length ? mainScreenBars : (candleData.bars && candleData.bars[currentTicker]) || []),
     bag: drawSeriesBagByKey.main,
   };
 }
@@ -9196,6 +9304,15 @@ function paintDrawOverlay() {
         if (item.type === "fibtime") paintFibTimeOverlay(ctx, canvas, s, item);
       });
     } catch (e) {}
+    try {
+      if (structureOverlayOn && key === "main" && window.ChartDrawOverlay && ChartDrawOverlay.paintStructureOnCanvas) {
+        const bars = s.bars().slice(-160);
+        const pack = window.StructureMarkup
+          ? StructureMarkup.compute(bars, { pivots: true, zzPct: 5 })
+          : null;
+        if (pack && pack.ok) ChartDrawOverlay.paintStructureOnCanvas(ctx, s, pack, canvas);
+      }
+    } catch (e) {}
     if (drawActiveKey !== key) return;
     const draft = drawDraft;
     if (!draft || !draft.points || (!draft.points.length && !draft.hover)) return;
@@ -9526,6 +9643,19 @@ function popLastDrawingForActive() {
   if (radarNewsBtn) {
     radarNewsBtn.addEventListener("click", () => setRadarNewsHidden(!radarNewsHidden));
     syncRadarNewsUi();
+  }
+  const structOvBtn = document.getElementById("btnStructureOverlay");
+  if (structOvBtn) {
+    try {
+      structureOverlayOn = localStorage.getItem("terminalStructureOverlay") === "1";
+    } catch (e) { structureOverlayOn = false; }
+    structOvBtn.classList.toggle("active", structureOverlayOn);
+    structOvBtn.addEventListener("click", () => {
+      structureOverlayOn = !structureOverlayOn;
+      structOvBtn.classList.toggle("active", structureOverlayOn);
+      try { localStorage.setItem("terminalStructureOverlay", structureOverlayOn ? "1" : "0"); } catch (e) {}
+      refreshStructureOverlay();
+    });
   }
   updateDrawHint();
 })();
@@ -14084,6 +14214,7 @@ function showTicker(ticker) {
   clearIndicatorOverlays();
   try { clearDrawSeriesBag(drawSurface("main")); drawDraft = null; } catch (e) {}
   const bars = chartBars(ticker);
+  mainScreenBars = bars;
   syncCandleTfButtons();
   const study = isRgb10yStudy(ticker);
   refreshHeadBadges(ticker, bars);
@@ -14228,6 +14359,7 @@ function showTicker(ticker) {
       if (activeStrategy && bars.length) renderStrategyCard(bars);
     } catch (e) {}
     try { renderDrawings(); } catch (e) {}
+    try { if (structureOverlayOn) refreshStructureOverlay(); else paintDrawOverlay(); } catch (e) {}
   };
   focus();
   requestAnimationFrame(() => {

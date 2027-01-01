@@ -90,6 +90,9 @@ class CandleStrategyTests(unittest.TestCase):
 
     def test_radar_news_toggle_and_draw_pop(self):
         self.assertIn('id="btnToggleRadarNews"', self.src)
+        self.assertIn('id="btnStructureOverlay"', self.src)
+        self.assertIn("__CHART_LAB_SCRIPTS__", self.src)
+        self.assertIn("tickerCombo", self.src)
         self.assertIn("terminalRadarNewsHidden", self.src)
         self.assertIn("function radarMarkersFromRows(rows, bars)", self.src)
         self.assertIn("function popLastDrawingForActive()", self.src)
