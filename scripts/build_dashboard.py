@@ -55,6 +55,10 @@ VOL_TERRAIN_CSS = ROOT / "vol-terrain.css"
 PUBLISH_SCRIPT = ROOT / "scripts" / "publish_github_pages.sh"
 BOND_AGENT_JS = ROOT / "bond-agent.js"
 BOND_AGENT_CSS = ROOT / "bond-agent.css"
+BOND_FLOATERS_JS = ROOT / "bond-floaters-aaa.js"
+BOND_FLOATERS_CSS = ROOT / "bond-floaters-aaa.css"
+SIGNAL_BOARD_JS = ROOT / "signal-board.js"
+SIGNAL_BOARD_CSS = ROOT / "signal-board.css"
 FINANCE_CALC_JS = ROOT / "finance-calc.js"
 FINANCE_CALC_CSS = ROOT / "finance-calc.css"
 RRG_AGENT_JS = ROOT / "rrg-agent.js"
@@ -2827,6 +2831,14 @@ def build_payload() -> dict:
         if name not in tickers:
             tickers.append(name)
     missing_ohlc = [name for name in sorted(always_list) if name not in bars or not bars.get(name)]
+    bond_floaters = build_bond_floaters_for_dashboard()
+    try:
+        from scripts.breadth_indicators import build_breadth_for_dashboard
+
+        breadth_pack = build_breadth_for_dashboard({"tickers": tickers, "bars": bars})
+    except Exception as exc:  # noqa: BLE001
+        print(f"breadthPack: soft-fail ({exc})")
+        breadth_pack = {"ok": False, "note": str(exc), "tickers": {}}
     bullish_percent = build_bullish_percent_for_dashboard()
     futoi_sentiment = build_futoi_sentiment_for_dashboard()
     sentiment_rvi = build_sentiment_rvi_for_dashboard(series)
@@ -2866,6 +2878,14 @@ def build_payload() -> dict:
             ],
         },
 
+        "bondRatings": bond_floaters.get("ratings") or [],
+        "bondRates": bond_floaters.get("rates") or {},
+        "bondFloatersMeta": {
+            "ok": bond_floaters.get("ok"),
+            "note": bond_floaters.get("note") or "",
+            "ratings_n": bond_floaters.get("ratings_n"),
+        },
+        "breadthPack": breadth_pack,
         "bonds": [
             {
                 "status": row.get("status") or "",
@@ -3246,6 +3266,30 @@ def _inline_bond_agent_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def _inline_bond_floaters_assets() -> tuple[str, str]:
+    """CSS + JS режима «Флоатеры · AAA/AA»."""
+    if not BOND_FLOATERS_CSS.exists() or not BOND_FLOATERS_JS.exists():
+        raise FileNotFoundError("нет bond-floaters-aaa.css / bond-floaters-aaa.js в корне репозитория")
+    css = BOND_FLOATERS_CSS.read_text(encoding="utf-8")
+    js = BOND_FLOATERS_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* BOND_FLOATERS_CSS_BEGIN */\n{css}\n/* BOND_FLOATERS_CSS_END */"
+    js_block = f"<!-- BOND_FLOATERS_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- BOND_FLOATERS_SCRIPT_END -->"
+    return css_block, js_block
+
+
+def _inline_signal_board_assets() -> tuple[str, str]:
+    """CSS + JS экрана СВЕТОФОР."""
+    if not SIGNAL_BOARD_CSS.exists() or not SIGNAL_BOARD_JS.exists():
+        raise FileNotFoundError("нет signal-board.css / signal-board.js в корне репозитория")
+    css = SIGNAL_BOARD_CSS.read_text(encoding="utf-8")
+    js = SIGNAL_BOARD_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* SIGNAL_BOARD_CSS_BEGIN */\n{css}\n/* SIGNAL_BOARD_CSS_END */"
+    js_block = f"<!-- SIGNAL_BOARD_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- SIGNAL_BOARD_SCRIPT_END -->"
+    return css_block, js_block
+
+
 def _inline_rrg_agent_assets() -> tuple[str, str]:
     """CSS + JS вкладки «RRG» (self-contained)."""
     if not RRG_AGENT_CSS.exists() or not RRG_AGENT_JS.exists():
@@ -3451,6 +3495,26 @@ def _inline_zweig_rf_assets() -> tuple[str, str]:
         f"{js}\n</script>\n<!-- ZWEIG_RF_SCRIPT_END -->"
     )
     return css_block, js_block
+
+
+def build_bond_floaters_for_dashboard() -> dict:
+    try:
+        from scripts.bond_floaters_data import build_bond_floaters_payload
+    except ImportError as exc:
+        print(f"bond_floaters unavailable: {exc}")
+        return {"ok": False, "ratings": [], "rates": {}, "note": "модуль bond_floaters_data не найден"}
+    try:
+        pack = build_bond_floaters_payload()
+        print(
+            "bond_floaters "
+            f"ratings={pack.get('ratings_n')} "
+            f"key_rate={(pack.get('rates') or {}).get('key_rate')} "
+            f"ruonia={(pack.get('rates') or {}).get('ruonia_avg')}"
+        )
+        return pack
+    except OSError as exc:
+        print(f"bond_floaters soft-fail: {exc}")
+        return {"ok": False, "ratings": [], "rates": {}, "note": f"soft-fail: {exc}"}
 
 
 def build_bullish_percent_for_dashboard() -> dict:
@@ -4680,6 +4744,8 @@ def build() -> None:
     payload["built_at"] = stamp.strftime("%Y-%m-%dT%H:%M:%S%z")
     payload["built_at_label"] = stamp.strftime("%d.%m.%Y %H:%M МСК")
     ba_css, ba_js = _inline_bond_agent_assets()
+    bfa_css, bfa_js = _inline_bond_floaters_assets()
+    sb_css, sb_js = _inline_signal_board_assets()
     fc_css, fc_js = _inline_finance_calc_assets()
     lw_css, lw_js = _inline_larry_williams_assets()
     mr_css, mr_js = _inline_macro_radar_assets()
@@ -4732,7 +4798,11 @@ def build() -> None:
         .replace("__CHART_LAB_SCRIPTS__", _inline_chart_lab_scripts())
         .replace("__CHART_LAB_CSS__", cl_css)
         .replace("__BOND_AGENT_CSS__", ba_css)
+        .replace("__BOND_FLOATERS_CSS__", bfa_css)
+        .replace("__SIGNAL_BOARD_CSS__", sb_css)
         .replace("__BOND_AGENT_SCRIPT__", ba_js)
+        .replace("__BOND_FLOATERS_SCRIPT__", bfa_js)
+        .replace("__SIGNAL_BOARD_SCRIPT__", sb_js)
         .replace("__FINANCE_CALC_CSS__", fc_css)
         .replace("__FINANCE_CALC_SCRIPT__", fc_js)
         .replace("__LARRY_WILLIAMS_CSS__", lw_css)
@@ -5887,6 +5957,8 @@ __SITE_META_CSS__
   header.app { flex-direction: column; }
 }
 __BOND_AGENT_CSS__
+__BOND_FLOATERS_CSS__
+__SIGNAL_BOARD_CSS__
 __FINANCE_CALC_CSS__
 __RRG_AGENT_CSS__
 __RISK_LADDER_CSS__
@@ -5939,8 +6011,9 @@ __SVG_LUPA_CSS__
   <button type="button" data-tab="credit">11. Кредит vs акции</button>
   <button type="button" data-tab="indices">12. Индексы и акции</button>
   <button type="button" data-tab="sentiment">13. Ширина и настроение</button>
-  <button type="button" data-tab="calc">14. Калькуляторы</button>
-  <button type="button" data-tab="masters">15. Эталоны и Мастера</button>
+  <button type="button" data-tab="chartlab">14. Конструктор графиков</button>
+  <button type="button" data-tab="calc">15. Калькуляторы</button>
+  <button type="button" data-tab="masters">16. Эталоны и Мастера</button>
 </nav>
 
 <section class="panel" id="tab-candles">
@@ -5979,12 +6052,6 @@ __SVG_LUPA_CSS__
             <button type="button" id="btnClearDraw" class="fs-btn" title="Убрать одну линию рисования (последнюю) · жмите, пока все не снимете">✕ Линии</button>
             <button type="button" class="help-q" data-help="drawHelpPanel" title="Как рисовать" aria-expanded="false">?</button>
             <button type="button" id="btnCandlesJournal" class="fs-btn" title="Журнал меток и заметок на графике свечей">🗂 Журнал</button>
-            <div class="chart-lab-head-compact" id="chartLabHeadCompact" aria-label="Конструктор графиков">
-              <button type="button" id="btnChartLab" class="fs-btn" title="Режим конструктора графиков">🧪 Конструктор</button>
-              <button type="button" id="btnChartLabAddInd" class="fs-btn" title="Добавить выбранный ряд из каталога">+ Индикатор</button>
-              <button type="button" id="btnChartLabTemplates" class="fs-btn" title="Применить шаблон индикаторов">📋 Шаблоны</button>
-              <button type="button" id="btnChartLabSaveChart" class="fs-btn" title="Сохранить график в «Мои графики»">💾 Сохранить график</button>
-            </div>
             <button type="button" class="png-btn" data-png="chartWorkspace" data-png-name="candles">📷 PNG</button>
             <button type="button" id="btnFullscreen" class="fs-btn" title="Развернуть график">⛶ На весь экран</button>
           </div>
@@ -5994,34 +6061,6 @@ __SVG_LUPA_CSS__
             <span class="draw-legend"><span><span class="swatch res"></span>сопротивление</span><span><span class="swatch sup"></span>поддержка</span></span>
           </p>
         </div>
-        <div class="chart-lab-bar" id="chartLabBar">
-          <span class="mode-label">Конструктор · инструмент</span>
-          <input type="text" id="chartLabInstrument" placeholder="Тикер или формула · SBER / IMOEX" aria-label="Инструмент или соотношение" />
-          <button type="button" id="btnChartLabApplyInstrument" class="fs-btn">Построить</button>
-          <button type="button" id="btnChartLabSaveStyle" class="fs-btn" title="Сохранить набор индикаторов">💾 Стиль индикаторов</button>
-          <button type="button" id="btnChartLabChartsList" class="fs-btn" title="Открыть сохранённый график">Мои графики</button>
-        </div>
-        <div id="chartLabPanel">
-          <div class="chart-lab-filters">
-            <button type="button" class="active" data-chart-lab-filter="all">Все</button>
-            <button type="button" data-chart-lab-filter="sentiment">Настроение и ширина</button>
-            <button type="button" data-chart-lab-filter="macro">Макро и ставки</button>
-            <button type="button" data-chart-lab-filter="commodity">Сырьё и валюта</button>
-            <button type="button" data-chart-lab-filter="technical">Технические</button>
-          </div>
-          <input type="search" class="chart-lab-search" id="chartLabSearch" placeholder="Поиск ряда в каталоге…" />
-          <div class="chart-lab-catalog" id="chartLabCatalog" data-filter="all"></div>
-          <div class="chart-lab-place">
-            <span>Размещение:</span>
-            <label><input type="radio" name="chartLabPlace" value="overlay" checked /> Наложить (Overlay)</label>
-            <label><input type="radio" name="chartLabPlace" value="panel" /> Подвал (Sub-panel)</label>
-          </div>
-          <div class="chart-lab-io">
-            <button type="button" id="btnChartLabExport">Экспорт в JSON</button>
-            <button type="button" id="btnChartLabImport">Импорт из JSON</button>
-          </div>
-        </div>
-        <div id="chartLabPanels"></div>
         <div class="ticker-picker">
           <div class="ticker-cats" id="tickerCats"></div>
           <div class="tickers" id="tickers"></div>
@@ -6089,6 +6128,7 @@ __SVG_LUPA_CSS__
               <button type="button" data-mode="rsx" id="btnRsx">Подвал: Jurik RSX (14)</button>
               <button type="button" data-mode="pctr" id="btnPctR">Подвал: %R (5 и 20)</button>
               <button type="button" data-mode="rsistoch" id="btnRsiStoch">Подвал: RSI + Stoch</button>
+              <label class="ba-debug-label" style="margin-left:8px" title="Фильтр LONG/SHORT по OBV vs SMA20"><input type="checkbox" id="kennedyObvFilter" /> OBV-фильтр сигналов</label>
             </div>
           </div>
           <div class="mode-block">
@@ -6127,6 +6167,7 @@ __SVG_LUPA_CSS__
             <div class="mode-label">Объёмы</div>
             <div class="modes" id="modeRowVolume">
               <button type="button" data-mode="volroc" id="btnVolRoc">VP 3D + POC</button>
+              <button type="button" data-mode="obv" id="btnObv">OBV · объём по тренду</button>
               <button type="button" data-mode="zc" id="btnZoneClusters">Кластеры цен (Полки POC)</button>
             </div>
           </div>
@@ -6292,6 +6333,10 @@ __SVG_LUPA_CSS__
           <h3 id="kennedyAdTitle">Kennedy · A/D + SMA(10) + Bollinger (10, 2)</h3>
         </div>
         <div id="kennedyAdChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
+      </div>
+      <div id="obvBox" hidden>
+        <div class="pct-head"><h3 id="obvTitle">OBV · SMA(20)</h3></div>
+        <div id="obvChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
       </div>
       <div id="volRocBox">
         <div class="pct-head">
@@ -7204,6 +7249,7 @@ __SVG_LUPA_CSS__
   <div class="is-board">
     <div class="is-head">
       <h2>Индексы и акции · скан + ширина и настроение</h2>
+      <button type="button" class="fs-btn" id="btnSignalBoardJump" title="Прокрутить к экрану СВЕТОФОР">СВЕТОФОР · сигналы</button>
       <p class="hint">
         Сетка 3×3: Close + MA50/MA200 + ROC(37) + P/S. Focus — Dist from SMA(200).
         Внизу — BPI (бычий % по секторам, P&amp;F). Галерея акций по эшелонам + Au/Ag.
@@ -7216,6 +7262,7 @@ __SVG_LUPA_CSS__
       </p>
     </div>
     <div id="isRoot"></div>
+    <div id="signalBoard" aria-label="СВЕТОФОР · сигналы по вселенной терминала"></div>
   </div>
 </section>
 <!-- INDICES_STOCKS_TAB_END -->
@@ -7266,6 +7313,12 @@ __SVG_LUPA_CSS__
 
 <section class="panel" id="tab-bonds">
   <div class="board ba-board">
+    <div class="bfa-agent-mode" id="baAgentMode" role="group" aria-label="Режим агента по облигациям">
+      <span class="ba-presets-label">Режим агента:</span>
+      <button type="button" data-ba-agent="classic" class="active" aria-pressed="true">Классический</button>
+      <button type="button" data-ba-agent="floaters_aaa" aria-pressed="false">Флоатеры · AAA/AA</button>
+    </div>
+    <div id="baClassicPanel">
     <div class="ba-head">
       <div>
         <h2>Агент по облигациям</h2>
@@ -7407,12 +7460,114 @@ __SVG_LUPA_CSS__
     <div id="fcBondHost"></div>
     <div id="baScenarioHost" aria-label="Сценарии ОФЗ на 1 год"></div>
     <p class="ba-meta">Ликвидность: средний VALUE за торговые дни с оборотом &gt; 0 (ISS history, кеш 24ч). Корп.: LISTLEVEL 1|2 + объём ≥ 3 млрд ₽. Пресет «Только флоатеры» отключает жёсткую полосу YTM. Рейтинг — белый список (не ACRA API). Чистая YTM — налог на купон (+дисконт к номиналу, кроме ИИС-3/ЛДВ). TR 12м = YTM + (−ModDur×ΔКБД); при НДФЛ база — чистая YTM.</p>
+    </div>
+    <div id="baFloatersAaaPanel" class="bfa-panel" hidden>
+      <div class="bfa-head">
+        <div>
+          <h2>Флоатеры · AAA / AA</h2>
+          <p class="hint">Корпоративные плавающие купоны с рейтингом из <span class="mono">data/bonds/ratings.csv</span>. Спред к ключевой и RUONIA из <span class="mono">DATA.bondRates</span>.</p>
+        </div>
+        <div class="bfa-controls">
+          <button type="button" id="bfaScanBtn">Сканировать флоатеры</button>
+          <span id="bfaScanStatus">Сканер не запускался</span>
+        </div>
+      </div>
+      <div class="bfa-filters">
+        <label><input type="checkbox" id="bfaHideWide" /> Скрыть широкий спред (&gt; 350 б.п. к ключевой)</label>
+      </div>
+      <div class="bfa-verdict" id="bfaVerdict"><strong>—</strong><span>Запустите скан.</span></div>
+      <div class="bfa-table-wrap">
+        <table class="bfa-table" id="bfaTable">
+          <thead>
+            <tr>
+              <th>SECID</th>
+              <th>Название</th>
+              <th>Эмитент</th>
+              <th>ACRA / Эксперт</th>
+              <th class="num">YTM</th>
+              <th class="num">Спред к ключ.</th>
+              <th class="num">Спред к RUONIA</th>
+              <th class="num">Дюрация, лет</th>
+              <th class="num">Оборот 20д, млрд</th>
+              <th>Прогноз</th>
+              <th>Примечание</th>
+            </tr>
+          </thead>
+          <tbody id="bfaBody"></tbody>
+        </table>
+      </div>
+      <div id="baFloaterScenario" aria-label="Сценарий ставки для флоатеров"></div>
+      <p class="bfa-disclaimer">Рейтинги и прогнозы — локальный справочник, не официальная отчётность АКРА / Эксперт РА. MOEX ISS best-effort. Не является индивидуальной инвестиционной рекомендацией (ИИР).</p>
+    </div>
   </div>
 </section>
 
 <section class="panel" id="tab-masters">
   <div class="board">
     <div id="mastersHost" aria-label="Эталоны и Мастера: Экономисты и Трейдеры"></div>
+  </div>
+</section>
+
+<section class="panel" id="tab-chartlab">
+  <div class="board">
+    <div id="chartLabWorkspace" class="chart-workspace chart-draw-host chart-lab-workspace" data-chart-draw="chartLabMain" data-chart-engine="lwc" data-draw-plot-l="0" data-draw-plot-r="1" data-draw-value-d="2">
+      <div class="chart-toolbar chart-lab-toolbar">
+        <div class="chart-head">
+          <div>
+            <h2>Конструктор графиков · <span id="chartLabTickerLabel">—</span></h2>
+            <p class="hint">Свечи, соотношения и каталог рядов. Не является индивидуальной инвестиционной рекомендацией (ИИР).</p>
+          </div>
+          <div class="head-actions">
+            <div class="interact-toggle chart-draw-toolbar" id="chartLabInteractToggle" title="Инструменты рисования">
+              <button type="button" data-interact="cursor" class="active">🖱 Курсор</button>
+              <button type="button" data-interact="trend">／ Тренд</button>
+              <button type="button" data-interact="channel">☰ Канал</button>
+              <button type="button" data-interact="level">― Уровень</button>
+              <button type="button" id="btnLabStructureOverlay" title="ZigZag HH/HL и пивоты">◇ Структура</button>
+              <button type="button" data-interact="fibret" title="Коррекция Фибоначчи">Φ Корр.</button>
+              <button type="button" data-interact="move" title="Сдвинуть линии">✥ Двигать</button>
+            </div>
+            <button type="button" id="btnChartLabClearDraw" class="fs-btn" title="Убрать линии рисования на этом графике">✕ Линии</button>
+            <button type="button" class="png-btn" data-png="chartLabWorkspace" data-png-name="chart-lab">📷 PNG</button>
+          </div>
+        </div>
+      </div>
+      <div class="chart-lab-bar" id="chartLabBar">
+        <span class="mode-label">Инструмент</span>
+        <input type="text" id="chartLabInstrument" placeholder="Тикер или формула · SBER / IMOEX" aria-label="Инструмент или соотношение" />
+        <button type="button" id="btnChartLabApplyInstrument" class="fs-btn">Построить</button>
+        <button type="button" id="btnChartLabAdd" class="fs-btn" title="Добавить выбранный ряд из каталога">+ Добавить</button>
+        <button type="button" id="btnChartLabTemplates" class="fs-btn" title="Применить шаблон индикаторов">Шаблоны</button>
+        <button type="button" id="btnChartLabSaveChart" class="fs-btn" title="Сохранить график">Сохранить график</button>
+        <button type="button" id="btnChartLabSaveStyle" class="fs-btn" title="Сохранить набор индикаторов">Стиль индикаторов</button>
+        <button type="button" id="btnChartLabChartsList" class="fs-btn" title="Открыть сохранённый график">Мои графики</button>
+      </div>
+      <div id="chartLabPanel">
+        <div class="chart-lab-filters">
+          <button type="button" class="active" data-chart-lab-filter="all">Все</button>
+          <button type="button" data-chart-lab-filter="sentiment">Настроение и ширина</button>
+          <button type="button" data-chart-lab-filter="macro">Макро и ставки</button>
+          <button type="button" data-chart-lab-filter="commodity">Сырьё и валюта</button>
+          <button type="button" data-chart-lab-filter="technical">Технические</button>
+        </div>
+        <input type="search" class="chart-lab-search" id="chartLabSearch" placeholder="Поиск ряда в каталоге…" />
+        <div class="chart-lab-catalog" id="chartLabCatalog" data-filter="all"></div>
+        <div class="chart-lab-place">
+          <span>Размещение:</span>
+          <label><input type="radio" name="chartLabPlace" value="overlay" checked /> Наложить (Overlay)</label>
+          <label><input type="radio" name="chartLabPlace" value="panel" /> Подвал (Sub-panel)</label>
+        </div>
+        <div class="chart-lab-io">
+          <button type="button" id="btnChartLabExport">Экспорт в JSON</button>
+          <button type="button" id="btnChartLabImport">Импорт из JSON</button>
+        </div>
+      </div>
+      <div class="wrap chart-pane chart-draw-stage chart-lab-stage">
+        <div class="chart" id="chartLabPrice"></div>
+        <canvas id="chartLabDrawOverlay" class="draw-overlay chart-draw-canvas" aria-hidden="true"></canvas>
+      </div>
+      <div id="chartLabPanels"></div>
+    </div>
   </div>
 </section>
 
@@ -7463,6 +7618,10 @@ const DATA = Object.assign({
   curve: { date: null, points: [] },
   macroRadar: null,
   bonds: [],
+  bondRatings: [],
+  bondRates: {},
+  bondFloatersMeta: null,
+  breadthPack: null,
   ps_screener: [],
   ps_history: [],
   ps_floor: { papers: [] },
@@ -7740,9 +7899,16 @@ document.getElementById("tabs").addEventListener("click", (event) => {
       }
     });
   }
-  if (id === "bonds" && window.BondAgent) {
-    if (typeof BondAgent.startDefaultScan === "function") BondAgent.startDefaultScan();
-    else BondAgent.init();
+  if (id === "bonds") {
+    if (window.BondFloatersAaa && typeof BondFloatersAaa.init === "function") BondFloatersAaa.init();
+    if (window.BondAgent) {
+      if (window.BondAgent.baFloatersAaaMode) {
+        if (window.BondFloatersAaa && typeof BondFloatersAaa.scanFloatersAaa === "function") {
+          BondFloatersAaa.scanFloatersAaa().catch(() => {});
+        }
+      } else if (typeof BondAgent.startDefaultScan === "function") BondAgent.startDefaultScan();
+      else BondAgent.init();
+    }
   }
   if (id === "rrg" && window.RrgAgent) {
     requestAnimationFrame(() => {
@@ -7761,6 +7927,7 @@ document.getElementById("tabs").addEventListener("click", (event) => {
   if (id === "indices") {
     requestAnimationFrame(() => {
       if (window.IndicesStocks && IndicesStocks.mount) IndicesStocks.mount();
+      safeRun("SignalBoard:render", () => { if (window.SignalBoard && SignalBoard.render) SignalBoard.render(); });
     });
   }
   if (id === "sentiment") {
@@ -7768,6 +7935,11 @@ document.getElementById("tabs").addEventListener("click", (event) => {
       if (typeof parkSentimentHub === "function") parkSentimentHub("home");
       if (window.SentimentHub && SentimentHub.mount) SentimentHub.mount();
       if (window.BullishPercent && BullishPercent.mount) BullishPercent.mount();
+    });
+  }
+  if (id === "chartlab" && window.ChartLab && typeof ChartLab.onTabShow === "function") {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => safeRun("ChartLab:onTab", () => ChartLab.onTabShow()));
     });
   }
 });
@@ -7871,7 +8043,7 @@ document.addEventListener("click", (event) => {
   saveHostPng(btn.getAttribute("data-png"), btn.getAttribute("data-png-name") || "chart");
 });
 
-function chartBase(height) {
+window.chartBase = function chartBase(height) {
   const rule = getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856";
   // По умолчанию режим «Курсор»: без зума колесом/драгом — кнопки не перекрываются жестами графика.
   return {
@@ -7893,7 +8065,12 @@ function chartBase(height) {
     handleScroll: { mouseWheel: false, pressedMouseMove: false, horzTouchDrag: false, vertTouchDrag: false },
     handleScale: { axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: true, mouseWheel: false, pinch: false },
   };
-}
+};
+
+let chartLabPriceChart = null;
+let chartLabPriceSeries = null;
+window.chartLabPriceChart = null;
+window.chartLabPriceSeries = null;
 
 const priceEl = document.getElementById("price");
 const lowerEl = document.getElementById("lower");
@@ -8006,8 +8183,7 @@ function paneCharts() {
   const orCh = window.OnlineRecursion && OnlineRecursion.getPaneChart ? OnlineRecursion.getPaneChart() : null;
   const roCh = window.RangeOscillator && RangeOscillator.getPaneChart ? RangeOscillator.getPaneChart() : null;
   const wyCh = window.Wyckoff && Wyckoff.getPaneChart ? Wyckoff.getPaneChart() : null;
-  const labCharts = window.ChartLab && ChartLab.paneCharts ? ChartLab.paneCharts() : [];
-  return [priceChart, optChart, pctRChart, pctRChart20, macdChart, kennedyAdChart, volRocChart, rsiStochChart, rsxChart, haChart, madhChart, cciChart, leiCh, orCh, roCh, wyCh].concat(labCharts).filter(Boolean);
+  return [priceChart, optChart, pctRChart, pctRChart20, macdChart, kennedyAdChart, volRocChart, obvChart, rsiStochChart, rsxChart, haChart, madhChart, cciChart, leiCh, orCh, roCh, wyCh].filter(Boolean);
 }
 function paneSeriesOf(chart) {
   if (chart === priceChart) return priceSeries;
@@ -8034,10 +8210,6 @@ function paneSeriesOf(chart) {
   }
   if (window.RangeOscillator && RangeOscillator.getPaneChart && chart === RangeOscillator.getPaneChart()) {
     return RangeOscillator.getPaneSeries ? RangeOscillator.getPaneSeries() : null;
-  }
-  if (window.ChartLab && ChartLab.paneSeriesOf) {
-    const labSer = ChartLab.paneSeriesOf(chart);
-    if (labSer) return labSer;
   }
   return null;
 }
@@ -8424,6 +8596,13 @@ let volWidth = 0.72;
 let volVaPct = 0.7;
 let volSplit = true;
 let volVwapOn = true;
+let obvOn = false;
+let obvChart = null;
+let obvLineSeries = null;
+let obvSmaSeries = null;
+const obvBox = document.getElementById("obvBox");
+const obvChartEl = document.getElementById("obvChart");
+let kennedyObvFilter = false;
 let volRocChart = null;
 let volHistSeries = null;
 let volSmaSeries = null;
@@ -8886,7 +9065,7 @@ let drawDraft = null;
 let drawDrag = null;
 let structureOverlayOn = false;
 let drawActiveKey = "main";
-const drawSeriesBagByKey = { main: [], ps: [] };
+const drawSeriesBagByKey = { main: [], ps: [], chartlab: [] };
 let drawingsByTicker = {};
 try {
   drawingsByTicker = JSON.parse(localStorage.getItem("terminalDrawings") || "{}") || {};
@@ -8927,7 +9106,28 @@ function radarMarkersFromRows(rows, bars) {
 }
 
 function drawSurface(key) {
-  const k = key === "ps" ? "ps" : "main";
+  const k = key === "ps" ? "ps" : key === "chartlab" ? "chartlab" : "main";
+  if (k === "chartlab") {
+    const labBars = () => {
+      try {
+        if (window.ChartLab && typeof ChartLab.labBars === "function") return ChartLab.labBars() || [];
+      } catch (e) {}
+      return [];
+    };
+    return {
+      key: "chartlab",
+      chart: typeof chartLabPriceChart !== "undefined" ? chartLabPriceChart : null,
+      series: typeof chartLabPriceSeries !== "undefined" ? chartLabPriceSeries : null,
+      host: document.getElementById("chartLabPrice"),
+      overlay: document.getElementById("chartLabDrawOverlay"),
+      workspace: document.getElementById("chartLabWorkspace"),
+      ticker: () => {
+        try { return window.ChartLab && ChartLab.labTicker ? ChartLab.labTicker() : ""; } catch (e) { return ""; }
+      },
+      bars: labBars,
+      bag: drawSeriesBagByKey.chartlab,
+    };
+  }
   if (k === "ps") {
     let chart = null;
     let series = null;
@@ -8975,7 +9175,7 @@ function drawSurface(key) {
 }
 function activeDraw() { return drawSurface(drawActiveKey); }
 function setDrawActive(key) {
-  drawActiveKey = key === "ps" ? "ps" : "main";
+  drawActiveKey = key === "ps" ? "ps" : key === "chartlab" ? "chartlab" : "main";
 }
 
 function applyInteractionMode(mode) {
@@ -8984,6 +9184,7 @@ function applyInteractionMode(mode) {
   const zoomOn = interactMode === "magnifier";
   const drawOn = DRAW_PLACE.has(interactMode);
   const moveOn = interactMode === "move";
+  const labWs = document.getElementById("chartLabWorkspace");
   if (chartWorkspace) {
     chartWorkspace.classList.toggle("mode-magnifier", zoomOn);
     chartWorkspace.classList.toggle("mode-cursor", interactMode === "cursor");
@@ -8995,6 +9196,11 @@ function applyInteractionMode(mode) {
       chartWorkspace.querySelectorAll("[data-anno-tool]").forEach((b) => b.classList.remove("active"));
     }
   }
+  if (labWs) {
+    labWs.classList.toggle("mode-cursor", interactMode === "cursor");
+    labWs.classList.toggle("mode-draw", drawOn || moveOn);
+    labWs.classList.toggle("mode-move", moveOn);
+  }
   const psWs = document.getElementById("psDrawWorkspace");
   if (psWs) {
     psWs.classList.toggle("mode-cursor", interactMode === "cursor");
@@ -9002,7 +9208,7 @@ function applyInteractionMode(mode) {
     psWs.classList.toggle("mode-move", moveOn);
   }
   document.querySelectorAll(
-    "#interactToggle button[data-interact], #psInteractToggle button[data-interact], #volRocLupa button[data-interact]"
+    "#interactToggle button[data-interact], #psInteractToggle button[data-interact], #chartLabInteractToggle button[data-interact], #volRocLupa button[data-interact]"
   ).forEach((btn) => {
     btn.classList.toggle("active", btn.getAttribute("data-interact") === interactMode);
   });
@@ -9026,8 +9232,9 @@ function applyInteractionMode(mode) {
   } catch (e) {}
   syncDrawOverlaySize(drawSurface("main"));
   syncDrawOverlaySize(drawSurface("ps"));
+  syncDrawOverlaySize(drawSurface("chartlab"));
 }
-document.querySelectorAll("#interactToggle, #psInteractToggle").forEach((toggle) => {
+document.querySelectorAll("#interactToggle, #psInteractToggle, #chartLabInteractToggle").forEach((toggle) => {
   toggle.addEventListener("click", (event) => {
   if (toggle.id === "interactToggle") {
     const annoBtn = event.target.closest("[data-anno-tool]");
@@ -9039,6 +9246,7 @@ document.querySelectorAll("#interactToggle, #psInteractToggle").forEach((toggle)
     const btn = event.target.closest("button[data-interact]");
     if (!btn) return;
     if (toggle.id === "psInteractToggle") setDrawActive("ps");
+    else if (toggle.id === "chartLabInteractToggle") setDrawActive("chartlab");
     else setDrawActive("main");
     applyInteractionMode(btn.getAttribute("data-interact"));
   });
@@ -9421,7 +9629,7 @@ function paintFibTimeOverlay(ctx, canvas, surf, item) {
   }
 }
 function paintDrawOverlay() {
-  ["main", "ps"].forEach((key) => {
+  ["main", "ps", "chartlab"].forEach((key) => {
     const s = drawSurface(key);
     const canvas = s.overlay;
     if (!canvas) return;
@@ -9436,6 +9644,13 @@ function paintDrawOverlay() {
     } catch (e) {}
     try {
       if (structureOverlayOn && key === "main" && window.ChartDrawOverlay && ChartDrawOverlay.paintStructureOnCanvas) {
+        const bars = s.bars().slice(-160);
+        const pack = window.StructureMarkup
+          ? StructureMarkup.compute(bars, { pivots: true, zzPct: 5 })
+          : (s.workspace && s.workspace._drawStructurePack) || null;
+        if (pack && pack.ok) ChartDrawOverlay.paintStructureOnCanvas(ctx, s, pack, canvas);
+      }
+      if (labStructureOverlayOn && key === "chartlab" && window.ChartDrawOverlay && ChartDrawOverlay.paintStructureOnCanvas) {
         const bars = s.bars().slice(-160);
         const pack = window.StructureMarkup
           ? StructureMarkup.compute(bars, { pivots: true, zzPct: 5 })
@@ -9746,8 +9961,23 @@ function popLastDrawingForActive() {
   renderDrawings();
   return true;
 }
+let labStructureOverlayOn = false;
+function refreshLabStructureOverlay() {
+  const labWs = document.getElementById("chartLabWorkspace");
+  if (!labWs || !labStructureOverlayOn || !window.StructureMarkup) {
+    if (labWs) labWs._drawStructureOn = false;
+    try { paintDrawOverlay(); } catch (e) {}
+    return;
+  }
+  const s = drawSurface("chartlab");
+  const bars = (s.bars && s.bars()) || [];
+  const pack = StructureMarkup.compute(bars.slice(-160), { pivots: true, zzPct: 5 });
+  labWs._drawStructurePack = pack;
+  labWs._drawStructureOn = true;
+  try { paintDrawOverlay(); } catch (e) {}
+}
 (function bindDrawOverlay() {
-  ["drawOverlay", "psDrawOverlay"].forEach((id) => {
+  ["drawOverlay", "psDrawOverlay", "chartLabDrawOverlay"].forEach((id) => {
     const canvas = document.getElementById(id);
     if (!canvas || canvas.dataset.bound) return;
     canvas.dataset.bound = "1";
@@ -9769,6 +9999,13 @@ function popLastDrawingForActive() {
       popLastDrawingForActive();
     });
   }
+  const clearLab = document.getElementById("btnChartLabClearDraw");
+  if (clearLab) {
+    clearLab.addEventListener("click", () => {
+      setDrawActive("chartlab");
+      popLastDrawingForActive();
+    });
+  }
   const radarNewsBtn = document.getElementById("btnToggleRadarNews");
   if (radarNewsBtn) {
     radarNewsBtn.addEventListener("click", () => setRadarNewsHidden(!radarNewsHidden));
@@ -9785,6 +10022,14 @@ function popLastDrawingForActive() {
       structOvBtn.classList.toggle("active", structureOverlayOn);
       try { localStorage.setItem("terminalStructureOverlay", structureOverlayOn ? "1" : "0"); } catch (e) {}
       refreshStructureOverlay();
+    });
+  }
+  const labStructBtn = document.getElementById("btnLabStructureOverlay");
+  if (labStructBtn) {
+    labStructBtn.addEventListener("click", () => {
+      labStructureOverlayOn = !labStructureOverlayOn;
+      labStructBtn.classList.toggle("active", labStructureOverlayOn);
+      refreshLabStructureOverlay();
     });
   }
   updateDrawHint();
@@ -10133,6 +10378,17 @@ document.getElementById("btnVolRoc").addEventListener("click", () => {
   document.getElementById("btnVolRoc").classList.toggle("active", volRocOn);
   if (currentTicker) showTicker(currentTicker);
 });
+const btnObv = document.getElementById("btnObv");
+if (btnObv) btnObv.addEventListener("click", () => {
+  obvOn = !obvOn;
+  btnObv.classList.toggle("active", obvOn);
+  if (currentTicker) showTicker(currentTicker);
+});
+const kennedyObvEl = document.getElementById("kennedyObvFilter");
+if (kennedyObvEl) kennedyObvEl.addEventListener("change", () => {
+  kennedyObvFilter = !!kennedyObvEl.checked;
+  if (currentTicker && kennedyOn) showTicker(currentTicker);
+});
 const btnWyckoff = document.getElementById("btnWyckoff");
 if (btnWyckoff) btnWyckoff.addEventListener("click", () => {
   wyckoffOn = !wyckoffOn;
@@ -10181,6 +10437,7 @@ function readVolRocInputs() {
   el.addEventListener("change", () => {
     readVolRocInputs();
     if (volRocOn && currentTicker) applyVolRocPanel(chartBars(currentTicker));
+    if (obvOn && currentTicker) applyObvPanel(chartBars(currentTicker));
   });
 });
 document.getElementById("btnRsiStoch").addEventListener("click", () => {
@@ -10484,6 +10741,40 @@ function rsiWilder(closes, period = 14) {
     out[i] = avgLoss === 0 ? 100 : 100 - (100 / (1 + avgGain / avgLoss));
   }
   return out;
+}
+
+function computeObvSeries(bars) {
+  const obv = new Array(bars.length).fill(0);
+  for (let i = 1; i < bars.length; i++) {
+    const c0 = bars[i - 1].close;
+    const c1 = bars[i].close;
+    const vol = bars[i].volume != null ? Number(bars[i].volume) : 0;
+    if (c1 > c0) obv[i] = obv[i - 1] + vol;
+    else if (c1 < c0) obv[i] = obv[i - 1] - vol;
+    else obv[i] = obv[i - 1];
+  }
+  return { obv, obvSma20: sma(obv, 20) };
+}
+
+function computeAtrWilder(bars, period = 14) {
+  const atr = new Array(bars.length).fill(null);
+  const atrPct = new Array(bars.length).fill(null);
+  if (bars.length <= period) return { atr, atrPct };
+  const tr = bars.map((b, i) => {
+    if (i === 0) return b.high - b.low;
+    const pc = bars[i - 1].close;
+    return Math.max(b.high - b.low, Math.abs(b.high - pc), Math.abs(b.low - pc));
+  });
+  let prev = tr.slice(1, period + 1).reduce((a, b) => a + b, 0) / period;
+  atr[period] = prev;
+  for (let i = period + 1; i < bars.length; i++) {
+    prev = (prev * (period - 1) + tr[i]) / period;
+    atr[i] = prev;
+  }
+  for (let i = 0; i < bars.length; i++) {
+    if (atr[i] != null && bars[i].close) atrPct[i] = (atr[i] / bars[i].close) * 100;
+  }
+  return { atr, atrPct };
 }
 
 function stochastic(bars, kPeriod = 8, kSmooth = 5, dPeriod = 3) {
@@ -12260,6 +12551,28 @@ function applyVolRocPanel(bars) {
       </table></div>`;
   }
 }
+
+function ensureObvChart() {
+  if (obvChart || !obvChartEl) return;
+  obvChart = LightweightCharts.createChart(obvChartEl, Object.assign(chartBase(basementPaneHeight()), { height: basementPaneHeight() }));
+  obvLineSeries = obvChart.addLineSeries({ color: "#1D3E6E", lineWidth: 2, title: "OBV" });
+  obvSmaSeries = obvChart.addLineSeries({ color: "#8A5A12", lineWidth: 1, title: "SMA20" });
+  bindRangeSync(obvChart);
+  bindCrosshairSync(obvChart);
+}
+
+function applyObvPanel(bars) {
+  if (!obvOn || !bars.length) {
+    if (obvBox) obvBox.hidden = true;
+    return;
+  }
+  if (obvBox) obvBox.hidden = false;
+  ensureObvChart();
+  const pack = computeObvSeries(bars);
+  if (obvLineSeries) obvLineSeries.setData(linePoints(bars, pack.obv));
+  if (obvSmaSeries) obvSmaSeries.setData(linePoints(bars, pack.obvSma20));
+}
+
 function refreshVolRocStatus() {
   if (!volRocOn || !volRocStatusEl) return;
   const meta = window.VolTerrain && VolTerrain.getMeta ? VolTerrain.getMeta() : null;
@@ -12305,16 +12618,19 @@ function computeKennedy(bars) {
   const rsiSma9 = sma(rsi, 9);
   const rsiEma45 = ema(rsi, 45);
   const stoch = stochastic(bars, 8, 5, 3);
+  const obvPack = computeObvSeries(bars);
   const signals = [];
   for (let i = 1; i < bars.length; i++) {
     const k0 = stoch.k[i - 1], d0 = stoch.d[i - 1], k1 = stoch.k[i], d1 = stoch.d[i];
     if ([k0, d0, k1, d1, sma10[i], haEmaOpen[i], haEmaClose[i], rsi[i]].some((v) => v == null)) continue;
     const crossUp = k0 <= d0 && k1 > d1;
     const crossDown = k0 >= d0 && k1 < d1;
-    if (bars[i].close > sma10[i] && haEmaClose[i] > haEmaOpen[i] && rsi[i] < 70 && crossUp) {
+    const obvOkL = !kennedyObvFilter || (obvPack.obvSma20[i] != null && obvPack.obv[i] > obvPack.obvSma20[i]);
+    const obvOkS = !kennedyObvFilter || (obvPack.obvSma20[i] != null && obvPack.obv[i] < obvPack.obvSma20[i]);
+    if (bars[i].close > sma10[i] && haEmaClose[i] > haEmaOpen[i] && rsi[i] < 70 && crossUp && obvOkL) {
       signals.push({ time: bars[i].time, side: "L", index: i });
     }
-    if (bars[i].close < sma10[i] && haEmaClose[i] < haEmaOpen[i] && rsi[i] > 25 && crossDown) {
+    if (bars[i].close < sma10[i] && haEmaClose[i] < haEmaOpen[i] && rsi[i] > 25 && crossDown && obvOkS) {
       signals.push({ time: bars[i].time, side: "S", index: i });
     }
   }
@@ -12692,8 +13008,16 @@ function applyGannSwingFanBox(bars) {
       pts.forEach((p) => notePricePoint(p.time, p.price));
       gannSwingSeries.lines.push(series);
       const lastSwing = pts[pts.length - 1];
-      const stop = levelLine(bars.map((b) => b.time), lastSwing.price, gold, 1, 2);
-      stop.applyOptions({ title: "", lastValueVisible: false });
+      const atrPack = computeAtrWilder(bars, 14);
+      const atrLast = atrPack.atr[bars.length - 1];
+      const stopPrice = atrLast != null
+        ? (lastSwing.kind === "L" ? lastSwing.price - 1.5 * atrLast : lastSwing.price + 1.5 * atrLast)
+        : lastSwing.price;
+      const stop = levelLine(bars.map((b) => b.time), stopPrice, gold, 1, 2);
+      stop.applyOptions({
+        title: atrLast != null ? `ATR 1.5× = ${(1.5 * atrLast).toFixed(2)}` : "",
+        lastValueVisible: false,
+      });
       gannSwingSeries.lines.push(stop);
     }
   }
@@ -13153,6 +13477,12 @@ function buildTradePlan(bars) {
     }
   } else if (activeStrategy === "trend") {
     const donch = computeDonch(bars);
+    const atrPct = computeAtrWilder(bars, 14).atrPct;
+    const atrSma = sma(atrPct, 20);
+    const li = bars.length - 1;
+    const regime = atrPct[li] != null && atrSma[li] != null
+      ? (atrPct[li] > atrSma[li] ? "режим тренда (ATR% > SMA20)" : "режим диапазона (ATR% ≤ SMA20)")
+      : "";
     const i = bars.length - 1;
     const hh = donch.hh[i];
     const ll = donch.ll[i];
@@ -13179,6 +13509,7 @@ function buildTradePlan(bars) {
       t1 = ll;
       t2 = ll - width * 0.5;
     }
+    if (regime) entryText = regime + ". " + entryText;
   } else if (activeStrategy === "sentiment") {
     entryText = optionsBookLabel(currentTicker).hasBook
       ? "Вход только когда Макро LEI и Put/Call смотрят в одну сторону."
@@ -13417,7 +13748,6 @@ bindPivotButton("btnDemarkPivots", "demark");
 document.querySelectorAll("#strategyBar button[data-strategy]").forEach((btn) => {
   if (btn.getAttribute("data-strategy") === "clear") return;
   btn.addEventListener("click", () => {
-    if (window.ChartLab && ChartLab.isOpen && ChartLab.isOpen()) ChartLab.close(true);
     const name = btn.getAttribute("data-strategy");
     if (activeStrategy === name) clearAllIndicators();
     else applyStrategy(name);
@@ -14408,6 +14738,7 @@ function showTicker(ticker) {
   applyMacdPanel(bars);
   applyKennedyAdPanel(bars);
   applyVolRocPanel(bars);
+  applyObvPanel(bars);
   applyRsiStochPanel(bars);
   markers = applyRsxPanel(bars, markers);
   applyMadhPanel(bars);
@@ -14520,9 +14851,6 @@ function showTicker(ticker) {
     } catch (e) {}
     try { fitVisiblePriceScale(bars); } catch (e) {}
     try { if (activeStrategy && bars.length) renderStrategyCard(bars); } catch (e) {}
-    try {
-      if (window.ChartLab && ChartLab.isOpen && ChartLab.isOpen()) ChartLab.refresh();
-    } catch (e) {}
   });
   const feedHidden = radarNewsHidden
     ? `<p class="hint">Новости радара скрыты на свечах. Включите кнопку <span class="mono">📰 Новости</span> над графиком, чтобы снова показать флажки и ленту.</p>`
@@ -16650,6 +16978,11 @@ if (currentTicker) {
 safeRun("ChartLab.attach", () => {
   if (window.ChartLab && ChartLab.attach) ChartLab.attach();
 });
+const btnSignalBoardJump = document.getElementById("btnSignalBoardJump");
+if (btnSignalBoardJump) btnSignalBoardJump.addEventListener("click", () => {
+  const el = document.getElementById("signalBoard");
+  if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+});
 </script>
 __LARRY_WILLIAMS_SCRIPT__
 __MACRO_RADAR_SCRIPT__
@@ -16660,6 +16993,8 @@ __ZONE_CLUSTERS_SCRIPT__
 __RANGE_OSC_SCRIPT__
 __VOL_TERRAIN_SCRIPT__
 __BOND_AGENT_SCRIPT__
+__BOND_FLOATERS_SCRIPT__
+__SIGNAL_BOARD_SCRIPT__
 __FINANCE_CALC_SCRIPT__
 __RRG_AGENT_SCRIPT__
 __RISK_LADDER_SCRIPT__

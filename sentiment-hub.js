@@ -2479,6 +2479,9 @@
     if (adHost) {
       adHost.innerHTML = adBreadthHtml(adPack());
       attachAllChartDraw(adHost);
+      try {
+        if (global.SignalBoard && SignalBoard.mountBreadthCharts) SignalBoard.mountBreadthCharts(adHost);
+      } catch (e) {}
     }
     const posHost = document.getElementById("isSentimentPositionHost");
     fillReadout("isSentimentBreadthReadout", "breadth");

@@ -1,0 +1,150 @@
+/* Флоатеры AAA/AA — панель на вкладке облигаций */
+#tab-bonds .bfa-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#tab-bonds .bfa-agent-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+#tab-bonds .bfa-agent-mode button {
+  appearance: none;
+  border: 1px solid var(--rule, #b89856);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+#tab-bonds .bfa-agent-mode button.active {
+  background: rgba(184, 152, 86, 0.2);
+}
+
+#tab-bonds .bfa-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+#tab-bonds .bfa-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+#tab-bonds #bfaScanBtn {
+  appearance: none;
+  border: 1px solid var(--rule, #b89856);
+  background: rgba(184, 152, 86, 0.12);
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+#tab-bonds #bfaScanStatus {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+#tab-bonds .bfa-verdict {
+  border: 1px solid var(--rule, #b89856);
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+#tab-bonds .bfa-verdict strong {
+  display: block;
+  margin-bottom: 4px;
+}
+
+#tab-bonds .bfa-table-wrap {
+  overflow-x: auto;
+}
+
+#tab-bonds .bfa-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+#tab-bonds .bfa-table th,
+#tab-bonds .bfa-table td {
+  border-bottom: 1px solid var(--rule, rgba(184, 152, 86, 0.35));
+  padding: 6px 8px;
+  text-align: left;
+}
+
+#tab-bonds .bfa-table th.num,
+#tab-bonds .bfa-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+#tab-bonds .bfa-spread--tight {
+  color: #1a7f4b;
+}
+
+#tab-bonds .bfa-spread--mid {
+  color: var(--ink-muted, #6b6355);
+}
+
+#tab-bonds .bfa-spread--wide {
+  color: #b83232;
+}
+
+#tab-bonds .bfa-filters label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  margin-right: 12px;
+  cursor: pointer;
+}
+
+#tab-bonds .bfa-scenario {
+  border: 1px dashed var(--rule, #b89856);
+  padding: 10px 12px;
+}
+
+#tab-bonds .bfa-scenario h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+#tab-bonds .bfa-scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+#tab-bonds .bfa-scenario-grid label {
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#tab-bonds .bfa-disclaimer {
+  font-size: 11.5px;
+  opacity: 0.85;
+  line-height: 1.4;
+}
+
+#tab-bonds .bfa-hidden {
+  display: none !important;
+}

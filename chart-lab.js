@@ -1,4 +1,4 @@
-/* Конструктор графиков: наложения, подвалы, формулы, шаблоны и «Мои графики». */
+/* Конструктор графиков: отдельная вкладка, наложения, подвалы, формулы, шаблоны и «Мои графики». */
 (function (global) {
   "use strict";
 
@@ -6,7 +6,7 @@
   var LS_CHARTS = "chartLab.charts.v1";
 
   var state = {
-    open: false,
+    labTicker: "IMOEX",
     instrument: "",
     instrumentKind: "ticker",
     overlays: [],
@@ -14,14 +14,8 @@
     panelRows: [],
     overlaySeries: [],
     panelId: 0,
-  };
-
-  var CAT_LABELS = {
-    all: "Все",
-    sentiment: "Настроение и ширина",
-    macro: "Макро и ставки",
-    commodity: "Сырьё и валюта",
-    technical: "Технические",
+    _ratioBars: null,
+    rangeWired: false,
   };
 
   function $(id) {
@@ -45,25 +39,131 @@
   }
 
   function ws() {
-    return $("chartWorkspace");
+    return $("chartLabWorkspace");
+  }
+
+  function tabActive() {
+    var tab = $("tab-chartlab");
+    return tab && tab.classList.contains("active");
   }
 
   function priceChart() {
-    return global.priceChart;
+    return global.chartLabPriceChart || null;
   }
 
   function priceSeries() {
-    return global.priceSeries;
+    return global.chartLabPriceSeries || null;
   }
 
   function currentTicker() {
-    return global.currentTicker || "IMOEX";
+    return state.labTicker || global.currentTicker || "IMOEX";
+  }
+
+  function labBars() {
+    if (state.instrumentKind === "ratio" && state._ratioBars && state._ratioBars.length) {
+      return state._ratioBars;
+    }
+    var tk = currentTicker();
+    if (typeof global.chartBars === "function") return global.chartBars(tk) || [];
+    var data = global.DATA && global.DATA.candles;
+    return (data && data.bars && data.bars[tk]) || [];
   }
 
   function mainBars() {
-    if (typeof global.chartBars === "function") return global.chartBars(currentTicker()) || [];
-    var data = global.DATA && global.DATA.candles;
-    return (data && data.bars && data.bars[currentTicker()]) || [];
+    return labBars();
+  }
+
+  function setLabLabel(text) {
+    var lbl = $("chartLabTickerLabel");
+    if (lbl) lbl.textContent = text || currentTicker();
+  }
+
+  function candleStyle() {
+    if (typeof global.candleOptions === "function") return global.candleOptions(false);
+    return {
+      upColor: "#1B6B3A",
+      downColor: "#A62626",
+      borderUpColor: "#1B6B3A",
+      borderDownColor: "#A62626",
+      wickUpColor: "#1B6B3A",
+      wickDownColor: "#A62626",
+    };
+  }
+
+  function bindLabMainRangeSync() {
+    var main = priceChart();
+    if (!main || state.rangeWired) return;
+    state.rangeWired = true;
+    main.timeScale().subscribeVisibleLogicalRangeChange(function (range) {
+      if (!range || !tabActive()) return;
+      (state.panelRows || []).forEach(function (p) {
+        try {
+          if (p.chart) p.chart.timeScale().setVisibleLogicalRange(range);
+        } catch (e) {}
+      });
+    });
+  }
+
+  function ensureChart() {
+    if (priceChart()) return true;
+    var el = $("chartLabPrice");
+    if (!el || !global.LightweightCharts) return false;
+    var h = 480;
+    var base = typeof global.chartBase === "function" ? global.chartBase(h) : { height: h };
+    var ch = global.LightweightCharts.createChart(el, Object.assign(base, { height: h }));
+    var ser = ch.addCandlestickSeries(candleStyle());
+    global.chartLabPriceChart = ch;
+    global.chartLabPriceSeries = ser;
+    if (typeof chartLabPriceChart !== "undefined") {
+      try {
+        chartLabPriceChart = ch;
+        chartLabPriceSeries = ser;
+      } catch (e) {}
+    }
+    bindLabMainRangeSync();
+    var bars = mainBars();
+    if (bars.length) ser.setData(bars);
+    try {
+      ch.timeScale().fitContent();
+    } catch (e) {}
+    wireLabDrawHost();
+    return true;
+  }
+
+  function wireLabDrawHost() {
+    var labWs = ws();
+    if (!labWs || labWs._lwcAnnoWired) return;
+    labWs._lwcAnnoWired = true;
+    var hostEl = $("chartLabPrice");
+    labWs._lwcPickAt = function (ev) {
+      if (typeof global.pointFromEvent !== "function" || typeof global.drawSurface !== "function") return null;
+      var pt = pointFromEvent(ev, drawSurface("chartlab"));
+      if (!pt || !hostEl) return null;
+      var w = Math.max(hostEl.clientWidth, 1);
+      var h = Math.max(hostEl.clientHeight, 1);
+      return { x: pt.x / w, y: pt.y / h, date: String(pt.time), value: pt.price };
+    };
+  }
+
+  function resizeLabChart() {
+    var ch = priceChart();
+    var el = $("chartLabPrice");
+    if (!ch || !el) return;
+    try {
+      ch.applyOptions({ width: el.clientWidth, height: Math.max(el.clientHeight, 320) });
+    } catch (e) {}
+    (state.panelRows || []).forEach(function (p) {
+      var pane = p.el && p.el.querySelector(".chart-pane");
+      if (!pane || !p.chart) return;
+      try {
+        p.chart.applyOptions({ width: pane.clientWidth });
+      } catch (e) {}
+    });
+    if (typeof global.syncDrawOverlaySize === "function" && typeof global.drawSurface === "function") {
+      try {
+        syncDrawOverlaySize(drawSurface("chartlab"));
+      } catch (e) {}
+    }
   }
 
   function lineColor(i) {
@@ -300,9 +400,14 @@
     });
     var bars = entry.ratioBars || mainBars();
     ser.setData(seriesToLineData(bars, entry.values));
-    if (typeof global.bindRangeSync === "function") bindRangeSync(chart);
-    if (typeof global.bindCrosshairSync === "function") bindCrosshairSync(chart);
-  if (typeof global.lockPaneToPriceAxis === "function") lockPaneToPriceAxis(chart);
+    var main = priceChart();
+    if (main) {
+      try {
+        var range = main.timeScale().getVisibleLogicalRange();
+        if (range) chart.timeScale().setVisibleLogicalRange(range);
+      } catch (e) {}
+    }
+    if (typeof global.lockPaneToPriceAxis === "function") lockPaneToPriceAxis(chart);
     var panel = { id: id, el: wrap, chart: chart, series: ser, entry: entry };
     state.panelRows.push(panel);
     wrap.querySelectorAll("button[data-act]").forEach(function (btn) {
@@ -359,12 +464,29 @@
     return { ok: true, values: vals, label: res.label, ratioBars: bars };
   }
 
+  function pushBarsToChart(bars) {
+    ensureChart();
+    var ser = priceSeries();
+    var ch = priceChart();
+    if (!ser || !ch || !bars.length) return;
+    ser.setData(bars);
+    try {
+      ch.timeScale().fitContent();
+    } catch (e) {}
+    if (typeof global.refreshLabStructureOverlay === "function") {
+      try { refreshLabStructureOverlay(); } catch (e) {}
+    }
+  }
+
   function applyInstrument() {
     var input = $("chartLabInstrument");
     var text = input ? input.value.trim() : "";
     var formula = parseFormula(text);
     if (formula) {
-      var pack = buildRatioBars(formula, mainBars());
+      var anchorBars = typeof global.chartBars === "function"
+        ? global.chartBars(currentTicker()) || mainBars()
+        : mainBars();
+      var pack = buildRatioBars(formula, anchorBars.length ? anchorBars : mainBars());
       if (!pack.ok) {
         alert(pack.error || "ошибка формулы");
         return;
@@ -372,24 +494,21 @@
       state.instrumentKind = "ratio";
       state.instrument = formula.label;
       state._ratioBars = pack.bars;
-      var ch = priceChart();
-      var ser = priceSeries();
-      if (ch && ser) {
-        ser.setData(pack.bars);
-        try { ch.priceScale("right").applyOptions({ autoScale: true }); } catch (e) {}
-      }
-      var lbl = $("chartTickerLabel");
-      if (lbl) lbl.textContent = formula.label;
+      setLabLabel(formula.label);
+      pushBarsToChart(pack.bars);
     } else {
       state.instrumentKind = "ticker";
-      state.instrument = text.toUpperCase() || currentTicker();
+      state.labTicker = (text.toUpperCase() || currentTicker());
+      state.instrument = state.labTicker;
       state._ratioBars = null;
-      if (typeof global.showTicker === "function") showTicker(state.instrument);
+      setLabLabel(state.labTicker);
+      pushBarsToChart(mainBars());
     }
     refreshAll();
   }
 
   function refreshAll() {
+    if (!ensureChart()) return;
     clearOverlays();
     destroyPanels();
     (state.overlays || []).forEach(function (id) {
@@ -400,6 +519,7 @@
       var row = resolveCatalogEntry(id);
       if (row) createSubPanel(Object.assign({ id: id }, row));
     });
+    resizeLabChart();
   }
 
   function catalogFilter(tag) {
@@ -426,6 +546,7 @@
       btn.textContent = spec.label || spec.id;
       btn.addEventListener("click", function () {
         list.dataset.picked = spec.id;
+        addPickedSeries();
       });
       list.appendChild(btn);
     });
@@ -440,7 +561,7 @@
     var list = $("chartLabCatalog");
     var id = list && list.dataset.picked;
     if (!id) {
-      alert("Выберите ряд в списке");
+      alert("Выберите ряд в каталоге");
       return;
     }
     if (pickedPlacement() === "overlay") {
@@ -470,64 +591,8 @@
     else refreshAll();
   }
 
-  function setLabHeadActive(on) {
-    ["btnChartLab", "btnChartLabAddInd", "btnChartLabTemplates", "btnChartLabSaveChart"].forEach(function (id) {
-      var el = $(id);
-      if (!el) return;
-      if (id === "btnChartLab") el.classList.toggle("active", on);
-    });
-  }
-
-  function openLab() {
-    state.open = true;
-    var w = ws();
-    if (w) w.classList.add("lab-open");
-    setLabHeadActive(true);
-    if (window.Rowland && Rowland.close) try { Rowland.close(); } catch (e) {}
-    renderCatalog();
-  }
-
-  function closeLab(soft) {
-    state.open = false;
-    var w = ws();
-    if (w) w.classList.remove("lab-open");
-    setLabHeadActive(false);
-    if (!soft) {
-      clearOverlays();
-      destroyPanels();
-    }
-  }
-
-  function isOpen() {
-    return state.open;
-  }
-
-  function paneCharts() {
-    return state.panelRows.map(function (p) { return p.chart; }).filter(Boolean);
-  }
-
-  function paneSeriesOf(chart) {
-    var row = state.panelRows.find(function (p) { return p.chart === chart; });
-    return row ? row.series : null;
-  }
-
   function wireUi() {
-    var btnLab = $("btnChartLab");
-    if (btnLab) {
-      btnLab.addEventListener("click", function () {
-        if (state.open) closeLab(true);
-        else openLab();
-      });
-    }
-    var headCompact = $("chartLabHeadCompact");
-    if (headCompact) {
-      headCompact.addEventListener("click", function (ev) {
-        var t = ev.target;
-        if (!t || t.id !== "btnChartLabAddInd") return;
-        if (!state.open) openLab();
-      });
-    }
-    var btnAdd = $("btnChartLabAddInd");
+    var btnAdd = $("btnChartLabAdd") || $("btnChartLabAddInd");
     if (btnAdd) btnAdd.addEventListener("click", addPickedSeries);
     var btnApplyInst = $("btnChartLabApplyInstrument");
     if (btnApplyInst) btnApplyInst.addEventListener("click", applyInstrument);
@@ -590,10 +655,7 @@
         var names = charts.map(function (s, i) { return i + 1 + ". " + s.name; }).join("\n");
         var pick = prompt("Номер графика:\n" + names, "1");
         var n = parseInt(pick, 10) - 1;
-        if (n >= 0 && charts[n]) {
-          openLab();
-          applyConfig(charts[n].config);
-        }
+        if (n >= 0 && charts[n]) applyConfig(charts[n].config);
       });
 
     $("btnChartLabExport") &&
@@ -636,21 +698,51 @@
   function attach() {
     wireUi();
     var inst = $("chartLabInstrument");
-    if (inst && !inst.value) inst.value = currentTicker();
+    if (inst && !inst.value) {
+      inst.value = global.currentTicker || "IMOEX";
+      state.labTicker = inst.value;
+    }
+    renderCatalog();
+  }
+
+  function onTabShow() {
+    ensureChart();
+    var inst = $("chartLabInstrument");
+    if (inst && !inst.value.trim()) {
+      inst.value = state.labTicker || global.currentTicker || "IMOEX";
+    }
+    if (!state.instrument) applyInstrument();
+    else refreshAll();
+    renderCatalog();
+    resizeLabChart();
+    if (typeof global.setDrawActive === "function") setDrawActive("chartlab");
+    if (typeof global.applyInteractionMode === "function") applyInteractionMode("cursor");
   }
 
   function refresh() {
-    if (!state.open) return;
+    if (!tabActive()) return;
     refreshAll();
   }
 
   global.ChartLab = {
     attach: attach,
-    open: openLab,
-    close: closeLab,
-    isOpen: isOpen,
+    onTabShow: onTabShow,
+    isOpen: tabActive,
     refresh: refresh,
-    paneCharts: paneCharts,
-    paneSeriesOf: paneSeriesOf,
+    labTicker: function () {
+      return state.instrumentKind === "ratio" ? state.instrument : state.labTicker;
+    },
+    labBars: labBars,
+    paneCharts: function () {
+      var main = priceChart();
+      var subs = state.panelRows.map(function (p) { return p.chart; });
+      return (main ? [main] : []).concat(subs).filter(Boolean);
+    },
+    paneSeriesOf: function (chart) {
+      var row = state.panelRows.find(function (p) { return p.chart === chart; });
+      if (row) return row.series;
+      if (chart === priceChart()) return priceSeries();
+      return null;
+    },
   };
 })(typeof window !== "undefined" ? window : globalThis);
