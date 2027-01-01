@@ -1024,3 +1024,96 @@
   font-size: 11px;
   opacity: 0.85;
 }
+
+/* Тёмная тема: светлый текст --ink иначе садится на кремовые карточки хаба. */
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sentiment-hub,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .is-sentiment-jumpbar,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-kpi-bar,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-chart-graphic-wrap,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-value-strip,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-pcr-gauge-card,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-dp-readout,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .pcr-w-stage,
+[data-theme="dark"] .pring-steps-modal .pcr-w-stage {
+  background: var(--card, #121820);
+  color: var(--ink, #d7e0ea);
+  border-color: var(--rule, #3a4a5c);
+}
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sentiment-hub,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-verdict,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-verdict h3,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-verdict p,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-kpi-v,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-strip-v,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-strip-hint,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-pcr-gauge-title,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .is-sentiment-jumpbar,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .is-sentiment-jumpbar strong {
+  color: var(--ink, #d7e0ea);
+}
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-kpi-k,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-strip-k,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-strip-title,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-kpi-hint,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-kpi-date,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .hint {
+  color: var(--muted, #8b9aab);
+}
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-verdict-focus {
+  background: rgba(126, 182, 255, 0.12);
+  color: var(--ink, #d7e0ea);
+}
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .is-sentiment-jump,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sentiment-hub-tab,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .pcr-w-toolbar button,
+[data-theme="dark"] .pring-steps-modal .pcr-w-toolbar button {
+  background: var(--chip, #1a2330);
+  color: var(--ink, #d7e0ea);
+  border-color: var(--rule, #3a4a5c);
+}
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-strip-item--price .sh-strip-v,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-strip-item--rvi .sh-strip-v {
+  color: var(--blue, #7eb6ff);
+}
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-strip-item--pcr .sh-strip-v,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-pcr-tag {
+  color: var(--ink, #d7e0ea);
+  fill: var(--ink, #d7e0ea);
+}
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-pane-title,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sentiment-hub .bp-axis,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sentiment-hub .sh-sent-ax,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sentiment-hub .sh-sent-ax--right,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-sent-lbl,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-sent-ax,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-val-tag {
+  fill: var(--ink, #d7e0ea);
+}
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sentiment-hub svg rect[fill="#fffefb"] {
+  fill: #121820;
+  stroke: #3a4a5c;
+}
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sentiment-hub svg [stroke="#2c4a6e"] {
+  stroke: #7eb6ff;
+}
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sentiment-hub svg [fill="#2c4a6e"] {
+  fill: #7eb6ff;
+}
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sentiment-hub svg [stroke="#111"] {
+  stroke: #d7e0ea;
+}
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sentiment-hub svg [fill="#111"] {
+  fill: #d7e0ea;
+}

@@ -404,3 +404,55 @@
     margin: 0 8px 12px;
   }
 }
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-board,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-card,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-verdict,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-howto {
+  background: var(--card, #121820);
+  color: var(--ink, #d7e0ea);
+  border-color: var(--rule, #3a4a5c);
+}
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-head h2,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-head .hint,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-verdict h3,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-verdict p,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-card h3,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-card-regime,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-meta-bar,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-disclaimer {
+  color: var(--ink, #d7e0ea);
+}
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-svg .bp-title,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-svg .bp-sub,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-svg .bp-asof,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-svg .bp-axis,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-svg .bp-zone {
+  fill: var(--ink, #d7e0ea);
+}
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-table tr[data-band="very_bull"] .bp-pct,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-guide-bias .k,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-div-tag.bp-div-bull {
+  color: #3dd68c;
+}
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-table tr[data-band="bull"] .bp-pct {
+  color: #7dcea0;
+}
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-table tr[data-band="neutral"] .bp-pct {
+  color: var(--muted, #8b9aab);
+}
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-table tr[data-band="bear"] .bp-pct {
+  color: #e6b84d;
+}
+
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-table tr[data-band="very_bear"] .bp-pct,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-guide-avoid .k,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .bp-div-tag.bp-div-bear {
+  color: #f07178;
+}

@@ -37,6 +37,7 @@ class ZoneClustersTests(unittest.TestCase):
         self.assertIn("__ZONE_CLUSTERS_SCRIPT__", html)
         self.assertIn('id="btnZoneClusters"', html)
         self.assertIn('id="zcBox"', html)
+        self.assertLess(html.find('id="volRocBox"'), html.find('id="zcBox"'))
         self.assertIn('id="zcVerdict"', html)
         self.assertIn("ZoneClusters.isOn", html)
 

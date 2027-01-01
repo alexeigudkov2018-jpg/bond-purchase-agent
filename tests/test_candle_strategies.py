@@ -70,6 +70,23 @@ class CandleStrategyTests(unittest.TestCase):
         self.assertIn("autoscaleInfoProvider: () => null", clusters)
         self.assertIn("lastValueVisible: false", clusters)
 
+    def test_shelf_dark_hill_and_kennedy_weekly(self):
+        html = self.src
+        self.assertLess(html.find('id="volRocBox"'), html.find('id="zcBox"'))
+        self.assertLess(html.find('id="zcBox"'), html.find('id="rsiStochBox"'))
+        self.assertIn('id="btnKennedyWeekly"', html)
+        self.assertIn('id="btnKenStrRsi"', html)
+        self.assertIn('id="btnKenStrCandle"', html)
+        self.assertIn('id="btnKenStrMacd"', html)
+        self.assertIn("function isKennedyWeeklyMode()", html)
+        self.assertIn("function hillUsesWeeklyBars()", html)
+        self.assertIn("hist.length >= 200 ? hist : (bars || [])", html)
+        hub = (ROOT / "sentiment-hub.css").read_text(encoding="utf-8")
+        self.assertIn('[data-theme="dark"]', hub)
+        self.assertIn("color: var(--ink, #d7e0ea)", hub)
+        bpi = (ROOT / "bullish-percent.css").read_text(encoding="utf-8")
+        self.assertIn('[data-theme="dark"]', bpi)
+
 
 if __name__ == "__main__":
     unittest.main()
