@@ -886,6 +886,17 @@
         lastValueVisible: false,
         priceLineVisible: false,
         crosshairMarkerVisible: false,
+        autoscaleInfoProvider: () => null,
+      });
+    } catch (_) {}
+    try {
+      ch.applyOptions({
+        handleScale: {
+          axisPressedMouseMove: { time: true, price: true },
+          axisDoubleClickReset: true,
+          mouseWheel: false,
+          pinch: false,
+        },
       });
     } catch (_) {}
     const price = global.priceChart;
@@ -908,6 +919,40 @@
       if (typeof global.bindCrosshairSync === "function") global.bindCrosshairSync(ch);
     } catch (_) {}
     return ch;
+  }
+
+  function fitLeiPaneScale(aligned) {
+    if (!MR.leiPaneSeries || !aligned || !aligned.length) return;
+    let lo = Infinity;
+    let hi = -Infinity;
+    aligned.forEach((p) => {
+      const v = Number(p && p.value);
+      if (!Number.isFinite(v)) return;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    });
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) return;
+    lo = Math.min(lo, 100);
+    hi = Math.max(hi, 100);
+    const pad = Math.max((hi - lo) * 0.14, 0.45);
+    try {
+      if (MR.leiPaneChart && MR.leiPaneChart.priceScale("right").options().autoScale === false) return;
+    } catch (_) {}
+    try {
+      MR.leiPaneSeries.applyOptions({
+        autoscaleInfoProvider: () => ({ priceRange: { minValue: lo - pad, maxValue: hi + pad } }),
+      });
+      if (MR.leiBaseSeries) MR.leiBaseSeries.applyOptions({ autoscaleInfoProvider: () => null });
+      if (MR.leiPaneChart && MR.leiPaneChart.__futureSeries) {
+        MR.leiPaneChart.__futureSeries.applyOptions({ autoscaleInfoProvider: () => null });
+      }
+      if (MR.leiPaneChart) {
+        MR.leiPaneChart.priceScale("right").applyOptions({
+          autoScale: true,
+          scaleMargins: { top: 0.08, bottom: 0.08 },
+        });
+      }
+    } catch (_) {}
   }
 
   function lockLeiPaneToPrice() {
@@ -954,6 +999,7 @@
     if (MR.leiBaseSeries) {
       MR.leiBaseSeries.setData(aligned.map((p) => ({ time: p.time, value: 100 })));
     }
+    fitLeiPaneScale(aligned);
     MR._alignedLen = aligned.length;
     if (hint) {
       const toneLabel =

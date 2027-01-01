@@ -5881,7 +5881,7 @@ __SVG_LUPA_CSS__
           </div>
         </div>
         <div class="help-panel" id="drawHelpPanel" hidden>
-          <p class="draw-hint" id="drawHint">Рисование: тренд — 2 клика; канал — 3 клика; уровень — 1 клик. Сопротивление красное, поддержка зелёная.
+          <p class="draw-hint" id="drawHint">Рисование: тренд — 2 клика; канал — 3 клика, внутри пунктир середины; уровень — 1 клик. Сопротивление красное, поддержка зелёная. Несколько каналов отличаются цветом и толщиной.
             <span class="draw-legend"><span><span class="swatch res"></span>сопротивление</span><span><span class="swatch sup"></span>поддержка</span></span>
           </p>
         </div>
@@ -6362,7 +6362,7 @@ __SVG_LUPA_CSS__
           <button type="button" class="help-q" data-help="psDrawHelpPanel" title="Как рисовать на P/S" aria-expanded="false">?</button>
         </div>
         <div class="help-panel" id="psDrawHelpPanel" hidden>
-          <p class="draw-hint" id="psDrawHint">Рисование на P/S: тренд — 2 клика; канал — 3 клика; уровень — 1 клик. Сопротивление красное, поддержка зелёная.
+          <p class="draw-hint" id="psDrawHint">Рисование на P/S: тренд — 2 клика; канал — 3 клика, внутри пунктир середины; уровень — 1 клик. Сопротивление красное, поддержка зелёная. Несколько каналов отличаются цветом и толщиной.
             <span class="draw-legend"><span><span class="swatch res"></span>сопротивление</span><span><span class="swatch sup"></span>поддержка</span></span>
           </p>
         </div>
@@ -7753,7 +7753,7 @@ function chartBase(height) {
     timeScale: { borderColor: rule, rightOffset: 6 },
     crosshair: { mode: 0 },
     handleScroll: { mouseWheel: false, pressedMouseMove: false, horzTouchDrag: false, vertTouchDrag: false },
-    handleScale: { axisPressedMouseMove: false, axisDoubleClickReset: false, mouseWheel: false, pinch: false },
+    handleScale: { axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: true, mouseWheel: false, pinch: false },
   };
 }
 
@@ -8506,6 +8506,7 @@ function syncFutureWhitespace(bars) {
       if (!chart.__futureSeries) {
         chart.__futureSeries = chart.addLineSeries({
           visible: false, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false,
+          autoscaleInfoProvider: () => null,
         });
         if (typeof bindRangeSync === "function") bindRangeSync(chart);
       }
@@ -8625,8 +8626,8 @@ function interactionOptions(enabled) {
       vertTouchDrag: false,
     },
     handleScale: {
-      axisPressedMouseMove: { time: enabled, price: enabled },
-      axisDoubleClickReset: enabled,
+      axisPressedMouseMove: { time: true, price: true },
+      axisDoubleClickReset: true,
       mouseWheel: enabled,
       pinch: enabled,
     },
@@ -8638,6 +8639,8 @@ const DRAW_RES = "#b91c1c";
 const DRAW_SUP = "#15803d";
 const DRAW_TREND = "#1d4ed8";
 const DRAW_FIB = "#7c3aed";
+const CHANNEL_COLORS = ["#b91c1c", "#1d4ed8", "#0f766e", "#7c3aed", "#c2410c", "#1a2744"];
+const CHANNEL_WIDTHS = [1, 2, 3];
 const FIB_RET_RATIOS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const FIB_PROJ_RATIOS = [0.618, 1, 1.272, 1.618, 2.618];
 const FIB_TIME_RATIOS = [0.382, 0.5, 0.618, 1, 1.618, 2.618];
@@ -8780,7 +8783,7 @@ document.querySelectorAll("#interactToggle, #psInteractToggle").forEach((toggle)
 function drawHintHtml(prefix) {
   const legend = `<span class="draw-legend"><span><span class="swatch res"></span>сопротивление</span><span><span class="swatch sup"></span>поддержка</span></span>`;
   if (interactMode === "trend") return `${prefix}Тренд: два клика по свечному графику.${legend}`;
-  if (interactMode === "channel") return `${prefix}Канал: 1–2 клик — граница, 3-й — параллель. Проекция короткая и бледная.${legend}`;
+  if (interactMode === "channel") return `${prefix}Канал: 1–2 клик — граница, 3-й — параллель. Пунктир — середина. Каждый следующий канал другого цвета и толщины. Проекция короткая и бледная.${legend}`;
   if (interactMode === "level") return `${prefix}Горизонтальный уровень: один клик. Выше цены — красное сопротивление, ниже — зелёная поддержка.${legend}`;
   if (interactMode === "fibret") return `${prefix}Коррекция Фибоначчи: 2 клика (начало → конец волны). Уровни 0…100%.${legend}`;
   if (interactMode === "fibproj") return `${prefix}Проекция Фибоначчи: 3 клика A→B (импульс), C (старт проекции).${legend}`;
@@ -8888,6 +8891,35 @@ function classifyLevel(price, surf) {
   if (last == null || price == null) return "resistance";
   return price >= last ? "resistance" : "support";
 }
+function channelStyleForIndex(index) {
+  const i = Math.max(0, Number(index) || 0);
+  return {
+    color: CHANNEL_COLORS[i % CHANNEL_COLORS.length],
+    width: CHANNEL_WIDTHS[i % CHANNEL_WIDTHS.length],
+  };
+}
+function channelCountOf(surf) {
+  try {
+    return drawingsOf((surf || activeDraw()).ticker()).filter((item) => item && item.type === "channel").length;
+  } catch (e) {
+    return 0;
+  }
+}
+function ensureChannelStyle(item, index) {
+  if (!item) return channelStyleForIndex(index);
+  const style = channelStyleForIndex(index);
+  if (!item.color) item.color = style.color;
+  if (!item.width) item.width = style.width;
+  return { color: item.color, width: item.width };
+}
+function channelGhostColor(color) {
+  const hex = String(color || "").replace("#", "");
+  if (hex.length !== 6) return "rgba(26,39,68,0.22)";
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  return `rgba(${r},${g},${b},0.22)`;
+}
 function buildChannelDrawing(a, b, c, surf) {
   const baseAtC = linePriceAt(a, b, c.time, surf);
   const offset = c.price - baseAtC;
@@ -8897,6 +8929,7 @@ function buildChannelDrawing(a, b, c, surf) {
   const avg2 = (a2.price + b2.price) / 2;
   const upper = avg2 >= avg1 ? { a: a2, b: b2 } : { a, b };
   const lower = avg2 >= avg1 ? { a, b } : { a: a2, b: b2 };
+  const style = channelStyleForIndex(channelCountOf(surf));
   return {
     id: "d" + Date.now() + Math.floor(Math.random() * 1000),
     type: "channel",
@@ -8904,6 +8937,8 @@ function buildChannelDrawing(a, b, c, surf) {
     upperB: upper.b,
     lowerA: lower.a,
     lowerB: lower.b,
+    color: style.color,
+    width: style.width,
   };
 }
 function fibPriceLevels(a, b, ratios) {
@@ -8940,11 +8975,12 @@ function addLineBag(surf, color, width) {
     priceLineVisible: false,
     lastValueVisible: false,
     crosshairMarkerVisible: false,
+    autoscaleInfoProvider: () => null,
   });
   surf.bag.push(series);
   return series;
 }
-function paintChannelEdge(surf, a, b, solidColor, ghostColor) {
+function paintChannelEdge(surf, a, b, solidColor, ghostColor, width) {
   const pack = softEdgeBundle(a, b, surf);
   if (pack.ghost && pack.ghost.length >= 2) {
     const ghost = addLineBag(surf, ghostColor, 1);
@@ -8953,8 +8989,27 @@ function paintChannelEdge(surf, a, b, solidColor, ghostColor) {
       ghost.setData(pack.ghost);
     }
   }
-  const solid = addLineBag(surf, solidColor, 2);
+  const solid = addLineBag(surf, solidColor, width || 2);
   if (solid) solid.setData(pack.core);
+}
+function paintChannel(surf, item, index) {
+  const style = ensureChannelStyle(item, index);
+  const ghost = channelGhostColor(style.color);
+  paintChannelEdge(surf, item.upperA, item.upperB, style.color, ghost, style.width);
+  paintChannelEdge(surf, item.lowerA, item.lowerB, style.color, ghost, style.width);
+  const midA = {
+    time: item.upperA.time,
+    price: (Number(item.upperA.price) + Number(item.lowerA.price)) / 2,
+  };
+  const midB = {
+    time: item.upperB.time,
+    price: (Number(item.upperB.price) + Number(item.lowerB.price)) / 2,
+  };
+  const mid = addLineBag(surf, style.color, Math.max(1, (style.width || 2) - 1));
+  if (mid) {
+    mid.applyOptions({ lineStyle: 2 });
+    mid.setData(extendLinePoints(midA, midB, surf));
+  }
 }
 function paintFibHorizontals(surf, levels) {
   levels.forEach((lvl) => {
@@ -8970,6 +9025,7 @@ function renderDrawingsOn(surf) {
   if (!surf || !surf.chart || !surf.series) return;
   clearDrawSeriesBag(surf);
   const list = drawingsOf(surf.ticker());
+  let channelIndex = 0;
   list.forEach((item) => {
     if (item.type === "trend") {
       const series = addLineBag(surf, DRAW_TREND, 2);
@@ -8983,8 +9039,8 @@ function renderDrawingsOn(surf) {
         series.setData(levelPoints(item.price, surf));
       }
     } else if (item.type === "channel") {
-      paintChannelEdge(surf, item.upperA, item.upperB, DRAW_RES, "rgba(185,28,28,0.22)");
-      paintChannelEdge(surf, item.lowerA, item.lowerB, DRAW_SUP, "rgba(21,128,61,0.22)");
+      paintChannel(surf, item, channelIndex);
+      channelIndex += 1;
     } else if (item.type === "fibret") {
       paintFibHorizontals(surf, fibPriceLevels(item.a, item.b, FIB_RET_RATIOS));
       const base = addLineBag(surf, DRAW_FIB, 1);
@@ -9141,19 +9197,30 @@ function paintDrawOverlay() {
         const built = buildChannelDrawing(draft.points[0], draft.points[1], third, s);
         const up = [toXY(built.upperA, s), toXY(built.upperB, s)].filter(Boolean);
         const dn = [toXY(built.lowerA, s), toXY(built.lowerB, s)].filter(Boolean);
+        const midA = toXY({ time: built.upperA.time, price: (built.upperA.price + built.lowerA.price) / 2 }, s);
+        const midB = toXY({ time: built.upperB.time, price: (built.upperB.price + built.lowerB.price) / 2 }, s);
+        ctx.strokeStyle = built.color || DRAW_TREND;
+        ctx.lineWidth = built.width || 2;
         if (up.length === 2) {
-          ctx.strokeStyle = DRAW_RES;
           ctx.beginPath();
           ctx.moveTo(up[0].x, up[0].y);
           ctx.lineTo(up[1].x, up[1].y);
           ctx.stroke();
         }
         if (dn.length === 2) {
-          ctx.strokeStyle = DRAW_SUP;
           ctx.beginPath();
           ctx.moveTo(dn[0].x, dn[0].y);
           ctx.lineTo(dn[1].x, dn[1].y);
           ctx.stroke();
+        }
+        if (midA && midB) {
+          ctx.setLineDash([5, 4]);
+          ctx.lineWidth = Math.max(1, (built.width || 2) - 1);
+          ctx.beginPath();
+          ctx.moveTo(midA.x, midA.y);
+          ctx.lineTo(midB.x, midB.y);
+          ctx.stroke();
+          ctx.setLineDash([5, 4]);
         }
       }
     } else if ((draft.type === "fibret" || draft.type === "fibtime") && pts.length >= 1) {
@@ -13500,6 +13567,13 @@ function mutePriceOverlayScales() {
   });
   const clusterSeries = window.ZoneClusters && ZoneClusters.getSeries ? ZoneClusters.getSeries() : [];
   (clusterSeries || []).forEach(muteSeriesScale);
+  ["main", "ps"].forEach((key) => {
+    const bag = drawSeriesBagByKey[key] || [];
+    bag.forEach(muteSeriesScale);
+  });
+  paneCharts().forEach((chart) => {
+    if (chart && chart.__futureSeries) muteSeriesScale(chart.__futureSeries);
+  });
 }
 function candleLogicalRange(bars) {
   return {
@@ -13528,8 +13602,12 @@ function applyCandleViewport(bars) {
   syncingRange = false;
   fitVisiblePriceScale(bars);
 }
+function priceScaleIsManual(chart) {
+  try { return chart.priceScale("right").options().autoScale === false; } catch (e) { return false; }
+}
 function fitVisiblePriceScale(bars) {
   if (!bars || !bars.length || !priceSeries) return;
+  if (priceChart && priceScaleIsManual(priceChart)) return;
   mutePriceOverlayScales();
   let lr = null;
   try { lr = priceChart.timeScale().getVisibleLogicalRange(); } catch (e) {}
@@ -13908,6 +13986,7 @@ function weekEndForDate(bars, iso) {
 function showTicker(ticker) {
   currentTicker = ticker;
   window.currentTicker = ticker;
+  try { priceChart.priceScale("right").applyOptions({ autoScale: true }); } catch (e) {}
   if (window.Rowland && typeof Rowland.followTicker === "function") Rowland.followTicker(ticker);
   priceScalePoints = [];
   Object.entries(buttons).forEach(([name, button]) => button.classList.toggle("active", name === ticker));

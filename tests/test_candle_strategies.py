@@ -70,6 +70,17 @@ class CandleStrategyTests(unittest.TestCase):
         self.assertIn("autoscaleInfoProvider: () => null", clusters)
         self.assertIn("lastValueVisible: false", clusters)
 
+    def test_channel_midline_styles_and_axis_drag(self):
+        self.assertIn("CHANNEL_WIDTHS = [1, 2, 3]", self.src)
+        self.assertIn("function paintChannel(surf, item, index)", self.src)
+        self.assertIn("mid.applyOptions({ lineStyle: 2 });", self.src)
+        self.assertIn("axisPressedMouseMove: { time: true, price: true }", self.src)
+        self.assertIn("function priceScaleIsManual(chart)", self.src)
+        self.assertIn("if (priceChart && priceScaleIsManual(priceChart)) return;", self.src)
+        radar = (ROOT / "macro-radar.js").read_text(encoding="utf-8")
+        self.assertIn("function fitLeiPaneScale(aligned)", radar)
+        self.assertIn("fitLeiPaneScale(aligned);", radar)
+
     def test_shelf_dark_hill_and_kennedy_weekly(self):
         html = self.src
         self.assertLess(html.find('id="volRocBox"'), html.find('id="zcBox"'))
