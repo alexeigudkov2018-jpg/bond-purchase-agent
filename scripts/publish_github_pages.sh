@@ -218,6 +218,14 @@ CODE_PATHS=(
   sentiment-hub.css
   chart-draw-overlay.js
   chart-draw-overlay.css
+  chart-lab.js
+  chart-lab.css
+  series-resolver.js
+  time-align.js
+  structure-markup.js
+  candle-tiers.js
+  scripts/build_series_catalog.py
+  data/derived/series_catalog.json
   pcr-imoex-widget.js
   bullish-percent.js
   pring-steps.js
