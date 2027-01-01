@@ -2838,6 +2838,15 @@ def build_payload() -> dict:
             tickers.append(name)
     missing_ohlc = [name for name in sorted(always_list) if name not in bars or not bars.get(name)]
     bond_floaters = build_bond_floaters_for_dashboard()
+    bond_floaters_aaa_snapshot: list[dict] = []
+    try:
+        from engine.moex import load_universe
+        from scripts.bond_floaters_data import snapshot_floaters_aaa_rows
+
+        _floaters_uni = load_universe()
+        bond_floaters_aaa_snapshot = snapshot_floaters_aaa_rows(_floaters_uni)
+    except Exception as exc:  # noqa: BLE001
+        print(f"bondFloatersAaaSnapshot: skip ({exc})")
     try:
         from scripts.breadth_indicators import build_breadth_for_dashboard
 
@@ -2891,6 +2900,7 @@ def build_payload() -> dict:
             "note": bond_floaters.get("note") or "",
             "ratings_n": bond_floaters.get("ratings_n"),
         },
+        "bondFloatersAaaSnapshot": bond_floaters_aaa_snapshot,
         "breadthPack": breadth_pack,
         "bonds": [
             {
@@ -5235,6 +5245,18 @@ header.app .note { margin: 6px 0 0; font-size: 12px; color: var(--muted); max-wi
 }
 .tickers button.active { background: var(--ink); color: var(--paper); }
 .tickers button.missing { opacity: 0.45; text-decoration: line-through; }
+.ticker-grid-toggle { margin: 6px 0 4px; font-size: 11px; }
+.chart-draw-dock {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  margin: 6px 0 8px;
+  padding: 6px 0;
+  background: linear-gradient(var(--card), var(--card));
+  border-bottom: 1px solid var(--rule);
+}
+.chart-draw-dock .interact-toggle { max-width: 100%; }
+.chart-active-legend { margin: 4px 0 2px; font-size: 11px; min-height: 1.2em; }
 .gann9-card {
   display: none;
   margin-top: 8px;
@@ -6139,22 +6161,8 @@ __SVG_LUPA_CSS__
             </div>
           </div>
           <div class="head-actions">
-            <div class="interact-toggle chart-draw-toolbar" id="interactToggle" title="Режим взаимодействия с графиком">
-              <button type="button" data-interact="cursor" id="btnInteractCursor" class="active">🖱 Курсор</button>
-              <button type="button" data-interact="magnifier" id="btnInteractMagnifier">🔍 Лупа / Масштаб</button>
-              <button type="button" data-interact="trend" id="btnDrawTrend">／ Тренд</button>
-              <button type="button" data-interact="channel" id="btnDrawChannel">☰ Канал</button>
-              <button type="button" data-interact="level" id="btnDrawLevel">― Уровень</button>
-              <button type="button" id="btnStructureOverlay" title="ZigZag HH/HL и пивоты поверх графика">◇ Структура</button>
-              <button type="button" data-interact="fibret" id="btnFibRet" title="Коррекция Фибоначчи · 2 клика">Φ Корр.</button>
-              <button type="button" data-interact="fibproj" id="btnFibProj" title="Проекция Фибоначчи · 3 клика A–B–C">Φ Проек.</button>
-              <button type="button" data-interact="fibtime" id="btnFibTime" title="Проекция времени Фибоначчи · 2 клика">Φ Время</button>
-              <button type="button" data-interact="move" id="btnDrawMove" title="Сдвинуть линии мышью · двойной клик — удалить">✥ Двигать</button>
-            </div>
             <button type="button" id="btnMacroLei" class="fs-btn" title="Показать Российский LEI на нижнем графике">LEI</button>
             <button type="button" id="btnToggleRadarNews" class="fs-btn" title="Скрыть или показать флажки и подписи из radar_events.csv на свечах">📰 Новости</button>
-            <button type="button" id="btnClearDraw" class="fs-btn" title="Убрать одну линию рисования (последнюю) · жмите, пока все не снимете">✕ Линии</button>
-            <button type="button" class="help-q" data-help="drawHelpPanel" title="Как рисовать" aria-expanded="false">?</button>
             <button type="button" id="btnCandlesJournal" class="fs-btn" title="Журнал меток и заметок на графике свечей">🗂 Журнал</button>
             <button type="button" class="png-btn" data-png="chartWorkspace" data-png-name="candles">📷 PNG</button>
             <button type="button" id="btnFullscreen" class="fs-btn" title="Развернуть график">⛶ На весь экран</button>
@@ -6167,7 +6175,8 @@ __SVG_LUPA_CSS__
         </div>
         <div class="ticker-picker">
           <div class="ticker-cats" id="tickerCats"></div>
-          <div class="tickers" id="tickers"></div>
+          <button type="button" id="btnToggleTickerGrid" class="fs-btn ticker-grid-toggle">Показать все тикеры списком</button>
+          <div class="tickers ticker-grid" id="tickers" hidden></div>
         </div>
         <div class="strategy-bar" id="strategyBar">
           <span class="mode-label">Стратегии в 1 клик</span>
@@ -6287,6 +6296,24 @@ __SVG_LUPA_CSS__
           <span class="tf" id="studyTf">D1 · вся история</span>
           <span id="studyOhlcText">OHLC —</span>
           <span class="chg" id="studyChg"></span>
+        </div>
+        <p class="chart-active-legend hint" id="chartActiveLegend" aria-live="polite"></p>
+        <div class="chart-draw-dock" id="chartDrawDock">
+          <div class="interact-toggle chart-draw-toolbar" id="interactToggle" title="Режим взаимодействия с графиком">
+            <button type="button" data-interact="cursor" id="btnInteractCursor" class="active">🖱 Курсор</button>
+            <button type="button" data-interact="magnifier" id="btnInteractMagnifier">🔍 Лупа / Масштаб</button>
+            <button type="button" data-interact="trend" id="btnDrawTrend">／ Тренд</button>
+            <button type="button" data-interact="channel" id="btnDrawChannel">☰ Канал</button>
+            <button type="button" data-interact="level" id="btnDrawLevel">― Уровень</button>
+            <button type="button" id="btnStructureOverlay" title="ZigZag HH/HL и пивоты поверх графика">◇ Структура</button>
+            <button type="button" data-interact="fibret" id="btnFibRet" title="Коррекция Фибоначчи · 2 клика">Φ Корр.</button>
+            <button type="button" data-interact="fibproj" id="btnFibProj" title="Проекция Фибоначчи · 3 клика A–B–C">Φ Проек.</button>
+            <button type="button" data-interact="fibtime" id="btnFibTime" title="Проекция времени Фибоначчи · 2 клика">Φ Время</button>
+            <button type="button" data-interact="move" id="btnDrawMove" title="Сдвинуть линии мышью · двойной клик — удалить">✥ Двигать</button>
+            <button type="button" id="btnDrawUndo" class="fs-btn" title="Удалить последний нарисованный объект">↩ Назад</button>
+            <button type="button" id="btnClearDraw" class="fs-btn" title="Стереть всю разметку рисования на этом графике">✕ Линии</button>
+            <button type="button" class="help-q" data-help="drawHelpPanel" title="Как рисовать" aria-expanded="false">?</button>
+          </div>
         </div>
       </div>
       <div class="study-layout" id="studyLayout">
@@ -6644,7 +6671,8 @@ __SVG_LUPA_CSS__
             <button type="button" data-interact="fibtime" title="Проекция времени Фибоначчи">Φ Время</button>
             <button type="button" data-interact="move" title="Сдвинуть линии мышью · двойной клик — удалить">✥ Двигать</button>
           </div>
-          <button type="button" id="btnPsClearDraw" class="fs-btn" title="Убрать одну линию рисования (последнюю) · жмите, пока все не снимете">✕ Линии</button>
+          <button type="button" id="btnPsDrawUndo" class="fs-btn" title="Удалить последний нарисованный объект">↩ Назад</button>
+          <button type="button" id="btnPsClearDraw" class="fs-btn" title="Стереть всю разметку рисования на P/S">✕ Линии</button>
           <button type="button" class="help-q" data-help="psDrawHelpPanel" title="Как рисовать на P/S" aria-expanded="false">?</button>
         </div>
         <div class="help-panel" id="psDrawHelpPanel" hidden>
@@ -7637,13 +7665,16 @@ __SVG_LUPA_CSS__
               <button type="button" data-interact="fibret" title="Коррекция Фибоначчи">Φ Корр.</button>
               <button type="button" data-interact="move" title="Сдвинуть линии">✥ Двигать</button>
             </div>
-            <button type="button" id="btnChartLabClearDraw" class="fs-btn" title="Убрать линии рисования на этом графике">✕ Линии</button>
+            <button type="button" id="btnChartLabDrawUndo" class="fs-btn" title="Удалить последний нарисованный объект">↩ Назад</button>
+            <button type="button" id="btnChartLabClearDraw" class="fs-btn" title="Стереть всю разметку рисования">✕ Линии</button>
             <button type="button" class="png-btn" data-png="chartLabWorkspace" data-png-name="chart-lab">📷 PNG</button>
           </div>
         </div>
       </div>
       <div class="chart-lab-bar" id="chartLabBar">
         <span class="mode-label">Инструмент</span>
+        <input type="search" class="ticker-search ticker-combo" id="chartLabTickerCombo" list="chartLabTickerDatalist" placeholder="Поиск тикера · эшелон…" aria-label="Тикер с эшелоном" />
+        <datalist id="chartLabTickerDatalist"></datalist>
         <input type="text" id="chartLabInstrument" placeholder="Тикер или формула · SBER / IMOEX" aria-label="Инструмент или соотношение" />
         <button type="button" id="btnChartLabApplyInstrument" class="fs-btn">Построить</button>
         <button type="button" id="btnChartLabAdd" class="fs-btn" title="Добавить выбранный ряд из каталога">+ Добавить</button>
@@ -7672,6 +7703,7 @@ __SVG_LUPA_CSS__
           <button type="button" id="btnChartLabImport">Импорт из JSON</button>
         </div>
       </div>
+      <div id="chartLabLayers" class="chart-lab-layers" aria-label="Активные слои графика"></div>
       <div class="wrap chart-pane chart-draw-stage chart-lab-stage">
         <div class="chart" id="chartLabPrice"></div>
         <canvas id="chartLabDrawOverlay" class="draw-overlay chart-draw-canvas" aria-hidden="true"></canvas>
@@ -7731,6 +7763,7 @@ const DATA = Object.assign({
   bondRatings: [],
   bondRates: {},
   bondFloatersMeta: null,
+  bondFloatersAaaSnapshot: [],
   breadthPack: null,
   ps_screener: [],
   ps_history: [],
@@ -8096,6 +8129,12 @@ document.getElementById("tabs").addEventListener("click", (event) => {
       if (typeof parkSentimentHub === "function") parkSentimentHub("home");
       if (window.SentimentHub && SentimentHub.mount) SentimentHub.mount();
       if (window.BullishPercent && BullishPercent.mount) BullishPercent.mount();
+      setTimeout(() => {
+        const adHost = document.getElementById("isSentimentAdHost");
+        try {
+          if (adHost && window.SignalBoard && SignalBoard.mountBreadthCharts) SignalBoard.mountBreadthCharts(adHost);
+        } catch (e) {}
+      }, 200);
     });
   }
   if (id === "chartlab" && window.ChartLab && typeof ChartLab.onTabShow === "function") {
@@ -8228,7 +8267,7 @@ window.chartBase = function chartBase(height) {
       horzLines: { color: getComputedStyle(root).getPropertyValue("--chart-grid").trim() || "rgba(160,125,58,0.35)" },
     },
     rightPriceScale: { borderColor: rule, minimumWidth: 75 },
-    timeScale: { borderColor: rule, rightOffset: 6 },
+    timeScale: { borderColor: rule, rightOffset: 10 },
     crosshair: { mode: 0 },
     handleScroll: { mouseWheel: false, pressedMouseMove: false, horzTouchDrag: false, vertTouchDrag: false },
     handleScale: { axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: true, mouseWheel: false, pinch: false },
@@ -8263,6 +8302,15 @@ function wireCandlesGannHost() {
   if (!chartWorkspace || chartWorkspace._lwcAnnoWired) return;
   chartWorkspace._lwcAnnoWired = true;
   chartWorkspace._drawStructureRefresh = refreshStructureOverlay;
+  if (priceEl && !priceEl._drawResizeObs) {
+    priceEl._drawResizeObs = true;
+    try {
+      new ResizeObserver(() => {
+        try { paintDrawOverlay(); } catch (e) {}
+        try { if (structureOverlayOn) refreshStructureOverlay(); } catch (e2) {}
+      }).observe(priceEl);
+    } catch (e) {}
+  }
   chartWorkspace._lwcPickAt = (ev) => {
     const pt = pointFromEvent(ev, drawSurface("main"));
     if (!pt || !priceEl) return null;
@@ -8516,6 +8564,31 @@ const buttons = {};
 const tickerCatsEl = document.getElementById("tickerCats");
 let activeTickerGroup = (candleData.default_group || "equities");
 let tickerSearchQuery = "";
+let tickerGridExpanded = false;
+try {
+  tickerGridExpanded = localStorage.getItem("tickerGridExpanded") === "1";
+} catch (e) { tickerGridExpanded = false; }
+function syncTickerGridUi() {
+  const grid = document.getElementById("tickers");
+  const btn = document.getElementById("btnToggleTickerGrid");
+  if (grid) grid.hidden = !tickerGridExpanded;
+  if (btn) {
+    btn.textContent = tickerGridExpanded ? "Скрыть список тикеров" : "Показать все тикеры списком";
+    btn.setAttribute("aria-expanded", tickerGridExpanded ? "true" : "false");
+  }
+}
+(function bindTickerGridToggle() {
+  const btn = document.getElementById("btnToggleTickerGrid");
+  if (!btn || btn.dataset.bound) return;
+  btn.dataset.bound = "1";
+  btn.addEventListener("click", () => {
+    tickerGridExpanded = !tickerGridExpanded;
+    try { localStorage.setItem("tickerGridExpanded", tickerGridExpanded ? "1" : "0"); } catch (e) {}
+    syncTickerGridUi();
+    if (tickerGridExpanded && typeof renderTickerPicker === "function") renderTickerPicker();
+  });
+  syncTickerGridUi();
+})();
 
 function tierPickerLabel(ticker) {
   if (window.CandleTiers && CandleTiers.pickerLabel) return CandleTiers.pickerLabel(ticker);
@@ -8626,6 +8699,7 @@ function renderTickerPicker() {
     });
   }
   if (combo && document.activeElement !== combo) combo.value = tierPickerLabel(currentTicker);
+  syncTickerGridUi();
 
   buttonRow.innerHTML = "";
   Object.keys(buttons).forEach((key) => { delete buttons[key]; });
@@ -8823,7 +8897,7 @@ let cciHi = null;
 let cciLo = null;
 let priceScalePoints = [];
 const VIEW_BARS = 160;
-const RIGHT_PAD = 6;
+const RIGHT_PAD = 10;
 const FUTURE_SESSIONS = 30;
 const MOEX_CLOSED = new Set([
   "2026-12-31", "2027-01-01", "2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08",
@@ -8838,8 +8912,16 @@ let lastPlummerBand = null;
 function projectionPadOn() {
   return !!(gannSwingOn || gannFanOn || gannBoxOn || gann9On || gann18On || borodenOn || plummerOn);
 }
+function hasFibTimeDrawings(ticker) {
+  const tk = ticker || currentTicker || "";
+  return (drawingsOf(tk) || []).some((item) => item && item.type === "fibtime");
+}
 function futurePadCount() {
-  return projectionPadOn() ? FUTURE_SESSIONS : 0;
+  if (projectionPadOn()) return FUTURE_SESSIONS;
+  if (interactMode === "fibtime") return FUTURE_SESSIONS;
+  if (drawDraft && drawDraft.type === "fibtime") return FUTURE_SESSIONS;
+  if (hasFibTimeDrawings(currentTicker)) return FUTURE_SESSIONS;
+  return 0;
 }
 function futureSessions(lastIso, count) {
   const out = [];
@@ -9401,6 +9483,13 @@ function applyInteractionMode(mode) {
   syncDrawOverlaySize(drawSurface("main"));
   syncDrawOverlaySize(drawSurface("ps"));
   syncDrawOverlaySize(drawSurface("chartlab"));
+  if (interactMode === "fibtime" || hasFibTimeDrawings(currentTicker)) {
+    try {
+      const bars = chartBars(currentTicker);
+      syncFutureWhitespace(bars);
+      applyCandleViewport(bars);
+    } catch (e) {}
+  }
 }
 document.querySelectorAll("#interactToggle, #psInteractToggle, #chartLabInteractToggle").forEach((toggle) => {
   toggle.addEventListener("click", (event) => {
@@ -9610,11 +9699,15 @@ function fibTimeIndexes(a, b, surf, ratios) {
   const span = i1 - i0;
   if (!span) return [];
   const bars = surf.bars();
-  return ratios.map((r) => {
-    const idx = Math.round(i0 + span * r);
-    const clamped = Math.max(0, Math.min(bars.length - 1, idx));
-    return { ratio: r, index: clamped, time: bars[clamped].time, beyond: idx > bars.length - 1 || idx < 0 };
-  });
+  if (!bars.length) return [];
+  const future = futureSessions(bars[bars.length - 1].time, Math.max(FUTURE_SESSIONS, 40));
+  return ratios
+    .map((r) => {
+      const idx = Math.round(i0 + span * r);
+      const time = sessionDateAt(bars, idx, future);
+      return { ratio: r, index: idx, time, beyond: idx >= bars.length };
+    })
+    .filter((row) => row.time);
 }
 function addLineBag(surf, color, width) {
   if (!surf || !surf.chart) return null;
@@ -10013,10 +10106,18 @@ function finishDraft() {
   } else {
     return;
   }
+  const fibAdded = list.length && list[list.length - 1].type === "fibtime";
   drawDraft = null;
   saveDrawings();
   renderDrawings();
   updateDrawHint();
+  if (fibAdded) {
+    try {
+      const bars = s.bars();
+      syncFutureWhitespace(bars);
+      applyCandleViewport(bars);
+    } catch (e) {}
+  }
 }
 function onDrawPointerDown(event) {
   if (!DRAW_MODES.has(interactMode)) return;
@@ -10153,10 +10254,24 @@ function refreshLabStructureOverlay() {
     canvas.addEventListener("pointermove", onDrawPointerMove);
   });
   window.addEventListener("pointerup", onDrawPointerUp);
+  const undoBtn = document.getElementById("btnDrawUndo");
+  if (undoBtn) {
+    undoBtn.addEventListener("click", () => {
+      setDrawActive("main");
+      popLastDrawingForActive();
+    });
+  }
   const clearBtn = document.getElementById("btnClearDraw");
   if (clearBtn) {
     clearBtn.addEventListener("click", () => {
       setDrawActive("main");
+      clearDrawingsForActive();
+    });
+  }
+  const undoPs = document.getElementById("btnPsDrawUndo");
+  if (undoPs) {
+    undoPs.addEventListener("click", () => {
+      setDrawActive("ps");
       popLastDrawingForActive();
     });
   }
@@ -10164,6 +10279,13 @@ function refreshLabStructureOverlay() {
   if (clearPs) {
     clearPs.addEventListener("click", () => {
       setDrawActive("ps");
+      clearDrawingsForActive();
+    });
+  }
+  const undoLab = document.getElementById("btnChartLabDrawUndo");
+  if (undoLab) {
+    undoLab.addEventListener("click", () => {
+      setDrawActive("chartlab");
       popLastDrawingForActive();
     });
   }
@@ -10171,7 +10293,7 @@ function refreshLabStructureOverlay() {
   if (clearLab) {
     clearLab.addEventListener("click", () => {
       setDrawActive("chartlab");
-      popLastDrawingForActive();
+      clearDrawingsForActive();
     });
   }
   const radarNewsBtn = document.getElementById("btnToggleRadarNews");
@@ -12182,7 +12304,7 @@ function applyHillCloud(bars, eventMarkers) {
 
   hillBandState = { bars, sma200 };
   const hillLine = getComputedStyle(root).getPropertyValue("--blue").trim() || muted;
-  hillSeries.sma200 = priceChart.addLineSeries({ color: hillLine, lineWidth: 2, title: "SMA200", lastValueVisible: true, priceLineVisible: false });
+  hillSeries.sma200 = priceChart.addLineSeries({ color: hillLine, lineWidth: 2, title: "SMA200", lastValueVisible: false, priceLineVisible: false });
   hillSeries.sma200.setData(linePoints(bars, sma200));
   bars.forEach((bar, idx) => { notePricePoint(bar.time, sma200[idx]); });
   paintHillBand();
@@ -15219,7 +15341,7 @@ function psPushRange(src) {
   psAllPanes().forEach((item) => {
     if (item.chart === src) return;
     try {
-      item.chart.timeScale().applyOptions({ barSpacing: spacing, rightOffset: 6 });
+      item.chart.timeScale().applyOptions({ barSpacing: spacing, rightOffset: RIGHT_PAD });
       item.chart.timeScale().setVisibleLogicalRange(range);
     } catch (e) {}
   });
@@ -15409,7 +15531,7 @@ function drawPsStudies() {
       const range = psCandleChart && psCandleChart.timeScale().getVisibleLogicalRange();
       if (range) {
         psSyncing = true;
-        pack.chart.timeScale().applyOptions({ rightOffset: 6 });
+        pack.chart.timeScale().applyOptions({ rightOffset: RIGHT_PAD });
         pack.chart.timeScale().setVisibleLogicalRange(range);
         psSyncing = false;
       }
@@ -15669,9 +15791,9 @@ function drawPsScreen() {
     const logical = { from: i0 < 0 ? Math.max(0, candles.length - 180) : i0, to: candles.length + 4 };
     psSyncing = true;
     try {
-      psCandleChart.timeScale().applyOptions({ barSpacing: 8, rightOffset: 6 });
+      psCandleChart.timeScale().applyOptions({ barSpacing: 8, rightOffset: RIGHT_PAD });
       psCandleChart.timeScale().setVisibleLogicalRange(logical);
-      psStockChart.timeScale().applyOptions({ barSpacing: 8, rightOffset: 6 });
+      psStockChart.timeScale().applyOptions({ barSpacing: 8, rightOffset: RIGHT_PAD });
       psStockChart.timeScale().setVisibleLogicalRange(logical);
     } catch (e) {}
     psSyncing = false;

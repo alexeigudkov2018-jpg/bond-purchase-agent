@@ -6,7 +6,7 @@
   "use strict";
 
   const BOARDS = ["TQOB", "TQCB"];
-  const MIN_AVG_VOL = 10_000_000;
+  const MIN_AVG_VOL = 1_000_000;
 
   const BFA = {
     version: "1.0.0",
@@ -111,6 +111,43 @@
     }
   }
 
+  function embeddedSnapshotRows() {
+    const data = global.DATA || {};
+    return Array.isArray(data.bondFloatersAaaSnapshot) ? data.bondFloatersAaaSnapshot : [];
+  }
+
+  function applySnapshotResult(rows, rates, elapsedMs, note) {
+    const tight = rows.filter((r) => {
+      const agent = BA();
+      const n = agent ? agent.num(r.spread_key_bp) : Number(r.spread_key_bp);
+      return n != null && n <= 120;
+    }).length;
+    const wide = rows.filter((r) => {
+      const agent = BA();
+      const n = agent ? agent.num(r.spread_key_bp) : Number(r.spread_key_bp);
+      return n != null && n > 280;
+    }).length;
+    BFA.lastScan = {
+      ok: true,
+      asOf: new Date().toISOString(),
+      elapsedMs: elapsedMs || 0,
+      bonds: rows,
+      rates,
+      fromSnapshot: true,
+      verdict: {
+        title: note || "Снимок сборки",
+        body: rows.length + " флоатеров AAA/AA (данные MOEX на момент пересборки дашборда).",
+        tight,
+        wide,
+      },
+    };
+    setStatus(`Снимок: ${rows.length} флоатеров · ${BFA.lastScan.elapsedMs} мс`);
+    renderFloatersTable(rows);
+    renderVerdict(BFA.lastScan.verdict);
+    renderFloaterScenario(rows.slice(0, 12));
+    return BFA.lastScan;
+  }
+
   async function scanFloatersAaa() {
     const agent = BA();
     if (!agent) throw new Error("BondAgent не загружен");
@@ -120,6 +157,7 @@
     const rates = ratesPack();
     const keyRate = agent.num(rates.key_rate);
     const ruonia = agent.num(rates.ruonia_avg);
+    const embedded = embeddedSnapshotRows();
     try {
       setStatus("Загрузка TQOB / TQCB (флоатеры AAA/AA)…");
       const maps = [];
@@ -142,11 +180,20 @@
       const universe = Array.from(merged.values());
       const pre = [];
       for (const row of universe) {
-        if (agent.isOfzSecid(row)) continue;
         if (agent.couponType(row) !== "float") continue;
-        const rating = matchIssuerRating(row);
+        const isOfz = agent.isOfzSecid(row);
+        let rating = matchIssuerRating(row);
+        if (!rating && isOfz) {
+          rating = {
+            issuer_key: "ofz_pk",
+            issuer_name: "Минфин РФ",
+            acra: "AAA",
+            expert_ra: "AAA",
+            forecast: "стабильный",
+          };
+        }
         if (!rating) continue;
-        pre.push({ row, rating });
+        pre.push({ row, rating, isOfz: !!isOfz });
       }
       setStatus(`Кандидатов AAA/AA: ${pre.length}. Доходности и оборот…`);
       await agent.mapPool(pre, 3, async (item) => {
@@ -156,12 +203,10 @@
         } catch (e) {
           row.AVG_VOLUME_20D = null;
         }
-        if (agent.num(row.AVG_VOLUME_20D) != null && row.AVG_VOLUME_20D >= MIN_AVG_VOL) {
-          try {
-            await agent.enrichYields(row);
-          } catch (e) {
-            /* best-effort */
-          }
+        try {
+          await agent.enrichYields(row);
+        } catch (e) {
+          /* best-effort */
         }
         return item;
       });
@@ -170,8 +215,13 @@
       for (const item of pre) {
         const row = item.row;
         const avg = agent.num(row.AVG_VOLUME_20D);
-        if (avg != null && avg < MIN_AVG_VOL) continue;
-        const ytm = agent.num(row.EFFECTIVEYIELD != null ? row.EFFECTIVEYIELD : row.YIELD);
+        const dayVol = agent.num(row.VALTODAY);
+        const liq = avg != null ? avg : dayVol;
+        if (!item.isOfz && liq != null && liq < MIN_AVG_VOL) continue;
+        let ytm = agent.num(row.EFFECTIVEYIELD != null ? row.EFFECTIVEYIELD : row.YIELD);
+        if (ytm == null && item.isOfz) {
+          ytm = agent.num(row.YIELD);
+        }
         if (ytm == null) continue;
         const spreadKey = keyRate != null ? (ytm - keyRate) * 100 : null;
         const spreadRuonia = ruonia != null ? (ytm - ruonia) * 100 : null;
@@ -224,6 +274,9 @@
       return BFA.lastScan;
     } catch (err) {
       const msg = String(err && err.message ? err.message : err);
+      if (embedded.length) {
+        return applySnapshotResult(embedded, rates, Date.now() - t0, "ISS недоступен · снимок сборки");
+      }
       BFA.lastScan = { ok: false, error: msg, bonds: [] };
       setStatus("Ошибка: " + msg);
       renderFloatersTable([]);

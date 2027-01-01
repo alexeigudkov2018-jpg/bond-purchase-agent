@@ -22,6 +22,14 @@
     return data().breadthPack || {};
   }
 
+  function packReady() {
+    const p = pack();
+    if (!p || typeof p !== "object") return false;
+    if (p.ok) return true;
+    const tickers = p.tickers && typeof p.tickers === "object" ? Object.keys(p.tickers) : [];
+    return tickers.length > 0;
+  }
+
   function $(id) {
     return document.getElementById(id);
   }
@@ -223,7 +231,7 @@
   function render() {
     const host = $("signalBoard");
     if (!host) return;
-    if (!pack().ok) {
+    if (!packReady()) {
       host.innerHTML = '<p class="hint">СВЕТОФОР: нет breadthPack — пересоберите дашборд.</p>';
       return;
     }
@@ -262,20 +270,24 @@
   }
 
   function mountBreadthCharts(host) {
-    if (!host || !global.LightweightCharts || !pack().ok) return;
+    if (!host || !global.LightweightCharts || !packReady()) return;
     const mcc = pack().mcclellan || [];
     if (!mcc.length) return;
+    if (host.querySelector(".sb-breadth-charts")) return;
     const wrap = document.createElement("div");
     wrap.className = "sb-breadth-charts";
     wrap.innerHTML =
-      '<h4 class="sh-subpane-h">McClellan Oscillator</h4><div id="sbMccOsc" class="chart-pane" style="height:120px"></div>' +
-      '<h4 class="sh-subpane-h">McClellan Summation · High-Low Index</h4><div id="sbMccSummHl" class="chart-pane" style="height:120px"></div>';
+      '<h4 class="sh-subpane-h">McClellan Oscillator</h4><div class="sb-mcc-osc chart-pane" style="height:120px"></div>' +
+      '<h4 class="sh-subpane-h">McClellan Summation · High-Low Index</h4><div class="sb-mcc-summ chart-pane" style="height:120px"></div>';
     host.appendChild(wrap);
-    const ch1 = LightweightCharts.createChart($("sbMccOsc"), { height: 120, layout: { attributionLogo: false } });
+    const oscEl = wrap.querySelector(".sb-mcc-osc");
+    const summEl = wrap.querySelector(".sb-mcc-summ");
+    if (!oscEl || !summEl) return;
+    const ch1 = LightweightCharts.createChart(oscEl, { height: 120, layout: { attributionLogo: false } });
     const osc = ch1.addHistogramSeries({ priceFormat: { type: "price", precision: 2 } });
     osc.setData(mcc.filter((r) => r.osc != null).map((r) => ({ time: r.date, value: r.osc, color: r.osc >= 0 ? "#1B6B3A" : "#A62626" })));
     const hl = pack().highLow || [];
-    const ch2 = LightweightCharts.createChart($("sbMccSummHl"), { height: 120, layout: { attributionLogo: false } });
+    const ch2 = LightweightCharts.createChart(summEl, { height: 120, layout: { attributionLogo: false } });
     const s1 = ch2.addLineSeries({ color: "#1D3E6E", lineWidth: 2 });
     s1.setData(mcc.filter((r) => r.summ != null).map((r) => ({ time: r.date, value: r.summ })));
     const s2 = ch2.addLineSeries({ color: "#8A5A12", lineWidth: 1 });

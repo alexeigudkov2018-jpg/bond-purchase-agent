@@ -31,7 +31,12 @@
 
 .chart-draw-toolbar button.active {
   border-color: var(--ink, #1a1408);
-  background: rgba(242, 201, 76, 0.4);
+  background: rgba(242, 201, 76, 0.55);
+  color: #1a1a1a;
+}
+
+.interact-toggle.chart-draw-toolbar button.active {
+  color: #1a1a1a;
 }
 
 .chart-draw-toolbar .chart-draw-sep {

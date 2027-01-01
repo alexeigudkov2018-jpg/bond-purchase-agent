@@ -19,6 +19,54 @@
   outline-offset: 1px;
 }
 
+#chartLabTickerCombo {
+  min-width: 200px;
+  max-width: 280px;
+  padding: 6px 8px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  font-family: inherit;
+}
+
+.chart-lab-layers {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+}
+
+.chart-lab-layers-h {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+.chart-lab-layer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--rule);
+  font-size: 12px;
+}
+
+.chart-lab-layer:last-child {
+  border-bottom: 0;
+}
+
+.chart-lab-layer-kind {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  min-width: 72px;
+}
+
+.chart-lab-layer-label {
+  flex: 1 1 auto;
+  font-weight: 600;
+}
+
 #chartLabInstrument {
   min-width: 220px;
   max-width: 360px;

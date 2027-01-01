@@ -124,7 +124,11 @@
     var bars = mainBars();
     if (bars.length) ser.setData(bars);
     try {
+      ch.timeScale().applyOptions({ rightOffset: 10 });
       ch.timeScale().fitContent();
+    } catch (e) {}
+    try {
+      ser.applyOptions({ lastValueVisible: false, priceLineVisible: false });
     } catch (e) {}
     wireLabDrawHost();
     return true;
@@ -347,23 +351,24 @@
     var ch = priceChart();
     var bars = entry.ratioBars || mainBars();
     if (!ch || !bars.length) return;
-    var scaleId = "lab_" + state.overlaySeries.length;
     var ser = ch.addLineSeries({
       color: entry.color || lineColor(state.overlaySeries.length),
       lineWidth: 2,
-      priceScaleId: scaleId,
+      priceScaleId: "left",
       title: entry.label || entry.id,
-      lastValueVisible: true,
+      lastValueVisible: false,
       priceLineVisible: false,
     });
     try {
-      ch.priceScale(scaleId).applyOptions({
-        scaleMargins: { top: 0.1, bottom: 0.1 },
-        borderVisible: false,
+      ch.priceScale("left").applyOptions({
+        scaleMargins: { top: 0.08, bottom: 0.08 },
+        borderVisible: true,
+        visible: true,
       });
     } catch (e) {}
     ser.setData(seriesToLineData(bars, entry.values));
-    state.overlaySeries.push({ series: ser, id: entry.id, place: "overlay" });
+    state.overlaySeries.push({ series: ser, id: entry.id, label: entry.label || entry.id, place: "overlay" });
+    renderLayersPanel();
   }
 
   function createSubPanel(entry) {
@@ -408,8 +413,9 @@
       } catch (e) {}
     }
     if (typeof global.lockPaneToPriceAxis === "function") lockPaneToPriceAxis(chart);
-    var panel = { id: id, el: wrap, chart: chart, series: ser, entry: entry };
+    var panel = { id: id, el: wrap, chart: chart, series: ser, entry: entry, label: entry.label || entry.id };
     state.panelRows.push(panel);
+    renderLayersPanel();
     wrap.querySelectorAll("button[data-act]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         var act = btn.getAttribute("data-act");
@@ -513,13 +519,86 @@
     destroyPanels();
     (state.overlays || []).forEach(function (id) {
       var row = resolveCatalogEntry(id);
-      if (row) addOverlay(row);
+      if (row) addOverlay(Object.assign({ id: id }, row));
     });
     (state.panelIds || []).forEach(function (id) {
       var row = resolveCatalogEntry(id);
       if (row) createSubPanel(Object.assign({ id: id }, row));
     });
     resizeLabChart();
+    renderLayersPanel();
+  }
+
+  function removeOverlayById(id) {
+    state.overlays = (state.overlays || []).filter(function (x) { return x !== id; });
+    refreshAll();
+  }
+
+  function removePanelById(id) {
+    state.panelIds = (state.panelIds || []).filter(function (x) { return x !== id; });
+    refreshAll();
+  }
+
+  function renderLayersPanel() {
+    var host = $("chartLabLayers");
+    if (!host) return;
+    var rows = [];
+    (state.overlaySeries || []).forEach(function (row) {
+      rows.push(
+        '<div class="chart-lab-layer chart-lab-layer--overlay"><span class="chart-lab-layer-kind">Overlay</span>' +
+          '<span class="chart-lab-layer-label">' +
+          (row.label || row.id) +
+          '</span><button type="button" data-layer-remove="overlay" data-layer-id="' +
+          row.id +
+          '">✕ Убрать</button></div>'
+      );
+    });
+    (state.panelRows || []).forEach(function (row) {
+      rows.push(
+        '<div class="chart-lab-layer chart-lab-layer--panel"><span class="chart-lab-layer-kind">Sub-panel</span>' +
+          '<span class="chart-lab-layer-label">' +
+          (row.label || row.id) +
+          '</span><button type="button" data-layer-remove="panel" data-layer-id="' +
+          row.id +
+          '">✕ Убрать</button></div>'
+      );
+    });
+  if (!rows.length) {
+      host.innerHTML =
+        '<p class="hint chart-lab-layers-empty">Активные слои графика появятся после добавления Overlay или Sub-panel.</p>';
+      return;
+    }
+    host.innerHTML = "<h4 class=\"chart-lab-layers-h\">Активные слои графика</h4>" + rows.join("");
+    host.querySelectorAll("button[data-layer-remove]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var kind = btn.getAttribute("data-layer-remove");
+        var id = btn.getAttribute("data-layer-id");
+        if (kind === "overlay") removeOverlayById(id);
+        else if (kind === "panel") removePanelById(id);
+      });
+    });
+  }
+
+  function fillChartLabTickerCombo() {
+    var combo = $("chartLabTickerCombo");
+    var list = $("chartLabTickerDatalist");
+    if (!combo || !list || typeof global.tierPickerLabel !== "function") return;
+    list.innerHTML = "";
+    var tickers = [];
+    if (global.DATA && global.DATA.candles && global.DATA.candles.groups) {
+      Object.keys(global.DATA.candles.groups).forEach(function (gk) {
+        var g = global.DATA.candles.groups[gk];
+        (g.tickers || []).forEach(function (t) {
+          if (tickers.indexOf(t) < 0) tickers.push(t);
+        });
+      });
+    }
+    tickers.forEach(function (t) {
+      var opt = document.createElement("option");
+      opt.value = global.tierPickerLabel(t);
+      list.appendChild(opt);
+    });
+    if (!combo.value) combo.value = global.tierPickerLabel(state.labTicker || global.currentTicker || "IMOEX");
   }
 
   function catalogFilter(tag) {
@@ -670,6 +749,23 @@
         a.click();
       });
 
+    var labCombo = $("chartLabTickerCombo");
+    if (labCombo) {
+      labCombo.addEventListener("change", function () {
+        if (typeof global.tickerFromComboValue !== "function") return;
+        var pick = global.tickerFromComboValue(labCombo.value);
+        if (!pick) return;
+        state.labTicker = pick;
+        state.instrumentKind = "ticker";
+        state._ratioBars = null;
+        var inst = $("chartLabInstrument");
+        if (inst) inst.value = pick;
+        setLabLabel(pick);
+        pushBarsToChart(mainBars());
+        refreshAll();
+      });
+    }
+
     $("btnChartLabImport") &&
       $("btnChartLabImport").addEventListener("click", function () {
         var inp = document.createElement("input");
@@ -697,12 +793,14 @@
 
   function attach() {
     wireUi();
+    fillChartLabTickerCombo();
     var inst = $("chartLabInstrument");
     if (inst && !inst.value) {
       inst.value = global.currentTicker || "IMOEX";
       state.labTicker = inst.value;
     }
     renderCatalog();
+    renderLayersPanel();
   }
 
   function onTabShow() {
