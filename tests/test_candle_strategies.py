@@ -84,6 +84,9 @@ class CandleStrategyTests(unittest.TestCase):
         self.assertIn("sanitizeCandleBars((candleData.bars && candleData.bars[ticker]) || [])", self.src)
         self.assertIn("if (!Number.isFinite(low) || !Number.isFinite(high) || low <= 0 || high <= 0) continue;", self.src)
         self.assertIn("chartBars(ticker)", radar)
+        genesis = self.src.split("function applyGenesisFtPriceMas(bars)", 1)[1].split("function computeKennedyWeeklyPrimary", 1)[0]
+        self.assertLess(genesis.find("priceSeries.setData(candlesColoredBySma10(bars, sma10))"), genesis.find("kennedySeries.sma40 = kennedyPriceLine"))
+        self.assertIn("function syncCandleTfButtons()", self.src)
 
     def test_shelf_dark_hill_and_kennedy_weekly(self):
         html = self.src

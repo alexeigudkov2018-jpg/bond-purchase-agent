@@ -7656,7 +7656,7 @@ document.getElementById("candleTfToggle") && document.getElementById("candleTfTo
   const btn = event.target.closest("button[data-tf]");
   if (!btn) return;
   candleTf = btn.getAttribute("data-tf") === "W1" ? "W1" : "D1";
-  document.querySelectorAll("#candleTfToggle button").forEach((el) => el.classList.toggle("active", el === btn));
+  syncCandleTfButtons();
   const hint = document.getElementById("candleTfHint");
   if (hint) {
     hint.textContent = candleTf === "W1"
@@ -13715,13 +13715,13 @@ function applyGenesisFtPriceMas(bars) {
   const ema5v = ema(closes, 5);
   const blue = getComputedStyle(root).getPropertyValue("--blue").trim();
   const ink = getComputedStyle(root).getPropertyValue("--ink").trim() || "#1C1915";
+  try { priceSeries.setData(candlesColoredBySma10(bars, sma10)); } catch (e) {}
   kennedySeries.sma40 = kennedyPriceLine({ color: ink, lineWidth: 3, title: "SMA40" });
   kennedySeries.sma10 = kennedyPriceLine({ color: blue, lineWidth: 2, title: "SMA10" });
   kennedySeries.ema5 = kennedyPriceLine({ color: ink, lineWidth: 1, title: "EMA5" });
   kennedySeries.sma40.setData(linePoints(bars, sma40));
   kennedySeries.sma10.setData(linePoints(bars, sma10));
   kennedySeries.ema5.setData(linePoints(bars, ema5v));
-  try { priceSeries.setData(candlesColoredBySma10(bars, sma10)); } catch (e) {}
   return { sma40, sma10, ema5: ema5v };
 }
 
@@ -13974,6 +13974,13 @@ function renderKennedyWeeklySummary(bars) {
 function chartUsesWeeklyBars() {
   return candleTf === "W1" || (typeof isKennedyWeeklyMode === "function" && isKennedyWeeklyMode());
 }
+function syncCandleTfButtons() {
+  const weekly = chartUsesWeeklyBars();
+  document.querySelectorAll("#candleTfToggle button").forEach((el) => {
+    const isWeek = el.getAttribute("data-tf") === "W1";
+    el.classList.toggle("active", weekly ? isWeek : !isWeek);
+  });
+}
 
 function usableCandlePrice(value) {
   const n = Number(value);
@@ -14022,6 +14029,7 @@ function showTicker(ticker) {
   clearIndicatorOverlays();
   try { clearDrawSeriesBag(drawSurface("main")); drawDraft = null; } catch (e) {}
   const bars = chartBars(ticker);
+  syncCandleTfButtons();
   const study = isRgb10yStudy(ticker);
   refreshHeadBadges(ticker, bars);
   updateStudyChrome(ticker, bars);
