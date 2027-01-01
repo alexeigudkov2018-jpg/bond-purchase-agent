@@ -1033,6 +1033,11 @@
 [data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-value-strip,
 [data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-pcr-gauge-card,
 [data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-dp-readout,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-tile,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-tile--breadth,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-mini-card,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-pos-secondary-card,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-chart-card,
 [data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .pcr-w-stage,
 [data-theme="dark"] .pring-steps-modal .pcr-w-stage {
   background: var(--card, #121820);
@@ -1045,6 +1050,10 @@
 [data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-verdict h3,
 [data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-verdict p,
 [data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-kpi-v,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-tile-v,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-tile-s,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-mini-card,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-mini-card-h,
 [data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-strip-v,
 [data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-strip-hint,
 [data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-pcr-gauge-title,
@@ -1054,6 +1063,7 @@
 }
 
 [data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-kpi-k,
+[data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-tile-k,
 [data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-strip-k,
 [data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-strip-title,
 [data-theme="dark"] :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-kpi-hint,
