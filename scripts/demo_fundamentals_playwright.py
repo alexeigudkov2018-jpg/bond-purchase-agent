@@ -50,6 +50,54 @@ def main() -> int:
                 errors.append(f"top10 {row['t']} score {row['total']} with blocks={row.get('blocks')}")
             if row.get("grade") == "A" and (row.get("blocks") or 0) < 4:
                 errors.append(f"top10 {row['t']} grade A with blocks={row.get('blocks')}")
+        dcf_checks: list[dict] = []
+        for ticker in ("TRNFP", "SBER"):
+            page.evaluate("(t) => window.FundamentalsTab && FundamentalsTab.selectTicker(t)", ticker)
+            page.wait_for_timeout(500)
+            page.locator('button[data-fund-sec="D"]').click()
+            page.wait_for_timeout(600)
+            snap = page.evaluate(
+                """(t) => {
+                  const items = (window.DATA.fundamentals || {}).items || {};
+                  const row = items[t];
+                  const px = window.FundamentalsTech && FundamentalsTech.lastClose(t);
+                  const dcf = window.FundamentalsTech && FundamentalsTech.runDcf(row, {}, px);
+                  const ddm = window.FundamentalsTech && FundamentalsTech.runDdm({}, row, px);
+                  const tech = window.FundamentalsTech && FundamentalsTech.techBundle(t, row);
+                  return {
+                    ticker: t,
+                    price: px,
+                    fair: dcf && dcf.fair,
+                    upside: dcf && dcf.upside,
+                    ddmNote: ddm && ddm.note,
+                    ddmFair: ddm && ddm.fair,
+                    bpi: tech && tech.bpi,
+                    dist200: tech && tech.dist200,
+                    lamp: tech && tech.lamp,
+                  };
+                }""",
+                ticker,
+            )
+            dcf_checks.append(snap)
+            fcf_bn = page.evaluate(
+                "(t) => ((window.DATA.fundamentals || {}).items || {})[t]?.dcf_inputs?.fcf_bn",
+                ticker,
+            )
+            if fcf_bn is None or fcf_bn <= 0:
+                if snap.get("ddmFair") is None:
+                    errors.append(f"{ticker} no fcf and ddm fair missing")
+            elif snap.get("fair") is None or snap.get("price") is None:
+                errors.append(f"{ticker} dcf missing fair/price")
+            elif snap["fair"] > snap["price"] * 4:
+                errors.append(f"{ticker} dcf fair too high vs spot {snap['fair']} / {snap['price']}")
+            ddm_note = snap.get("ddmNote") or ""
+            if "неприменима" in ddm_note and snap.get("ddmFair") is None:
+                errors.append(f"{ticker} ddm wrongly not applicable: {ddm_note}")
+            if snap.get("bpi") is None and snap.get("dist200") is None:
+                errors.append(f"{ticker} tech bundle empty (bpi and sma200)")
+        (ART / "fundamentals-dcf-trnfp-sber.json").write_text(
+            __import__("json").dumps(dcf_checks, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
         page.locator("#fundRankBody tr").first.click()
         page.wait_for_timeout(400)
         page.locator("#fundFilterMin").fill("0")

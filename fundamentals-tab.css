@@ -29,15 +29,24 @@
   border-color: var(--accent);
   background: var(--accent-soft, var(--surface-3));
 }
+#tab-fundamentals .fund-panels-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top: 0.75rem;
+}
 #tab-fundamentals .fund-panel {
-  display: none;
+  display: block;
   border: 1px solid var(--border);
   border-radius: var(--radius, 6px);
   background: var(--surface);
   padding: 0.75rem;
+  scroll-margin-top: 4.5rem;
 }
-#tab-fundamentals .fund-panel.active {
-  display: block;
+#tab-fundamentals .fund-panel-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 600;
 }
 #tab-fundamentals .fund-filters {
   display: flex;
@@ -133,6 +142,18 @@
   max-height: 240px;
   font-size: 0.72rem;
 }
+#tab-fundamentals .fund-matrix th {
+  text-align: center;
+  font-weight: 600;
+  padding: 0.25rem;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+#tab-fundamentals .fund-matrix th.base-axis,
+#tab-fundamentals .fund-matrix td.base-cell {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 #tab-fundamentals .fund-matrix td {
   text-align: center;
   font-family: var(--mono, ui-monospace, monospace);
@@ -144,6 +165,36 @@
 }
 #tab-fundamentals .fund-matrix td.below {
   background: var(--bad-soft, rgba(200, 0, 0, 0.1));
+}
+#tab-fundamentals .fund-candles-link {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0.1rem 0.25rem;
+}
+#tab-fundamentals .fund-tech-mini {
+  margin: 0.5rem 0 0.75rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--surface-2);
+}
+#tab-fundamentals .fund-tech-mini h4 {
+  margin: 0 0 0.35rem;
+  font-size: 0.85rem;
+}
+#tab-fundamentals .fund-tech-grid {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.2rem 0.75rem;
+  font-size: 0.78rem;
+}
+#tab-fundamentals .fund-tech-chart {
+  display: block;
+  margin-bottom: 0.35rem;
+  max-width: 360px;
 }
 #tab-fundamentals .fund-report-view {
   margin-top: 0.75rem;

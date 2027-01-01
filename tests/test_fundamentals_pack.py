@@ -100,6 +100,43 @@ class FundamentalsPackTest(unittest.TestCase):
         self.assertEqual(_grade_from_score(FUND_CONFIG["grade_b"]), "B")
         self.assertEqual(_grade_from_score(40), "D")
 
+    def test_dcf_flow_attribution_on_pref_mcap(self):
+        """Капа преф к плашке источника — FCF/долг для DCF масштабируются."""
+        stock_fund = {
+            "as_of": "2026-12-30",
+            "items": {
+                "TRNFP": {
+                    "ticker": "TRNFP",
+                    "name": "Транснефть",
+                    "mcap_bn": 145.7,
+                    "mcap_bn_source": 933.0,
+                    "net_income_ltm_bn": 292.0,
+                    "ebitda_ltm_bn": 590.4,
+                    "net_debt_bn": -285.0,
+                    "pe": 0.5,
+                    "roe_pct": 10.0,
+                    "nd_ebitda": -0.48,
+                    "ev_ebitda": -0.24,
+                    "pe_median_ratio": 1.4,
+                    "pe_hist_n": 100,
+                }
+            },
+        }
+        ps_rows = [{"ticker": "TRNFP", "sales_bn": 1440.0, "ps": 0.1}]
+        pack = build_fundamentals_pack(
+            stock_fund=stock_fund,
+            stock_div={"items": {}},
+            ps_rows=ps_rows,
+            ticker_sector={"TRNFP": "MOEXTN"},
+            candle_tickers=["TRNFP"],
+            ofz10_pct=17.3,
+        )
+        inp = pack["items"]["TRNFP"]["dcf_inputs"]
+        self.assertAlmostEqual(inp["flow_attribution"], 145.7 / 933.0, places=4)
+        self.assertLess(inp["fcf_bn"], 50.0)
+        self.assertGreater(inp["fcf_bn"], 35.0)
+        self.assertGreater(inp["net_debt_bn"], -50.0)
+
 
 if __name__ == "__main__":
     unittest.main()

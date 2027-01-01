@@ -185,6 +185,7 @@ CODE_PATHS=(
   signal-board.css
   fundamentals-tab.js
   fundamentals-tab.css
+  fundamentals-tech.js
   fundamentals-report.js
   vendor/pptxgen.bundle.js
   vendor/html2canvas.min.js
