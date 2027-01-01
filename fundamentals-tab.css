@@ -88,6 +88,56 @@
 #tab-fundamentals table.fund-table tbody tr.selected {
   background: var(--accent-soft, var(--surface-3));
 }
+#tab-fundamentals .fund-rank-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.35rem 0 0.5rem;
+}
+#tab-fundamentals .fund-rank-modes button {
+  font-size: 0.76rem;
+  padding: 0.35rem 0.55rem;
+  border-radius: var(--radius-sm, 4px);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  cursor: pointer;
+}
+#tab-fundamentals .fund-rank-modes button.active {
+  border-color: var(--accent);
+  background: var(--accent-soft, var(--surface-3));
+  font-weight: 600;
+}
+#tab-fundamentals .fund-rank-table-wrap {
+  max-height: none;
+  overflow-x: auto;
+}
+#tab-fundamentals .fund-table-compact tbody tr {
+  line-height: 1.25;
+}
+#tab-fundamentals .fund-rank-pager {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+}
+#tab-fundamentals .fund-company-sticky {
+  position: sticky;
+  top: 3.25rem;
+  z-index: 4;
+  margin: 0 0 0.65rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--radius-sm, 4px);
+  border: 1px solid var(--accent, #1d3e6e);
+  background: var(--accent-soft, rgba(29, 62, 110, 0.12));
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#tab-fundamentals .fund-rowland-chart,
+#tab-fundamentals .fund-ps-floor-chart {
+  max-width: 100%;
+}
 #tab-fundamentals .grade-chip {
   display: inline-block;
   min-width: 1.4rem;
@@ -414,3 +464,25 @@
 #tab-fundamentals .fr-thumb.active { border-color: var(--accent); font-weight: 600; }
 #tab-fundamentals .fr-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 #tab-fundamentals .fr-disclaimer { font-size: 0.78rem; }
+#tab-fundamentals .fr-tech-split {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 0.65rem;
+  align-items: start;
+}
+@media (max-width: 720px) {
+  #tab-fundamentals .fr-tech-split { grid-template-columns: 1fr; }
+}
+#tab-fundamentals .fr-readout {
+  margin: 0;
+  padding-left: 1rem;
+  font-size: 0.72rem;
+}
+#tab-fundamentals .fr-readout li { margin-bottom: 0.25rem; }
+#tab-fundamentals .fr-disclaimer-inline {
+  margin-top: 0.65rem;
+  font-size: 0.7rem;
+  opacity: 0.9;
+  border-top: 1px solid var(--border);
+  padding-top: 0.4rem;
+}

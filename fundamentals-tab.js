@@ -9,6 +9,9 @@
   let selectedTicker = "";
   let mounted = false;
   let activeSection = "A";
+  /** top15 | gradeC | gradeD | all */
+  let rankMode = "top15";
+  let rankPage = 0;
 
   function data() {
     return global.DATA || {};
@@ -93,8 +96,66 @@
     renderPeers();
     renderProfile();
     renderCalc();
+    updateCompanySticky();
     const label = document.getElementById("fundSelectedLabel");
     if (label) label.textContent = selectedTicker || "—";
+  }
+
+  function sortedByScore(rows) {
+    return rows.slice().sort((a, b) => (b.total || 0) - (a.total || 0));
+  }
+
+  function rankingRowsForView() {
+    let rows = filteredRows();
+    if (rankMode === "top15") {
+      let leaders = sortedByScore(
+        rows.filter((r) => (r.grade === "A" || r.grade === "B") && (r.blocks_filled || 0) >= 4)
+      );
+      if (leaders.length < 8) {
+        leaders = sortedByScore(rows.filter((r) => r.grade === "A" || r.grade === "B"));
+      }
+      return leaders.slice(0, 15);
+    }
+    if (rankMode === "gradeC") return sortedByScore(rows.filter((r) => r.grade === "C"));
+    if (rankMode === "gradeD") return sortedByScore(rows.filter((r) => r.grade === "D"));
+    const per = 20;
+    const sorted = sortedByScore(rows);
+    return sorted.slice(rankPage * per, rankPage * per + per);
+  }
+
+  function rankingTotalPages() {
+    if (rankMode !== "all") return 1;
+    const per = 20;
+    return Math.max(1, Math.ceil(filteredRows().length / per));
+  }
+
+  function companyStickyText(row) {
+    if (!row) return "Компания не выбрана";
+    const px = lastClose(row.ticker);
+    return (
+      (row.name || row.ticker) +
+      " (" +
+      row.ticker +
+      ") · Котировка: " +
+      (px != null ? fmt(px, 0) + " ₽" : "—") +
+      " · Балл " +
+      fmt(row.total, 1) +
+      " (" +
+      (row.grade || "—") +
+      ")"
+    );
+  }
+
+  function updateCompanySticky() {
+    const row = items()[selectedTicker];
+    const txt = companyStickyText(row);
+    ["fundStickyC", "fundStickyD", "fundStickyE"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.textContent = txt;
+        el.hidden = !row;
+      }
+    });
   }
 
   function filteredRows() {
@@ -120,10 +181,42 @@
     return out;
   }
 
+  function renderRankModeButtons() {
+    const host = document.getElementById("fundRankModes");
+    if (!host) return;
+    host.querySelectorAll("button[data-fund-rank]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-fund-rank") === rankMode);
+    });
+    const pager = document.getElementById("fundRankPager");
+    if (pager) {
+      const pages = rankingTotalPages();
+      pager.hidden = rankMode !== "all";
+      if (!pager.hidden) {
+        pager.querySelector(".fund-rank-page-lbl").textContent = "Стр. " + (rankPage + 1) + " / " + pages;
+        const prev = pager.querySelector("[data-fund-page=prev]");
+        const next = pager.querySelector("[data-fund-page=next]");
+        if (prev) prev.disabled = rankPage <= 0;
+        if (next) next.disabled = rankPage >= pages - 1;
+      }
+    }
+    const meta = document.getElementById("fundRankMeta");
+    if (meta) {
+      const rows = rankingRowsForView();
+      const labels = {
+        top15: "Топ-15 лидеров A/B",
+        gradeC: "Грейд C",
+        gradeD: "Грейд D",
+        all: "Все компании",
+      };
+      meta.textContent = (labels[rankMode] || "") + " · показано " + rows.length;
+    }
+  }
+
   function renderRanking() {
     const body = document.getElementById("fundRankBody");
     if (!body) return;
-    const rows = filteredRows();
+    const rows = rankingRowsForView();
+    renderRankModeButtons();
     body.innerHTML = rows
       .map((row) => {
         const t = row.ticker;
@@ -333,7 +426,7 @@
     return (
       "<div class=\"fund-tech-mini\">" +
       "<h4>Техника и сектор</h4>" +
-      (tech.chartSvg || "") +
+      (tech.chartMini || tech.chartSvg || "") +
       "<div class=\"fund-tech-grid\">" +
       "<span>BPI сектора</span><span class=\"mono\">" + esc(fmtPct(tech.bpi)) + "</span>" +
       "<span>SMA200</span><span class=\"mono\">" + esc(fmtPct(tech.dist200)) + "</span>" +
@@ -485,9 +578,37 @@
     });
     ["fundFilterSector", "fundFilterTier", "fundFilterMin", "fundFilterSearch"].forEach((id) => {
       const el = document.getElementById(id);
-      if (el) el.addEventListener("input", renderRanking);
-      if (el && el.tagName === "SELECT") el.addEventListener("change", renderRanking);
+      if (el) el.addEventListener("input", () => {
+        rankPage = 0;
+        renderRanking();
+      });
+      if (el && el.tagName === "SELECT") el.addEventListener("change", () => {
+        rankPage = 0;
+        renderRanking();
+      });
     });
+    const rankModes = document.getElementById("fundRankModes");
+    if (rankModes) {
+      rankModes.addEventListener("click", (ev) => {
+        const btn = ev.target.closest("button[data-fund-rank]");
+        if (!btn || !root.contains(btn)) return;
+        rankMode = btn.getAttribute("data-fund-rank") || "top15";
+        rankPage = 0;
+        renderRanking();
+      });
+    }
+    const pager = document.getElementById("fundRankPager");
+    if (pager) {
+      pager.addEventListener("click", (ev) => {
+        const btn = ev.target.closest("[data-fund-page]");
+        if (!btn) return;
+        const dir = btn.getAttribute("data-fund-page");
+        const pages = rankingTotalPages();
+        if (dir === "prev") rankPage = Math.max(0, rankPage - 1);
+        if (dir === "next") rankPage = Math.min(pages - 1, rankPage + 1);
+        renderRanking();
+      });
+    }
     root.addEventListener("click", (ev) => {
       const candleBtn = ev.target.closest(".fund-candles-link");
       if (candleBtn && root.contains(candleBtn)) {
@@ -539,17 +660,30 @@
       "<select id=\"fundFilterTier\"><option value=\"\">Все эшелоны</option><option value=\"1\">Эшелон 1</option><option value=\"2\">Эшелон 2</option></select>" +
       "<label>Мин. балл <input id=\"fundFilterMin\" type=\"number\" min=\"0\" max=\"100\" value=\"0\" /></label>" +
       "<input id=\"fundFilterSearch\" type=\"search\" placeholder=\"Тикер или название\" /></div>" +
-      "<table class=\"fund-table\"><thead><tr>" +
+      "<div class=\"fund-rank-modes\" id=\"fundRankModes\" role=\"group\" aria-label=\"Группа рейтинга\">" +
+      "<button type=\"button\" data-fund-rank=\"top15\" class=\"active\">🏆 Топ-15 лидеров (A / B)</button>" +
+      "<button type=\"button\" data-fund-rank=\"gradeC\">⚖ Середняки (грейд C)</button>" +
+      "<button type=\"button\" data-fund-rank=\"gradeD\">⚠ Слабые / недооценённые (грейд D)</button>" +
+      "<button type=\"button\" data-fund-rank=\"all\">📋 Все компании (по 20)</button></div>" +
+      "<p class=\"hint fund-rank-meta\" id=\"fundRankMeta\"></p>" +
+      "<div class=\"fund-rank-table-wrap\"><table class=\"fund-table fund-table-compact\"><thead><tr>" +
       "<th>Тикер</th><th>Название</th><th>Сектор</th><th class=\"num\">Эш.</th><th class=\"num\">Балл</th><th>Грейд</th>" +
       "<th class=\"num\">Кач.</th><th class=\"num\">Долг</th><th class=\"num\">Оценка</th><th class=\"num\">Рост</th><th class=\"num\">Деньги</th>" +
-      "<th class=\"num\">Полн.</th><th class=\"num\">P/E</th><th class=\"num\">EV/E</th><th></th></tr></thead><tbody id=\"fundRankBody\"></tbody></table>" +
+      "<th class=\"num\">Полн.</th><th class=\"num\">P/E</th><th class=\"num\">EV/E</th><th></th></tr></thead><tbody id=\"fundRankBody\"></tbody></table></div>" +
+      "<div class=\"fund-rank-pager\" id=\"fundRankPager\" hidden>" +
+      "<button type=\"button\" data-fund-page=\"prev\">←</button>" +
+      "<span class=\"fund-rank-page-lbl\">Стр. 1</span>" +
+      "<button type=\"button\" data-fund-page=\"next\">→</button></div>" +
       "</section>" +
       "<section class=\"fund-panel\" data-fund-panel=\"B\"><h3 class=\"fund-panel-title\">B · Пиры</h3><p id=\"fundPeerMeta\" class=\"hint\"></p>" +
       "<table class=\"fund-table\"><thead><tr><th>Тикер</th><th class=\"num\">P/E</th><th class=\"num\">EV/E</th><th class=\"num\">P/S</th><th class=\"num\">P/B</th>" +
       "<th class=\"num\">ND/E</th><th class=\"num\">ROE</th><th class=\"num\">FCF Y</th><th class=\"num\">Див</th><th class=\"num\">Балл</th><th>Грейд</th></tr></thead><tbody id=\"fundPeerBody\"></tbody></table></section>" +
-      "<section class=\"fund-panel\" data-fund-panel=\"C\"><h3 class=\"fund-panel-title\">C · Профиль</h3><div id=\"fundProfileHost\"></div></section>" +
-      "<section class=\"fund-panel\" data-fund-panel=\"D\"><h3 class=\"fund-panel-title\">D · DCF/DDM</h3><div id=\"fundCalcHost\"></div></section>" +
-      "<section class=\"fund-panel\" data-fund-panel=\"E\"><h3 class=\"fund-panel-title\">E · Отчёт</h3><div id=\"fundReportHost\" class=\"fund-report-view\"></div>" +
+      "<section class=\"fund-panel\" data-fund-panel=\"C\"><h3 class=\"fund-panel-title\">C · Профиль</h3>" +
+      "<div class=\"fund-company-sticky\" id=\"fundStickyC\" hidden></div><div id=\"fundProfileHost\"></div></section>" +
+      "<section class=\"fund-panel\" data-fund-panel=\"D\"><h3 class=\"fund-panel-title\">D · DCF/DDM</h3>" +
+      "<div class=\"fund-company-sticky\" id=\"fundStickyD\" hidden></div><div id=\"fundCalcHost\"></div></section>" +
+      "<section class=\"fund-panel\" data-fund-panel=\"E\"><h3 class=\"fund-panel-title\">E · Отчёт</h3>" +
+      "<div class=\"fund-company-sticky\" id=\"fundStickyE\" hidden></div><div id=\"fundReportHost\" class=\"fund-report-view\"></div>" +
       "<p class=\"fund-disclaimer\">Отчёт собирается из данных терминала. Не является индивидуальной инвестиционной рекомендацией (ИИР).</p></section>" +
       "</div></div>";
   }
@@ -557,12 +691,15 @@
   function mount() {
     ensureHost();
     wireEvents();
-    if (!selectedTicker && (pack().ranked || [])[0]) selectTicker(pack().ranked[0]);
-    else {
+    if (!selectedTicker) {
+      const pick = rankingRowsForView()[0] || items()[(pack().ranked || [])[0]];
+      if (pick) selectTicker(pick.ticker || pick);
+    } else {
       renderRanking();
       renderPeers();
       renderProfile();
       renderCalc();
+      updateCompanySticky();
     }
     setSection(activeSection);
     mounted = true;

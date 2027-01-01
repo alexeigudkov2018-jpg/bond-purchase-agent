@@ -7528,6 +7528,12 @@ __SVG_LUPA_CSS__
       <button type="button" id="baBasketClearSel">Очистить выбор</button>
       <span class="ba-select-hint hint">Сравнивайте накликанные выпуски между собой</span>
     </div>
+    <p class="ba-floater-summary" id="baFloaterSummary" hidden></p>
+    <div class="ba-floater-modes" id="baFloaterModes" role="group" aria-label="Фильтр флоатеров">
+      <button type="button" data-ba-float-filter="all" class="active" aria-pressed="true">Все</button>
+      <button type="button" data-ba-float-filter="floaters" aria-pressed="false">Только флоатеры</button>
+      <button type="button" data-ba-float-filter="best_floaters" aria-pressed="false">🏆 Лучшие флоатеры</button>
+    </div>
     <div class="ba-table-wrap">
       <table class="ba-table" id="baBondTable">
         <thead>
