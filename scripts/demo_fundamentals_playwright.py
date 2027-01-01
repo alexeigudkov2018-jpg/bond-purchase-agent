@@ -31,6 +31,18 @@ def main() -> int:
         page.wait_for_timeout(2500)
         if not page.locator("#fundRankBody tr").count():
             errors.append("empty ranking table")
+        rank_n = page.locator("#fundRankBody tr").count()
+        if rank_n > 15:
+            errors.append(f"default top15 table has {rank_n} rows")
+        if not page.locator('button[data-fund-rank="top15"].active').count():
+            errors.append("top15 rank mode not active by default")
+        sticky = page.locator("#fundStickyC").inner_text(timeout=3000)
+        if "Котировка" not in sticky:
+            errors.append("company sticky ribbon missing quote")
+        page.locator('button[data-fund-rank="gradeC"]').click()
+        page.wait_for_timeout(400)
+        page.locator('button[data-fund-rank="top15"]').click()
+        page.wait_for_timeout(300)
         top10 = page.evaluate(
             """() => {
               const f = (window.DATA && DATA.fundamentals) || {};
@@ -107,15 +119,30 @@ def main() -> int:
             errors.append("calc host empty")
         page.locator('button[data-fund-sec="C"]').click()
         page.wait_for_timeout(500)
-        btn = page.locator("#btnFundBuildReport")
-        if btn.count():
-            btn.click()
-            page.wait_for_timeout(500)
-            if not page.locator("#fundReportHost .fr-deck, #fundReportHost .fr-slide-card").count():
-                errors.append("report viewer empty")
+        ticker_r = top10[0]["t"] if top10 else "SBER"
+        page.evaluate("(t) => window.FundamentalsReport && FundamentalsReport.buildViewer(t)", ticker_r)
+        page.locator('button[data-fund-sec="E"]').click()
+        page.wait_for_timeout(600)
+        if not page.locator("#fundReportHost .fr-deck").count():
+            errors.append("report viewer empty")
+            thumbs = page.locator("#fundReportHost .fr-thumb")
+        else:
             slides = page.locator("#fundReportHost .fr-thumb").count()
-            if slides and slides != 17:
+            if slides != 17:
                 errors.append(f"expected 17 slide thumbs, got {slides}")
+            thumbs = page.locator("#fundReportHost .fr-thumb")
+            if thumbs.count() >= 15:
+                thumbs.nth(14).click()
+                page.wait_for_timeout(300)
+            slide15 = page.locator("#fundReportHost #frActiveSlide").inner_html(timeout=5000)
+            if "fr-readout" not in slide15 and "fund-rowland" not in slide15:
+                errors.append("slide 15 missing rowland chart/readout")
+            if thumbs.count() >= 16:
+                thumbs.nth(15).click()
+                page.wait_for_timeout(300)
+            slide16 = page.locator("#fundReportHost #frActiveSlide").inner_html(timeout=5000)
+            if "fund-ps-floor" not in slide16 and "P/S" not in slide16:
+                errors.append("slide 16 missing ps floor / sector block")
             pptx_len = page.evaluate(
                 """() => {
                   const t = (document.querySelector('#fundRankBody tr') || {}).dataset
@@ -149,6 +176,49 @@ def main() -> int:
             page.locator("#frStage .fr-slide-card").screenshot(path=str(ART / fname))
         shot = ART / "fundamentals-tab17-smoke.png"
         page.screenshot(path=str(shot), full_page=False)
+
+        page.locator('button[data-tab="bonds"]').click()
+        page.wait_for_timeout(800)
+        page.evaluate(
+            """() => {
+              const mk = (id, ytm, spread) => ({
+                SECID: id,
+                SHORTNAME: 'Флоатер ' + id,
+                typeKey: 'float',
+                type: 'Флоатер',
+                EFFECTIVEYIELD: ytm,
+                DURATION: 1.4,
+                GSPREADBP: spread,
+                ZSPREADBP: spread,
+                NEXTCOUPON: '2026-08-15',
+                FACEVALUE: 1000,
+                PRICEPCT: 100,
+                COUPONPERIOD: 182,
+                VALTODAY_BLN: 2,
+              });
+              const bonds = [
+                mk('FLT1', 17.2, 180),
+                mk('FLT2', 18.4, 220),
+                mk('FLT3', 16.5, 160),
+                { ...mk('FIX1', 19.0, 300), typeKey: 'fixed', type: 'Простая' },
+              ];
+              const agent = window.BondAgent;
+              agent.lastScan = { ok: true, bonds, filteredBonds: bonds, debug: false };
+              agent.refreshBondViews();
+            }"""
+        )
+        page.wait_for_timeout(400)
+        if not page.locator(".ba-row--top-floater").count():
+            errors.append("top floater row highlight missing")
+        if page.locator("#baFloaterSummary").is_hidden():
+            errors.append("floater summary bar hidden after scan")
+        page.locator('button[data-ba-float-filter="floaters"]').click()
+        page.wait_for_timeout(300)
+        only_float = page.locator("#baBondBody tr").count()
+        if only_float != 3:
+            errors.append(f"floaters-only filter expected 3 rows got {only_float}")
+        page.screenshot(path=str(ART / "bond-floater-highlight.png"), full_page=False)
+
         context.close()
         browser.close()
 

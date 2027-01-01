@@ -20,6 +20,10 @@
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
     }[ch]));
   }
+  function num(v) {
+    const n = typeof v === "number" ? v : parseFloat(String(v == null ? "" : v).replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  }
   function fmt(v, d) {
     if (v == null || !Number.isFinite(v)) return "—";
     return Number(v).toFixed(d == null ? 1 : d).replace(".", ",");
@@ -84,6 +88,55 @@
     const row = item(ticker) || {};
     if (T.techBundle) return T.techBundle(ticker, row);
     return { bpi: null, dist200: null, murphy: "—", sctr: null, kennedy: "—", rrg: "—", lamp: "—" };
+  }
+
+  function sectorStats(row) {
+    if (!row || !row.sector) return {};
+    return ((data().fundamentals || {}).sector_stats || {})[row.sector] || {};
+  }
+
+  function fmtBpi(v) {
+    const T = techApi();
+    const n = T.normalizeBpi ? T.normalizeBpi(v) : v;
+    return fmtPct(n);
+  }
+
+  function dcfAtCbShift(row, ticker, shiftPp) {
+    const T = techApi();
+    const px = (T.lastClose || lastClose)(ticker);
+    const baseOfz = num((row.dcf_inputs || {}).ofz10_pct) || num(data().kpi && data().kpi.ofz10 && data().kpi.ofz10.value) || 17;
+    const prefs = { ofz10: baseOfz + shiftPp, risk_prem: 5.5 };
+    if (T.runDcf) return T.runDcf(row, prefs, px);
+    return { fair: null, upside: null };
+  }
+
+  function buildContraList(row) {
+    const lines = [];
+    const stats = sectorStats(row);
+    const medNd = stats.nd_ebitda && stats.nd_ebitda.median;
+    if (!row.is_bank && row.nd_ebitda != null && medNd != null && row.nd_ebitda > medNd * 1.15) {
+      lines.push("ND/EBITDA выше медианы сектора (" + fmt(medNd, 1) + "×)");
+    }
+    if (row.blocks && row.blocks.debt < 45) lines.push("Слабый долговой блок скоринга");
+    if ((row.blocks_filled || 0) < 4) lines.push("Неполная отчётность (" + (row.blocks_filled || 0) + "/5)");
+    if (row.ni_bn != null && row.ni_bn < 0) lines.push("Убыток LTM");
+    const tech = techBundle(row.ticker);
+    if (tech.dist200 != null && tech.dist200 < -8) lines.push("Цена заметно ниже SMA200 — слабый тренд");
+    if (lines.length === 0) lines.push("Существенных красных флагов по пакету нет — контролируйте макро и ликвидность");
+    return lines;
+  }
+
+  function buildProList(row, dcf) {
+    const lines = [];
+    const stats = sectorStats(row);
+    if (row.blocks && row.blocks.quality > 55) lines.push("Качество выше медианы сектора");
+    if (stats.roe && stats.roe.median != null && row.roe != null && row.roe > stats.roe.median) {
+      lines.push("ROE " + fmtPct(row.roe) + " выше медианы " + fmtPct(stats.roe.median));
+    }
+    if (dcf.upside != null && dcf.upside > 5) lines.push("DCF апсайд " + fmtPct(dcf.upside) + " к рынку");
+    if ((row.blocks_filled || 0) >= 4) lines.push("Полная отчётность " + row.blocks_filled + "/5");
+    if (lines.length === 0) lines.push("Баланс факторов нейтральный — опирайтесь на сектор и технику");
+    return lines;
   }
 
   function buildDeck(ticker) {
@@ -157,12 +210,15 @@
         effectBoxFixed("Дивидендная политика — через payout и FCF yield.") +
         '<p class="hint">Сектор: ' + esc(row.sector_label || "—") + "</p></div>",
     });
+    const stats0 = sectorStats(row);
     slides.push({
       title: "01 · Долг",
       html: '<div class="fr-slide-inner"><h2>01 · Долговая нагрузка</h2>' +
         kpiCard("ND/EBITDA", row.is_bank ? "н/п банк" : fmt(row.nd_ebitda), "компания") +
+        kpiCard("Медиана ND/EBITDA", row.is_bank ? "—" : fmt(stats0.nd_ebitda && stats0.nd_ebitda.median, 1), "сектор") +
+        kpiCard("ROE LTM", fmtPct(row.roe), "медиана " + fmtPct(stats0.roe && stats0.roe.median)) +
         kpiCard("Чистый долг", fmt(row.net_debt_bn) + " млрд", "LTM") +
-        '<p class="hint">Медиана сектора — см. вкладку «Пиры».</p></div>',
+        "</div>",
     });
 
     slides.push({
@@ -193,17 +249,25 @@
         fmtPct(row.rev_growth_pct) + " · EBITDA г/г: " + fmtPct(row.ebitda_growth_pct) + "</p></div>",
     });
 
+    const baseOfz = num((row.dcf_inputs || {}).ofz10_pct) || num(data().kpi && data().kpi.ofz10 && data().kpi.ofz10.value) || 17;
+    const dcfBase = dcfAtCbShift(row, t, 0);
+    const dcfOpt = dcfAtCbShift(row, t, -1);
+    const dcfStress = dcfAtCbShift(row, t, 2);
     slides.push({
       title: "03 · Рынок",
-      html: '<div class="fr-slide-inner"><h2>03 · Перспективы — сектор</h2><p>Траектория сектора ' +
-        esc(row.sector_label || "") + " на год+1 — по макро-пульсу и ширине (см. терминал).</p></div>",
+      html: '<div class="fr-slide-inner"><h2>03 · Перспективы — сектор</h2><div class="fr-kpi-grid">' +
+        kpiCard("BPI сектора", fmtBpi(tech.bpi), "ширина") +
+        kpiCard("RRG", esc(String(tech.rrg)), "фаза") +
+        kpiCard("SCTR", fmt(tech.sctr, 0), esc(String(tech.sctrVerdict || ""))) +
+        kpiCard("Kennedy", esc(String(tech.kennedy)), "") +
+        "</div><p class=\"fr-thesis\">Сектор " + esc(row.sector_label || "") + " · оценка ширины и относительной силы встроена в слайд 16.</p></div>",
     });
     slides.push({
-      title: "03 · Дивиденды",
-      html: '<div class="fr-slide-inner"><h2>03 · Дивиденды и долг</h2><table class="fr-scenario"><tr><th>Сценарий</th><th>Ставка</th><th>Комментарий</th></tr>' +
-        '<tr><td>База</td><td class="mono">' + fmt((data().kpi || {}).ofz10 && data().kpi.ofz10.value) + '%</td><td>текущая КБД</td></tr>' +
-        '<tr><td>Оптимист</td><td class="mono">-1 п.п.</td><td>мультипликаторы ↑</td></tr>' +
-        '<tr><td>Стресс</td><td class="mono">+2 п.п.</td><td>DCF ↓</td></tr></table></div>',
+      title: "03 · Ставка ЦБ",
+      html: '<div class="fr-slide-inner"><h2>03 · Сценарии ставки и DCF</h2><table class="fr-scenario"><tr><th>Сценарий</th><th>ОФЗ 10Y</th><th>Цена DCF, ₽</th><th>Апсайд</th></tr>' +
+        '<tr><td>База</td><td class="mono">' + fmt(baseOfz, 1) + "%</td><td class=\"mono\">" + (dcfBase.fair != null ? fmt(dcfBase.fair, 0) : "—") + '</td><td class="mono">' + fmtPct(dcfBase.upside) + "</td></tr>" +
+        '<tr><td>Оптимист −1 п.п.</td><td class="mono">' + fmt(baseOfz - 1, 1) + "%</td><td class=\"mono\">" + (dcfOpt.fair != null ? fmt(dcfOpt.fair, 0) : "—") + '</td><td class="mono">' + fmtPct(dcfOpt.upside) + "</td></tr>" +
+        '<tr><td>Стресс +2 п.п.</td><td class="mono">' + fmt(baseOfz + 2, 1) + "%</td><td class=\"mono\">" + (dcfStress.fair != null ? fmt(dcfStress.fair, 0) : "—") + '</td><td class="mono">' + fmtPct(dcfStress.upside) + "</td></tr></table></div>",
     });
     slides.push({
       title: "03 · Сценарии",
@@ -211,44 +275,48 @@
         esc(row.is_bank ? "н/п" : fmt(row.nd_ebitda)) + " · дивдоходность " + fmtPct(row.div_yield) + "</p></div>",
     });
 
+    const T = techApi();
+    const readout = T.techReadoutHtml ? T.techReadoutHtml(t, row) : "";
+    const rowland = T.rowlandChartSvg ? T.rowlandChartSvg(t, 140) : tech.chartSvg || "";
     slides.push({
-      title: "Техника",
+      title: "15 · Техника",
       html:
-        '<div class="fr-slide-inner"><h2>Техника и сектор из терминала</h2>' +
-        (tech.chartSvg || "") +
-        '<div class="fr-badge-grid">' +
-        kpiCard("BPI сектора", fmtPct(tech.bpi), "") +
-        kpiCard("SMA200", fmtPct(tech.dist200), "dist") +
-        kpiCard("P/S", fmt(tech.ps, 2), "к полу ряда") +
-        kpiCard("Мёрфи S/M/L", esc(String(tech.murphySmf || tech.murphy || "—")), "") +
-        kpiCard("SCTR", fmt(tech.sctr, 0), "") +
-        kpiCard("Kennedy", esc(String(tech.kennedy)), "") +
+        '<div class="fr-slide-inner fr-slide-tech"><h2>Технический график и импульс</h2>' +
+        '<div class="fr-tech-split">' +
+        '<div class="fr-tech-chart">' + rowland + "</div>" +
+        '<div class="fr-tech-read"><h3>Как читать график и текущий сигнал</h3>' + readout + "</div></div></div>",
+    });
+
+    const psSvg = T.psFloorChartSvg ? T.psFloorChartSvg(t) : "";
+    const sectorTxt = T.sectorStrengthHtml ? T.sectorStrengthHtml(t, row) : "";
+    slides.push({
+      title: "16 · P/S и сила",
+      html:
+        '<div class="fr-slide-inner"><h2>Относительная сила, P/S к полу и ширина сектора</h2>' +
+        '<div class="fr-tech-split">' +
+        '<div>' + psSvg + '<div class="fr-badge-grid">' +
+        kpiCard("BPI сектора", fmtBpi(tech.bpi), "") +
+        kpiCard("P/S", fmt(tech.ps, 2), "к полу") +
         kpiCard("RRG", esc(String(tech.rrg)), "") +
-        kpiCard("СВЕТОФОР", esc(String(tech.lamp)), "") +
-        "</div></div>",
+        kpiCard("Kennedy", esc(String(tech.kennedy)), "") +
+        "</div></div>" +
+        '<div class="fr-tech-read">' + sectorTxt + "</div></div></div>",
     });
 
+    const pro = buildProList(row, dcf);
+    const contra = buildContraList(row);
     slides.push({
-      title: "Выводы",
-      html: '<div class="fr-slide-inner"><h2>За / Против</h2><div class="fr-cols"><div><h3>За</h3><ul>' +
-        (row.blocks && row.blocks.quality > 55 ? "<li>Качество выше медианы</li>" : "<li>—</li>") +
-        (dcf.upside > 0 ? "<li>DCF апсайд к рынку</li>" : "") +
-        ((row.blocks_filled || 0) >= 4 ? "<li>Полнота данных " + esc(String(row.blocks_filled)) + "/5</li>" : "") +
-        '</ul></div><div><h3>Против</h3><ul>' +
-        ((row.blocks_filled || 0) < 4 ? "<li>Полнота данных " + esc(String(row.blocks_filled)) + "/5</li>" : "") +
-        (row.blocks && row.blocks.debt < 45 ? "<li>Долговой блок слабый</li>" : "") +
-        "</ul></div></div></div>",
-    });
-
-    slides.push({
-      title: "Дисклеймер",
+      title: "17 · Выводы",
       html:
-        '<div class="fr-slide-inner fr-disclaimer"><h2>Методология</h2><p>Скоринг 0–100: качество, долг, оценка, рост, денежный поток. ' +
-        "Пустые блоки → 45 баллов, штраф полноты.</p><p><strong>Не является индивидуальной инвестиционной рекомендацией (ИИР).</strong></p></div>",
+        '<div class="fr-slide-inner"><h2>Выводы, риски и дисклеймер</h2><div class="fr-cols"><div><h3>✓ За</h3><ul>' +
+        pro.map((li) => "<li>" + esc(li) + "</li>").join("") +
+        '</ul></div><div><h3>✕ Против и риски</h3><ul>' +
+        contra.map((li) => "<li>" + esc(li) + "</li>").join("") +
+        '</ul></div></div><p class="fr-disclaimer-inline"><strong>Не является индивидуальной инвестиционной рекомендацией (ИИР)</strong> · скоринг 0–100 по блокам качества, долга, оценки, роста и денежного потока.</p></div>',
     });
 
     while (slides.length < SLIDE_COUNT) {
-      slides.push({ title: "Доп.", html: "<div class=\"fr-slide-inner\"><p>—</p></div>" });
+      slides.push({ title: "—", html: "<div class=\"fr-slide-inner\"><p>—</p></div>" });
     }
     return slides.slice(0, SLIDE_COUNT);
   }

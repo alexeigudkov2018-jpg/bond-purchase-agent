@@ -22,6 +22,8 @@
     basket: {},
     /** Показать в таблице только бумаги из отбора. */
     basketOnly: false,
+    /** all | floaters | best_floaters — фильтр таблицы по флоатерам */
+    floaterFilter: "all",
   };
   const BASKET_NOTIONAL = 100_000;
   const TAX_RATES = { none: 0, ndfl13: 0.13, ndfl15: 0.15, iis3: 0 };
@@ -476,6 +478,35 @@
     if (!m) return null;
     const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
     return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  function formatIssDateRu(v) {
+    const d = parseIssDate(v);
+    if (!d) return "—";
+    const dd = String(d.getUTCDate()).padStart(2, "0");
+    const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+    return dd + "." + mm + "." + d.getUTCFullYear();
+  }
+
+  function isFloaterBond(b) {
+    if (!b) return false;
+    if (b.typeKey === "float") return true;
+    const t = String(b.type || "").toLowerCase();
+    return /флоат|frn|плава|переменн/.test(t);
+  }
+
+  function floaterSpreadLabel(b) {
+    const bp = b.GSPREADBP != null ? num(b.GSPREADBP) : num(b.ZSPREADBP);
+    if (bp == null) return "—";
+    return fmtGSpreadPct(bp);
+  }
+
+  function rankFloaterLeaders(bonds) {
+    const tax = getTaxMode();
+    const floats = (bonds || []).filter(isFloaterBond).slice();
+    floats.sort((a, b) => (netYtm(b, tax) || 0) - (netYtm(a, tax) || 0));
+    const topSecids = new Set(floats.slice(0, 5).map((b) => b.SECID));
+    return { floats, best: floats[0] || null, topSecids };
   }
 
   /**
@@ -1692,8 +1723,53 @@
 
   function bondsForTable(bonds) {
     const rows = Array.isArray(bonds) ? bonds : [];
-    if (!BA.basketOnly) return rows;
-    return rows.filter((b) => b && BA.basket && BA.basket[b.SECID]);
+    let out = rows;
+    if (BA.basketOnly) out = out.filter((b) => b && BA.basket && BA.basket[b.SECID]);
+    if (BA.floaterFilter === "floaters") out = out.filter(isFloaterBond);
+    if (BA.floaterFilter === "best_floaters") {
+      const { topSecids } = rankFloaterLeaders(rows);
+      out = out.filter((b) => b && topSecids.has(b.SECID));
+    }
+    return out;
+  }
+
+  function renderFloaterSummary(all) {
+    const bar = document.getElementById("baFloaterSummary");
+    const modes = document.getElementById("baFloaterModes");
+    if (modes) {
+      modes.querySelectorAll("button[data-ba-float-filter]").forEach((btn) => {
+        btn.classList.toggle("active", btn.getAttribute("data-ba-float-filter") === (BA.floaterFilter || "all"));
+      });
+    }
+    if (!bar) return;
+    const { best } = rankFloaterLeaders(all);
+    if (!best) {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+    const net = netYtm(best, getTaxMode());
+    bar.textContent =
+      "Лучший флоатер сейчас: " +
+      (best.SHORTNAME || best.SECID) +
+      " (" +
+      best.SECID +
+      ") · Доходность " +
+      (net != null ? fmtYtm(net) : "—") +
+      " · Спред " +
+      floaterSpreadLabel(best) +
+      " · Пересмотр купона " +
+      formatIssDateRu(best.NEXTCOUPON);
+  }
+
+  function markFloaterFilterButtons() {
+    const host = document.getElementById("baFloaterModes");
+    if (!host) return;
+    host.querySelectorAll("button[data-ba-float-filter]").forEach((btn) => {
+      const on = btn.getAttribute("data-ba-float-filter") === (BA.floaterFilter || "all");
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
   }
 
   function refreshBondViews() {
@@ -1859,6 +1935,9 @@
     }
     if (empty) empty.hidden = true;
     const taxMode = getTaxMode();
+    const { topSecids } = rankFloaterLeaders(all);
+    renderFloaterSummary(all);
+    markFloaterFilterButtons();
     body.innerHTML = rows
       .map((b) => {
         const typeCls =
@@ -1869,14 +1948,19 @@
         const warn = b.spreadWarn
           ? `<span class="ba-spread-warn" title="${escapeHtml(b.spreadWarn.detail || "")}">${escapeHtml(b.spreadWarn.label || "⚠ Спред")}</span>`
           : "";
+        const topFloater = isFloaterBond(b) && topSecids.has(b.SECID);
+        const floaterBadge = topFloater
+          ? '<span class="ba-floater-badge" title="Топ флоатер по чистой доходности">🏆 ЛУЧШИЙ ФЛОАТЕР</span> '
+          : "";
         const checked = BA.basket && BA.basket[b.SECID] ? " checked" : "";
         const net = netYtm(b, taxMode);
-        const rowOn = checked ? " ba-row--picked" : "";
+        let rowOn = checked ? " ba-row--picked" : "";
+        if (topFloater) rowOn += " ba-row--top-floater";
         return (
           `<tr class="${rowOn.trim()}" data-secid="${escapeHtml(b.SECID)}">` +
           `<td class="ba-check-col"><input type="checkbox" class="ba-pick" data-secid="${escapeHtml(b.SECID)}"${checked} aria-label="В отбор ${escapeHtml(b.SECID)}" /></td>` +
           `<td class="mono">${escapeHtml(b.SECID)}</td>` +
-          `<td>${escapeHtml(b.SHORTNAME)}${warn}</td>` +
+          `<td>${floaterBadge}${escapeHtml(b.SHORTNAME)}${warn}</td>` +
           `<td><span class="${gradeCls}">${escapeHtml(grade.label || "—")}</span></td>` +
           `<td><span class="ba-type ${typeCls}">${escapeHtml(b.type)}</span></td>` +
           `<td class="num">${fmtYtm(b.EFFECTIVEYIELD)}</td>` +
@@ -2647,6 +2731,16 @@
             return;
           }
           BA.basketOnly = !BA.basketOnly;
+          refreshBondViews();
+        });
+      }
+      const floaterModes = document.getElementById("baFloaterModes");
+      if (floaterModes && !floaterModes._baWired) {
+        floaterModes._baWired = true;
+        floaterModes.addEventListener("click", (event) => {
+          const btn = event.target && event.target.closest ? event.target.closest("button[data-ba-float-filter]") : null;
+          if (!btn) return;
+          BA.floaterFilter = btn.getAttribute("data-ba-float-filter") || "all";
           refreshBondViews();
         });
       }
