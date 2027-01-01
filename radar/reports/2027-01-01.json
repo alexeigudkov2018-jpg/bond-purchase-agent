@@ -1,0 +1,66 @@
+{
+  "date": "2027-01-01",
+  "window_msk": "2026-12-31T06:05:00+03:00 — 2027-01-01T06:05:00+03:00",
+  "posts_total": 343,
+  "channels_budget": "25/25",
+  "channels_with_posts": 19,
+  "access": {
+    "P0": "cbr.ru ok (rates dated 31.12.2026); minfin.gov.ru 503; indices thru 30.12",
+    "P1": "25/25; dead TG: cbr_official,minfin_gov,moex",
+    "P2": "MAX partial: banksta, channel_Bond1",
+    "git": "pending"
+  },
+  "market_mode": "смешанный",
+  "anchors": {
+    "IMOEX_iss_30.12": 2181.17,
+    "RGBI_iss_30.12": 110.02,
+    "USD_CBR_31.12": 83.0028,
+    "key_rate": 14.0,
+    "MROT_2027": 28935
+  },
+  "block0_top_posts": [
+    {"time_msk": "2026-12-31 07:00", "platform": "TG", "channel": "kommersant", "thesis": "Новогоднее перемирие", "heat": 5, "tone": 1, "url": "https://t.me/kommersant/122917"},
+    {"time_msk": "2027-01-01 01:00", "platform": "TG", "channel": "rian_ru", "thesis": "ЕС стоп СПГ 01.01", "heat": 5, "tone": -2, "url": "https://t.me/rian_ru/352689"},
+    {"time_msk": "2026-12-31 19:11", "platform": "TG", "channel": "rbc_news", "thesis": "Газпром сделки Путин", "heat": 4, "tone": 1, "url": "https://t.me/rbc_news/163930"},
+    {"time_msk": "2026-12-31 12:09", "platform": "TG", "channel": "economika", "thesis": "НДФЛ с 01.01", "heat": 4, "tone": -1, "url": "https://t.me/economika/43107"},
+    {"time_msk": "2026-12-31 17:04", "platform": "TG", "channel": "russianmacro", "thesis": "ОФЗ hike 2027", "heat": 4, "tone": -2, "url": "https://t.me/russianmacro/23969"}
+  ],
+  "block1_heat_map": [
+    {"rank": 1, "topic": "Перемирие / СВО", "heat": 5, "tone": 1, "thesis": "НГ режим огня + обмен", "tone_setter": "kommersant", "market_link": "гео-фон"},
+    {"rank": 2, "topic": "Календарь 01.01", "heat": 5, "tone": -1, "thesis": "НДФЛ, МРОТ", "tone_setter": "tass_agency", "market_link": "послепраздничные доходы"},
+    {"rank": 3, "topic": "СПГ ЕС", "heat": 5, "tone": -2, "thesis": "импорт стоп", "tone_setter": "rian_ru", "market_link": "GAZP"},
+    {"rank": 4, "topic": "Итоги инвестора", "heat": 4, "tone": -3, "thesis": "−35% диапазон", "tone_setter": "selfinvestor", "market_link": "IMOEX narrative"},
+    {"rank": 5, "topic": "ОФЗ / КС 2027", "heat": 4, "tone": -2, "thesis": "кривая → hike", "tone_setter": "russianmacro", "market_link": "RGBI"},
+    {"rank": 6, "topic": "Дивиденды", "heat": 4, "tone": 0, "thesis": "3,6 трлн ₽", "tone_setter": "economika", "market_link": "доходность"},
+    {"rank": 7, "topic": "Газпром", "heat": 4, "tone": 1, "thesis": "сделки с долями", "tone_setter": "rbc_news", "market_link": "GAZP"},
+    {"rank": 8, "topic": "Крипто", "heat": 3, "tone": -2, "thesis": "BTC отток 2026", "tone_setter": "markettwits", "market_link": "фон"}
+  ],
+  "block1a_stocks": [
+    {"ticker": "GAZP", "heat": 4, "pole": "восторг", "about": "сделки с долями", "channels": "rbc_news; markettwits", "trigger": "распоряжение 31.12"},
+    {"ticker": "IMOEX", "heat": 4, "pole": "страх", "about": "−35% диапазон года", "channels": "selfinvestor", "trigger": "итоги"}
+  ],
+  "block1b_bonds": [
+    {"segment": "ОФЗ", "heat": 4, "tone": -2, "thesis": "hike КС 2027", "channels": "russianmacro", "trigger": "итоги года"},
+    {"segment": "корп санация", "heat": 3, "tone": -2, "thesis": "перенос купонов госкомпаний", "channels": "channel_Bond1", "trigger": "Q&A"}
+  ],
+  "block3_rhetoric_vs_fact": [
+    {"case": "USD >85", "rhetoric": "banksta форекс", "fact": "83,0028 ЦБ 31.12", "source": "cbr.ru"},
+    {"case": "КС 15-16%", "rhetoric": "frank_media", "fact": "14% без релиза", "source": "cbr.ru"},
+    {"case": "Перемирие", "rhetoric": "снизилась интенсивность", "fact": "420 нарушений МО", "source": "kommersant"}
+  ],
+  "echo_chamber": [
+    "Новогоднее перемирие 31.12—02.01 (kommersant, thebell, interfax)",
+    "Изменения с 1 января 2027 — НДФЛ/МРОТ (tass, economika)"
+  ],
+  "soros_loops": [
+    {"narrative": "Перемирие", "action": "нарушения 420", "stage": "когнитивный/манипулятивный"},
+    {"narrative": "ОФЗ hike", "action": "RGBI>110", "stage": "самоусиление bond fear"},
+    {"narrative": "Газпром разблокирован", "action": "ЕС СПГ стоп", "stage": "расщепление"}
+  ],
+  "pipeline_status": {
+    "collect_narrative": "ok",
+    "run_collector_daily": "SKIP — каникулы, сессии нет",
+    "build_radar_chart": "ok",
+    "build_dashboard": "ok SKIP_ISS_CANDLES"
+  }
+}
