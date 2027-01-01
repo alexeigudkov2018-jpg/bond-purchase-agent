@@ -59,6 +59,10 @@ BOND_FLOATERS_JS = ROOT / "bond-floaters-aaa.js"
 BOND_FLOATERS_CSS = ROOT / "bond-floaters-aaa.css"
 SIGNAL_BOARD_JS = ROOT / "signal-board.js"
 SIGNAL_BOARD_CSS = ROOT / "signal-board.css"
+FUNDAMENTALS_TAB_JS = ROOT / "fundamentals-tab.js"
+FUNDAMENTALS_TAB_CSS = ROOT / "fundamentals-tab.css"
+FUNDAMENTALS_REPORT_JS = ROOT / "fundamentals-report.js"
+PPTXGEN_VENDOR = ROOT / "vendor" / "pptxgen.bundle.js"
 FINANCE_CALC_JS = ROOT / "finance-calc.js"
 FINANCE_CALC_CSS = ROOT / "finance-calc.css"
 RRG_AGENT_JS = ROOT / "rrg-agent.js"
@@ -2967,8 +2971,48 @@ def build_payload() -> dict:
         "seriesCatalog": __import__(
             "scripts.build_series_catalog", fromlist=["build_catalog"]
         ).build_catalog(),
+        "fundamentals": _build_fundamentals_tab_pack(
+            stock_fund=stock_fund,
+            stock_div=stock_div,
+            ps_rows=ps_rows,
+            tickers=tickers,
+            kpi=kpi,
+        ),
         "disclaimer": LEGAL_DISCLAIMER,
     }
+
+
+def _build_fundamentals_tab_pack(
+    *,
+    stock_fund: dict,
+    stock_div: dict,
+    ps_rows: list[dict],
+    tickers: list[str],
+    kpi: dict,
+) -> dict:
+    from scripts.fundamentals_pack import build_fundamentals_pack
+    from scripts.stock_radar_div import ticker_sector_map
+
+    ofz10 = _num((kpi.get("ofz10") or {}).get("value"))
+    try:
+        pack = build_fundamentals_pack(
+            stock_fund=stock_fund,
+            stock_div=stock_div,
+            ps_rows=ps_rows,
+            ticker_sector=ticker_sector_map(RRG_SECTOR_STOCKS),
+            candle_tickers=tickers,
+            ofz10_pct=ofz10,
+        )
+        print(
+            "fundamentals "
+            f"ok n={len(pack.get('items') or {})} ranked={len(pack.get('ranked') or [])} "
+            f"ofz10={ofz10}"
+        )
+        pack["ok"] = True
+        return pack
+    except Exception as exc:  # noqa: BLE001
+        print(f"fundamentals soft-fail: {exc}")
+        return {"ok": False, "items": {}, "ranked": [], "note": str(exc)}
 
 
 def _inline_plotly_script() -> str:
@@ -3287,6 +3331,40 @@ def _inline_signal_board_assets() -> tuple[str, str]:
     js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
     css_block = f"/* SIGNAL_BOARD_CSS_BEGIN */\n{css}\n/* SIGNAL_BOARD_CSS_END */"
     js_block = f"<!-- SIGNAL_BOARD_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- SIGNAL_BOARD_SCRIPT_END -->"
+    return css_block, js_block
+
+
+def _inline_fundamentals_assets() -> tuple[str, str]:
+    """CSS + JS вкладки 17 (PptxGenJS + отчёт + UI)."""
+    missing = [
+        p.name
+        for p in (FUNDAMENTALS_TAB_CSS, FUNDAMENTALS_TAB_JS, FUNDAMENTALS_REPORT_JS, PPTXGEN_VENDOR)
+        if not p.exists()
+    ]
+    if missing:
+        raise FileNotFoundError(f"нет файлов вкладки Фундаментал: {', '.join(missing)}")
+    css = FUNDAMENTALS_TAB_CSS.read_text(encoding="utf-8")
+    pptx = PPTXGEN_VENDOR.read_text(encoding="utf-8").replace("</script>", "<\\/script>").replace(
+        "</Script>", "<\\/Script>"
+    )
+    report = FUNDAMENTALS_REPORT_JS.read_text(encoding="utf-8").replace(
+        "</script>", "<\\/script>"
+    ).replace("</Script>", "<\\/Script>")
+    tab = FUNDAMENTALS_TAB_JS.read_text(encoding="utf-8").replace("</script>", "<\\/script>").replace(
+        "</Script>", "<\\/Script>"
+    )
+    css_block = f"/* FUNDAMENTALS_CSS_BEGIN */\n{css}\n/* FUNDAMENTALS_CSS_END */"
+    js_block = (
+        "<!-- FUNDAMENTALS_PPTX_BEGIN -->\n<script>\n"
+        + pptx
+        + "\n</script>\n<!-- FUNDAMENTALS_PPTX_END -->\n"
+        "<!-- FUNDAMENTALS_REPORT_BEGIN -->\n<script>\n"
+        + report
+        + "\n</script>\n<!-- FUNDAMENTALS_REPORT_END -->\n"
+        "<!-- FUNDAMENTALS_TAB_BEGIN -->\n<script>\n"
+        + tab
+        + "\n</script>\n<!-- FUNDAMENTALS_TAB_END -->"
+    )
     return css_block, js_block
 
 
@@ -4746,6 +4824,7 @@ def build() -> None:
     ba_css, ba_js = _inline_bond_agent_assets()
     bfa_css, bfa_js = _inline_bond_floaters_assets()
     sb_css, sb_js = _inline_signal_board_assets()
+    fund_css, fund_js = _inline_fundamentals_assets()
     fc_css, fc_js = _inline_finance_calc_assets()
     lw_css, lw_js = _inline_larry_williams_assets()
     mr_css, mr_js = _inline_macro_radar_assets()
@@ -4800,9 +4879,11 @@ def build() -> None:
         .replace("__BOND_AGENT_CSS__", ba_css)
         .replace("__BOND_FLOATERS_CSS__", bfa_css)
         .replace("__SIGNAL_BOARD_CSS__", sb_css)
+        .replace("__FUNDAMENTALS_CSS__", fund_css)
         .replace("__BOND_AGENT_SCRIPT__", ba_js)
         .replace("__BOND_FLOATERS_SCRIPT__", bfa_js)
         .replace("__SIGNAL_BOARD_SCRIPT__", sb_js)
+        .replace("__FUNDAMENTALS_SCRIPT__", fund_js)
         .replace("__FINANCE_CALC_CSS__", fc_css)
         .replace("__FINANCE_CALC_SCRIPT__", fc_js)
         .replace("__LARRY_WILLIAMS_CSS__", lw_css)
@@ -5959,6 +6040,7 @@ __SITE_META_CSS__
 __BOND_AGENT_CSS__
 __BOND_FLOATERS_CSS__
 __SIGNAL_BOARD_CSS__
+__FUNDAMENTALS_CSS__
 __FINANCE_CALC_CSS__
 __RRG_AGENT_CSS__
 __RISK_LADDER_CSS__
@@ -6014,6 +6096,7 @@ __SVG_LUPA_CSS__
   <button type="button" data-tab="chartlab">14. Конструктор графиков</button>
   <button type="button" data-tab="calc">15. Калькуляторы</button>
   <button type="button" data-tab="masters">16. Эталоны и Мастера</button>
+  <button type="button" data-tab="fundamentals">17. Фундаментал</button>
 </nav>
 
 <section class="panel" id="tab-candles">
@@ -7508,6 +7591,12 @@ __SVG_LUPA_CSS__
   </div>
 </section>
 
+<section class="panel" id="tab-fundamentals">
+  <div class="board">
+    <p class="hint">Фундаментальный модуль загружается вместе со сборкой дашборда…</p>
+  </div>
+</section>
+
 <section class="panel" id="tab-chartlab">
   <div class="board">
     <div id="chartLabWorkspace" class="chart-workspace chart-draw-host chart-lab-workspace" data-chart-draw="chartLabMain" data-chart-engine="lwc" data-draw-plot-l="0" data-draw-plot-r="1" data-draw-value-d="2">
@@ -7627,6 +7716,7 @@ const DATA = Object.assign({
   ps_floor: { papers: [] },
   stock_div: { items: {}, stats: {} },
   stock_fund: { items: {}, grades: {} },
+  fundamentals: { items: {}, ranked: [], config: {} },
   fractions: [],
   sectors: [],
   stovall: null,
@@ -7941,6 +8031,9 @@ document.getElementById("tabs").addEventListener("click", (event) => {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => safeRun("ChartLab:onTab", () => ChartLab.onTabShow()));
     });
+  }
+  if (id === "fundamentals" && window.FundamentalsTab && typeof FundamentalsTab.mount === "function") {
+    requestAnimationFrame(() => safeRun("FundamentalsTab:mount", () => FundamentalsTab.mount()));
   }
 });
 
@@ -16995,6 +17088,7 @@ __VOL_TERRAIN_SCRIPT__
 __BOND_AGENT_SCRIPT__
 __BOND_FLOATERS_SCRIPT__
 __SIGNAL_BOARD_SCRIPT__
+__FUNDAMENTALS_SCRIPT__
 __FINANCE_CALC_SCRIPT__
 __RRG_AGENT_SCRIPT__
 __RISK_LADDER_SCRIPT__
