@@ -415,8 +415,8 @@
         '<div class="bp-lupa-pane"></div>';
     paint();
 
-    if (hubEmbed && global.addEventListener) {
-      global.addEventListener("sentiment-hub-period", function (ev) {
+    if (hubEmbed && window.addEventListener) {
+      window.addEventListener("sentiment-hub-period", function (ev) {
         if (!host.isConnected) return;
         var p = ev && ev.detail && ev.detail.period;
         if (p === "reset") p = "1y";

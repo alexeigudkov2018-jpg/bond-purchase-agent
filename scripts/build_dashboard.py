@@ -5909,9 +5909,6 @@ __SVG_LUPA_CSS__
         <div id="rowlandPanel" hidden>
           <div id="rowlandHost"></div>
         </div>
-        <div id="candlesSentimentDock" class="candles-sentiment-dock" hidden>
-          <p class="hint">Сверху свечи выбранного тикера. Ниже — ширина и настроение IMOEX: BPI, A/D, позиционирование, RVI, PCR.</p>
-        </div>
         <div id="pivotPanel" hidden>
           <div id="pivotHost"></div>
         </div>
@@ -6021,6 +6018,9 @@ __SVG_LUPA_CSS__
         </div>
       </div>
       <div id="lower" class="chart-pane" hidden><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
+      <div id="candlesSentimentDock" class="candles-sentiment-dock" hidden>
+        <p class="hint">Сверху свечи выбранного тикера. Ниже — ширина и настроение IMOEX: BPI, A/D, позиционирование, RVI, PCR.</p>
+      </div>
       <div id="leiBox">
         <div class="pct-head">
           <h3 id="leiTitle">Подвал · Российский LEI (Макро-Радар)</h3>
@@ -7619,6 +7619,8 @@ function parkSentimentHub(where) {
     if (hub.parentElement !== dock) dock.appendChild(hub);
     if (window.SentimentHub && SentimentHub.mount) SentimentHub.mount();
     if (window.BullishPercent && BullishPercent.mount) BullishPercent.mount();
+    const price = document.getElementById("price");
+    if (price) price.scrollIntoView({ behavior: "smooth", block: "start" });
   } else {
     dock.hidden = true;
     if (hub.parentElement !== home) home.appendChild(hub);
