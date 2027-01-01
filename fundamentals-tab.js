@@ -36,6 +36,21 @@
     if (v == null || !Number.isFinite(v)) return "—";
     return fmt(v, 1) + "%";
   }
+  function fmtPctSigned(v, d) {
+    if (v == null || !Number.isFinite(v)) return "—";
+    const dec = d == null ? 1 : d;
+    const s = v > 0 ? "+" : "";
+    return s + Number(v).toFixed(dec).replace(".", ",") + "%";
+  }
+  function fmtFcfBn(v) {
+    const n = num(v);
+    if (n == null) return "";
+    return n.toFixed(2);
+  }
+  function fcfDefaultValue(prefs, row) {
+    if (prefs.fcf_bn != null && prefs.fcf_bn !== "") return fmtFcfBn(prefs.fcf_bn);
+    return fmtFcfBn((row.dcf_inputs || {}).fcf_bn);
+  }
   function lastClose(ticker) {
     const bars = (((data().candles || {}).bars) || {})[ticker] || [];
     if (!bars.length) return null;
@@ -341,15 +356,21 @@
     for (let i = -2; i <= 2; i++) waccs.push(result.wacc + i * 0.5);
     for (let j = -2; j <= 2; j++) gs.push(result.g1 + j * 1);
     const fcfVal = document.getElementById("fundFcf") ? document.getElementById("fundFcf").value : prefs.fcf_bn;
-    let html = "<table class=\"fund-matrix\"><thead><tr><th></th>";
+    const ncol = waccs.length + 1;
+    let html =
+      "<div class=\"fund-matrix-shell\">" +
+      "<p class=\"fund-matrix-col-axis\">Ставка дисконтирования WACC (%) →</p>" +
+      "<div class=\"fund-matrix-layout\">" +
+      "<p class=\"fund-matrix-row-axis\">Темп роста FCF (g) ↓</p>" +
+      "<table class=\"fund-matrix\"><thead><tr><th class=\"fund-matrix-corner\"></th>";
     waccs.forEach((w) => {
       const base = Math.abs(w - result.wacc) < 0.01;
-      html += "<th class=\"" + (base ? "base-axis" : "") + "\">" + esc(fmt(w, 1)) + "%</th>";
+      html += "<th class=\"" + (base ? "base-axis" : "") + "\">" + esc(fmt(w, 1)) + "</th>";
     });
     html += "</tr></thead><tbody>";
     gs.forEach((g) => {
       const growBase = Math.abs(g - result.g1) < 0.01;
-      html += "<tr><th class=\"" + (growBase ? "base-axis" : "") + "\">" + esc(fmt(g, 1)) + "%</th>";
+      html += "<tr><th class=\"" + (growBase ? "base-axis" : "") + "\">" + esc(fmt(g, 1)) + "</th>";
       waccs.forEach((w) => {
         const r = runDcf(
           {
@@ -365,14 +386,31 @@
         );
         const fair = r.fair;
         let cls = "flat";
-        if (fair != null && price) cls = fair > price ? "above" : fair < price ? "below" : "flat";
+        let upside = null;
+        if (fair != null && price) {
+          upside = ((fair / price - 1) * 100);
+          cls = fair > price ? "above" : fair < price ? "below" : "flat";
+        }
         const isBase = growBase && Math.abs(w - result.wacc) < 0.01;
-        html += "<td class=\"" + cls + (isBase ? " base-cell" : "") + "\">" + esc(fmt(fair, 0)) + "</td>";
+        const tip = upside != null ? fmtPctSigned(upside) + " к котировке " + fmt(price, 0) + " ₽" : "";
+        html +=
+          "<td class=\"" +
+          cls +
+          (isBase ? " base-cell" : "") +
+          "\"" +
+          (tip ? " title=\"" + esc(tip) + "\"" : "") +
+          ">" +
+          "<span class=\"fund-matrix-price\">" +
+          esc(fmt(fair, 0)) +
+          "</span>" +
+          (upside != null ? "<span class=\"fund-matrix-pct\">" + esc(fmtPctSigned(upside, 0)) + "</span>" : "") +
+          "</td>";
       });
       html += "</tr>";
     });
-    html += "</tbody></table>";
-    html += "<p class=\"hint\">Столбцы: WACC (%). Строки: темп роста g (%). Зелёный — выше котировки, красный — ниже.</p>";
+    html +=
+      "</tbody></table></div></div>" +
+      "<p class=\"fund-matrix-legend\">В центре в рамке — ваш базовый сценарий. Влево-вниз — ставка ниже и рост выше (цена выше); вправо-вверх — ставка выше и рост ниже (цена ниже).</p>";
     host.innerHTML = html;
   }
 
@@ -392,7 +430,7 @@
       "<div class=\"fund-calc-grid\">" +
       "<div class=\"fund-calc-box\">" +
       "<h4>DCF</h4>" +
-      "<label>FCF, млрд ₽ <input id=\"fundFcf\" type=\"number\" step=\"0.1\" value=\"" + esc(prefs.fcf_bn != null ? prefs.fcf_bn : (row.dcf_inputs || {}).fcf_bn) + "\" /></label>" +
+      "<label>FCF, млрд ₽ <input id=\"fundFcf\" type=\"number\" step=\"0.01\" value=\"" + esc(fcfDefaultValue(prefs, row)) + "\" /></label>" +
       "<label>Рост 5 лет, % <input id=\"fundG1\" type=\"range\" min=\"-5\" max=\"25\" value=\"" + esc(num(prefs.g1) != null ? prefs.g1 : 8) + "\" /><span id=\"fundG1Lbl\"></span></label>" +
       "<label>Терминальный рост, % <input id=\"fundGTerm\" type=\"number\" step=\"0.1\" value=\"" + esc(num(prefs.g_term) != null ? prefs.g_term : 3) + "\" /></label>" +
       "<label>Премия к ОФЗ, п.п. <input id=\"fundPrem\" type=\"number\" step=\"0.1\" value=\"" + esc(num(prefs.risk_prem) != null ? prefs.risk_prem : 5.5) + "\" /></label>" +
