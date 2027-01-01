@@ -124,7 +124,11 @@
     var bars = mainBars();
     if (bars.length) ser.setData(bars);
     try {
+      ch.timeScale().applyOptions({ rightOffset: 10 });
       ch.timeScale().fitContent();
+    } catch (e) {}
+    try {
+      ser.applyOptions({ lastValueVisible: false, priceLineVisible: false });
     } catch (e) {}
     wireLabDrawHost();
     return true;
