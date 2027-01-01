@@ -15,6 +15,7 @@
   let volChart = null;
   let volHist = null;
   let volSma = null;
+  let volObv = null;
   let supportLine = null;
   let resistLine = null;
   let priceLines = [];
@@ -365,6 +366,13 @@
       priceLineVisible: false,
       lastValueVisible: true,
     });
+    volObv = volChart.addLineSeries({
+      color: "#1D3E6E",
+      lineWidth: 1,
+      priceScaleId: "left",
+      priceLineVisible: false,
+      lastValueVisible: true,
+    });
     if (host.bindRangeSync) host.bindRangeSync(volChart);
     if (host.bindCrosshairSync) host.bindCrosshairSync(volChart);
     host.volChart = volChart;
@@ -401,6 +409,20 @@
     });
     volHist.setData(hist);
     if (volSma) volSma.setData(smaPts);
+    if (volObv && pack.bars.length) {
+      let cum = 0;
+      const obvPts = [];
+      pack.bars.forEach((bar, i) => {
+        if (i === 0) { obvPts.push({ time: bar.time, value: 0 }); return; }
+        const c0 = pack.bars[i - 1].close;
+        const c1 = bar.close;
+        const vol = pack.volume[i] != null ? pack.volume[i] : 0;
+        if (c1 > c0) cum += vol;
+        else if (c1 < c0) cum -= vol;
+        obvPts.push({ time: bar.time, value: cum });
+      });
+      volObv.setData(obvPts);
+    }
     const hint = document.getElementById("wyckoffVolHint");
     if (hint) {
       hint.textContent = pack.phaseLabel + " · поддержка " + pack.range.support.toFixed(2)

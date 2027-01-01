@@ -1,0 +1,65 @@
+#signalBoard {
+  margin-top: 20px;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+}
+
+.sb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.sb-market {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.sb-lamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sb-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+
+.sb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.sb-table th,
+.sb-table td {
+  border: 1px solid var(--rule);
+  padding: 4px 8px;
+  text-align: left;
+}
+
+.sb-row {
+  cursor: pointer;
+}
+
+.sb-row:hover {
+  background: var(--chip);
+}
+
+.sb-legend {
+  margin-top: 8px;
+}
+
+.sb-breadth-charts {
+  margin-top: 16px;
+}

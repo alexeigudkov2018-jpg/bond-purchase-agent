@@ -57,6 +57,8 @@ BOND_AGENT_JS = ROOT / "bond-agent.js"
 BOND_AGENT_CSS = ROOT / "bond-agent.css"
 BOND_FLOATERS_JS = ROOT / "bond-floaters-aaa.js"
 BOND_FLOATERS_CSS = ROOT / "bond-floaters-aaa.css"
+SIGNAL_BOARD_JS = ROOT / "signal-board.js"
+SIGNAL_BOARD_CSS = ROOT / "signal-board.css"
 FINANCE_CALC_JS = ROOT / "finance-calc.js"
 FINANCE_CALC_CSS = ROOT / "finance-calc.css"
 RRG_AGENT_JS = ROOT / "rrg-agent.js"
@@ -2830,6 +2832,13 @@ def build_payload() -> dict:
             tickers.append(name)
     missing_ohlc = [name for name in sorted(always_list) if name not in bars or not bars.get(name)]
     bond_floaters = build_bond_floaters_for_dashboard()
+    try:
+        from scripts.breadth_indicators import build_breadth_for_dashboard
+
+        breadth_pack = build_breadth_for_dashboard({"tickers": tickers, "bars": bars})
+    except Exception as exc:  # noqa: BLE001
+        print(f"breadthPack: soft-fail ({exc})")
+        breadth_pack = {"ok": False, "note": str(exc), "tickers": {}}
     bullish_percent = build_bullish_percent_for_dashboard()
     futoi_sentiment = build_futoi_sentiment_for_dashboard()
     sentiment_rvi = build_sentiment_rvi_for_dashboard(series)
@@ -2876,6 +2885,7 @@ def build_payload() -> dict:
             "note": bond_floaters.get("note") or "",
             "ratings_n": bond_floaters.get("ratings_n"),
         },
+        "breadthPack": breadth_pack,
         "bonds": [
             {
                 "status": row.get("status") or "",
@@ -3265,6 +3275,18 @@ def _inline_bond_floaters_assets() -> tuple[str, str]:
     js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
     css_block = f"/* BOND_FLOATERS_CSS_BEGIN */\n{css}\n/* BOND_FLOATERS_CSS_END */"
     js_block = f"<!-- BOND_FLOATERS_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- BOND_FLOATERS_SCRIPT_END -->"
+    return css_block, js_block
+
+
+def _inline_signal_board_assets() -> tuple[str, str]:
+    """CSS + JS экрана СВЕТОФОР."""
+    if not SIGNAL_BOARD_CSS.exists() or not SIGNAL_BOARD_JS.exists():
+        raise FileNotFoundError("нет signal-board.css / signal-board.js в корне репозитория")
+    css = SIGNAL_BOARD_CSS.read_text(encoding="utf-8")
+    js = SIGNAL_BOARD_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* SIGNAL_BOARD_CSS_BEGIN */\n{css}\n/* SIGNAL_BOARD_CSS_END */"
+    js_block = f"<!-- SIGNAL_BOARD_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- SIGNAL_BOARD_SCRIPT_END -->"
     return css_block, js_block
 
 
@@ -4723,6 +4745,7 @@ def build() -> None:
     payload["built_at_label"] = stamp.strftime("%d.%m.%Y %H:%M МСК")
     ba_css, ba_js = _inline_bond_agent_assets()
     bfa_css, bfa_js = _inline_bond_floaters_assets()
+    sb_css, sb_js = _inline_signal_board_assets()
     fc_css, fc_js = _inline_finance_calc_assets()
     lw_css, lw_js = _inline_larry_williams_assets()
     mr_css, mr_js = _inline_macro_radar_assets()
@@ -4776,8 +4799,10 @@ def build() -> None:
         .replace("__CHART_LAB_CSS__", cl_css)
         .replace("__BOND_AGENT_CSS__", ba_css)
         .replace("__BOND_FLOATERS_CSS__", bfa_css)
+        .replace("__SIGNAL_BOARD_CSS__", sb_css)
         .replace("__BOND_AGENT_SCRIPT__", ba_js)
         .replace("__BOND_FLOATERS_SCRIPT__", bfa_js)
+        .replace("__SIGNAL_BOARD_SCRIPT__", sb_js)
         .replace("__FINANCE_CALC_CSS__", fc_css)
         .replace("__FINANCE_CALC_SCRIPT__", fc_js)
         .replace("__LARRY_WILLIAMS_CSS__", lw_css)
@@ -5933,6 +5958,7 @@ __SITE_META_CSS__
 }
 __BOND_AGENT_CSS__
 __BOND_FLOATERS_CSS__
+__SIGNAL_BOARD_CSS__
 __FINANCE_CALC_CSS__
 __RRG_AGENT_CSS__
 __RISK_LADDER_CSS__
@@ -6102,6 +6128,7 @@ __SVG_LUPA_CSS__
               <button type="button" data-mode="rsx" id="btnRsx">Подвал: Jurik RSX (14)</button>
               <button type="button" data-mode="pctr" id="btnPctR">Подвал: %R (5 и 20)</button>
               <button type="button" data-mode="rsistoch" id="btnRsiStoch">Подвал: RSI + Stoch</button>
+              <label class="ba-debug-label" style="margin-left:8px" title="Фильтр LONG/SHORT по OBV vs SMA20"><input type="checkbox" id="kennedyObvFilter" /> OBV-фильтр сигналов</label>
             </div>
           </div>
           <div class="mode-block">
@@ -6140,6 +6167,7 @@ __SVG_LUPA_CSS__
             <div class="mode-label">Объёмы</div>
             <div class="modes" id="modeRowVolume">
               <button type="button" data-mode="volroc" id="btnVolRoc">VP 3D + POC</button>
+              <button type="button" data-mode="obv" id="btnObv">OBV · объём по тренду</button>
               <button type="button" data-mode="zc" id="btnZoneClusters">Кластеры цен (Полки POC)</button>
             </div>
           </div>
@@ -6305,6 +6333,10 @@ __SVG_LUPA_CSS__
           <h3 id="kennedyAdTitle">Kennedy · A/D + SMA(10) + Bollinger (10, 2)</h3>
         </div>
         <div id="kennedyAdChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
+      </div>
+      <div id="obvBox" hidden>
+        <div class="pct-head"><h3 id="obvTitle">OBV · SMA(20)</h3></div>
+        <div id="obvChart" class="chart-pane"><div class="gudkoff-mark" aria-hidden="true">GUDKOFF &amp;</div></div>
       </div>
       <div id="volRocBox">
         <div class="pct-head">
@@ -7217,6 +7249,7 @@ __SVG_LUPA_CSS__
   <div class="is-board">
     <div class="is-head">
       <h2>Индексы и акции · скан + ширина и настроение</h2>
+      <button type="button" class="fs-btn" id="btnSignalBoardJump" title="Прокрутить к экрану СВЕТОФОР">СВЕТОФОР · сигналы</button>
       <p class="hint">
         Сетка 3×3: Close + MA50/MA200 + ROC(37) + P/S. Focus — Dist from SMA(200).
         Внизу — BPI (бычий % по секторам, P&amp;F). Галерея акций по эшелонам + Au/Ag.
@@ -7229,6 +7262,7 @@ __SVG_LUPA_CSS__
       </p>
     </div>
     <div id="isRoot"></div>
+    <div id="signalBoard" aria-label="СВЕТОФОР · сигналы по вселенной терминала"></div>
   </div>
 </section>
 <!-- INDICES_STOCKS_TAB_END -->
@@ -7587,6 +7621,7 @@ const DATA = Object.assign({
   bondRatings: [],
   bondRates: {},
   bondFloatersMeta: null,
+  breadthPack: null,
   ps_screener: [],
   ps_history: [],
   ps_floor: { papers: [] },
@@ -7892,6 +7927,7 @@ document.getElementById("tabs").addEventListener("click", (event) => {
   if (id === "indices") {
     requestAnimationFrame(() => {
       if (window.IndicesStocks && IndicesStocks.mount) IndicesStocks.mount();
+      safeRun("SignalBoard:render", () => { if (window.SignalBoard && SignalBoard.render) SignalBoard.render(); });
     });
   }
   if (id === "sentiment") {
@@ -8147,7 +8183,7 @@ function paneCharts() {
   const orCh = window.OnlineRecursion && OnlineRecursion.getPaneChart ? OnlineRecursion.getPaneChart() : null;
   const roCh = window.RangeOscillator && RangeOscillator.getPaneChart ? RangeOscillator.getPaneChart() : null;
   const wyCh = window.Wyckoff && Wyckoff.getPaneChart ? Wyckoff.getPaneChart() : null;
-  return [priceChart, optChart, pctRChart, pctRChart20, macdChart, kennedyAdChart, volRocChart, rsiStochChart, rsxChart, haChart, madhChart, cciChart, leiCh, orCh, roCh, wyCh].filter(Boolean);
+  return [priceChart, optChart, pctRChart, pctRChart20, macdChart, kennedyAdChart, volRocChart, obvChart, rsiStochChart, rsxChart, haChart, madhChart, cciChart, leiCh, orCh, roCh, wyCh].filter(Boolean);
 }
 function paneSeriesOf(chart) {
   if (chart === priceChart) return priceSeries;
@@ -8560,6 +8596,13 @@ let volWidth = 0.72;
 let volVaPct = 0.7;
 let volSplit = true;
 let volVwapOn = true;
+let obvOn = false;
+let obvChart = null;
+let obvLineSeries = null;
+let obvSmaSeries = null;
+const obvBox = document.getElementById("obvBox");
+const obvChartEl = document.getElementById("obvChart");
+let kennedyObvFilter = false;
 let volRocChart = null;
 let volHistSeries = null;
 let volSmaSeries = null;
@@ -10335,6 +10378,17 @@ document.getElementById("btnVolRoc").addEventListener("click", () => {
   document.getElementById("btnVolRoc").classList.toggle("active", volRocOn);
   if (currentTicker) showTicker(currentTicker);
 });
+const btnObv = document.getElementById("btnObv");
+if (btnObv) btnObv.addEventListener("click", () => {
+  obvOn = !obvOn;
+  btnObv.classList.toggle("active", obvOn);
+  if (currentTicker) showTicker(currentTicker);
+});
+const kennedyObvEl = document.getElementById("kennedyObvFilter");
+if (kennedyObvEl) kennedyObvEl.addEventListener("change", () => {
+  kennedyObvFilter = !!kennedyObvEl.checked;
+  if (currentTicker && kennedyOn) showTicker(currentTicker);
+});
 const btnWyckoff = document.getElementById("btnWyckoff");
 if (btnWyckoff) btnWyckoff.addEventListener("click", () => {
   wyckoffOn = !wyckoffOn;
@@ -10383,6 +10437,7 @@ function readVolRocInputs() {
   el.addEventListener("change", () => {
     readVolRocInputs();
     if (volRocOn && currentTicker) applyVolRocPanel(chartBars(currentTicker));
+    if (obvOn && currentTicker) applyObvPanel(chartBars(currentTicker));
   });
 });
 document.getElementById("btnRsiStoch").addEventListener("click", () => {
@@ -10686,6 +10741,40 @@ function rsiWilder(closes, period = 14) {
     out[i] = avgLoss === 0 ? 100 : 100 - (100 / (1 + avgGain / avgLoss));
   }
   return out;
+}
+
+function computeObvSeries(bars) {
+  const obv = new Array(bars.length).fill(0);
+  for (let i = 1; i < bars.length; i++) {
+    const c0 = bars[i - 1].close;
+    const c1 = bars[i].close;
+    const vol = bars[i].volume != null ? Number(bars[i].volume) : 0;
+    if (c1 > c0) obv[i] = obv[i - 1] + vol;
+    else if (c1 < c0) obv[i] = obv[i - 1] - vol;
+    else obv[i] = obv[i - 1];
+  }
+  return { obv, obvSma20: sma(obv, 20) };
+}
+
+function computeAtrWilder(bars, period = 14) {
+  const atr = new Array(bars.length).fill(null);
+  const atrPct = new Array(bars.length).fill(null);
+  if (bars.length <= period) return { atr, atrPct };
+  const tr = bars.map((b, i) => {
+    if (i === 0) return b.high - b.low;
+    const pc = bars[i - 1].close;
+    return Math.max(b.high - b.low, Math.abs(b.high - pc), Math.abs(b.low - pc));
+  });
+  let prev = tr.slice(1, period + 1).reduce((a, b) => a + b, 0) / period;
+  atr[period] = prev;
+  for (let i = period + 1; i < bars.length; i++) {
+    prev = (prev * (period - 1) + tr[i]) / period;
+    atr[i] = prev;
+  }
+  for (let i = 0; i < bars.length; i++) {
+    if (atr[i] != null && bars[i].close) atrPct[i] = (atr[i] / bars[i].close) * 100;
+  }
+  return { atr, atrPct };
 }
 
 function stochastic(bars, kPeriod = 8, kSmooth = 5, dPeriod = 3) {
@@ -12462,6 +12551,28 @@ function applyVolRocPanel(bars) {
       </table></div>`;
   }
 }
+
+function ensureObvChart() {
+  if (obvChart || !obvChartEl) return;
+  obvChart = LightweightCharts.createChart(obvChartEl, Object.assign(chartBase(basementPaneHeight()), { height: basementPaneHeight() }));
+  obvLineSeries = obvChart.addLineSeries({ color: "#1D3E6E", lineWidth: 2, title: "OBV" });
+  obvSmaSeries = obvChart.addLineSeries({ color: "#8A5A12", lineWidth: 1, title: "SMA20" });
+  bindRangeSync(obvChart);
+  bindCrosshairSync(obvChart);
+}
+
+function applyObvPanel(bars) {
+  if (!obvOn || !bars.length) {
+    if (obvBox) obvBox.hidden = true;
+    return;
+  }
+  if (obvBox) obvBox.hidden = false;
+  ensureObvChart();
+  const pack = computeObvSeries(bars);
+  if (obvLineSeries) obvLineSeries.setData(linePoints(bars, pack.obv));
+  if (obvSmaSeries) obvSmaSeries.setData(linePoints(bars, pack.obvSma20));
+}
+
 function refreshVolRocStatus() {
   if (!volRocOn || !volRocStatusEl) return;
   const meta = window.VolTerrain && VolTerrain.getMeta ? VolTerrain.getMeta() : null;
@@ -12507,16 +12618,19 @@ function computeKennedy(bars) {
   const rsiSma9 = sma(rsi, 9);
   const rsiEma45 = ema(rsi, 45);
   const stoch = stochastic(bars, 8, 5, 3);
+  const obvPack = computeObvSeries(bars);
   const signals = [];
   for (let i = 1; i < bars.length; i++) {
     const k0 = stoch.k[i - 1], d0 = stoch.d[i - 1], k1 = stoch.k[i], d1 = stoch.d[i];
     if ([k0, d0, k1, d1, sma10[i], haEmaOpen[i], haEmaClose[i], rsi[i]].some((v) => v == null)) continue;
     const crossUp = k0 <= d0 && k1 > d1;
     const crossDown = k0 >= d0 && k1 < d1;
-    if (bars[i].close > sma10[i] && haEmaClose[i] > haEmaOpen[i] && rsi[i] < 70 && crossUp) {
+    const obvOkL = !kennedyObvFilter || (obvPack.obvSma20[i] != null && obvPack.obv[i] > obvPack.obvSma20[i]);
+    const obvOkS = !kennedyObvFilter || (obvPack.obvSma20[i] != null && obvPack.obv[i] < obvPack.obvSma20[i]);
+    if (bars[i].close > sma10[i] && haEmaClose[i] > haEmaOpen[i] && rsi[i] < 70 && crossUp && obvOkL) {
       signals.push({ time: bars[i].time, side: "L", index: i });
     }
-    if (bars[i].close < sma10[i] && haEmaClose[i] < haEmaOpen[i] && rsi[i] > 25 && crossDown) {
+    if (bars[i].close < sma10[i] && haEmaClose[i] < haEmaOpen[i] && rsi[i] > 25 && crossDown && obvOkS) {
       signals.push({ time: bars[i].time, side: "S", index: i });
     }
   }
@@ -12894,8 +13008,16 @@ function applyGannSwingFanBox(bars) {
       pts.forEach((p) => notePricePoint(p.time, p.price));
       gannSwingSeries.lines.push(series);
       const lastSwing = pts[pts.length - 1];
-      const stop = levelLine(bars.map((b) => b.time), lastSwing.price, gold, 1, 2);
-      stop.applyOptions({ title: "", lastValueVisible: false });
+      const atrPack = computeAtrWilder(bars, 14);
+      const atrLast = atrPack.atr[bars.length - 1];
+      const stopPrice = atrLast != null
+        ? (lastSwing.kind === "L" ? lastSwing.price - 1.5 * atrLast : lastSwing.price + 1.5 * atrLast)
+        : lastSwing.price;
+      const stop = levelLine(bars.map((b) => b.time), stopPrice, gold, 1, 2);
+      stop.applyOptions({
+        title: atrLast != null ? `ATR 1.5× = ${(1.5 * atrLast).toFixed(2)}` : "",
+        lastValueVisible: false,
+      });
       gannSwingSeries.lines.push(stop);
     }
   }
@@ -13355,6 +13477,12 @@ function buildTradePlan(bars) {
     }
   } else if (activeStrategy === "trend") {
     const donch = computeDonch(bars);
+    const atrPct = computeAtrWilder(bars, 14).atrPct;
+    const atrSma = sma(atrPct, 20);
+    const li = bars.length - 1;
+    const regime = atrPct[li] != null && atrSma[li] != null
+      ? (atrPct[li] > atrSma[li] ? "режим тренда (ATR% > SMA20)" : "режим диапазона (ATR% ≤ SMA20)")
+      : "";
     const i = bars.length - 1;
     const hh = donch.hh[i];
     const ll = donch.ll[i];
@@ -13381,6 +13509,7 @@ function buildTradePlan(bars) {
       t1 = ll;
       t2 = ll - width * 0.5;
     }
+    if (regime) entryText = regime + ". " + entryText;
   } else if (activeStrategy === "sentiment") {
     entryText = optionsBookLabel(currentTicker).hasBook
       ? "Вход только когда Макро LEI и Put/Call смотрят в одну сторону."
@@ -14609,6 +14738,7 @@ function showTicker(ticker) {
   applyMacdPanel(bars);
   applyKennedyAdPanel(bars);
   applyVolRocPanel(bars);
+  applyObvPanel(bars);
   applyRsiStochPanel(bars);
   markers = applyRsxPanel(bars, markers);
   applyMadhPanel(bars);
@@ -16848,6 +16978,11 @@ if (currentTicker) {
 safeRun("ChartLab.attach", () => {
   if (window.ChartLab && ChartLab.attach) ChartLab.attach();
 });
+const btnSignalBoardJump = document.getElementById("btnSignalBoardJump");
+if (btnSignalBoardJump) btnSignalBoardJump.addEventListener("click", () => {
+  const el = document.getElementById("signalBoard");
+  if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+});
 </script>
 __LARRY_WILLIAMS_SCRIPT__
 __MACRO_RADAR_SCRIPT__
@@ -16859,6 +16994,7 @@ __RANGE_OSC_SCRIPT__
 __VOL_TERRAIN_SCRIPT__
 __BOND_AGENT_SCRIPT__
 __BOND_FLOATERS_SCRIPT__
+__SIGNAL_BOARD_SCRIPT__
 __FINANCE_CALC_SCRIPT__
 __RRG_AGENT_SCRIPT__
 __RISK_LADDER_SCRIPT__
