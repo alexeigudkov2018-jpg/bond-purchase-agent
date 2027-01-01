@@ -7870,12 +7870,23 @@ function hashSlugForTab(tabId) {
 function applyTabFromHash() {
   const tab = canonicalTabFromHash();
   if (tab) openTabByName(tab);
+  if (tab === "fundamentals" && window.FundamentalsTab && typeof FundamentalsTab.mount === "function") {
+    requestAnimationFrame(() => safeRun("FundamentalsTab:hash", () => FundamentalsTab.mount()));
+  }
+  if (tab === "chartlab" && window.ChartLab && typeof ChartLab.onTabShow === "function") {
+    requestAnimationFrame(() => safeRun("ChartLab:hash", () => ChartLab.onTabShow()));
+  }
 }
 window.applyTabFromHash = applyTabFromHash;
 window.addEventListener("hashchange", () => {
   if (location.hash.indexOf("#ps") === 0) return;
   applyTabFromHash();
 });
+function bootstrapTabFromHash() {
+  if (location.hash.indexOf("#ps") === 0) return;
+  applyTabFromHash();
+}
+window.addEventListener("load", () => safeRun("bootstrapTabFromHash", bootstrapTabFromHash));
 function normalizeOpenTicker(raw) {
   const text = String(raw || "").trim().toUpperCase();
   if (!text) return "";
@@ -17080,7 +17091,6 @@ if (location.hash.indexOf("#ps") === 0) {
 safeRun("paintNsiBadges", paintNsiBadges);
 safeRun("softRefreshStockDivFromIss", () => { softRefreshStockDivFromIss(); });
 if (location.hash.indexOf("#ps") === 0) safeRun("renderPsTable", renderPsTable);
-if (location.hash.indexOf("#ps") !== 0) safeRun("applyTabFromHash", applyTabFromHash);
 if (window.SiteMeta && SiteMeta.paint) SiteMeta.paint();
 window.addEventListener("resize", () => {
   safeRun("resizeAllCharts", resizeAllCharts);
