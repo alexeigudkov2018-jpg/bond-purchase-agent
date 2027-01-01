@@ -100,6 +100,19 @@ class FundamentalsPackTest(unittest.TestCase):
         self.assertEqual(_grade_from_score(FUND_CONFIG["grade_b"]), "B")
         self.assertEqual(_grade_from_score(40), "D")
 
+    def test_ugld_sector_metals(self):
+        pack = build_fundamentals_pack(
+            stock_fund={"as_of": "2026-12-30", "items": {"UGLD": {"ticker": "UGLD", "name": "ЮГК", "mcap_bn": 120.0}}},
+            stock_div={"items": {}},
+            ps_rows=[{"ticker": "UGLD", "sales_bn": 50.0, "ps": 2.4}],
+            ticker_sector={},
+            candle_tickers=["UGLD"],
+            ofz10_pct=17.3,
+        )
+        row = pack["items"]["UGLD"]
+        self.assertEqual(row["sector"], "MOEXMM")
+        self.assertEqual(row["sector_label"], "Металлы")
+
     def test_dcf_flow_attribution_on_pref_mcap(self):
         """Капа преф к плашке источника — FCF/долг для DCF масштабируются."""
         stock_fund = {

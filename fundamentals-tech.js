@@ -79,22 +79,85 @@
     return null;
   }
 
-  function trafficLamp(ticker) {
+  function obvFromBars(bars) {
+    const n = bars.length;
+    const obv = new Array(n).fill(0);
+    for (let i = 1; i < n; i++) {
+      const c0 = num(bars[i - 1].close) || 0;
+      const c1 = num(bars[i].close) || 0;
+      const vol = num(bars[i].volume) || 0;
+      if (c1 > c0) obv[i] = obv[i - 1] + vol;
+      else if (c1 < c0) obv[i] = obv[i - 1] - vol;
+      else obv[i] = obv[i - 1];
+    }
+    const closes = bars.map((b) => num(b.close));
+    const obvSma20 = smaSeries(obv, 20);
+    return { obv, obvSma20, closes };
+  }
+
+  function obvDivergence(bars, obv, lookback) {
+    const lb = lookback || 60;
+    const n = bars.length;
+    if (n < lb + 5) return { bearish: false, bullish: false };
+    const start = n - lb;
+    const closes = bars.slice(start).map((b) => num(b.close) || 0);
+    const obvSl = obv.slice(start);
+    let iMax = 0;
+    let iMin = 0;
+    for (let i = 1; i < closes.length; i++) {
+      if (closes[i] > closes[iMax]) iMax = i;
+      if (closes[i] < closes[iMin]) iMin = i;
+    }
+    return {
+      bearish: closes[closes.length - 1] > closes[iMax] * 0.998 && obvSl[obvSl.length - 1] < obvSl[iMax],
+      bullish: closes[closes.length - 1] < closes[iMin] * 1.002 && obvSl[obvSl.length - 1] > obvSl[iMin],
+    };
+  }
+
+  function breadthRowForTicker(ticker) {
+    const t = String(ticker || "").toUpperCase();
     const pack = data().breadthPack || {};
-    const tk = (pack.tickers || {})[String(ticker || "").toUpperCase()];
-    if (!tk) return { emoji: "—", summary: "нет данных" };
-    const trend = tk.obvTrend;
-    const bear = tk.obvDivBear;
-    const bull = tk.obvDivBull;
+    const hit = (pack.tickers || {})[t];
+    if (hit) return hit;
+    const bars = candleBars(t);
+    if (bars.length < 25) return null;
+    const { obv, obvSma20 } = obvFromBars(bars);
+    const last = bars.length - 1;
+    let obvTrend = "neutral";
+    if (obvSma20[last] != null) {
+      if (obv[last] > obvSma20[last]) obvTrend = "up";
+      else if (obv[last] < obvSma20[last]) obvTrend = "down";
+    }
+    const div = obvDivergence(bars, obv, 60);
+    return {
+      obvTrend,
+      obvDivBear: div.bearish,
+      obvDivBull: div.bullish,
+      _fromCandles: true,
+    };
+  }
+
+  function lampSummaryFromRow(tkRow) {
+    const trend = tkRow.obvTrend;
+    const bear = tkRow.obvDivBear;
+    const bull = tkRow.obvDivBull;
     let emoji = "🟡";
     if (trend === "up" && !bear) emoji = "🟢";
     else if (trend === "down" || bear) emoji = "🔴";
     const parts = [];
     if (trend === "up") parts.push("OBV↑");
     else if (trend === "down") parts.push("OBV↓");
-    if (bear) parts.push("медв.DIV");
-    if (bull) parts.push("быч.DIV");
-    return { emoji, summary: parts.length ? parts.join(" · ") : "нейтр." };
+    else parts.push("OBV боковик");
+    if (bear) parts.push("медв. дивергенция");
+    else if (bull) parts.push("быч. дивергенция");
+    else if (emoji === "🟢") parts.push("без дивергенции");
+    return { emoji, summary: parts.join(", ") };
+  }
+
+  function trafficLamp(ticker) {
+    const tk = breadthRowForTicker(ticker);
+    if (!tk) return { emoji: "—", summary: "нет свечей" };
+    return lampSummaryFromRow(tk);
   }
 
   function murphySmf(ticker, sector) {

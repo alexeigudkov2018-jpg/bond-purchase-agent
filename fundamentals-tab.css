@@ -137,34 +137,108 @@
 #tab-fundamentals .fund-calc-box input[type="range"] {
   width: 100%;
 }
+#tab-fundamentals .fund-matrix-shell {
+  margin-top: 0.35rem;
+}
+#tab-fundamentals .fund-matrix-col-axis {
+  margin: 0 0 0.35rem;
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text);
+}
+#tab-fundamentals .fund-matrix-layout {
+  display: grid;
+  grid-template-columns: minmax(4.5rem, auto) 1fr;
+  gap: 0.25rem 0.35rem;
+  align-items: stretch;
+}
+#tab-fundamentals .fund-matrix-row-axis {
+  margin: 0;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--text);
+  justify-self: center;
+}
+#tab-fundamentals .fund-matrix-legend {
+  margin: 0.45rem 0 0;
+  font-size: 0.72rem;
+  opacity: 0.9;
+  max-width: 52rem;
+}
 #tab-fundamentals .fund-matrix {
   overflow: auto;
-  max-height: 240px;
+  max-height: 280px;
   font-size: 0.72rem;
+  width: 100%;
 }
 #tab-fundamentals .fund-matrix th {
   text-align: center;
   font-weight: 600;
-  padding: 0.25rem;
+  padding: 0.3rem 0.35rem;
   border: 1px solid var(--border);
   background: var(--surface-2);
+}
+#tab-fundamentals .fund-matrix-corner {
+  background: var(--surface);
 }
 #tab-fundamentals .fund-matrix th.base-axis,
 #tab-fundamentals .fund-matrix td.base-cell {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 #tab-fundamentals .fund-matrix td {
   text-align: center;
   font-family: var(--mono, ui-monospace, monospace);
-  padding: 0.2rem;
+  padding: 0.25rem 0.2rem;
   border: 1px solid var(--border);
+  vertical-align: middle;
+}
+#tab-fundamentals .fund-matrix td .fund-matrix-price {
+  display: block;
+  font-weight: 600;
+  line-height: 1.15;
+}
+#tab-fundamentals .fund-matrix td .fund-matrix-pct {
+  display: block;
+  font-size: 0.65rem;
+  opacity: 0.92;
+  margin-top: 0.1rem;
 }
 #tab-fundamentals .fund-matrix td.above {
-  background: var(--ok-soft, rgba(0, 128, 0, 0.12));
+  background: rgba(32, 150, 72, 0.32);
+  color: #0d3d1f;
+}
+#tab-fundamentals .fund-matrix td.above .fund-matrix-pct {
+  color: #146b33;
 }
 #tab-fundamentals .fund-matrix td.below {
-  background: var(--bad-soft, rgba(200, 0, 0, 0.1));
+  background: rgba(205, 62, 52, 0.28);
+  color: #5c1410;
+}
+#tab-fundamentals .fund-matrix td.below .fund-matrix-pct {
+  color: #8c2218;
+}
+[data-theme="archive"] #tab-fundamentals .fund-matrix td.above {
+  background: rgba(52, 128, 58, 0.38);
+  color: #1e3a12;
+}
+[data-theme="archive"] #tab-fundamentals .fund-matrix td.below {
+  background: rgba(166, 58, 38, 0.34);
+  color: #4a1a10;
+}
+[data-theme="dark"] #tab-fundamentals .fund-matrix td.above {
+  background: rgba(72, 180, 110, 0.35);
+  color: #dff5e8;
+}
+[data-theme="dark"] #tab-fundamentals .fund-matrix td.below {
+  background: rgba(220, 90, 78, 0.32);
+  color: #ffe8e5;
 }
 #tab-fundamentals .fund-candles-link {
   background: transparent;

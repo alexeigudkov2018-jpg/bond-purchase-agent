@@ -97,6 +97,7 @@ FUND_SECTOR_OVERRIDES: dict[str, str] = {
     "RUAL": "MOEXMM",
     "TRMK": "MOEXMM",
     "SELG": "MOEXMM",
+    "UGLD": "MOEXMM",
     "VSMO": "MOEXMM",
     "PHOR": "MOEXCH",
     "AKRN": "MOEXCH",
