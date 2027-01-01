@@ -1,0 +1,170 @@
+/* Вкладка 17 · Фундаментал */
+#tab-fundamentals .fund-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+#tab-fundamentals .fund-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+#tab-fundamentals .fund-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+#tab-fundamentals .fund-sections button {
+  font-size: 0.78rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: var(--radius-sm, 4px);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+}
+#tab-fundamentals .fund-sections button.active {
+  border-color: var(--accent);
+  background: var(--accent-soft, var(--surface-3));
+}
+#tab-fundamentals .fund-panel {
+  display: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 6px);
+  background: var(--surface);
+  padding: 0.75rem;
+}
+#tab-fundamentals .fund-panel.active {
+  display: block;
+}
+#tab-fundamentals .fund-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+  font-size: 0.82rem;
+}
+#tab-fundamentals .fund-filters input,
+#tab-fundamentals .fund-filters select {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+  padding: 0.25rem 0.5rem;
+}
+#tab-fundamentals table.fund-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+#tab-fundamentals table.fund-table th,
+#tab-fundamentals table.fund-table td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.35rem 0.4rem;
+  text-align: left;
+}
+#tab-fundamentals table.fund-table th.num,
+#tab-fundamentals table.fund-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-family: var(--mono, ui-monospace, monospace);
+}
+#tab-fundamentals table.fund-table tbody tr[data-ticker] {
+  cursor: pointer;
+}
+#tab-fundamentals table.fund-table tbody tr[data-ticker]:hover,
+#tab-fundamentals table.fund-table tbody tr.selected {
+  background: var(--accent-soft, var(--surface-3));
+}
+#tab-fundamentals .grade-chip {
+  display: inline-block;
+  min-width: 1.4rem;
+  text-align: center;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  font-weight: 600;
+  font-family: var(--mono, ui-monospace, monospace);
+}
+#tab-fundamentals .grade-A { background: var(--ok-soft, rgba(0, 128, 0, 0.15)); color: var(--ok, #1a7f37); }
+#tab-fundamentals .grade-B { background: var(--surface-3); color: var(--text); }
+#tab-fundamentals .grade-C { background: var(--warn-soft, rgba(200, 120, 0, 0.12)); color: var(--warn, #b86e00); }
+#tab-fundamentals .grade-D { background: var(--bad-soft, rgba(200, 0, 0, 0.12)); color: var(--bad, #c00); }
+#tab-fundamentals .peer-better { color: var(--ok, #1a7f37); }
+#tab-fundamentals .peer-worse { color: var(--bad, #c00); }
+#tab-fundamentals .fund-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 0.75rem;
+}
+#tab-fundamentals .fund-chart-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+  padding: 0.5rem;
+  background: var(--surface-2);
+}
+#tab-fundamentals .fund-chart-card h4 {
+  margin: 0 0 0.35rem;
+  font-size: 0.85rem;
+}
+#tab-fundamentals .fund-verdict {
+  font-size: 0.84rem;
+  line-height: 1.45;
+  margin: 0.5rem 0;
+}
+#tab-fundamentals .fund-calc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.75rem;
+}
+#tab-fundamentals .fund-calc-box label {
+  display: block;
+  font-size: 0.75rem;
+  margin-top: 0.35rem;
+}
+#tab-fundamentals .fund-calc-box input[type="number"],
+#tab-fundamentals .fund-calc-box input[type="range"] {
+  width: 100%;
+}
+#tab-fundamentals .fund-matrix {
+  overflow: auto;
+  max-height: 240px;
+  font-size: 0.72rem;
+}
+#tab-fundamentals .fund-matrix td {
+  text-align: center;
+  font-family: var(--mono, ui-monospace, monospace);
+  padding: 0.2rem;
+  border: 1px solid var(--border);
+}
+#tab-fundamentals .fund-matrix td.above {
+  background: var(--ok-soft, rgba(0, 128, 0, 0.12));
+}
+#tab-fundamentals .fund-matrix td.below {
+  background: var(--bad-soft, rgba(200, 0, 0, 0.1));
+}
+#tab-fundamentals .fund-report-view {
+  margin-top: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+  padding: 0.75rem;
+  background: var(--surface-2);
+  max-height: 420px;
+  overflow: auto;
+}
+#tab-fundamentals .fund-slide {
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px dashed var(--border);
+}
+#tab-fundamentals .fund-disclaimer {
+  font-size: 0.75rem;
+  opacity: 0.85;
+  margin-top: 0.5rem;
+}
+#tab-fundamentals details.fund-method {
+  font-size: 0.78rem;
+  margin: 0.35rem 0;
+}

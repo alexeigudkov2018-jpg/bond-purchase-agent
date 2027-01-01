@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Smoke: все 16 вкладок терминала открываются без JS-фатала."""
+"""Smoke: все 17 вкладок терминала открываются без JS-фатала."""
 from __future__ import annotations
 
 import sys
@@ -25,6 +25,7 @@ TABS = [
     ("chartlab", "14. Конструктор"),
     ("calc", "15. Калькуляторы"),
     ("masters", "16. Эталоны"),
+    ("fundamentals", "17. Фундаментал"),
 ]
 
 

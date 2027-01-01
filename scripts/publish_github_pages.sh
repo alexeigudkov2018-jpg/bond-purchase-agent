@@ -183,6 +183,13 @@ CODE_PATHS=(
   bond-floaters-aaa.css
   signal-board.js
   signal-board.css
+  fundamentals-tab.js
+  fundamentals-tab.css
+  fundamentals-report.js
+  vendor/pptxgen.bundle.js
+  scripts/fundamentals_pack.py
+  scripts/demo_fundamentals_playwright.py
+  tests/test_fundamentals_pack.py
   tests/test_bond_agent.py
   finance-calc.js
   finance-calc.css
