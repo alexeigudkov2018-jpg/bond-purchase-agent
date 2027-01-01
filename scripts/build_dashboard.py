@@ -55,6 +55,8 @@ VOL_TERRAIN_CSS = ROOT / "vol-terrain.css"
 PUBLISH_SCRIPT = ROOT / "scripts" / "publish_github_pages.sh"
 BOND_AGENT_JS = ROOT / "bond-agent.js"
 BOND_AGENT_CSS = ROOT / "bond-agent.css"
+BOND_FLOATERS_JS = ROOT / "bond-floaters-aaa.js"
+BOND_FLOATERS_CSS = ROOT / "bond-floaters-aaa.css"
 FINANCE_CALC_JS = ROOT / "finance-calc.js"
 FINANCE_CALC_CSS = ROOT / "finance-calc.css"
 RRG_AGENT_JS = ROOT / "rrg-agent.js"
@@ -2827,6 +2829,7 @@ def build_payload() -> dict:
         if name not in tickers:
             tickers.append(name)
     missing_ohlc = [name for name in sorted(always_list) if name not in bars or not bars.get(name)]
+    bond_floaters = build_bond_floaters_for_dashboard()
     bullish_percent = build_bullish_percent_for_dashboard()
     futoi_sentiment = build_futoi_sentiment_for_dashboard()
     sentiment_rvi = build_sentiment_rvi_for_dashboard(series)
@@ -2866,6 +2869,13 @@ def build_payload() -> dict:
             ],
         },
 
+        "bondRatings": bond_floaters.get("ratings") or [],
+        "bondRates": bond_floaters.get("rates") or {},
+        "bondFloatersMeta": {
+            "ok": bond_floaters.get("ok"),
+            "note": bond_floaters.get("note") or "",
+            "ratings_n": bond_floaters.get("ratings_n"),
+        },
         "bonds": [
             {
                 "status": row.get("status") or "",
@@ -3246,6 +3256,18 @@ def _inline_bond_agent_assets() -> tuple[str, str]:
     return css_block, js_block
 
 
+def _inline_bond_floaters_assets() -> tuple[str, str]:
+    """CSS + JS режима «Флоатеры · AAA/AA»."""
+    if not BOND_FLOATERS_CSS.exists() or not BOND_FLOATERS_JS.exists():
+        raise FileNotFoundError("нет bond-floaters-aaa.css / bond-floaters-aaa.js в корне репозитория")
+    css = BOND_FLOATERS_CSS.read_text(encoding="utf-8")
+    js = BOND_FLOATERS_JS.read_text(encoding="utf-8")
+    js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
+    css_block = f"/* BOND_FLOATERS_CSS_BEGIN */\n{css}\n/* BOND_FLOATERS_CSS_END */"
+    js_block = f"<!-- BOND_FLOATERS_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- BOND_FLOATERS_SCRIPT_END -->"
+    return css_block, js_block
+
+
 def _inline_rrg_agent_assets() -> tuple[str, str]:
     """CSS + JS вкладки «RRG» (self-contained)."""
     if not RRG_AGENT_CSS.exists() or not RRG_AGENT_JS.exists():
@@ -3451,6 +3473,26 @@ def _inline_zweig_rf_assets() -> tuple[str, str]:
         f"{js}\n</script>\n<!-- ZWEIG_RF_SCRIPT_END -->"
     )
     return css_block, js_block
+
+
+def build_bond_floaters_for_dashboard() -> dict:
+    try:
+        from scripts.bond_floaters_data import build_bond_floaters_payload
+    except ImportError as exc:
+        print(f"bond_floaters unavailable: {exc}")
+        return {"ok": False, "ratings": [], "rates": {}, "note": "модуль bond_floaters_data не найден"}
+    try:
+        pack = build_bond_floaters_payload()
+        print(
+            "bond_floaters "
+            f"ratings={pack.get('ratings_n')} "
+            f"key_rate={(pack.get('rates') or {}).get('key_rate')} "
+            f"ruonia={(pack.get('rates') or {}).get('ruonia_avg')}"
+        )
+        return pack
+    except OSError as exc:
+        print(f"bond_floaters soft-fail: {exc}")
+        return {"ok": False, "ratings": [], "rates": {}, "note": f"soft-fail: {exc}"}
 
 
 def build_bullish_percent_for_dashboard() -> dict:
@@ -4680,6 +4722,7 @@ def build() -> None:
     payload["built_at"] = stamp.strftime("%Y-%m-%dT%H:%M:%S%z")
     payload["built_at_label"] = stamp.strftime("%d.%m.%Y %H:%M МСК")
     ba_css, ba_js = _inline_bond_agent_assets()
+    bfa_css, bfa_js = _inline_bond_floaters_assets()
     fc_css, fc_js = _inline_finance_calc_assets()
     lw_css, lw_js = _inline_larry_williams_assets()
     mr_css, mr_js = _inline_macro_radar_assets()
@@ -4732,7 +4775,9 @@ def build() -> None:
         .replace("__CHART_LAB_SCRIPTS__", _inline_chart_lab_scripts())
         .replace("__CHART_LAB_CSS__", cl_css)
         .replace("__BOND_AGENT_CSS__", ba_css)
+        .replace("__BOND_FLOATERS_CSS__", bfa_css)
         .replace("__BOND_AGENT_SCRIPT__", ba_js)
+        .replace("__BOND_FLOATERS_SCRIPT__", bfa_js)
         .replace("__FINANCE_CALC_CSS__", fc_css)
         .replace("__FINANCE_CALC_SCRIPT__", fc_js)
         .replace("__LARRY_WILLIAMS_CSS__", lw_css)
@@ -5887,6 +5932,7 @@ __SITE_META_CSS__
   header.app { flex-direction: column; }
 }
 __BOND_AGENT_CSS__
+__BOND_FLOATERS_CSS__
 __FINANCE_CALC_CSS__
 __RRG_AGENT_CSS__
 __RISK_LADDER_CSS__
@@ -7233,6 +7279,12 @@ __SVG_LUPA_CSS__
 
 <section class="panel" id="tab-bonds">
   <div class="board ba-board">
+    <div class="bfa-agent-mode" id="baAgentMode" role="group" aria-label="Режим агента по облигациям">
+      <span class="ba-presets-label">Режим агента:</span>
+      <button type="button" data-ba-agent="classic" class="active" aria-pressed="true">Классический</button>
+      <button type="button" data-ba-agent="floaters_aaa" aria-pressed="false">Флоатеры · AAA/AA</button>
+    </div>
+    <div id="baClassicPanel">
     <div class="ba-head">
       <div>
         <h2>Агент по облигациям</h2>
@@ -7374,6 +7426,45 @@ __SVG_LUPA_CSS__
     <div id="fcBondHost"></div>
     <div id="baScenarioHost" aria-label="Сценарии ОФЗ на 1 год"></div>
     <p class="ba-meta">Ликвидность: средний VALUE за торговые дни с оборотом &gt; 0 (ISS history, кеш 24ч). Корп.: LISTLEVEL 1|2 + объём ≥ 3 млрд ₽. Пресет «Только флоатеры» отключает жёсткую полосу YTM. Рейтинг — белый список (не ACRA API). Чистая YTM — налог на купон (+дисконт к номиналу, кроме ИИС-3/ЛДВ). TR 12м = YTM + (−ModDur×ΔКБД); при НДФЛ база — чистая YTM.</p>
+    </div>
+    <div id="baFloatersAaaPanel" class="bfa-panel" hidden>
+      <div class="bfa-head">
+        <div>
+          <h2>Флоатеры · AAA / AA</h2>
+          <p class="hint">Корпоративные плавающие купоны с рейтингом из <span class="mono">data/bonds/ratings.csv</span>. Спред к ключевой и RUONIA из <span class="mono">DATA.bondRates</span>.</p>
+        </div>
+        <div class="bfa-controls">
+          <button type="button" id="bfaScanBtn">Сканировать флоатеры</button>
+          <span id="bfaScanStatus">Сканер не запускался</span>
+        </div>
+      </div>
+      <div class="bfa-filters">
+        <label><input type="checkbox" id="bfaHideWide" /> Скрыть широкий спред (&gt; 350 б.п. к ключевой)</label>
+      </div>
+      <div class="bfa-verdict" id="bfaVerdict"><strong>—</strong><span>Запустите скан.</span></div>
+      <div class="bfa-table-wrap">
+        <table class="bfa-table" id="bfaTable">
+          <thead>
+            <tr>
+              <th>SECID</th>
+              <th>Название</th>
+              <th>Эмитент</th>
+              <th>ACRA / Эксперт</th>
+              <th class="num">YTM</th>
+              <th class="num">Спред к ключ.</th>
+              <th class="num">Спред к RUONIA</th>
+              <th class="num">Дюрация, лет</th>
+              <th class="num">Оборот 20д, млрд</th>
+              <th>Прогноз</th>
+              <th>Примечание</th>
+            </tr>
+          </thead>
+          <tbody id="bfaBody"></tbody>
+        </table>
+      </div>
+      <div id="baFloaterScenario" aria-label="Сценарий ставки для флоатеров"></div>
+      <p class="bfa-disclaimer">Рейтинги и прогнозы — локальный справочник, не официальная отчётность АКРА / Эксперт РА. MOEX ISS best-effort. Не является индивидуальной инвестиционной рекомендацией (ИИР).</p>
+    </div>
   </div>
 </section>
 
@@ -7493,6 +7584,9 @@ const DATA = Object.assign({
   curve: { date: null, points: [] },
   macroRadar: null,
   bonds: [],
+  bondRatings: [],
+  bondRates: {},
+  bondFloatersMeta: null,
   ps_screener: [],
   ps_history: [],
   ps_floor: { papers: [] },
@@ -7770,9 +7864,16 @@ document.getElementById("tabs").addEventListener("click", (event) => {
       }
     });
   }
-  if (id === "bonds" && window.BondAgent) {
-    if (typeof BondAgent.startDefaultScan === "function") BondAgent.startDefaultScan();
-    else BondAgent.init();
+  if (id === "bonds") {
+    if (window.BondFloatersAaa && typeof BondFloatersAaa.init === "function") BondFloatersAaa.init();
+    if (window.BondAgent) {
+      if (window.BondAgent.baFloatersAaaMode) {
+        if (window.BondFloatersAaa && typeof BondFloatersAaa.scanFloatersAaa === "function") {
+          BondFloatersAaa.scanFloatersAaa().catch(() => {});
+        }
+      } else if (typeof BondAgent.startDefaultScan === "function") BondAgent.startDefaultScan();
+      else BondAgent.init();
+    }
   }
   if (id === "rrg" && window.RrgAgent) {
     requestAnimationFrame(() => {
@@ -16757,6 +16858,7 @@ __ZONE_CLUSTERS_SCRIPT__
 __RANGE_OSC_SCRIPT__
 __VOL_TERRAIN_SCRIPT__
 __BOND_AGENT_SCRIPT__
+__BOND_FLOATERS_SCRIPT__
 __FINANCE_CALC_SCRIPT__
 __RRG_AGENT_SCRIPT__
 __RISK_LADDER_SCRIPT__

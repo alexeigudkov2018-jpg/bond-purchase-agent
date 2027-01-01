@@ -1,0 +1,22 @@
+issuer_key,issuer_name,acra,expert_ra,forecast,updated_at
+sber,ПАО Сбербанк,AAA,ruAA+,stable,2026-01-01
+vtb,Банк ВТБ,AAA,ruAA+,stable,2026-01-01
+gazprom,ПАО Газпром,AAA,ruAAA,stable,2026-01-01
+lukoil,НК ЛУКОЙЛ,AAA,ruAAA,stable,2026-01-01
+rosneft,ПАО НК Роснефть,AAA,ruAAA,stable,2026-01-01
+rzd,ОАО РЖД,AAA,ruAAA,stable,2026-01-01
+norilsk,ГМК Норильский никель,AAA,ruAAA,stable,2026-01-01
+sibur,ПАО СИБУР Холдинг,AAA,ruAA+,stable,2026-01-01
+fosagro,ФосАгро,AAA,ruAAA,stable,2026-01-01
+metalloinvest,Металлоинвест,AAA,ruAA,stable,2026-01-01
+psb,ПАО «Промсвязьбанк»,AA+,ruAA,stable,2026-01-01
+domrf,ПАО ДОМ.РФ,AAA,ruAAA,stable,2026-01-01
+aeroflot,ПАО «Аэрофлот»,AA,ruAA,stable,2026-01-01
+rostelecom,ПАО «Ростелеком»,AA+,ruAA+,stable,2026-01-01
+rusgidro,ПАО «РусГидро»,AA+,ruAA,stable,2026-01-01
+interrao,ПАО «Интер РАО»,AA+,ruAA+,stable,2026-01-01
+evrokhim,ЕвроХим,AA+,ruAA,stable,2026-01-01
+polymetal,Полиметалл,AA,ruAA,stable,2026-01-01
+atomenergoprom,Атомэнергопром,AAA,ruAAA,stable,2026-01-01
+transneft,Транснефть,AAA,ruAAA,stable,2026-01-01
+mmc,norilsk nickel / MMC,AAA,ruAAA,stable,2026-01-01

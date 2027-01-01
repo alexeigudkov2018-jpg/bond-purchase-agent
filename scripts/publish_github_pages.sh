@@ -179,6 +179,8 @@ CODE_PATHS=(
   data/clean/ofz_curve_daily.csv
   bond-agent.js
   bond-agent.css
+  bond-floaters-aaa.js
+  bond-floaters-aaa.css
   tests/test_bond_agent.py
   finance-calc.js
   finance-calc.css

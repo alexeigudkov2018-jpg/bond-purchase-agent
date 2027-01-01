@@ -3123,6 +3123,15 @@
     return { passed, failed: results.length - passed, total: results.length, results };
   }
 
+  BA.loadBoardUniverse = loadBoardUniverse;
+  BA.enrichYields = enrichYields;
+  BA.mapPool = mapPool;
+  BA.toDisplayRow = toDisplayRow;
+  BA.num = num;
+  BA.textOf = textOf;
+  BA.isOfzSecid = isOfzSecid;
+  BA.offerDaysLeft = offerDaysLeft;
+
   BA.scanBonds = scanBonds;
   BA.checkDoubleSignal = checkDoubleSignal;
   BA.compareSignals = compareSignals;
