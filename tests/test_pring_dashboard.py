@@ -42,6 +42,12 @@ class PringDashboardTests(unittest.TestCase):
         self.assertIn("SentimentHub.navigateTo", js)
         self.assertIn("futoiSentiment", sh)
         self.assertIn("isSentimentVerdict", sh)
+        self.assertIn("function stripTile(attrs, inner)", sh)
+        self.assertIn("esc(attrs.panel)", sh)
+        self.assertIn("<button type=\"button\" class=\"sh-tile", sh)
+        self.assertIn("function activatePanel(hub, id)", sh)
+        self.assertIn("function wireHubNav(hub)", sh)
+        self.assertIn('.closest(".sentiment-hub-tab, .sh-tile[data-sh-panel]")', sh)
         draw = (ROOT / "chart-draw-overlay.js").read_text(encoding="utf-8")
         self.assertIn("ChartDrawOverlay", draw)
 

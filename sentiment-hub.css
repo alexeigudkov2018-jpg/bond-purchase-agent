@@ -154,9 +154,27 @@
 }
 
 :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-tile {
+  display: block;
+  width: 100%;
+  margin: 0;
   padding: 8px 10px;
   border: 1px solid var(--rule, #d0c6b0);
   background: rgba(255, 255, 255, 0.72);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+:is(#tab-indices,#tab-sentiment,#tab-candles) .sh-tile:hover {
+  border-color: color-mix(in srgb, var(--ink, #1c1915) 20%, var(--rule, #d0c6b0));
+  background: rgba(255, 255, 255, 0.92);
+}
+
+:is(#tab-indices,#tab-sentiment,#tab-candles) .sh-tile.active {
+  border-color: var(--ink, #1c1915);
+  background: rgba(28, 25, 21, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(28, 25, 21, 0.12);
 }
 
 :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-tile-k {

@@ -305,10 +305,26 @@
     return parts.join(" · ") + "." + tail;
   }
 
+  function stripTile(attrs, inner) {
+    return (
+      '<button type="button" class="sh-tile' +
+      (attrs.extraClass ? " " + attrs.extraClass : "") +
+      '" data-sh-panel="' +
+      esc(attrs.panel) +
+      '" title="Открыть график · ' +
+      esc(attrs.title || attrs.panel) +
+      '" aria-pressed="false">' +
+      inner +
+      "</button>"
+    );
+  }
+
   function stripHtml(mkt, s, rvi) {
     const tiles = [];
     tiles.push(
-      '<div class="sh-tile sh-tile--breadth">' +
+      stripTile(
+        { panel: "breadth", extraClass: "sh-tile--breadth", title: "BPI · ширина" },
+        "" +
         '<div class="sh-tile-k">BPI · ширина</div>' +
         '<div class="sh-tile-v">' +
         (mkt && mkt.bpi != null ? fmtNum(mkt.bpi, 1) + "%" : "—") +
@@ -316,34 +332,41 @@
         '<div class="sh-tile-s">' +
         esc((mkt && mkt.regime) || "P&amp;F buy %") +
         (mkt && mkt.as_of ? " · " + esc(mkt.as_of) : "") +
-        "</div></div>"
+        "</div>"
+      )
     );
     const aaii = s && s.aaii;
     tiles.push(
-      '<div class="sh-tile">' +
+      stripTile({ panel: "position", title: "Позиционирование · AAII-РФ" }, "" +
         '<div class="sh-tile-k">AAII-РФ · физики</div>' +
         '<div class="sh-tile-v">' +
         (aaii && aaii.value != null ? fmtShare(aaii.value) : "—") +
         "</div>" +
         '<div class="sh-tile-s">' +
         esc((aaii && aaii.zone && aaii.zone.title) || "нет данных") +
-        "</div></div>"
+        "</div>"
+      )
     );
     const naaim = s && s.naaim;
     tiles.push(
-      '<div class="sh-tile">' +
+      stripTile({ panel: "position", title: "Позиционирование · NAAIM-РФ" }, "" +
         '<div class="sh-tile-k">NAAIM-РФ</div>' +
         '<div class="sh-tile-v">' +
         (naaim && naaim.value != null ? fmtNum(naaim.value, 1) : "—") +
         "</div>" +
         '<div class="sh-tile-s">' +
         esc((naaim && naaim.zone && naaim.zone.title) || "нет данных") +
-        "</div></div>"
+        "</div>"
+      )
     );
     tiles.push(
-      '<div class="sh-tile' +
-        (rvi ? "" : " sh-tile--soon") +
-        '">' +
+      stripTile(
+        {
+          panel: "fear",
+          extraClass: rvi ? "" : " sh-tile--soon",
+          title: "Страх · RVI",
+        },
+        "" +
         '<div class="sh-tile-k">RVI · страх</div>' +
         '<div class="sh-tile-v">' +
         (rvi ? fmtNum(rvi.value, 2) : "скоро") +
@@ -353,7 +376,8 @@
           ? esc(rvi.date || "") +
             (rvi.day_pct != null ? " · " + fmtNum(rvi.day_pct, 2) + "%" : "")
           : "панель в этом блоке") +
-        "</div></div>"
+        "</div>"
+      )
     );
     const pcr = pcrPack();
     const plast =
@@ -361,7 +385,7 @@
         ? pcr10Val(pcr.history[pcr.history.length - 1])
         : null;
     tiles.push(
-      '<div class="sh-tile">' +
+      stripTile({ panel: "pcr", title: "Опционы MIX · PCR" }, "" +
         '<div class="sh-tile-k">PCR(10) · опционы MIX</div>' +
         '<div class="sh-tile-v">' +
         (plast != null ? fmtNum(plast, 2) : "—") +
@@ -375,7 +399,8 @@
               : "прокси потока"
         ) +
         (pcr && pcr.as_of ? " · " + esc(pcr.as_of) : "") +
-        "</div></div>"
+        "</div>"
+      )
     );
     return '<div class="sentiment-hub-strip" id="isSentimentStrip">' + tiles.join("") + "</div>";
   }
@@ -2336,7 +2361,10 @@
       if (node.classList.contains("sentiment-hub-tab")) {
         node.classList.toggle("active", on);
         node.setAttribute("aria-selected", on ? "true" : "false");
-      } else       if (node.classList.contains("sentiment-hub-panel")) {
+      } else if (node.classList.contains("sh-tile")) {
+        node.classList.toggle("active", on);
+        node.setAttribute("aria-pressed", on ? "true" : "false");
+      } else if (node.classList.contains("sentiment-hub-panel")) {
         if (on) node.removeAttribute("hidden");
         else node.setAttribute("hidden", "");
       }
@@ -2348,21 +2376,38 @@
     }
   }
 
-  function wireTabs(hub) {
-    if (hub._shTabsWired) return;
-    hub._shTabsWired = true;
+  function scrollPanelIntoView(hub, id) {
+    const panel = hub.querySelector('.sentiment-hub-panel[data-sh-panel="' + id + '"]');
+    if (!panel) return;
+    requestAnimationFrame(function () {
+      panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
+  function activatePanel(hub, id) {
+    if (!hub || !id) return;
+    if (!hub.dataset.shReady) mount();
+    hub._shActivePanel = id;
+    setPanel(hub, id);
+    if (typeof history !== "undefined" && history.replaceState) {
+      history.replaceState(null, "", "#sentiment-" + id);
+    }
+    scrollPanelIntoView(hub, id);
+  }
+
+  function wireHubNav(hub) {
+    if (hub._shNavWired) return;
+    hub._shNavWired = true;
     hub.addEventListener("click", function (ev) {
       const btn =
         ev.target && ev.target.closest
-          ? ev.target.closest(".sentiment-hub-tab")
+          ? ev.target.closest(".sentiment-hub-tab, .sh-tile[data-sh-panel]")
           : null;
       if (!btn || !hub.contains(btn) || btn.disabled) return;
       const id = btn.getAttribute("data-sh-panel");
       if (!id) return;
-      setPanel(hub, id);
-      if (typeof history !== "undefined" && history.replaceState) {
-        history.replaceState(null, "", "#sentiment-" + id);
-      }
+      ev.preventDefault();
+      activatePanel(hub, id);
     });
   }
 
@@ -2385,13 +2430,8 @@
         hub = document.getElementById("isSentimentHub");
       }
       if (!hub) return;
-      if (!hub.dataset.shReady) {
-        mount();
-      }
-      setPanel(hub, panel);
-      if (panel === "pcr") {
-        requestAnimationFrame(refreshPcrWidgetLayout);
-      }
+      if (!hub.dataset.shReady) mount();
+      activatePanel(hub, panel);
     };
     requestAnimationFrame(function () {
       setTimeout(run, 40);
@@ -2461,7 +2501,13 @@
       mountPcrWidget(pPack, { chartHostId: "isSentimentPcrChartHost" });
       attachAllChartDraw(pcrHost);
     }
-    wireTabs(hub);
+    wireHubNav(hub);
+    const hashRaw = (location.hash || "").replace(/^#/, "");
+    const hashPanel =
+      hashRaw.indexOf("sentiment-") === 0 ? hashRaw.slice("sentiment-".length) : "";
+    const initial = hashPanel || hub._shActivePanel || "breadth";
+    hub._shActivePanel = initial;
+    setPanel(hub, initial);
     hub.dataset.shReady = "1";
   }
 
@@ -2471,7 +2517,7 @@
     mountPringEmbed: mountPringEmbed,
     openPanel: function (id) {
       const hub = document.getElementById("isSentimentHub");
-      if (hub && id) setPanel(hub, id);
+      if (hub && id) activatePanel(hub, id);
     },
   };
 
