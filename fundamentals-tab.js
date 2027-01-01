@@ -66,9 +66,10 @@
     root.querySelectorAll(".fund-sections button").forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-fund-sec") === id);
     });
-    root.querySelectorAll(".fund-panel").forEach((panel) => {
-      panel.classList.toggle("active", panel.getAttribute("data-fund-panel") === id);
-    });
+    const panel = root.querySelector('.fund-panel[data-fund-panel="' + id + '"]');
+    if (panel) {
+      panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   }
 
   function selectTicker(ticker) {
@@ -129,6 +130,7 @@
           "<td class=\"num\">" + esc(String(row.blocks_filled != null ? row.blocks_filled + "/5" : "—")) + "</td>" +
           "<td class=\"num\">" + esc(fmt(row.pe, 1)) + "</td>" +
           "<td class=\"num\">" + esc(fmt(row.ev_ebitda, 1)) + "</td>" +
+          "<td class=\"num\"><button type=\"button\" class=\"fund-candles-link\" data-ticker=\"" + esc(t) + "\" title=\"Свечи\">📈</button></td>" +
           "</tr>"
         );
       })
@@ -261,6 +263,7 @@
       "<div class=\"fund-chart-card\"><h4>Чистая прибыль, млрд ₽</h4>" + barChartSvg(hist, "net_income_bn", "чистая прибыль") + "</div>" +
       "<div class=\"fund-chart-card\"><h4>Чистый долг, млрд ₽</h4>" + barChartSvg(hist, "net_debt_bn", "долг") + "</div>" +
       "</div>" +
+      renderTechMini(selectedTicker, row) +
       "<p class=\"fund-verdict\"><strong>Авто-вердикт:</strong> " + esc(buildVerdict(row)) + "</p>" +
       "<details class=\"fund-method\"><summary>Как читать показатели на рынке РФ</summary>" +
       "<p class=\"hint\">P/E — цена к прибыли LTM; EV/EBITDA учитывает долг. ND/EBITDA &gt; 3 — стресс для небанков. FCF Yield — денежный поток к капитализации (оценка).</p></details>" +
@@ -294,66 +297,82 @@
     }
   }
 
+  function techApi() {
+    return global.FundamentalsTech || {};
+  }
+
   function runDcf(prefs, row, price) {
-    const fcf = num(prefs.fcf_bn) != null ? num(prefs.fcf_bn) : num((row.dcf_inputs || {}).fcf_bn);
-    const g1 = num(prefs.g1) != null ? num(prefs.g1) : 8;
-    const gTerm = num(prefs.g_term) != null ? num(prefs.g_term) : 3;
-    const ofz = num(prefs.ofz10) != null ? num(prefs.ofz10) : num((row.dcf_inputs || {}).ofz10_pct) || 17;
-    const prem = num(prefs.risk_prem) != null ? num(prefs.risk_prem) : num((row.dcf_inputs || {}).risk_premium_pct) || 5.5;
-    const wacc = ofz + prem;
-    const netDebt = num(prefs.net_debt_bn) != null ? num(prefs.net_debt_bn) : num(row.net_debt_bn);
-    const mcap = num(row.mcap_bn);
-    const sharesBn = mcap && price && price > 0 ? (mcap * 1e9 / price) / 1e9 : null;
-    if (fcf == null || fcf <= 0 || wacc <= gTerm) {
-      return { fair: null, upside: null, tvShare: 0, explicit: 0, wacc, g1, gTerm };
-    }
-    let pv = 0;
-    let cf = fcf;
-    for (let y = 1; y <= 5; y++) {
-      cf *= 1 + g1 / 100;
-      pv += cf / Math.pow(1 + wacc / 100, y);
-    }
-    const tv = (cf * (1 + gTerm / 100)) / (wacc / 100 - gTerm / 100);
-    const pvTv = tv / Math.pow(1 + wacc / 100, 5);
-    const ev = pv + pvTv;
-    const equity = netDebt != null ? ev - netDebt : ev;
-    const fair = sharesBn && sharesBn > 0 ? (equity / sharesBn) : null;
-    const upside = fair != null && price ? ((fair / price - 1) * 100) : null;
-    return { fair, upside, tvShare: pvTv, explicit: pv, wacc, g1, gTerm, ev, equity };
+    if (techApi().runDcf) return techApi().runDcf(row, prefs, price);
+    return { fair: null, upside: null };
   }
 
   function runDdm(prefs, row, price) {
-    const divY = num(row.div_yield);
-    const g = num(prefs.ddm_g) != null ? num(prefs.ddm_g) : 5;
-    const req = num(prefs.ddm_req) != null ? num(prefs.ddm_req) : num(prefs.ofz10) + 4 || 21;
-    if (!divY || divY <= 0 || req <= g) return { fair: null, note: "модель неприменима" };
-    const d0 = price * (divY / 100);
-    const fair = (d0 * (1 + g / 100)) / (req / 100 - g / 100);
-    return { fair, d0, g, req };
+    if (techApi().runDdm) return techApi().runDdm(prefs, row, price);
+    return { fair: null, note: "нет модуля" };
   }
 
-  function renderMatrix(result, price, host) {
-    if (!host || !result || result.fair == null) {
-      if (host) host.innerHTML = "";
+  function renderTechMini(ticker, row) {
+  const T = techApi();
+    if (!T.techBundle) return "";
+    const tech = T.techBundle(ticker, row);
+    return (
+      "<div class=\"fund-tech-mini\">" +
+      "<h4>Техника и сектор</h4>" +
+      (tech.chartSvg || "") +
+      "<div class=\"fund-tech-grid\">" +
+      "<span>BPI сектора</span><span class=\"mono\">" + esc(fmtPct(tech.bpi)) + "</span>" +
+      "<span>SMA200</span><span class=\"mono\">" + esc(fmtPct(tech.dist200)) + "</span>" +
+      "<span>Мёрфи S/M/L</span><span class=\"mono\">" + esc(tech.murphySmf || tech.murphy) + "</span>" +
+      "<span>SCTR</span><span class=\"mono\">" + esc(fmt(tech.sctr, 0)) + "</span>" +
+      "<span>Kennedy</span><span class=\"mono\">" + esc(tech.kennedy) + "</span>" +
+      "<span>RRG</span><span class=\"mono\">" + esc(String(tech.rrg)) + "</span>" +
+      "<span>Светофор</span><span class=\"mono\">" + esc(tech.lamp) + " " + esc(tech.lampDetail || "") + "</span>" +
+      "</div></div>"
+    );
+  }
+
+  function renderMatrix(result, price, host, prefs, row) {
+    if (!host || !result || result.fair == null || !price) {
+      if (host) host.innerHTML = "<p class=\"hint\">Матрица появится после расчёта DCF.</p>";
       return;
     }
     const waccs = [];
     const gs = [];
     for (let i = -2; i <= 2; i++) waccs.push(result.wacc + i * 0.5);
     for (let j = -2; j <= 2; j++) gs.push(result.g1 + j * 1);
-    let html = "<table class=\"fund-matrix\"><tbody>";
+    const fcfVal = document.getElementById("fundFcf") ? document.getElementById("fundFcf").value : prefs.fcf_bn;
+    let html = "<table class=\"fund-matrix\"><thead><tr><th></th>";
+    waccs.forEach((w) => {
+      const base = Math.abs(w - result.wacc) < 0.01;
+      html += "<th class=\"" + (base ? "base-axis" : "") + "\">" + esc(fmt(w, 1)) + "%</th>";
+    });
+    html += "</tr></thead><tbody>";
     gs.forEach((g) => {
-      html += "<tr><td>g=" + fmt(g, 1) + "%</td>";
+      const growBase = Math.abs(g - result.g1) < 0.01;
+      html += "<tr><th class=\"" + (growBase ? "base-axis" : "") + "\">" + esc(fmt(g, 1)) + "%</th>";
       waccs.forEach((w) => {
-        const r = runDcf({ g1: g, g_term: result.gTerm, ofz10: w - 5.5, risk_prem: 5.5, fcf_bn: document.getElementById("fundFcf") && document.getElementById("fundFcf").value }, items()[selectedTicker], price);
+        const r = runDcf(
+          {
+            g1: g,
+            g_term: result.gTerm,
+            ofz10: w - (num(prefs.risk_prem) || 5.5),
+            risk_prem: num(prefs.risk_prem) || 5.5,
+            fcf_bn: fcfVal,
+            net_debt_bn: prefs.net_debt_bn,
+          },
+          row,
+          price
+        );
         const fair = r.fair;
-        let cls = "";
-        if (fair != null && price) cls = fair >= price ? "above" : "below";
-        html += "<td class=\"" + cls + "\">" + esc(fmt(fair, 0)) + "</td>";
+        let cls = "flat";
+        if (fair != null && price) cls = fair > price ? "above" : fair < price ? "below" : "flat";
+        const isBase = growBase && Math.abs(w - result.wacc) < 0.01;
+        html += "<td class=\"" + cls + (isBase ? " base-cell" : "") + "\">" + esc(fmt(fair, 0)) + "</td>";
       });
       html += "</tr>";
     });
     html += "</tbody></table>";
+    html += "<p class=\"hint\">Столбцы: WACC (%). Строки: темп роста g (%). Зелёный — выше котировки, красный — ниже.</p>";
     host.innerHTML = html;
   }
 
@@ -365,7 +384,7 @@
       host.innerHTML = "<p class=\"hint\">Выберите тикер.</p>";
       return;
     }
-    const price = lastClose(selectedTicker);
+    const price = (techApi().lastClose || lastClose)(selectedTicker);
     const prefs = loadPrefs(selectedTicker);
     const dcf = runDcf(prefs, row, price);
     const ddm = runDdm(prefs, row, price);
@@ -386,6 +405,9 @@
       "<label>Рост дивидендов, % <input id=\"fundDdmG\" type=\"number\" value=\"" + esc(num(prefs.ddm_g) != null ? prefs.ddm_g : 5) + "\" /></label>" +
       "<label>Треб. доходность, % <input id=\"fundDdmReq\" type=\"number\" value=\"" + esc(num(prefs.ddm_req) != null ? prefs.ddm_req : 21) + "\" /></label>" +
       "<p>" + (ddm.note ? esc(ddm.note) : "Справедливая цена: <span class=\"mono\">" + esc(fmt(ddm.fair, 0)) + " ₽</span>") + "</p>" +
+      (dcf.sanity != null && dcf.sanity > 0.05
+        ? "<p class=\"hint\">Сверка кап.: расхождение mcap vs price×shares " + esc(fmtPct(dcf.sanity * 100)) + "</p>"
+        : "") +
       "</div>" +
       "</div>" +
       "<h4>Матрица чувствительности (WACC × g)</h4>" +
@@ -413,7 +435,7 @@
     });
     const g1lbl = document.getElementById("fundG1Lbl");
     if (g1lbl) g1lbl.textContent = (document.getElementById("fundG1") && document.getElementById("fundG1").value) + "%";
-    renderMatrix(dcf, price, document.getElementById("fundMatrix"));
+    renderMatrix(dcf, price, document.getElementById("fundMatrix"), prefs, row);
   }
 
   function wireEvents() {
@@ -429,12 +451,20 @@
       if (el && el.tagName === "SELECT") el.addEventListener("change", renderRanking);
     });
     root.addEventListener("click", (ev) => {
-      const tr = ev.target.closest("tr[data-ticker]");
-      if (!tr || !root.contains(tr)) return;
-      selectTicker(tr.getAttribute("data-ticker"));
-      if (ev.detail === 2 && typeof global.openCandlesTicker === "function") {
-        global.openCandlesTicker(selectedTicker, "equities");
+      const candleBtn = ev.target.closest(".fund-candles-link");
+      if (candleBtn && root.contains(candleBtn)) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const tk = candleBtn.getAttribute("data-ticker");
+        if (tk && typeof global.openCandlesTicker === "function") {
+          global.openCandlesTicker(tk, "equities");
+        }
+        return;
       }
+      const tr = ev.target.closest("#fundRankBody tr[data-ticker]");
+      if (!tr || !root.contains(tr)) return;
+      ev.preventDefault();
+      selectTicker(tr.getAttribute("data-ticker"));
     });
   }
 
@@ -463,7 +493,9 @@
       "</div></div>" +
       "<details class=\"fund-method\"><summary>Методика скоринга (веса 25/20/25/15/15)</summary>" +
       "<p class=\"hint\">" + esc(pack().note || "") + "</p></details>" +
+      "<div class=\"fund-panels-stack\">" +
       "<section class=\"fund-panel active\" data-fund-panel=\"A\">" +
+      "<h3 class=\"fund-panel-title\">A · Рейтинг</h3>" +
       "<div class=\"fund-filters\">" +
       "<select id=\"fundFilterSector\"><option value=\"\">Все сектора</option>" + sectorOpts + "</select>" +
       "<select id=\"fundFilterTier\"><option value=\"\">Все эшелоны</option><option value=\"1\">Эшелон 1</option><option value=\"2\">Эшелон 2</option></select>" +
@@ -472,16 +504,16 @@
       "<table class=\"fund-table\"><thead><tr>" +
       "<th>Тикер</th><th>Название</th><th>Сектор</th><th class=\"num\">Эш.</th><th class=\"num\">Балл</th><th>Грейд</th>" +
       "<th class=\"num\">Кач.</th><th class=\"num\">Долг</th><th class=\"num\">Оценка</th><th class=\"num\">Рост</th><th class=\"num\">Деньги</th>" +
-      "<th class=\"num\">Полн.</th><th class=\"num\">P/E</th><th class=\"num\">EV/E</th></tr></thead><tbody id=\"fundRankBody\"></tbody></table>" +
+      "<th class=\"num\">Полн.</th><th class=\"num\">P/E</th><th class=\"num\">EV/E</th><th></th></tr></thead><tbody id=\"fundRankBody\"></tbody></table>" +
       "</section>" +
-      "<section class=\"fund-panel\" data-fund-panel=\"B\"><p id=\"fundPeerMeta\" class=\"hint\"></p>" +
+      "<section class=\"fund-panel\" data-fund-panel=\"B\"><h3 class=\"fund-panel-title\">B · Пиры</h3><p id=\"fundPeerMeta\" class=\"hint\"></p>" +
       "<table class=\"fund-table\"><thead><tr><th>Тикер</th><th class=\"num\">P/E</th><th class=\"num\">EV/E</th><th class=\"num\">P/S</th><th class=\"num\">P/B</th>" +
       "<th class=\"num\">ND/E</th><th class=\"num\">ROE</th><th class=\"num\">FCF Y</th><th class=\"num\">Див</th><th class=\"num\">Балл</th><th>Грейд</th></tr></thead><tbody id=\"fundPeerBody\"></tbody></table></section>" +
-      "<section class=\"fund-panel\" data-fund-panel=\"C\"><div id=\"fundProfileHost\"></div></section>" +
-      "<section class=\"fund-panel\" data-fund-panel=\"D\"><div id=\"fundCalcHost\"></div></section>" +
-      "<section class=\"fund-panel\" data-fund-panel=\"E\"><div id=\"fundReportHost\" class=\"fund-report-view\"></div>" +
+      "<section class=\"fund-panel\" data-fund-panel=\"C\"><h3 class=\"fund-panel-title\">C · Профиль</h3><div id=\"fundProfileHost\"></div></section>" +
+      "<section class=\"fund-panel\" data-fund-panel=\"D\"><h3 class=\"fund-panel-title\">D · DCF/DDM</h3><div id=\"fundCalcHost\"></div></section>" +
+      "<section class=\"fund-panel\" data-fund-panel=\"E\"><h3 class=\"fund-panel-title\">E · Отчёт</h3><div id=\"fundReportHost\" class=\"fund-report-view\"></div>" +
       "<p class=\"fund-disclaimer\">Отчёт собирается из данных терминала. Не является индивидуальной инвестиционной рекомендацией (ИИР).</p></section>" +
-      "</div>";
+      "</div></div>";
   }
 
   function mount() {

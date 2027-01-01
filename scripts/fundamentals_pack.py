@@ -73,18 +73,23 @@ FUND_SECTOR_OVERRIDES: dict[str, str] = {
     "HYDR": "MOEXEU",
     "IRAO": "MOEXEU",
     "UPRO": "MOEXEU",
-    "BAZA": "MOEXCN",
-    "DATA": "MOEXCN",
-    "SOFL": "MOEXCN",
+    "BAZA": "MOEXIT",
+    "DATA": "MOEXIT",
+    "SOFL": "MOEXIT",
+    "YDEX": "MOEXIT",
+    "HEAD": "MOEXIT",
+    "OZON": "MOEXIT",
+    "POSI": "MOEXIT",
+    "ASTR": "MOEXIT",
+    "DIAS": "MOEXIT",
     "HHRD": "MOEXCN",
     "CNTL": "MOEXCN",
     "CNTLP": "MOEXCN",
     "MGNT": "MOEXCN",
     "LENT": "MOEXCN",
     "FIXP": "MOEXCN",
-    "MTSS": "MOEXCN",
-    "RTKM": "MOEXTN",
-    "RTKMP": "MOEXTN",
+    "RTKM": "MOEXTL",
+    "RTKMP": "MOEXTL",
     "AFLT": "MOEXTN",
     "FLOT": "MOEXTN",
     "NMTP": "MOEXTN",
@@ -98,9 +103,6 @@ FUND_SECTOR_OVERRIDES: dict[str, str] = {
     "KZOS": "MOEXCH",
     "NKNC": "MOEXCH",
     "NKNCP": "MOEXCH",
-    "PIKK": "MOEXIT",
-    "SMLT": "MOEXIT",
-    "LSRG": "MOEXIT",
     "ETLN": "MOEXIT",
     "SFTL": "MOEXCN",
 }
@@ -110,7 +112,8 @@ SECTOR_LABELS: dict[str, str] = {
     "MOEXMM": "Металлы",
     "MOEXCH": "Химия",
     "MOEXEU": "Электроэнергетика",
-    "MOEXIT": "Стройматериалы",
+    "MOEXIT": "IT / Технологии",
+    "MOEXTL": "Телекоммуникации",
     "MOEXRE": "Недвижимость",
     "MOEXFN": "Финансы",
     "MOEXTN": "Транспорт",
@@ -350,6 +353,10 @@ def build_fundamentals_pack(
         sector = _resolve_sector(ticker, ticker_sector)
         sector_label = SECTOR_LABELS.get(sector, sector)
         mcap = _num(fund.get("mcap_bn"))
+        mcap_bn_source = _num(fund.get("mcap_bn_source"))
+        flow_attribution = 1.0
+        if mcap and mcap_bn_source and mcap_bn_source > mcap * 1.08:
+            flow_attribution = mcap / mcap_bn_source
         pe = _num(fund.get("pe"))
         ev_ebitda = _num(fund.get("ev_ebitda"))
         nd_ebitda = _num(fund.get("nd_ebitda"))
@@ -424,6 +431,8 @@ def build_fundamentals_pack(
                 "payout_ratio": payout,
                 "value_pe_hist": value_pe_hist,
                 "mcap_bn": mcap,
+                "mcap_bn_source": mcap_bn_source,
+                "flow_attribution": flow_attribution,
                 "net_debt_bn": net_debt,
                 "ni_bn": ni,
                 "ebitda_bn": ebitda,
@@ -432,6 +441,7 @@ def build_fundamentals_pack(
                 "pe_median_ratio": pe_med_ratio,
                 "pe_hist_n": fund.get("pe_hist_n"),
                 "history_annual": hist[-8:],
+                "shares_out": shares_out,
                 "report_period": fund.get("report_period"),
             }
         )
@@ -588,11 +598,21 @@ def build_fundamentals_pack(
             "is_bank": is_bank,
             "history_annual": row.get("history_annual") or [],
             "dcf_inputs": {
-                "fcf_bn": row.get("fcf_proxy_bn"),
+                "fcf_bn": (
+                    row.get("fcf_proxy_bn") * (row.get("flow_attribution") or 1.0)
+                    if row.get("fcf_proxy_bn") is not None
+                    else None
+                ),
                 "ebitda_bn": row.get("ebitda_bn"),
                 "ni_bn": row.get("ni_bn"),
-                "net_debt_bn": row.get("net_debt_bn"),
+                "net_debt_bn": (
+                    row.get("net_debt_bn") * (row.get("flow_attribution") or 1.0)
+                    if row.get("net_debt_bn") is not None
+                    else None
+                ),
                 "mcap_bn": row.get("mcap_bn"),
+                "mcap_bn_source": row.get("mcap_bn_source"),
+                "flow_attribution": row.get("flow_attribution"),
                 "ofz10_pct": ofz10_pct,
                 "risk_premium_pct": FUND_CONFIG["wacc_risk_premium_default"],
             },

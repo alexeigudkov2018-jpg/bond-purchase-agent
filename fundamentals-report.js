@@ -68,56 +68,22 @@
     return '<div class="fr-warn"><span>⚠</span> ' + esc(text) + "</div>";
   }
 
+  function techApi() {
+    return global.FundamentalsTech || {};
+  }
+
   function dcfUpside(ticker, row) {
-    const price = lastClose(ticker);
-    const inp = row.dcf_inputs || {};
-    const fcf = inp.fcf_bn;
-    const ofz = inp.ofz10_pct || 17;
-    const wacc = ofz + (inp.risk_premium_pct || 5.5);
-    const g1 = 8;
-    const gTerm = 3;
-    if (!fcf || fcf <= 0 || !price || wacc <= gTerm) return { fair: null, upside: null };
-    const mcap = row.mcap_bn;
-    let cf = fcf;
-    let pv = 0;
-    for (let y = 1; y <= 5; y++) {
-      cf *= 1 + g1 / 100;
-      pv += cf / Math.pow(1 + wacc / 100, y);
-    }
-    const tv = (cf * (1 + gTerm / 100)) / (wacc / 100 - gTerm / 100);
-    const ev = pv + tv / Math.pow(1 + wacc / 100, 5);
-    const nd = row.net_debt_bn || 0;
-    const equity = ev - nd;
-    const shares = mcap && price ? (mcap * 1e9 / price) / 1e9 : null;
-    const fair = shares && shares > 0 ? equity / shares : null;
-    const upside = fair != null ? ((fair / price - 1) * 100) : null;
-    return { fair, upside, wacc };
+    const T = techApi();
+    const px = (T.lastClose || lastClose)(ticker);
+    if (T.runDcf) return T.runDcf(row, {}, px);
+    return { fair: null, upside: null };
   }
 
   function techBundle(ticker) {
+    const T = techApi();
     const row = item(ticker) || {};
-    const sec = row.sector;
-    const rawGallery = (data().indicesStocks || {}).gallery;
-    const scan = Array.isArray(rawGallery)
-      ? rawGallery
-      : Object.values(rawGallery || {});
-    const stock =
-      scan.find((r) => r && String(r.ticker || r.id || "").toUpperCase() === ticker) || {};
-    const psRow = (data().ps_screener || []).find((r) => String(r.ticker || "").toUpperCase() === ticker);
-    const sctr = (((data().rrg || {}).sctr || {}).tickers || {})[ticker] || {};
-    const bpiSec = (((data().bullishPercent || {}).sectors || {})[sec]) || {};
-    const lamp = (((data().breadthPack || {}).tickers || {})[ticker]) || {};
-    const rrgT = (((data().rrg || {}).tickers || {})[ticker]) || {};
-    return {
-      bpi: bpiSec.pct != null ? bpiSec.pct : bpiSec.value,
-      dist200: stock.dist_sma200,
-      ps: psRow && psRow.ps,
-      murphy: stock.vs_ma200 || stock.bias,
-      sctr: sctr.score != null ? sctr.score : sctr.rank,
-      kennedy: stock.kennedy || "—",
-      rrg: rrgT.phase || rrgT.quadrant || "—",
-      lamp: lamp.lamp || "—",
-    };
+    if (T.techBundle) return T.techBundle(ticker, row);
+    return { bpi: null, dist200: null, murphy: "—", sctr: null, kennedy: "—", rrg: "—", lamp: "—" };
   }
 
   function buildDeck(ticker) {
@@ -151,12 +117,14 @@
       html:
         '<div class="fr-slide-inner" style="--fr-bg:' + pal.card + '">' +
         '<h2>РЕЗЮМЕ</h2><div class="fr-kpi-grid">' +
-        kpiCard("Выручка LTM", fmt(row.sales_bn) + " млрд", "Smart-Lab / P/S") +
-        kpiCard("EBITDA", fmt(row.ebitda_bn) + " млрд", "LTM") +
-        kpiCard("EBITDA-маржа", fmtPct(row.ebitda_margin), "операционная") +
-        kpiCard("ND/EBITDA", row.is_bank ? "банк." : fmt(row.nd_ebitda), "долговая") +
-        kpiCard("FCF (оценка)", fmt(row.fcf_proxy_bn) + " млрд", "прокси") +
-        kpiCard("DCF апсайд", dcf.upside != null ? fmtPct(dcf.upside) : "—", "к рынку") +
+        kpiCard("Выручка", fmt(row.sales_bn) + " млрд ₽", "г/г " + fmtPct(row.rev_growth_pct)) +
+        kpiCard("EBITDA", fmt(row.ebitda_bn) + " млрд ₽", "г/г " + fmtPct(row.ebitda_growth_pct)) +
+        kpiCard("Чистая прибыль", fmt(row.ni_bn) + " млрд ₽", "г/г " + fmtPct(row.ni_growth_pct)) +
+        kpiCard("ND/EBITDA", row.is_bank ? "банк." : fmt(row.nd_ebitda), "долговая нагрузка") +
+        kpiCard("FCF (прокси)", fmt(row.fcf_proxy_bn) + " млрд ₽", "свободный поток") +
+        kpiCard("Дивиденды", fmtPct(row.div_yield), "доходность LTM") +
+        kpiCard("Капитализация", fmt(row.mcap_bn) + " млрд ₽", "рыночная") +
+        kpiCard("Справедл. DCF", dcf.fair != null ? fmt(dcf.fair, 0) + " ₽" : "—", dcf.upside != null ? fmtPct(dcf.upside) + " к рынку" : "") +
         "</div><p class=\"fr-thesis\"><strong>Тезис:</strong> грейд " + esc(row.grade) +
         ", полнота блоков " + esc(String(row.blocks_filled || "—")) + "/5. " +
         esc(row.sector_label || "") + ".</p></div>",
@@ -246,11 +214,13 @@
     slides.push({
       title: "Техника",
       html:
-        '<div class="fr-slide-inner"><h2>Техника и сектор из терминала</h2><div class="fr-badge-grid">' +
+        '<div class="fr-slide-inner"><h2>Техника и сектор из терминала</h2>' +
+        (tech.chartSvg || "") +
+        '<div class="fr-badge-grid">' +
         kpiCard("BPI сектора", fmtPct(tech.bpi), "") +
         kpiCard("SMA200", fmtPct(tech.dist200), "dist") +
         kpiCard("P/S", fmt(tech.ps, 2), "к полу ряда") +
-        kpiCard("Murphy / MA200", esc(String(tech.murphy || "—")), "") +
+        kpiCard("Мёрфи S/M/L", esc(String(tech.murphySmf || tech.murphy || "—")), "") +
         kpiCard("SCTR", fmt(tech.sctr, 0), "") +
         kpiCard("Kennedy", esc(String(tech.kennedy)), "") +
         kpiCard("RRG", esc(String(tech.rrg)), "") +
@@ -263,7 +233,9 @@
       html: '<div class="fr-slide-inner"><h2>За / Против</h2><div class="fr-cols"><div><h3>За</h3><ul>' +
         (row.blocks && row.blocks.quality > 55 ? "<li>Качество выше медианы</li>" : "<li>—</li>") +
         (dcf.upside > 0 ? "<li>DCF апсайд к рынку</li>" : "") +
-        '</ul></div><div><h3>Против</h3><ul><li>Полнота данных ' + esc(String(row.blocks_filled)) + "/5</li>" +
+        ((row.blocks_filled || 0) >= 4 ? "<li>Полнота данных " + esc(String(row.blocks_filled)) + "/5</li>" : "") +
+        '</ul></div><div><h3>Против</h3><ul>' +
+        ((row.blocks_filled || 0) < 4 ? "<li>Полнота данных " + esc(String(row.blocks_filled)) + "/5</li>" : "") +
         (row.blocks && row.blocks.debt < 45 ? "<li>Долговой блок слабый</li>" : "") +
         "</ul></div></div></div>",
     });

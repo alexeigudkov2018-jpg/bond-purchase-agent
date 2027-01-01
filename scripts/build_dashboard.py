@@ -62,6 +62,7 @@ SIGNAL_BOARD_CSS = ROOT / "signal-board.css"
 FUNDAMENTALS_TAB_JS = ROOT / "fundamentals-tab.js"
 FUNDAMENTALS_TAB_CSS = ROOT / "fundamentals-tab.css"
 FUNDAMENTALS_REPORT_JS = ROOT / "fundamentals-report.js"
+FUNDAMENTALS_TECH_JS = ROOT / "fundamentals-tech.js"
 PPTXGEN_VENDOR = ROOT / "vendor" / "pptxgen.bundle.js"
 HTML2CANVAS_VENDOR = ROOT / "vendor" / "html2canvas.min.js"
 FINANCE_CALC_JS = ROOT / "finance-calc.js"
@@ -3342,6 +3343,7 @@ def _inline_fundamentals_assets() -> tuple[str, str]:
         for p in (
             FUNDAMENTALS_TAB_CSS,
             FUNDAMENTALS_TAB_JS,
+            FUNDAMENTALS_TECH_JS,
             FUNDAMENTALS_REPORT_JS,
             PPTXGEN_VENDOR,
             HTML2CANVAS_VENDOR,
@@ -3355,6 +3357,9 @@ def _inline_fundamentals_assets() -> tuple[str, str]:
         "</Script>", "<\\/Script>"
     )
     pptx = PPTXGEN_VENDOR.read_text(encoding="utf-8").replace("</script>", "<\\/script>").replace(
+        "</Script>", "<\\/Script>"
+    )
+    tech = FUNDAMENTALS_TECH_JS.read_text(encoding="utf-8").replace("</script>", "<\\/script>").replace(
         "</Script>", "<\\/Script>"
     )
     report = FUNDAMENTALS_REPORT_JS.read_text(encoding="utf-8").replace(
@@ -3371,6 +3376,9 @@ def _inline_fundamentals_assets() -> tuple[str, str]:
         "<!-- FUNDAMENTALS_PPTX_BEGIN -->\n<script>\n"
         + pptx
         + "\n</script>\n<!-- FUNDAMENTALS_PPTX_END -->\n"
+        "<!-- FUNDAMENTALS_TECH_BEGIN -->\n<script>\n"
+        + tech
+        + "\n</script>\n<!-- FUNDAMENTALS_TECH_END -->\n"
         "<!-- FUNDAMENTALS_REPORT_BEGIN -->\n<script>\n"
         + report
         + "\n</script>\n<!-- FUNDAMENTALS_REPORT_END -->\n"
