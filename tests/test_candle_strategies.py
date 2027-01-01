@@ -80,6 +80,10 @@ class CandleStrategyTests(unittest.TestCase):
         radar = (ROOT / "macro-radar.js").read_text(encoding="utf-8")
         self.assertIn("function fitLeiPaneScale(aligned)", radar)
         self.assertIn("fitLeiPaneScale(aligned);", radar)
+        self.assertIn("function sanitizeCandleBars(bars)", self.src)
+        self.assertIn("sanitizeCandleBars((candleData.bars && candleData.bars[ticker]) || [])", self.src)
+        self.assertIn("if (!Number.isFinite(low) || !Number.isFinite(high) || low <= 0 || high <= 0) continue;", self.src)
+        self.assertIn("chartBars(ticker)", radar)
 
     def test_shelf_dark_hill_and_kennedy_weekly(self):
         html = self.src

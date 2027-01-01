@@ -13618,17 +13618,22 @@ function fitVisiblePriceScale(bars) {
   for (let i = i0; i <= i1; i++) {
     const bar = bars[i];
     if (!bar) continue;
-    if (bar.low < lo) lo = bar.low;
-    if (bar.high > hi) hi = bar.high;
+    const low = Number(bar.low);
+    const high = Number(bar.high);
+    if (!Number.isFinite(low) || !Number.isFinite(high) || low <= 0 || high <= 0) continue;
+    if (low < lo) lo = low;
+    if (high > hi) hi = high;
   }
   const t0 = bars[i0] && bars[i0].time;
   const t1 = bars[i1] && bars[i1].time;
   (priceScalePoints || []).forEach((pt) => {
     if (!pt || pt.value == null) return;
+    const value = Number(pt.value);
+    if (!Number.isFinite(value) || value <= 0) return;
     if (t0 && String(pt.time) < String(t0)) return;
     if (t1 && String(pt.time) > String(t1)) return;
-    if (pt.value < lo) lo = pt.value;
-    if (pt.value > hi) hi = pt.value;
+    if (value < lo) lo = value;
+    if (value > hi) hi = value;
   });
   if (!Number.isFinite(lo) || !Number.isFinite(hi)) return;
   const pad = (hi - lo) * (hillOn ? 0.14 : 0.08) || Math.abs(hi) * 0.08 || 1;
@@ -13970,8 +13975,31 @@ function chartUsesWeeklyBars() {
   return candleTf === "W1" || (typeof isKennedyWeeklyMode === "function" && isKennedyWeeklyMode());
 }
 
+function usableCandlePrice(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0;
+}
+function sanitizeCandleBars(bars) {
+  const out = [];
+  (bars || []).forEach((bar) => {
+    if (!bar || !bar.time) return;
+    let open = Number(bar.open);
+    let high = Number(bar.high);
+    let low = Number(bar.low);
+    let close = Number(bar.close);
+    if (!usableCandlePrice(close)) return;
+    if (!usableCandlePrice(open)) open = close;
+    if (!usableCandlePrice(high)) high = Math.max(open, close);
+    if (!usableCandlePrice(low)) low = Math.min(open, close);
+    high = Math.max(high, open, close);
+    low = Math.min(low, open, close);
+    if (!(low > 0) || !(high >= low)) return;
+    out.push(Object.assign({}, bar, { open, high, low, close }));
+  });
+  return out;
+}
 function chartBars(ticker) {
-  const daily = (candleData.bars && candleData.bars[ticker]) || [];
+  const daily = sanitizeCandleBars((candleData.bars && candleData.bars[ticker]) || []);
   return chartUsesWeeklyBars() ? toWeeklyBars(daily) : daily;
 }
 

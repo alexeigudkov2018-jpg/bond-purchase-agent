@@ -793,6 +793,12 @@
 
   function activeBars() {
     const ticker = activeTicker();
+    try {
+      if (typeof chartBars === "function" && ticker) {
+        const cleaned = chartBars(ticker);
+        if (cleaned && cleaned.length) return cleaned;
+      }
+    } catch (_) {}
     const candles = (pageData().candles || {}).bars || {};
     if (ticker && candles[ticker] && candles[ticker].length) return candles[ticker];
     // Fallback: first non-empty equity series in DATA.
