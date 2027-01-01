@@ -187,8 +187,10 @@ CODE_PATHS=(
   fundamentals-tab.css
   fundamentals-report.js
   vendor/pptxgen.bundle.js
+  vendor/html2canvas.min.js
   scripts/fundamentals_pack.py
   scripts/demo_fundamentals_playwright.py
+  scripts/verify_fundamentals_ranking.py
   tests/test_fundamentals_pack.py
   tests/test_bond_agent.py
   finance-calc.js

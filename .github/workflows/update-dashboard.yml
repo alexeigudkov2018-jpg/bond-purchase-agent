@@ -68,7 +68,7 @@ jobs:
       - name: Ensure dashboard assets present
         run: |
           missing=0
-          for f in vol-terrain.js vol-terrain.css bond-agent.js bond-agent.css bond-floaters-aaa.js bond-floaters-aaa.css signal-board.js signal-board.css fundamentals-tab.js fundamentals-tab.css fundamentals-report.js vendor/pptxgen.bundle.js trend-panel.js trend-panel.css rowland.js rowland.css pivots.js pivots.css sentiment-hub.js sentiment-hub.css pcr-imoex-widget.js chart-draw-overlay.js chart-draw-overlay.css chart-lab.js chart-lab.css series-resolver.js time-align.js structure-markup.js candle-tiers.js; do
+          for f in vol-terrain.js vol-terrain.css bond-agent.js bond-agent.css bond-floaters-aaa.js bond-floaters-aaa.css signal-board.js signal-board.css fundamentals-tab.js fundamentals-tab.css fundamentals-report.js vendor/pptxgen.bundle.js vendor/html2canvas.min.js trend-panel.js trend-panel.css rowland.js rowland.css pivots.js pivots.css sentiment-hub.js sentiment-hub.css pcr-imoex-widget.js chart-draw-overlay.js chart-draw-overlay.css chart-lab.js chart-lab.css series-resolver.js time-align.js structure-markup.js candle-tiers.js; do
             if [ ! -f "$f" ]; then
               echo "::error::missing required asset: $f"
               missing=1

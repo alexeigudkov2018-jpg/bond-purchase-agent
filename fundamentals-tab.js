@@ -126,6 +126,7 @@
           "<td class=\"num\">" + esc(fmt(b.value)) + "</td>" +
           "<td class=\"num\">" + esc(fmt(b.growth)) + "</td>" +
           "<td class=\"num\">" + esc(fmt(b.cash)) + "</td>" +
+          "<td class=\"num\">" + esc(String(row.blocks_filled != null ? row.blocks_filled + "/5" : "—")) + "</td>" +
           "<td class=\"num\">" + esc(fmt(row.pe, 1)) + "</td>" +
           "<td class=\"num\">" + esc(fmt(row.ev_ebitda, 1)) + "</td>" +
           "</tr>"
@@ -271,6 +272,7 @@
       btnR.onclick = () => {
         if (global.FundamentalsReport && global.FundamentalsReport.buildViewer) {
           global.FundamentalsReport.buildViewer(selectedTicker);
+          setSection("E");
         }
       };
     }
@@ -279,6 +281,14 @@
       btnP.onclick = () => {
         if (global.FundamentalsReport && global.FundamentalsReport.downloadPptx) {
           global.FundamentalsReport.downloadPptx(selectedTicker);
+        }
+      };
+    }
+    const btnN = document.getElementById("btnFundReportPng");
+    if (btnN) {
+      btnN.onclick = () => {
+        if (global.FundamentalsReport && global.FundamentalsReport.downloadPngSlides) {
+          global.FundamentalsReport.downloadPngSlides(selectedTicker);
         }
       };
     }
@@ -462,7 +472,7 @@
       "<table class=\"fund-table\"><thead><tr>" +
       "<th>Тикер</th><th>Название</th><th>Сектор</th><th class=\"num\">Эш.</th><th class=\"num\">Балл</th><th>Грейд</th>" +
       "<th class=\"num\">Кач.</th><th class=\"num\">Долг</th><th class=\"num\">Оценка</th><th class=\"num\">Рост</th><th class=\"num\">Деньги</th>" +
-      "<th class=\"num\">P/E</th><th class=\"num\">EV/E</th></tr></thead><tbody id=\"fundRankBody\"></tbody></table>" +
+      "<th class=\"num\">Полн.</th><th class=\"num\">P/E</th><th class=\"num\">EV/E</th></tr></thead><tbody id=\"fundRankBody\"></tbody></table>" +
       "</section>" +
       "<section class=\"fund-panel\" data-fund-panel=\"B\"><p id=\"fundPeerMeta\" class=\"hint\"></p>" +
       "<table class=\"fund-table\"><thead><tr><th>Тикер</th><th class=\"num\">P/E</th><th class=\"num\">EV/E</th><th class=\"num\">P/S</th><th class=\"num\">P/B</th>" +
