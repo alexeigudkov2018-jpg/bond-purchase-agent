@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import math
 import statistics
 from collections import defaultdict
 from datetime import date
@@ -22,6 +23,9 @@ FUND_CONFIG: dict[str, Any] = {
     "grade_a": 75,
     "grade_b": 60,
     "grade_c": 45,
+    "missing_block_neutral_score": 45,
+    "grade_a_min_blocks_filled": 4,
+    "coverage_blend": 0.45,
     "bank_sector": "MOEXFN",
     "bank_tickers": [
         "SBER",
@@ -37,8 +41,68 @@ FUND_CONFIG: dict[str, Any] = {
     "wacc_risk_premium_default": 5.5,
     "method_note": (
         "Скоринг LTM Smart-Lab + капитализация терминала. Банки (MOEXFN): P/B и ROE вместо ND/EBITDA. "
-        "Неполные блоки — веса перенормируются по доступным метрикам."
+        "Пустой блок → нейтральные 45 баллов (вес сохраняется); итог × полнота данных. "
+        "Грейд A: балл ≥75 и ≥4 блоков с фактическими метриками."
     ),
+}
+
+# Доп. сопоставление тикеров вне RRG → сектор MOEX (сбыт, IT, телеком и т.д.)
+FUND_SECTOR_OVERRIDES: dict[str, str] = {
+    "ASSB": "MOEXEU",
+    "KRSB": "MOEXEU",
+    "LPSB": "MOEXEU",
+    "MRKC": "MOEXEU",
+    "MRKP": "MOEXEU",
+    "MRKU": "MOEXEU",
+    "MRKV": "MOEXEU",
+    "MRKY": "MOEXEU",
+    "MRSB": "MOEXEU",
+    "MSRS": "MOEXEU",
+    "MSNG": "MOEXEU",
+    "OGKB": "MOEXEU",
+    "RTSB": "MOEXEU",
+    "TGKA": "MOEXEU",
+    "TGKB": "MOEXEU",
+    "TGKJ": "MOEXEU",
+    "LSNG": "MOEXEU",
+    "LSNGP": "MOEXEU",
+    "DVEC": "MOEXEU",
+    "ELFV": "MOEXEU",
+    "ENPG": "MOEXEU",
+    "FEES": "MOEXEU",
+    "HYDR": "MOEXEU",
+    "IRAO": "MOEXEU",
+    "UPRO": "MOEXEU",
+    "BAZA": "MOEXCN",
+    "DATA": "MOEXCN",
+    "SOFL": "MOEXCN",
+    "HHRD": "MOEXCN",
+    "CNTL": "MOEXCN",
+    "CNTLP": "MOEXCN",
+    "MGNT": "MOEXCN",
+    "LENT": "MOEXCN",
+    "FIXP": "MOEXCN",
+    "MTSS": "MOEXCN",
+    "RTKM": "MOEXTN",
+    "RTKMP": "MOEXTN",
+    "AFLT": "MOEXTN",
+    "FLOT": "MOEXTN",
+    "NMTP": "MOEXTN",
+    "GLTR": "MOEXMM",
+    "RUAL": "MOEXMM",
+    "TRMK": "MOEXMM",
+    "SELG": "MOEXMM",
+    "VSMO": "MOEXMM",
+    "PHOR": "MOEXCH",
+    "AKRN": "MOEXCH",
+    "KZOS": "MOEXCH",
+    "NKNC": "MOEXCH",
+    "NKNCP": "MOEXCH",
+    "PIKK": "MOEXIT",
+    "SMLT": "MOEXIT",
+    "LSRG": "MOEXIT",
+    "ETLN": "MOEXIT",
+    "SFTL": "MOEXCN",
 }
 
 SECTOR_LABELS: dict[str, str] = {
@@ -102,17 +166,54 @@ def _weighted_block(scores: dict[str, float | None], weights: dict[str, float]) 
     return num / den, missing
 
 
-def _grade_from_score(score: float | None) -> str:
+def _grade_from_score(score: float | None, *, blocks_filled: int = 5) -> str:
     if score is None:
         return "—"
     cfg = FUND_CONFIG
-    if score >= cfg["grade_a"]:
+    min_a = int(cfg.get("grade_a_min_blocks_filled") or 4)
+    if score >= cfg["grade_a"] and blocks_filled >= min_a:
         return "A"
+    if score >= cfg["grade_a"] and blocks_filled < min_a:
+        return "B"
     if score >= cfg["grade_b"]:
         return "B"
     if score >= cfg["grade_c"]:
         return "C"
     return "D"
+
+
+def _market_percentile_score(
+    value: float | None,
+    universe: list[float],
+    *,
+    higher_better: bool = True,
+) -> float | None:
+    """Перцентиль по рынку РФ + мягкая сигмоида (редкие 100)."""
+    if value is None:
+        return None
+    clean = sorted(v for v in universe if v is not None and math.isfinite(v))
+    if len(clean) < 2:
+        return None
+    below = sum(1 for v in clean if v < value)
+    pct = (below + 0.5) / len(clean)
+    if not higher_better:
+        pct = 1.0 - pct
+    if len(clean) < 8:
+        return _clamp(50.0 + 70.0 * (pct - 0.5), 15.0, 85.0)
+    z = (pct - 0.5) * 3.2
+    return _clamp(50.0 + 38.0 * math.tanh(z), 12.0, 88.0)
+
+
+def _resolve_sector(ticker: str, ticker_sector: dict[str, str]) -> str:
+    t = ticker.upper()
+    if t in FUND_SECTOR_OVERRIDES:
+        return FUND_SECTOR_OVERRIDES[t]
+    sec = ticker_sector.get(t) or ticker_sector.get(t.replace("P", ""))
+    if sec:
+        return sec
+    if t.endswith("SB") or t in {"MSRS", "OGKB"}:
+        return "MOEXEU"
+    return "OTHER"
 
 
 def _tier(ticker: str) -> str:
@@ -246,7 +347,7 @@ def build_fundamentals_pack(
         fund = items_src.get(ticker) or {}
         ps = ps_by_ticker.get(ticker) or {}
         name = str(fund.get("name") or ps.get("issuer") or ticker)
-        sector = ticker_sector.get(ticker) or ticker_sector.get(ticker.replace("P", "")) or "OTHER"
+        sector = _resolve_sector(ticker, ticker_sector)
         sector_label = SECTOR_LABELS.get(sector, sector)
         mcap = _num(fund.get("mcap_bn"))
         pe = _num(fund.get("pe"))
@@ -264,6 +365,8 @@ def build_fundamentals_pack(
         last_hist = hist[-1] if hist else None
         equity_bn = last_hist.get("equity_bn") if last_hist else None
         pb = (mcap / equity_bn) if mcap and equity_bn and equity_bn > 0 else None
+        if pb is None:
+            pb = _num(fund.get("pb"))
         roa = (ni / equity_bn * 100.0) if ni is not None and equity_bn and equity_bn > 0 else None
         ebitda_margin = (ebitda / sales_bn * 100.0) if ebitda and sales_bn and sales_bn > 0 else None
         net_margin = (ni / sales_bn * 100.0) if ni is not None and sales_bn and sales_bn > 0 else None
@@ -353,6 +456,13 @@ def build_fundamentals_pack(
             }
         sector_stats[sec] = block
 
+    roe_univ = [_num(r.get("roe")) for r in metrics_rows]
+    roa_univ = [_num(r.get("roa")) for r in metrics_rows]
+    em_univ = [_num(r.get("ebitda_margin")) for r in metrics_rows]
+    nm_univ = [_num(r.get("net_margin")) for r in metrics_rows]
+    nd_univ = [_num(r.get("nd_ebitda")) for r in metrics_rows]
+    pb_univ = [_num(r.get("pb")) for r in metrics_rows]
+
     out_items: dict[str, dict] = {}
     for row in metrics_rows:
         ticker = row["ticker"]
@@ -370,10 +480,12 @@ def build_fundamentals_pack(
             return _pct_score_higher(v, lo, hi) if higher_better else _pct_score_lower(v, lo, hi)
 
         quality_scores = {
-            "roe": _pct_score_higher(row.get("roe"), 5.0, 25.0),
-            "roa": _pct_score_higher(row.get("roa"), 1.0, 12.0),
-            "ebitda_margin": _pct_score_higher(row.get("ebitda_margin"), 8.0, 35.0),
-            "net_margin": _pct_score_higher(row.get("net_margin"), 2.0, 20.0),
+            "roe": _market_percentile_score(row.get("roe"), roe_univ, higher_better=True),
+            "roa": _market_percentile_score(row.get("roa"), roa_univ, higher_better=True),
+            "ebitda_margin": _market_percentile_score(
+                row.get("ebitda_margin"), em_univ, higher_better=True
+            ),
+            "net_margin": _market_percentile_score(row.get("net_margin"), nm_univ, higher_better=True),
         }
         quality, miss_q = _weighted_block(
             quality_scores,
@@ -382,13 +494,13 @@ def build_fundamentals_pack(
 
         if is_bank:
             debt_scores = {
-                "pb": _pct_score_lower(row.get("pb"), 0.4, 1.2),
-                "roe": _pct_score_higher(row.get("roe"), 10.0, 22.0),
+                "pb": _market_percentile_score(row.get("pb"), pb_univ, higher_better=False),
+                "roe": _market_percentile_score(row.get("roe"), roe_univ, higher_better=True),
             }
             debt, miss_d = _weighted_block(debt_scores, {"pb": 0.45, "roe": 0.55})
         else:
             debt_scores = {
-                "nd_ebitda": _pct_score_lower(row.get("nd_ebitda"), 0.5, 3.5),
+                "nd_ebitda": _market_percentile_score(row.get("nd_ebitda"), nd_univ, higher_better=False),
                 "interest_cover": None,
             }
             if row.get("ebitda_bn") and row.get("net_debt_bn") is not None and row["net_debt_bn"] > 0:
@@ -433,10 +545,11 @@ def build_fundamentals_pack(
             "growth": round(growth, 1) if growth is not None else None,
             "cash": round(cash, 1) if cash is not None else None,
         }
+        neutral = float(FUND_CONFIG.get("missing_block_neutral_score") or 45)
         w = FUND_CONFIG["weights"]
-        total_num = 0.0
-        total_den = 0.0
+        blocks_filled = sum(1 for b in blocks.values() if b is not None)
         missing_all: list[str] = []
+        total_num = 0.0
         for key, weight in w.items():
             b = blocks.get(key)
             if b is None:
@@ -449,15 +562,20 @@ def build_fundamentals_pack(
                         "cash": miss_c,
                     }[key]
                 )
-                continue
-            total_num += b * weight
-            total_den += weight
-        total = round(total_num / total_den, 1) if total_den > 0 else None
-        grade = _grade_from_score(total)
+                total_num += neutral * weight
+            else:
+                total_num += b * weight
+        coverage = blocks_filled / 5.0
+        blend = float(FUND_CONFIG.get("coverage_blend") or 0.45)
+        total = round(total_num * (1.0 - blend + blend * coverage), 1)
+        data_coverage = round(coverage, 3)
+        grade = _grade_from_score(total, blocks_filled=blocks_filled)
 
         out_items[ticker] = {
             **{k: row.get(k) for k in row if k != "history_annual"},
             "blocks": blocks,
+            "blocks_filled": blocks_filled,
+            "data_coverage": data_coverage,
             "block_missing": {
                 "quality": miss_q,
                 "debt": miss_d,

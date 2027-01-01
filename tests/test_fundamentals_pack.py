@@ -24,6 +24,7 @@ class FundamentalsPackTest(unittest.TestCase):
                     "net_debt_bn": 5000.0,
                     "pe_median_ratio": 1.0,
                     "pe_hist_n": 400,
+                    "pb": 0.9,
                 },
                 "NLMK": {
                     "ticker": "NLMK",
@@ -56,9 +57,43 @@ class FundamentalsPackTest(unittest.TestCase):
         sber = pack["items"]["SBER"]
         nlmk = pack["items"]["NLMK"]
         self.assertTrue(sber["is_bank"])
+        self.assertIsNotNone(sber["blocks"]["debt"])
         self.assertGreater(sber["blocks"]["debt"], 30.0)
         self.assertFalse(nlmk["is_bank"])
         self.assertIn(sber["grade"], {"A", "B", "C", "D"})
+        self.assertGreaterEqual(sber.get("blocks_filled", 0), 1)
+
+    def test_sparse_data_not_perfect_score(self):
+        """Два блока из пяти не дают 100 и грейд A."""
+        sparse_fund = {
+            "as_of": "2026-12-30",
+            "items": {
+                "ASSB": {
+                    "ticker": "ASSB",
+                    "name": "Астраханьэнергосбыт",
+                    "mcap_bn": 3.0,
+                    "pe": None,
+                    "nd_ebitda": 0.3,
+                    "ev_ebitda": None,
+                    "roe_pct": 28.0,
+                    "net_income_ltm_bn": 0.1,
+                    "ebitda_ltm_bn": 0.2,
+                    "net_debt_bn": 0.05,
+                },
+            },
+        }
+        pack = build_fundamentals_pack(
+            stock_fund=sparse_fund,
+            stock_div={"items": {}},
+            ps_rows=[],
+            ticker_sector={},
+            candle_tickers=["ASSB"],
+            ofz10_pct=17.0,
+        )
+        row = pack["items"]["ASSB"]
+        self.assertLess(row["total"], 85.0)
+        self.assertNotEqual(row["grade"], "A")
+        self.assertEqual(row["sector"], "MOEXEU")
 
     def test_grade_thresholds(self):
         self.assertEqual(_grade_from_score(80), "A")

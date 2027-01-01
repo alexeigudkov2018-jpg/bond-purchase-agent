@@ -63,6 +63,7 @@ FUNDAMENTALS_TAB_JS = ROOT / "fundamentals-tab.js"
 FUNDAMENTALS_TAB_CSS = ROOT / "fundamentals-tab.css"
 FUNDAMENTALS_REPORT_JS = ROOT / "fundamentals-report.js"
 PPTXGEN_VENDOR = ROOT / "vendor" / "pptxgen.bundle.js"
+HTML2CANVAS_VENDOR = ROOT / "vendor" / "html2canvas.min.js"
 FINANCE_CALC_JS = ROOT / "finance-calc.js"
 FINANCE_CALC_CSS = ROOT / "finance-calc.css"
 RRG_AGENT_JS = ROOT / "rrg-agent.js"
@@ -3338,12 +3339,21 @@ def _inline_fundamentals_assets() -> tuple[str, str]:
     """CSS + JS вкладки 17 (PptxGenJS + отчёт + UI)."""
     missing = [
         p.name
-        for p in (FUNDAMENTALS_TAB_CSS, FUNDAMENTALS_TAB_JS, FUNDAMENTALS_REPORT_JS, PPTXGEN_VENDOR)
+        for p in (
+            FUNDAMENTALS_TAB_CSS,
+            FUNDAMENTALS_TAB_JS,
+            FUNDAMENTALS_REPORT_JS,
+            PPTXGEN_VENDOR,
+            HTML2CANVAS_VENDOR,
+        )
         if not p.exists()
     ]
     if missing:
         raise FileNotFoundError(f"нет файлов вкладки Фундаментал: {', '.join(missing)}")
     css = FUNDAMENTALS_TAB_CSS.read_text(encoding="utf-8")
+    h2c = HTML2CANVAS_VENDOR.read_text(encoding="utf-8").replace("</script>", "<\\/script>").replace(
+        "</Script>", "<\\/Script>"
+    )
     pptx = PPTXGEN_VENDOR.read_text(encoding="utf-8").replace("</script>", "<\\/script>").replace(
         "</Script>", "<\\/Script>"
     )
@@ -3355,6 +3365,9 @@ def _inline_fundamentals_assets() -> tuple[str, str]:
     )
     css_block = f"/* FUNDAMENTALS_CSS_BEGIN */\n{css}\n/* FUNDAMENTALS_CSS_END */"
     js_block = (
+        "<!-- FUNDAMENTALS_H2C_BEGIN -->\n<script>\n"
+        + h2c
+        + "\n</script>\n<!-- FUNDAMENTALS_H2C_END -->\n"
         "<!-- FUNDAMENTALS_PPTX_BEGIN -->\n<script>\n"
         + pptx
         + "\n</script>\n<!-- FUNDAMENTALS_PPTX_END -->\n"
