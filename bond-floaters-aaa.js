@@ -6,7 +6,7 @@
   "use strict";
 
   const BOARDS = ["TQOB", "TQCB"];
-  const MIN_AVG_VOL = 10_000_000;
+  const MIN_AVG_VOL = 1_000_000;
 
   const BFA = {
     version: "1.0.0",
@@ -142,11 +142,20 @@
       const universe = Array.from(merged.values());
       const pre = [];
       for (const row of universe) {
-        if (agent.isOfzSecid(row)) continue;
         if (agent.couponType(row) !== "float") continue;
-        const rating = matchIssuerRating(row);
+        const isOfz = agent.isOfzSecid(row);
+        let rating = matchIssuerRating(row);
+        if (!rating && isOfz) {
+          rating = {
+            issuer_key: "ofz_pk",
+            issuer_name: "Минфин РФ",
+            acra: "AAA",
+            expert_ra: "AAA",
+            forecast: "стабильный",
+          };
+        }
         if (!rating) continue;
-        pre.push({ row, rating });
+        pre.push({ row, rating, isOfz: !!isOfz });
       }
       setStatus(`Кандидатов AAA/AA: ${pre.length}. Доходности и оборот…`);
       await agent.mapPool(pre, 3, async (item) => {
@@ -156,12 +165,10 @@
         } catch (e) {
           row.AVG_VOLUME_20D = null;
         }
-        if (agent.num(row.AVG_VOLUME_20D) != null && row.AVG_VOLUME_20D >= MIN_AVG_VOL) {
-          try {
-            await agent.enrichYields(row);
-          } catch (e) {
-            /* best-effort */
-          }
+        try {
+          await agent.enrichYields(row);
+        } catch (e) {
+          /* best-effort */
         }
         return item;
       });
@@ -170,8 +177,13 @@
       for (const item of pre) {
         const row = item.row;
         const avg = agent.num(row.AVG_VOLUME_20D);
-        if (avg != null && avg < MIN_AVG_VOL) continue;
-        const ytm = agent.num(row.EFFECTIVEYIELD != null ? row.EFFECTIVEYIELD : row.YIELD);
+        const dayVol = agent.num(row.VALTODAY);
+        const liq = avg != null ? avg : dayVol;
+        if (!item.isOfz && liq != null && liq < MIN_AVG_VOL) continue;
+        let ytm = agent.num(row.EFFECTIVEYIELD != null ? row.EFFECTIVEYIELD : row.YIELD);
+        if (ytm == null && item.isOfz) {
+          ytm = agent.num(row.YIELD);
+        }
         if (ytm == null) continue;
         const spreadKey = keyRate != null ? (ytm - keyRate) * 100 : null;
         const spreadRuonia = ruonia != null ? (ytm - ruonia) * 100 : null;

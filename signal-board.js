@@ -22,6 +22,14 @@
     return data().breadthPack || {};
   }
 
+  function packReady() {
+    const p = pack();
+    if (!p || typeof p !== "object") return false;
+    if (p.ok) return true;
+    const tickers = p.tickers && typeof p.tickers === "object" ? Object.keys(p.tickers) : [];
+    return tickers.length > 0;
+  }
+
   function $(id) {
     return document.getElementById(id);
   }
@@ -223,7 +231,7 @@
   function render() {
     const host = $("signalBoard");
     if (!host) return;
-    if (!pack().ok) {
+    if (!packReady()) {
       host.innerHTML = '<p class="hint">СВЕТОФОР: нет breadthPack — пересоберите дашборд.</p>';
       return;
     }
@@ -262,7 +270,7 @@
   }
 
   function mountBreadthCharts(host) {
-    if (!host || !global.LightweightCharts || !pack().ok) return;
+    if (!host || !global.LightweightCharts || !packReady()) return;
     const mcc = pack().mcclellan || [];
     if (!mcc.length) return;
     const wrap = document.createElement("div");

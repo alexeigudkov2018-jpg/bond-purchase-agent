@@ -96,9 +96,12 @@ class CandleStrategyTests(unittest.TestCase):
         self.assertIn("terminalRadarNewsHidden", self.src)
         self.assertIn("function radarMarkersFromRows(rows, bars)", self.src)
         self.assertIn("function popLastDrawingForActive()", self.src)
-        clear = self.src.split("const clearBtn = document.getElementById(\"btnClearDraw\")", 1)[1].split("const clearPs", 1)[0]
-        self.assertIn("popLastDrawingForActive()", clear)
-        self.assertNotIn("clearDrawingsForActive()", clear)
+        self.assertIn('id="btnDrawUndo"', self.src)
+        undo = self.src.split("const undoBtn = document.getElementById(\"btnDrawUndo\")", 1)[1].split("const clearBtn", 1)[0]
+        self.assertIn("popLastDrawingForActive()", undo)
+        clear = self.src.split("const clearBtn = document.getElementById(\"btnClearDraw\")", 1)[1].split("const undoPs", 1)[0]
+        self.assertIn("clearDrawingsForActive()", clear)
+        self.assertIn('id="btnToggleTickerGrid"', self.src)
 
     def test_shelf_dark_hill_and_kennedy_weekly(self):
         html = self.src
