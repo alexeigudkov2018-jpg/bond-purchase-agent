@@ -2838,6 +2838,15 @@ def build_payload() -> dict:
             tickers.append(name)
     missing_ohlc = [name for name in sorted(always_list) if name not in bars or not bars.get(name)]
     bond_floaters = build_bond_floaters_for_dashboard()
+    bond_floaters_aaa_snapshot: list[dict] = []
+    try:
+        from engine.moex import load_universe
+        from scripts.bond_floaters_data import snapshot_floaters_aaa_rows
+
+        _floaters_uni = load_universe()
+        bond_floaters_aaa_snapshot = snapshot_floaters_aaa_rows(_floaters_uni)
+    except Exception as exc:  # noqa: BLE001
+        print(f"bondFloatersAaaSnapshot: skip ({exc})")
     try:
         from scripts.breadth_indicators import build_breadth_for_dashboard
 
@@ -2891,6 +2900,7 @@ def build_payload() -> dict:
             "note": bond_floaters.get("note") or "",
             "ratings_n": bond_floaters.get("ratings_n"),
         },
+        "bondFloatersAaaSnapshot": bond_floaters_aaa_snapshot,
         "breadthPack": breadth_pack,
         "bonds": [
             {
@@ -7753,6 +7763,7 @@ const DATA = Object.assign({
   bondRatings: [],
   bondRates: {},
   bondFloatersMeta: null,
+  bondFloatersAaaSnapshot: [],
   breadthPack: null,
   ps_screener: [],
   ps_history: [],
@@ -8118,6 +8129,12 @@ document.getElementById("tabs").addEventListener("click", (event) => {
       if (typeof parkSentimentHub === "function") parkSentimentHub("home");
       if (window.SentimentHub && SentimentHub.mount) SentimentHub.mount();
       if (window.BullishPercent && BullishPercent.mount) BullishPercent.mount();
+      setTimeout(() => {
+        const adHost = document.getElementById("isSentimentAdHost");
+        try {
+          if (adHost && window.SignalBoard && SignalBoard.mountBreadthCharts) SignalBoard.mountBreadthCharts(adHost);
+        } catch (e) {}
+      }, 200);
     });
   }
   if (id === "chartlab" && window.ChartLab && typeof ChartLab.onTabShow === "function") {

@@ -350,16 +350,19 @@
   }
 
   function couponType(row) {
-    const cp = num(row.COUPONPERIOD);
-    const blob = textOf(row.SHORTNAME, row.NAME, row.BONDTYPE, row.COUPON_DETAILS);
+    const period = num(row.COUPONPERIOD);
+    const couponPct = num(row.COUPONPERCENT);
+    const blob = textOf(row.SHORTNAME, row.NAME, row.SECNAME, row.BONDTYPE, row.BONDSUBTYPE, row.COUPON_DETAILS);
     const floatName =
       blob.includes("флоатер") ||
       blob.includes("переменн") ||
       blob.includes("плавающ") ||
-      blob.includes("float");
-    if (cp === -1 || floatName) return "float";
-    if (cp != null && cp > 0) return "fixed";
-    if (cp === 0) return "discount";
+      blob.includes("float") ||
+      blob.includes("пк") ||
+      blob.includes("пк ");
+    if (couponPct === -1 || floatName) return "float";
+    if (couponPct != null && couponPct > 0 && period != null && period > 0) return "fixed";
+    if (couponPct === 0 || (period === 0 && couponPct != null)) return "discount";
     return null;
   }
 

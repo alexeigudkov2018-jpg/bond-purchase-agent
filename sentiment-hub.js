@@ -2327,6 +2327,17 @@
       if (adW) {
         adW.innerHTML = adBreadthHtml(adPack(), { chartHostId: "pringShAdChartHost" });
         attachAllChartDraw(adW);
+        try {
+          if (global.SignalBoard && SignalBoard.mountBreadthCharts) {
+            var attachMccEmbed = function () {
+              try {
+                SignalBoard.mountBreadthCharts(adW);
+              } catch (e) {}
+            };
+            attachMccEmbed();
+            setTimeout(attachMccEmbed, 150);
+          }
+        } catch (e) {}
       }
     } else if (kind === "position") {
       container.innerHTML = positionPanelHtml(sentimentPack(), opts);
@@ -2480,7 +2491,15 @@
       adHost.innerHTML = adBreadthHtml(adPack());
       attachAllChartDraw(adHost);
       try {
-        if (global.SignalBoard && SignalBoard.mountBreadthCharts) SignalBoard.mountBreadthCharts(adHost);
+        if (global.SignalBoard && SignalBoard.mountBreadthCharts) {
+          var attachMcc = function () {
+            try {
+              SignalBoard.mountBreadthCharts(adHost);
+            } catch (e) {}
+          };
+          attachMcc();
+          setTimeout(attachMcc, 150);
+        }
       } catch (e) {}
     }
     const posHost = document.getElementById("isSentimentPositionHost");

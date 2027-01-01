@@ -111,6 +111,43 @@
     }
   }
 
+  function embeddedSnapshotRows() {
+    const data = global.DATA || {};
+    return Array.isArray(data.bondFloatersAaaSnapshot) ? data.bondFloatersAaaSnapshot : [];
+  }
+
+  function applySnapshotResult(rows, rates, elapsedMs, note) {
+    const tight = rows.filter((r) => {
+      const agent = BA();
+      const n = agent ? agent.num(r.spread_key_bp) : Number(r.spread_key_bp);
+      return n != null && n <= 120;
+    }).length;
+    const wide = rows.filter((r) => {
+      const agent = BA();
+      const n = agent ? agent.num(r.spread_key_bp) : Number(r.spread_key_bp);
+      return n != null && n > 280;
+    }).length;
+    BFA.lastScan = {
+      ok: true,
+      asOf: new Date().toISOString(),
+      elapsedMs: elapsedMs || 0,
+      bonds: rows,
+      rates,
+      fromSnapshot: true,
+      verdict: {
+        title: note || "Снимок сборки",
+        body: rows.length + " флоатеров AAA/AA (данные MOEX на момент пересборки дашборда).",
+        tight,
+        wide,
+      },
+    };
+    setStatus(`Снимок: ${rows.length} флоатеров · ${BFA.lastScan.elapsedMs} мс`);
+    renderFloatersTable(rows);
+    renderVerdict(BFA.lastScan.verdict);
+    renderFloaterScenario(rows.slice(0, 12));
+    return BFA.lastScan;
+  }
+
   async function scanFloatersAaa() {
     const agent = BA();
     if (!agent) throw new Error("BondAgent не загружен");
@@ -120,6 +157,7 @@
     const rates = ratesPack();
     const keyRate = agent.num(rates.key_rate);
     const ruonia = agent.num(rates.ruonia_avg);
+    const embedded = embeddedSnapshotRows();
     try {
       setStatus("Загрузка TQOB / TQCB (флоатеры AAA/AA)…");
       const maps = [];
@@ -236,6 +274,9 @@
       return BFA.lastScan;
     } catch (err) {
       const msg = String(err && err.message ? err.message : err);
+      if (embedded.length) {
+        return applySnapshotResult(embedded, rates, Date.now() - t0, "ISS недоступен · снимок сборки");
+      }
       BFA.lastScan = { ok: false, error: msg, bonds: [] };
       setStatus("Ошибка: " + msg);
       renderFloatersTable([]);
