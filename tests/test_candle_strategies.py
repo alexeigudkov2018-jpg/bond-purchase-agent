@@ -88,6 +88,15 @@ class CandleStrategyTests(unittest.TestCase):
         self.assertLess(genesis.find("priceSeries.setData(candlesColoredBySma10(bars, sma10))"), genesis.find("kennedySeries.sma40 = kennedyPriceLine"))
         self.assertIn("function syncCandleTfButtons()", self.src)
 
+    def test_radar_news_toggle_and_draw_pop(self):
+        self.assertIn('id="btnToggleRadarNews"', self.src)
+        self.assertIn("terminalRadarNewsHidden", self.src)
+        self.assertIn("function radarMarkersFromRows(rows, bars)", self.src)
+        self.assertIn("function popLastDrawingForActive()", self.src)
+        clear = self.src.split("const clearBtn = document.getElementById(\"btnClearDraw\")", 1)[1].split("const clearPs", 1)[0]
+        self.assertIn("popLastDrawingForActive()", clear)
+        self.assertNotIn("clearDrawingsForActive()", clear)
+
     def test_shelf_dark_hill_and_kennedy_weekly(self):
         html = self.src
         self.assertLess(html.find('id="volRocBox"'), html.find('id="zcBox"'))

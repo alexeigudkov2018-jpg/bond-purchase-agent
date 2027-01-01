@@ -5873,7 +5873,8 @@ __SVG_LUPA_CSS__
               <button type="button" data-interact="move" id="btnDrawMove" title="Сдвинуть линии мышью · двойной клик — удалить">✥ Двигать</button>
             </div>
             <button type="button" id="btnMacroLei" class="fs-btn" title="Показать Российский LEI на нижнем графике">LEI</button>
-            <button type="button" id="btnClearDraw" class="fs-btn" title="Удалить линии рисования">✕ Линии</button>
+            <button type="button" id="btnToggleRadarNews" class="fs-btn" title="Скрыть или показать флажки и подписи из radar_events.csv на свечах">📰 Новости</button>
+            <button type="button" id="btnClearDraw" class="fs-btn" title="Убрать одну линию рисования (последнюю) · жмите, пока все не снимете">✕ Линии</button>
             <button type="button" class="help-q" data-help="drawHelpPanel" title="Как рисовать" aria-expanded="false">?</button>
             <button type="button" id="btnCandlesJournal" class="fs-btn" title="Журнал меток и заметок на графике свечей">🗂 Журнал</button>
             <button type="button" class="png-btn" data-png="chartWorkspace" data-png-name="candles">📷 PNG</button>
@@ -6358,7 +6359,7 @@ __SVG_LUPA_CSS__
             <button type="button" data-interact="fibtime" title="Проекция времени Фибоначчи">Φ Время</button>
             <button type="button" data-interact="move" title="Сдвинуть линии мышью · двойной клик — удалить">✥ Двигать</button>
           </div>
-          <button type="button" id="btnPsClearDraw" class="fs-btn" title="Удалить линии рисования">✕ Линии</button>
+          <button type="button" id="btnPsClearDraw" class="fs-btn" title="Убрать одну линию рисования (последнюю) · жмите, пока все не снимете">✕ Линии</button>
           <button type="button" class="help-q" data-help="psDrawHelpPanel" title="Как рисовать на P/S" aria-expanded="false">?</button>
         </div>
         <div class="help-panel" id="psDrawHelpPanel" hidden>
@@ -8652,6 +8653,40 @@ let drawingsByTicker = {};
 try {
   drawingsByTicker = JSON.parse(localStorage.getItem("terminalDrawings") || "{}") || {};
 } catch (e) { drawingsByTicker = {}; }
+let radarNewsHidden = false;
+try {
+  radarNewsHidden = localStorage.getItem("terminalRadarNewsHidden") === "1";
+} catch (e) { radarNewsHidden = false; }
+function syncRadarNewsUi() {
+  const btn = document.getElementById("btnToggleRadarNews");
+  if (!btn) return;
+  btn.classList.toggle("active", radarNewsHidden);
+  btn.setAttribute("aria-pressed", radarNewsHidden ? "true" : "false");
+  btn.title = radarNewsHidden
+    ? "Новости радара скрыты · нажмите, чтобы снова показать флажки на свечах"
+    : "Скрыть флажки и подписи из radar_events.csv на свечах";
+}
+function setRadarNewsHidden(hidden) {
+  radarNewsHidden = !!hidden;
+  try { localStorage.setItem("terminalRadarNewsHidden", radarNewsHidden ? "1" : "0"); } catch (e) {}
+  syncRadarNewsUi();
+  if (currentTicker) showTicker(currentTicker);
+}
+function radarMarkersFromRows(rows, bars) {
+  if (radarNewsHidden || !rows.length || !bars.length) return [];
+  const barDays = new Set(bars.map((bar) => bar.time));
+  return rows.map((row) => {
+    const time = chartUsesWeeklyBars() ? weekEndForDate(bars, row.date) : row.date;
+    if (!time || !barDays.has(time)) return null;
+    return {
+      time,
+      position: row.tone < 0 ? "aboveBar" : "belowBar",
+      color: markerColor(row.tone),
+      shape: row.tone < 0 ? "arrowDown" : "circle",
+      text: row.short_label,
+    };
+  }).filter(Boolean);
+}
 
 function drawSurface(key) {
   const k = key === "ps" ? "ps" : "main";
@@ -9449,6 +9484,21 @@ function clearDrawingsForActive() {
   saveDrawings();
   renderDrawings();
 }
+function popLastDrawingForActive() {
+  const s = activeDraw();
+  const ticker = s.ticker() || "";
+  const list = drawingsOf(ticker);
+  if (!list.length) {
+    drawDraft = null;
+    renderDrawings();
+    return false;
+  }
+  list.pop();
+  drawDraft = null;
+  saveDrawings();
+  renderDrawings();
+  return true;
+}
 (function bindDrawOverlay() {
   ["drawOverlay", "psDrawOverlay"].forEach((id) => {
     const canvas = document.getElementById(id);
@@ -9462,15 +9512,20 @@ function clearDrawingsForActive() {
   if (clearBtn) {
     clearBtn.addEventListener("click", () => {
       setDrawActive("main");
-      clearDrawingsForActive();
+      popLastDrawingForActive();
     });
   }
   const clearPs = document.getElementById("btnPsClearDraw");
   if (clearPs) {
     clearPs.addEventListener("click", () => {
       setDrawActive("ps");
-      clearDrawingsForActive();
+      popLastDrawingForActive();
     });
+  }
+  const radarNewsBtn = document.getElementById("btnToggleRadarNews");
+  if (radarNewsBtn) {
+    radarNewsBtn.addEventListener("click", () => setRadarNewsHidden(!radarNewsHidden));
+    syncRadarNewsUi();
   }
   updateDrawHint();
 })();
@@ -14034,18 +14089,7 @@ function showTicker(ticker) {
   refreshHeadBadges(ticker, bars);
   updateStudyChrome(ticker, bars);
   const rows = eventsOf(ticker);
-  const barDays = new Set(bars.map((bar) => bar.time));
-  let markers = rows.map((row) => {
-    const time = chartUsesWeeklyBars() ? weekEndForDate(bars, row.date) : row.date;
-    if (!time || !barDays.has(time)) return null;
-    return {
-      time,
-      position: row.tone < 0 ? "aboveBar" : "belowBar",
-      color: markerColor(row.tone),
-      shape: row.tone < 0 ? "arrowDown" : "circle",
-      text: row.short_label,
-    };
-  }).filter(Boolean);
+  let markers = radarMarkersFromRows(rows, bars);
   // Всегда свечи: синтез OHLC уже в DATA.
   const cOpts = candleOptions(study);
   if (priceKind !== "candle") {
@@ -14126,8 +14170,8 @@ function showTicker(ticker) {
   renderKennedySummary(bars);
   refreshExplainVisibility();
   if (typeof priceSeries.setMarkers === "function") priceSeries.setMarkers(markers);
-  let panel = dayPanel(rows);
-  if (chartUsesWeeklyBars()) {
+  let panel = radarNewsHidden ? [] : dayPanel(rows);
+  if (!radarNewsHidden && chartUsesWeeklyBars()) {
     const byWeek = new Map();
     panel.forEach((row) => {
       const time = weekEndForDate(bars, row.date);
@@ -14138,13 +14182,18 @@ function showTicker(ticker) {
     panel = Array.from(byWeek.values()).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   }
   syncBasementVisibility();
-  heat.setData(panel.map((row) => ({
-    time: row.date,
-    value: row.heat,
-    color: row.heat >= 4 ? getComputedStyle(root).getPropertyValue("--down").trim() : getComputedStyle(root).getPropertyValue("--warn").trim(),
-  })));
-  tone.applyOptions({ color: getComputedStyle(root).getPropertyValue("--blue").trim() });
-  tone.setData(panel.map((row) => ({ time: row.date, value: row.tone })));
+  if (radarNewsHidden) {
+    heat.setData([]);
+    tone.setData([]);
+  } else {
+    heat.setData(panel.map((row) => ({
+      time: row.date,
+      value: row.heat,
+      color: row.heat >= 4 ? getComputedStyle(root).getPropertyValue("--down").trim() : getComputedStyle(root).getPropertyValue("--warn").trim(),
+    })));
+    tone.applyOptions({ color: getComputedStyle(root).getPropertyValue("--blue").trim() });
+    tone.setData(panel.map((row) => ({ time: row.date, value: row.tone })));
+  }
   // Общая временная ось на всех панелях — полный массив time свечей.
   const axisTimes = bars.length ? bars.map((bar) => bar.time) : ["2026-11-01","2026-11-25"];
   axis.setData(axisTimes.map((time) => ({ time, value: 0 })));
@@ -14209,15 +14258,19 @@ function showTicker(ticker) {
     try { fitVisiblePriceScale(bars); } catch (e) {}
     try { if (activeStrategy && bars.length) renderStrategyCard(bars); } catch (e) {}
   });
+  const feedHidden = radarNewsHidden
+    ? `<p class="hint">Новости радара скрыты на свечах. Включите кнопку <span class="mono">📰 Новости</span> над графиком, чтобы снова показать флажки и ленту.</p>`
+    : "";
   listEl.innerHTML = `<h2 style="font-size:14px;margin:12px 0 6px">${esc(ticker)}</h2>`
-    + eventsLagNote(ticker, bars, rows)
-    + (rows.map((row) => (
+    + (radarNewsHidden ? feedHidden : eventsLagNote(ticker, bars, rows))
+    + (radarNewsHidden ? "" : (rows.map((row) => (
     `<article class="event-row"><div class="event-head"><div class="meta">${esc(row.date)} ${esc(row.time_msk)} МСК · жар ${esc(row.heat)} · тон ${esc(row.tone)} · ${esc(row.category)} · ${esc(row.source_channel)}</div>${eventReactionHtml(row, bars)}</div><div>${esc(row.thesis)}</div></article>`
-  )).join("") || `<p class="hint">Событий нет.</p>`);
+  )).join("") || `<p class="hint">Событий нет.</p>`));
 }
 
 priceChart.subscribeCrosshairMove((event) => {
   if (!event.time || !event.point) { tipEl.style.display = "none"; return; }
+  if (radarNewsHidden) { tipEl.style.display = "none"; return; }
   const day = typeof event.time === "string" ? event.time : "";
   const rows = eventsOf(currentTicker).filter((row) => row.date === day);
   if (!rows.length) { tipEl.style.display = "none"; return; }
