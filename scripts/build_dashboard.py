@@ -5939,8 +5939,9 @@ __SVG_LUPA_CSS__
   <button type="button" data-tab="credit">11. Кредит vs акции</button>
   <button type="button" data-tab="indices">12. Индексы и акции</button>
   <button type="button" data-tab="sentiment">13. Ширина и настроение</button>
-  <button type="button" data-tab="calc">14. Калькуляторы</button>
-  <button type="button" data-tab="masters">15. Эталоны и Мастера</button>
+  <button type="button" data-tab="chartlab">14. Конструктор графиков</button>
+  <button type="button" data-tab="calc">15. Калькуляторы</button>
+  <button type="button" data-tab="masters">16. Эталоны и Мастера</button>
 </nav>
 
 <section class="panel" id="tab-candles">
@@ -5979,12 +5980,6 @@ __SVG_LUPA_CSS__
             <button type="button" id="btnClearDraw" class="fs-btn" title="Убрать одну линию рисования (последнюю) · жмите, пока все не снимете">✕ Линии</button>
             <button type="button" class="help-q" data-help="drawHelpPanel" title="Как рисовать" aria-expanded="false">?</button>
             <button type="button" id="btnCandlesJournal" class="fs-btn" title="Журнал меток и заметок на графике свечей">🗂 Журнал</button>
-            <div class="chart-lab-head-compact" id="chartLabHeadCompact" aria-label="Конструктор графиков">
-              <button type="button" id="btnChartLab" class="fs-btn" title="Режим конструктора графиков">🧪 Конструктор</button>
-              <button type="button" id="btnChartLabAddInd" class="fs-btn" title="Добавить выбранный ряд из каталога">+ Индикатор</button>
-              <button type="button" id="btnChartLabTemplates" class="fs-btn" title="Применить шаблон индикаторов">📋 Шаблоны</button>
-              <button type="button" id="btnChartLabSaveChart" class="fs-btn" title="Сохранить график в «Мои графики»">💾 Сохранить график</button>
-            </div>
             <button type="button" class="png-btn" data-png="chartWorkspace" data-png-name="candles">📷 PNG</button>
             <button type="button" id="btnFullscreen" class="fs-btn" title="Развернуть график">⛶ На весь экран</button>
           </div>
@@ -5994,34 +5989,6 @@ __SVG_LUPA_CSS__
             <span class="draw-legend"><span><span class="swatch res"></span>сопротивление</span><span><span class="swatch sup"></span>поддержка</span></span>
           </p>
         </div>
-        <div class="chart-lab-bar" id="chartLabBar">
-          <span class="mode-label">Конструктор · инструмент</span>
-          <input type="text" id="chartLabInstrument" placeholder="Тикер или формула · SBER / IMOEX" aria-label="Инструмент или соотношение" />
-          <button type="button" id="btnChartLabApplyInstrument" class="fs-btn">Построить</button>
-          <button type="button" id="btnChartLabSaveStyle" class="fs-btn" title="Сохранить набор индикаторов">💾 Стиль индикаторов</button>
-          <button type="button" id="btnChartLabChartsList" class="fs-btn" title="Открыть сохранённый график">Мои графики</button>
-        </div>
-        <div id="chartLabPanel">
-          <div class="chart-lab-filters">
-            <button type="button" class="active" data-chart-lab-filter="all">Все</button>
-            <button type="button" data-chart-lab-filter="sentiment">Настроение и ширина</button>
-            <button type="button" data-chart-lab-filter="macro">Макро и ставки</button>
-            <button type="button" data-chart-lab-filter="commodity">Сырьё и валюта</button>
-            <button type="button" data-chart-lab-filter="technical">Технические</button>
-          </div>
-          <input type="search" class="chart-lab-search" id="chartLabSearch" placeholder="Поиск ряда в каталоге…" />
-          <div class="chart-lab-catalog" id="chartLabCatalog" data-filter="all"></div>
-          <div class="chart-lab-place">
-            <span>Размещение:</span>
-            <label><input type="radio" name="chartLabPlace" value="overlay" checked /> Наложить (Overlay)</label>
-            <label><input type="radio" name="chartLabPlace" value="panel" /> Подвал (Sub-panel)</label>
-          </div>
-          <div class="chart-lab-io">
-            <button type="button" id="btnChartLabExport">Экспорт в JSON</button>
-            <button type="button" id="btnChartLabImport">Импорт из JSON</button>
-          </div>
-        </div>
-        <div id="chartLabPanels"></div>
         <div class="ticker-picker">
           <div class="ticker-cats" id="tickerCats"></div>
           <div class="tickers" id="tickers"></div>
@@ -7416,6 +7383,69 @@ __SVG_LUPA_CSS__
   </div>
 </section>
 
+<section class="panel" id="tab-chartlab">
+  <div class="board">
+    <div id="chartLabWorkspace" class="chart-workspace chart-draw-host chart-lab-workspace" data-chart-draw="chartLabMain" data-chart-engine="lwc" data-draw-plot-l="0" data-draw-plot-r="1" data-draw-value-d="2">
+      <div class="chart-toolbar chart-lab-toolbar">
+        <div class="chart-head">
+          <div>
+            <h2>Конструктор графиков · <span id="chartLabTickerLabel">—</span></h2>
+            <p class="hint">Свечи, соотношения и каталог рядов. Не является индивидуальной инвестиционной рекомендацией (ИИР).</p>
+          </div>
+          <div class="head-actions">
+            <div class="interact-toggle chart-draw-toolbar" id="chartLabInteractToggle" title="Инструменты рисования">
+              <button type="button" data-interact="cursor" class="active">🖱 Курсор</button>
+              <button type="button" data-interact="trend">／ Тренд</button>
+              <button type="button" data-interact="channel">☰ Канал</button>
+              <button type="button" data-interact="level">― Уровень</button>
+              <button type="button" id="btnLabStructureOverlay" title="ZigZag HH/HL и пивоты">◇ Структура</button>
+              <button type="button" data-interact="fibret" title="Коррекция Фибоначчи">Φ Корр.</button>
+              <button type="button" data-interact="move" title="Сдвинуть линии">✥ Двигать</button>
+            </div>
+            <button type="button" id="btnChartLabClearDraw" class="fs-btn" title="Убрать линии рисования на этом графике">✕ Линии</button>
+            <button type="button" class="png-btn" data-png="chartLabWorkspace" data-png-name="chart-lab">📷 PNG</button>
+          </div>
+        </div>
+      </div>
+      <div class="chart-lab-bar" id="chartLabBar">
+        <span class="mode-label">Инструмент</span>
+        <input type="text" id="chartLabInstrument" placeholder="Тикер или формула · SBER / IMOEX" aria-label="Инструмент или соотношение" />
+        <button type="button" id="btnChartLabApplyInstrument" class="fs-btn">Построить</button>
+        <button type="button" id="btnChartLabAdd" class="fs-btn" title="Добавить выбранный ряд из каталога">+ Добавить</button>
+        <button type="button" id="btnChartLabTemplates" class="fs-btn" title="Применить шаблон индикаторов">Шаблоны</button>
+        <button type="button" id="btnChartLabSaveChart" class="fs-btn" title="Сохранить график">Сохранить график</button>
+        <button type="button" id="btnChartLabSaveStyle" class="fs-btn" title="Сохранить набор индикаторов">Стиль индикаторов</button>
+        <button type="button" id="btnChartLabChartsList" class="fs-btn" title="Открыть сохранённый график">Мои графики</button>
+      </div>
+      <div id="chartLabPanel">
+        <div class="chart-lab-filters">
+          <button type="button" class="active" data-chart-lab-filter="all">Все</button>
+          <button type="button" data-chart-lab-filter="sentiment">Настроение и ширина</button>
+          <button type="button" data-chart-lab-filter="macro">Макро и ставки</button>
+          <button type="button" data-chart-lab-filter="commodity">Сырьё и валюта</button>
+          <button type="button" data-chart-lab-filter="technical">Технические</button>
+        </div>
+        <input type="search" class="chart-lab-search" id="chartLabSearch" placeholder="Поиск ряда в каталоге…" />
+        <div class="chart-lab-catalog" id="chartLabCatalog" data-filter="all"></div>
+        <div class="chart-lab-place">
+          <span>Размещение:</span>
+          <label><input type="radio" name="chartLabPlace" value="overlay" checked /> Наложить (Overlay)</label>
+          <label><input type="radio" name="chartLabPlace" value="panel" /> Подвал (Sub-panel)</label>
+        </div>
+        <div class="chart-lab-io">
+          <button type="button" id="btnChartLabExport">Экспорт в JSON</button>
+          <button type="button" id="btnChartLabImport">Импорт из JSON</button>
+        </div>
+      </div>
+      <div class="wrap chart-pane chart-draw-stage chart-lab-stage">
+        <div class="chart" id="chartLabPrice"></div>
+        <canvas id="chartLabDrawOverlay" class="draw-overlay chart-draw-canvas" aria-hidden="true"></canvas>
+      </div>
+      <div id="chartLabPanels"></div>
+    </div>
+  </div>
+</section>
+
 <section class="panel" id="tab-calc">
   <div class="board">
     <h2>Калькуляторы</h2>
@@ -7770,6 +7800,11 @@ document.getElementById("tabs").addEventListener("click", (event) => {
       if (window.BullishPercent && BullishPercent.mount) BullishPercent.mount();
     });
   }
+  if (id === "chartlab" && window.ChartLab && typeof ChartLab.onTabShow === "function") {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => safeRun("ChartLab:onTab", () => ChartLab.onTabShow()));
+    });
+  }
 });
 
 function parkSentimentHub(where) {
@@ -7871,7 +7906,7 @@ document.addEventListener("click", (event) => {
   saveHostPng(btn.getAttribute("data-png"), btn.getAttribute("data-png-name") || "chart");
 });
 
-function chartBase(height) {
+window.chartBase = function chartBase(height) {
   const rule = getComputedStyle(root).getPropertyValue("--rule").trim() || "#B89856";
   // По умолчанию режим «Курсор»: без зума колесом/драгом — кнопки не перекрываются жестами графика.
   return {
@@ -7893,7 +7928,12 @@ function chartBase(height) {
     handleScroll: { mouseWheel: false, pressedMouseMove: false, horzTouchDrag: false, vertTouchDrag: false },
     handleScale: { axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: true, mouseWheel: false, pinch: false },
   };
-}
+};
+
+let chartLabPriceChart = null;
+let chartLabPriceSeries = null;
+window.chartLabPriceChart = null;
+window.chartLabPriceSeries = null;
 
 const priceEl = document.getElementById("price");
 const lowerEl = document.getElementById("lower");
@@ -8006,8 +8046,7 @@ function paneCharts() {
   const orCh = window.OnlineRecursion && OnlineRecursion.getPaneChart ? OnlineRecursion.getPaneChart() : null;
   const roCh = window.RangeOscillator && RangeOscillator.getPaneChart ? RangeOscillator.getPaneChart() : null;
   const wyCh = window.Wyckoff && Wyckoff.getPaneChart ? Wyckoff.getPaneChart() : null;
-  const labCharts = window.ChartLab && ChartLab.paneCharts ? ChartLab.paneCharts() : [];
-  return [priceChart, optChart, pctRChart, pctRChart20, macdChart, kennedyAdChart, volRocChart, rsiStochChart, rsxChart, haChart, madhChart, cciChart, leiCh, orCh, roCh, wyCh].concat(labCharts).filter(Boolean);
+  return [priceChart, optChart, pctRChart, pctRChart20, macdChart, kennedyAdChart, volRocChart, rsiStochChart, rsxChart, haChart, madhChart, cciChart, leiCh, orCh, roCh, wyCh].filter(Boolean);
 }
 function paneSeriesOf(chart) {
   if (chart === priceChart) return priceSeries;
@@ -8034,10 +8073,6 @@ function paneSeriesOf(chart) {
   }
   if (window.RangeOscillator && RangeOscillator.getPaneChart && chart === RangeOscillator.getPaneChart()) {
     return RangeOscillator.getPaneSeries ? RangeOscillator.getPaneSeries() : null;
-  }
-  if (window.ChartLab && ChartLab.paneSeriesOf) {
-    const labSer = ChartLab.paneSeriesOf(chart);
-    if (labSer) return labSer;
   }
   return null;
 }
@@ -8886,7 +8921,7 @@ let drawDraft = null;
 let drawDrag = null;
 let structureOverlayOn = false;
 let drawActiveKey = "main";
-const drawSeriesBagByKey = { main: [], ps: [] };
+const drawSeriesBagByKey = { main: [], ps: [], chartlab: [] };
 let drawingsByTicker = {};
 try {
   drawingsByTicker = JSON.parse(localStorage.getItem("terminalDrawings") || "{}") || {};
@@ -8927,7 +8962,28 @@ function radarMarkersFromRows(rows, bars) {
 }
 
 function drawSurface(key) {
-  const k = key === "ps" ? "ps" : "main";
+  const k = key === "ps" ? "ps" : key === "chartlab" ? "chartlab" : "main";
+  if (k === "chartlab") {
+    const labBars = () => {
+      try {
+        if (window.ChartLab && typeof ChartLab.labBars === "function") return ChartLab.labBars() || [];
+      } catch (e) {}
+      return [];
+    };
+    return {
+      key: "chartlab",
+      chart: typeof chartLabPriceChart !== "undefined" ? chartLabPriceChart : null,
+      series: typeof chartLabPriceSeries !== "undefined" ? chartLabPriceSeries : null,
+      host: document.getElementById("chartLabPrice"),
+      overlay: document.getElementById("chartLabDrawOverlay"),
+      workspace: document.getElementById("chartLabWorkspace"),
+      ticker: () => {
+        try { return window.ChartLab && ChartLab.labTicker ? ChartLab.labTicker() : ""; } catch (e) { return ""; }
+      },
+      bars: labBars,
+      bag: drawSeriesBagByKey.chartlab,
+    };
+  }
   if (k === "ps") {
     let chart = null;
     let series = null;
@@ -8975,7 +9031,7 @@ function drawSurface(key) {
 }
 function activeDraw() { return drawSurface(drawActiveKey); }
 function setDrawActive(key) {
-  drawActiveKey = key === "ps" ? "ps" : "main";
+  drawActiveKey = key === "ps" ? "ps" : key === "chartlab" ? "chartlab" : "main";
 }
 
 function applyInteractionMode(mode) {
@@ -8984,6 +9040,7 @@ function applyInteractionMode(mode) {
   const zoomOn = interactMode === "magnifier";
   const drawOn = DRAW_PLACE.has(interactMode);
   const moveOn = interactMode === "move";
+  const labWs = document.getElementById("chartLabWorkspace");
   if (chartWorkspace) {
     chartWorkspace.classList.toggle("mode-magnifier", zoomOn);
     chartWorkspace.classList.toggle("mode-cursor", interactMode === "cursor");
@@ -8995,6 +9052,11 @@ function applyInteractionMode(mode) {
       chartWorkspace.querySelectorAll("[data-anno-tool]").forEach((b) => b.classList.remove("active"));
     }
   }
+  if (labWs) {
+    labWs.classList.toggle("mode-cursor", interactMode === "cursor");
+    labWs.classList.toggle("mode-draw", drawOn || moveOn);
+    labWs.classList.toggle("mode-move", moveOn);
+  }
   const psWs = document.getElementById("psDrawWorkspace");
   if (psWs) {
     psWs.classList.toggle("mode-cursor", interactMode === "cursor");
@@ -9002,7 +9064,7 @@ function applyInteractionMode(mode) {
     psWs.classList.toggle("mode-move", moveOn);
   }
   document.querySelectorAll(
-    "#interactToggle button[data-interact], #psInteractToggle button[data-interact], #volRocLupa button[data-interact]"
+    "#interactToggle button[data-interact], #psInteractToggle button[data-interact], #chartLabInteractToggle button[data-interact], #volRocLupa button[data-interact]"
   ).forEach((btn) => {
     btn.classList.toggle("active", btn.getAttribute("data-interact") === interactMode);
   });
@@ -9026,8 +9088,9 @@ function applyInteractionMode(mode) {
   } catch (e) {}
   syncDrawOverlaySize(drawSurface("main"));
   syncDrawOverlaySize(drawSurface("ps"));
+  syncDrawOverlaySize(drawSurface("chartlab"));
 }
-document.querySelectorAll("#interactToggle, #psInteractToggle").forEach((toggle) => {
+document.querySelectorAll("#interactToggle, #psInteractToggle, #chartLabInteractToggle").forEach((toggle) => {
   toggle.addEventListener("click", (event) => {
   if (toggle.id === "interactToggle") {
     const annoBtn = event.target.closest("[data-anno-tool]");
@@ -9039,6 +9102,7 @@ document.querySelectorAll("#interactToggle, #psInteractToggle").forEach((toggle)
     const btn = event.target.closest("button[data-interact]");
     if (!btn) return;
     if (toggle.id === "psInteractToggle") setDrawActive("ps");
+    else if (toggle.id === "chartLabInteractToggle") setDrawActive("chartlab");
     else setDrawActive("main");
     applyInteractionMode(btn.getAttribute("data-interact"));
   });
@@ -9421,7 +9485,7 @@ function paintFibTimeOverlay(ctx, canvas, surf, item) {
   }
 }
 function paintDrawOverlay() {
-  ["main", "ps"].forEach((key) => {
+  ["main", "ps", "chartlab"].forEach((key) => {
     const s = drawSurface(key);
     const canvas = s.overlay;
     if (!canvas) return;
@@ -9436,6 +9500,13 @@ function paintDrawOverlay() {
     } catch (e) {}
     try {
       if (structureOverlayOn && key === "main" && window.ChartDrawOverlay && ChartDrawOverlay.paintStructureOnCanvas) {
+        const bars = s.bars().slice(-160);
+        const pack = window.StructureMarkup
+          ? StructureMarkup.compute(bars, { pivots: true, zzPct: 5 })
+          : (s.workspace && s.workspace._drawStructurePack) || null;
+        if (pack && pack.ok) ChartDrawOverlay.paintStructureOnCanvas(ctx, s, pack, canvas);
+      }
+      if (labStructureOverlayOn && key === "chartlab" && window.ChartDrawOverlay && ChartDrawOverlay.paintStructureOnCanvas) {
         const bars = s.bars().slice(-160);
         const pack = window.StructureMarkup
           ? StructureMarkup.compute(bars, { pivots: true, zzPct: 5 })
@@ -9746,8 +9817,23 @@ function popLastDrawingForActive() {
   renderDrawings();
   return true;
 }
+let labStructureOverlayOn = false;
+function refreshLabStructureOverlay() {
+  const labWs = document.getElementById("chartLabWorkspace");
+  if (!labWs || !labStructureOverlayOn || !window.StructureMarkup) {
+    if (labWs) labWs._drawStructureOn = false;
+    try { paintDrawOverlay(); } catch (e) {}
+    return;
+  }
+  const s = drawSurface("chartlab");
+  const bars = (s.bars && s.bars()) || [];
+  const pack = StructureMarkup.compute(bars.slice(-160), { pivots: true, zzPct: 5 });
+  labWs._drawStructurePack = pack;
+  labWs._drawStructureOn = true;
+  try { paintDrawOverlay(); } catch (e) {}
+}
 (function bindDrawOverlay() {
-  ["drawOverlay", "psDrawOverlay"].forEach((id) => {
+  ["drawOverlay", "psDrawOverlay", "chartLabDrawOverlay"].forEach((id) => {
     const canvas = document.getElementById(id);
     if (!canvas || canvas.dataset.bound) return;
     canvas.dataset.bound = "1";
@@ -9769,6 +9855,13 @@ function popLastDrawingForActive() {
       popLastDrawingForActive();
     });
   }
+  const clearLab = document.getElementById("btnChartLabClearDraw");
+  if (clearLab) {
+    clearLab.addEventListener("click", () => {
+      setDrawActive("chartlab");
+      popLastDrawingForActive();
+    });
+  }
   const radarNewsBtn = document.getElementById("btnToggleRadarNews");
   if (radarNewsBtn) {
     radarNewsBtn.addEventListener("click", () => setRadarNewsHidden(!radarNewsHidden));
@@ -9785,6 +9878,14 @@ function popLastDrawingForActive() {
       structOvBtn.classList.toggle("active", structureOverlayOn);
       try { localStorage.setItem("terminalStructureOverlay", structureOverlayOn ? "1" : "0"); } catch (e) {}
       refreshStructureOverlay();
+    });
+  }
+  const labStructBtn = document.getElementById("btnLabStructureOverlay");
+  if (labStructBtn) {
+    labStructBtn.addEventListener("click", () => {
+      labStructureOverlayOn = !labStructureOverlayOn;
+      labStructBtn.classList.toggle("active", labStructureOverlayOn);
+      refreshLabStructureOverlay();
     });
   }
   updateDrawHint();
@@ -13417,7 +13518,6 @@ bindPivotButton("btnDemarkPivots", "demark");
 document.querySelectorAll("#strategyBar button[data-strategy]").forEach((btn) => {
   if (btn.getAttribute("data-strategy") === "clear") return;
   btn.addEventListener("click", () => {
-    if (window.ChartLab && ChartLab.isOpen && ChartLab.isOpen()) ChartLab.close(true);
     const name = btn.getAttribute("data-strategy");
     if (activeStrategy === name) clearAllIndicators();
     else applyStrategy(name);
@@ -14520,9 +14620,6 @@ function showTicker(ticker) {
     } catch (e) {}
     try { fitVisiblePriceScale(bars); } catch (e) {}
     try { if (activeStrategy && bars.length) renderStrategyCard(bars); } catch (e) {}
-    try {
-      if (window.ChartLab && ChartLab.isOpen && ChartLab.isOpen()) ChartLab.refresh();
-    } catch (e) {}
   });
   const feedHidden = radarNewsHidden
     ? `<p class="hint">Новости радара скрыты на свечах. Включите кнопку <span class="mono">📰 Новости</span> над графиком, чтобы снова показать флажки и ленту.</p>`

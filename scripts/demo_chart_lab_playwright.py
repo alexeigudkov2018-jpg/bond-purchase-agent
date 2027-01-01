@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headless walkthrough Конструктора графиков для guide-constructor."""
+"""Headless walkthrough Конструктора графиков (вкладка 14)."""
 from __future__ import annotations
 
 import sys
@@ -19,7 +19,7 @@ def main() -> int:
 
     OUT.mkdir(parents=True, exist_ok=True)
     ART.mkdir(parents=True, exist_ok=True)
-    url = f"file://{ROOT / 'index.html'}#tab-candles"
+    url = f"file://{ROOT / 'index.html'}"
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
@@ -35,32 +35,27 @@ def main() -> int:
 
         page.locator('button[data-tab="candles"]').click()
         page.wait_for_timeout(1500)
-        shot("01-candles-tab.png")
+        assert page.locator("#strategyBar").is_visible()
+        assert page.locator("#btnStratGann").is_visible()
+        assert not page.locator("#chartLabHeadCompact").count()
+        shot("01-candles-strategies-visible.png")
 
-        head = page.locator("#chartLabHeadCompact")
-        head.wait_for(state="visible", timeout=10_000)
-        assert head.locator("#btnChartLab").is_visible()
-        assert head.locator("#btnChartLabTemplates").is_visible()
-        assert head.locator("#btnChartLabSaveChart").is_visible()
-        shot("02-lab-head-visible.png")
-
-        page.locator("#btnChartLab").click()
-        page.wait_for_timeout(1000)
-        shot("02-lab-open.png")
+        page.locator('button[data-tab="chartlab"]').click()
+        page.wait_for_timeout(2000)
+        assert page.locator("#chartLabBar").is_visible()
+        assert page.locator("#btnChartLabAdd").is_visible()
+        shot("02-chartlab-tab.png")
 
         page.locator("#chartLabSearch").fill("BPI")
         page.wait_for_timeout(500)
         page.locator("#chartLabCatalog button").first.click()
-        page.locator('input[name="chartLabPlace"][value="overlay"]').check()
-        page.locator("#btnChartLabAddInd").click()
-        page.wait_for_timeout(800)
+        page.wait_for_timeout(1200)
         shot("03-overlay-ind.png")
 
         page.locator('input[name="chartLabPlace"][value="panel"]').check()
         page.locator("#chartLabSearch").fill("KST")
         page.wait_for_timeout(400)
         page.locator("#chartLabCatalog button").first.click()
-        page.locator("#btnChartLabAddInd").click()
         page.wait_for_timeout(1200)
         shot("04-subpanel.png")
 
