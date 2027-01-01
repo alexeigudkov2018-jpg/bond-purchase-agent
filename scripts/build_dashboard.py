@@ -7837,6 +7837,45 @@ function openTabByName(name) {
   const btn = document.querySelector(`button[data-tab="${name}"]`);
   if (btn) btn.click();
 }
+const TAB_HASH_CANON = {
+  "chart-lab": "chartlab",
+  chartlab: "chartlab",
+  fundamentals: "fundamentals",
+  bonds: "bonds",
+  sentiment: "sentiment",
+  indices: "indices",
+  candles: "candles",
+  macro: "macro",
+  calc: "calc",
+  masters: "masters",
+  ofz: "ofz",
+  ps: "ps",
+  fractions: "fractions",
+  almanac: "almanac",
+  larry: "larry",
+  rrg: "rrg",
+  risk: "risk",
+  credit: "credit",
+};
+function canonicalTabFromHash() {
+  const raw = String(location.hash || "").replace(/^#/, "").trim().toLowerCase();
+  if (!raw || raw.indexOf("ps") === 0) return "";
+  if (TAB_HASH_CANON[raw]) return TAB_HASH_CANON[raw];
+  return document.querySelector('button[data-tab="' + raw + '"]') ? raw : "";
+}
+function hashSlugForTab(tabId) {
+  if (tabId === "chartlab") return "chart-lab";
+  return tabId;
+}
+function applyTabFromHash() {
+  const tab = canonicalTabFromHash();
+  if (tab) openTabByName(tab);
+}
+window.applyTabFromHash = applyTabFromHash;
+window.addEventListener("hashchange", () => {
+  if (location.hash.indexOf("#ps") === 0) return;
+  applyTabFromHash();
+});
 function normalizeOpenTicker(raw) {
   const text = String(raw || "").trim().toUpperCase();
   if (!text) return "";
@@ -8035,6 +8074,10 @@ document.getElementById("tabs").addEventListener("click", (event) => {
   if (id === "fundamentals" && window.FundamentalsTab && typeof FundamentalsTab.mount === "function") {
     requestAnimationFrame(() => safeRun("FundamentalsTab:mount", () => FundamentalsTab.mount()));
   }
+  try {
+    const slug = hashSlugForTab(id);
+    if (slug && location.hash !== "#" + slug) history.replaceState(null, "", "#" + slug);
+  } catch (_hashErr) { /* ignore */ }
 });
 
 function parkSentimentHub(where) {
@@ -17037,6 +17080,7 @@ if (location.hash.indexOf("#ps") === 0) {
 safeRun("paintNsiBadges", paintNsiBadges);
 safeRun("softRefreshStockDivFromIss", () => { softRefreshStockDivFromIss(); });
 if (location.hash.indexOf("#ps") === 0) safeRun("renderPsTable", renderPsTable);
+if (location.hash.indexOf("#ps") !== 0) safeRun("applyTabFromHash", applyTabFromHash);
 if (window.SiteMeta && SiteMeta.paint) SiteMeta.paint();
 window.addEventListener("resize", () => {
   safeRun("resizeAllCharts", resizeAllCharts);
