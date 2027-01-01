@@ -1,0 +1,187 @@
+/* Конструктор графиков · изолированный режим lab-open */
+#chartWorkspace.lab-open #strategyBar,
+#chartWorkspace.lab-open #manualIndicators,
+#chartWorkspace.lab-open #activeBadges,
+#chartWorkspace.lab-open #fairMode {
+  display: none !important;
+}
+
+.chart-lab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+}
+
+.chart-lab-bar .mode-label {
+  margin-right: 4px;
+}
+
+.chart-lab-bar button.active {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+
+#chartLabInstrument {
+  min-width: 220px;
+  max-width: 360px;
+  padding: 6px 8px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  font-family: inherit;
+}
+
+#chartLabPanel {
+  display: none;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+#chartWorkspace.lab-open #chartLabPanel {
+  display: block;
+}
+
+.chart-lab-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.chart-lab-filters button {
+  font-size: 12px;
+  padding: 4px 8px;
+}
+
+.chart-lab-filters button.active {
+  background: var(--chip);
+  font-weight: 600;
+}
+
+.chart-lab-search {
+  width: 100%;
+  max-width: 420px;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  border: 1px solid var(--rule);
+}
+
+.chart-lab-catalog {
+  max-height: 200px;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  background: var(--card);
+  margin-bottom: 8px;
+}
+
+.chart-lab-catalog button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px;
+  border: none;
+  border-bottom: 1px solid var(--rule);
+  background: transparent;
+  cursor: pointer;
+}
+
+.chart-lab-catalog button:hover {
+  background: var(--chip);
+}
+
+.chart-lab-place {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+}
+
+#chartLabPanels {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.chart-lab-sub {
+  border: 1px solid var(--rule);
+  background: var(--card);
+}
+
+.chart-lab-sub.collapsed .chart-lab-sub-body {
+  display: none;
+}
+
+.chart-lab-sub-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 12px;
+}
+
+.chart-lab-sub-head .title {
+  flex: 1;
+  font-weight: 600;
+}
+
+.chart-lab-sub-body {
+  height: 140px;
+}
+
+.chart-lab-sub-body .chart-pane {
+  height: 100%;
+}
+
+.chart-lab-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.chart-lab-modal[hidden] {
+  display: none !important;
+}
+
+.chart-lab-modal-inner {
+  max-width: 480px;
+  width: 92%;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+  box-shadow: 0 8px 24px var(--shadow);
+}
+
+.chart-lab-modal-inner input,
+.chart-lab-modal-inner select {
+  width: 100%;
+  margin: 6px 0 10px;
+  padding: 6px 8px;
+}
+
+.chart-lab-modal-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.chart-lab-io {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+}

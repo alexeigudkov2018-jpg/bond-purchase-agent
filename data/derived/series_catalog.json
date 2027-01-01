@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "built_for": "chart-constructor",
   "series": [
     {
@@ -20,14 +20,15 @@
       "label": "BPI · рынок терминала",
       "role": "line",
       "cadence": "D",
-      "dataPath": "bullishPercent.market.history",
+      "dataPath": "bullishPercent.market.series",
       "valueField": "bpi",
       "tickerScoped": false,
       "tags": [
         "sentiment",
         "breadth",
         "overlay"
-      ]
+      ],
+      "format": "date_arrays"
     },
     {
       "id": "sentiment.rvi",
@@ -95,6 +96,21 @@
       ]
     },
     {
+      "id": "retail.equity_vs_cash",
+      "label": "Поток акции vs кэш (розница)",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "retailFlows.flowSeries",
+      "valueField": "ratio",
+      "tickerScoped": false,
+      "tags": [
+        "sentiment",
+        "breadth",
+        "panel"
+      ],
+      "format": "history"
+    },
+    {
       "id": "macro.lei",
       "label": "Российский LEI",
       "role": "line",
@@ -123,6 +139,64 @@
       ]
     },
     {
+      "id": "macro.keyrate",
+      "label": "Ключевая ставка ЦБ",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "macroRadar.keyRate",
+      "valueField": "value",
+      "tickerScoped": false,
+      "tags": [
+        "macro",
+        "overlay",
+        "panel"
+      ],
+      "format": "datedict"
+    },
+    {
+      "id": "macro.curve_1y",
+      "label": "КБД · доходность 1Y",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "curveTenors",
+      "valueField": "t_1y",
+      "tickerScoped": false,
+      "tags": [
+        "macro",
+        "overlay"
+      ],
+      "format": "date_arrays"
+    },
+    {
+      "id": "macro.curve_10y",
+      "label": "КБД · доходность 10Y",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "curveTenors",
+      "valueField": "t_10y",
+      "tickerScoped": false,
+      "tags": [
+        "macro",
+        "overlay"
+      ],
+      "format": "date_arrays"
+    },
+    {
+      "id": "macro.curve_spread_10_2",
+      "label": "КБД · спред 10Y−2Y",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "curveTenors",
+      "valueField": "spread_10_2",
+      "tickerScoped": false,
+      "tags": [
+        "macro",
+        "overlay",
+        "panel"
+      ],
+      "format": "date_arrays"
+    },
+    {
       "id": "macro.yardeni",
       "label": "Yardeni · макро",
       "role": "line",
@@ -146,6 +220,38 @@
       "tags": [
         "macro"
       ]
+    },
+    {
+      "id": "fx.usdrub",
+      "label": "USD/RUB",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "macroRadar.usdrub",
+      "valueField": "value",
+      "tickerScoped": false,
+      "tags": [
+        "macro",
+        "fx",
+        "overlay",
+        "commodity"
+      ],
+      "format": "datedict"
+    },
+    {
+      "id": "commodity.brent_rub",
+      "label": "Brent₽ (нефть × USD/RUB)",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "brentRub",
+      "valueField": "value",
+      "tickerScoped": false,
+      "tags": [
+        "macro",
+        "fx",
+        "commodity",
+        "overlay"
+      ],
+      "format": "date_arrays"
     },
     {
       "id": "zweig.rf",
@@ -210,6 +316,326 @@
       "tags": [
         "price",
         "benchmark"
+      ]
+    },
+    {
+      "id": "tech.rsi14",
+      "label": "RSI(14)",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "",
+      "valueField": "value",
+      "tickerScoped": false,
+      "tags": [
+        "technical",
+        "panel"
+      ],
+      "compute": "rsi14"
+    },
+    {
+      "id": "tech.mfi14",
+      "label": "MFI(14)",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "",
+      "valueField": "value",
+      "tickerScoped": false,
+      "tags": [
+        "technical",
+        "panel"
+      ],
+      "compute": "mfi14"
+    },
+    {
+      "id": "tech.rsx14",
+      "label": "Jurik RSX(14)",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "",
+      "valueField": "value",
+      "tickerScoped": false,
+      "tags": [
+        "technical",
+        "overlay",
+        "panel"
+      ],
+      "compute": "rsx14"
+    },
+    {
+      "id": "tech.kst",
+      "label": "KST",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "",
+      "valueField": "value",
+      "tickerScoped": false,
+      "tags": [
+        "technical",
+        "panel"
+      ],
+      "compute": "kst"
+    },
+    {
+      "id": "tech.vixfix",
+      "label": "VIXFIX",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "",
+      "valueField": "value",
+      "tickerScoped": false,
+      "tags": [
+        "technical",
+        "sentiment",
+        "panel"
+      ],
+      "compute": "vixfix"
+    },
+    {
+      "id": "bpi.sector.MOEXOG",
+      "label": "BPI · Нефть и газ",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "bullishPercent.sectors",
+      "valueField": "bpi",
+      "tickerScoped": false,
+      "tags": [
+        "sentiment",
+        "breadth",
+        "overlay"
+      ],
+      "sectorId": "MOEXOG",
+      "format": "sector_bpi"
+    },
+    {
+      "id": "bpi.sector.MOEXFN",
+      "label": "BPI · Финансы",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "bullishPercent.sectors",
+      "valueField": "bpi",
+      "tickerScoped": false,
+      "tags": [
+        "sentiment",
+        "breadth",
+        "overlay"
+      ],
+      "sectorId": "MOEXFN",
+      "format": "sector_bpi"
+    },
+    {
+      "id": "bpi.sector.MOEXMM",
+      "label": "BPI · Металлы и добыча",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "bullishPercent.sectors",
+      "valueField": "bpi",
+      "tickerScoped": false,
+      "tags": [
+        "sentiment",
+        "breadth",
+        "overlay"
+      ],
+      "sectorId": "MOEXMM",
+      "format": "sector_bpi"
+    },
+    {
+      "id": "bpi.sector.MOEXCN",
+      "label": "BPI · Потребительский",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "bullishPercent.sectors",
+      "valueField": "bpi",
+      "tickerScoped": false,
+      "tags": [
+        "sentiment",
+        "breadth",
+        "overlay"
+      ],
+      "sectorId": "MOEXCN",
+      "format": "sector_bpi"
+    },
+    {
+      "id": "bpi.sector.MOEXTL",
+      "label": "BPI · Телеком",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "bullishPercent.sectors",
+      "valueField": "bpi",
+      "tickerScoped": false,
+      "tags": [
+        "sentiment",
+        "breadth",
+        "overlay"
+      ],
+      "sectorId": "MOEXTL",
+      "format": "sector_bpi"
+    },
+    {
+      "id": "bpi.sector.MOEXCH",
+      "label": "BPI · Химия",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "bullishPercent.sectors",
+      "valueField": "bpi",
+      "tickerScoped": false,
+      "tags": [
+        "sentiment",
+        "breadth",
+        "overlay"
+      ],
+      "sectorId": "MOEXCH",
+      "format": "sector_bpi"
+    },
+    {
+      "id": "bpi.sector.MOEXEU",
+      "label": "BPI · Электроэнергетика",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "bullishPercent.sectors",
+      "valueField": "bpi",
+      "tickerScoped": false,
+      "tags": [
+        "sentiment",
+        "breadth",
+        "overlay"
+      ],
+      "sectorId": "MOEXEU",
+      "format": "sector_bpi"
+    },
+    {
+      "id": "bpi.sector.MOEXTN",
+      "label": "BPI · Транспорт",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "bullishPercent.sectors",
+      "valueField": "bpi",
+      "tickerScoped": false,
+      "tags": [
+        "sentiment",
+        "breadth",
+        "overlay"
+      ],
+      "sectorId": "MOEXTN",
+      "format": "sector_bpi"
+    },
+    {
+      "id": "bpi.sector.MOEXIT",
+      "label": "BPI · ИТ",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "bullishPercent.sectors",
+      "valueField": "bpi",
+      "tickerScoped": false,
+      "tags": [
+        "sentiment",
+        "breadth",
+        "overlay"
+      ],
+      "sectorId": "MOEXIT",
+      "format": "sector_bpi"
+    },
+    {
+      "id": "ticker.SBER",
+      "label": "Закрытие · SBER",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "candles.bars.SBER",
+      "valueField": "close",
+      "tickerScoped": false,
+      "tags": [
+        "price",
+        "candles"
+      ]
+    },
+    {
+      "id": "ticker.GAZP",
+      "label": "Закрытие · GAZP",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "candles.bars.GAZP",
+      "valueField": "close",
+      "tickerScoped": false,
+      "tags": [
+        "price",
+        "candles"
+      ]
+    },
+    {
+      "id": "ticker.LKOH",
+      "label": "Закрытие · LKOH",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "candles.bars.LKOH",
+      "valueField": "close",
+      "tickerScoped": false,
+      "tags": [
+        "price",
+        "candles"
+      ]
+    },
+    {
+      "id": "ticker.MOEXFN",
+      "label": "Закрытие · MOEXFN",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "candles.bars.MOEXFN",
+      "valueField": "close",
+      "tickerScoped": false,
+      "tags": [
+        "price",
+        "candles"
+      ]
+    },
+    {
+      "id": "ticker.IMOEX",
+      "label": "Закрытие · IMOEX",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "candles.bars.IMOEX",
+      "valueField": "close",
+      "tickerScoped": false,
+      "tags": [
+        "price",
+        "candles"
+      ]
+    },
+    {
+      "id": "ticker.RGBITR",
+      "label": "Закрытие · RGBITR",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "candles.bars.RGBITR",
+      "valueField": "close",
+      "tickerScoped": false,
+      "tags": [
+        "price",
+        "candles"
+      ]
+    },
+    {
+      "id": "ticker.USDRUBF",
+      "label": "Закрытие · USDRUBF",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "candles.bars.USDRUBF",
+      "valueField": "close",
+      "tickerScoped": false,
+      "tags": [
+        "price",
+        "candles"
+      ]
+    },
+    {
+      "id": "ticker.GLDRUBF",
+      "label": "Закрытие · GLDRUBF",
+      "role": "line",
+      "cadence": "D",
+      "dataPath": "candles.bars.GLDRUBF",
+      "valueField": "close",
+      "tickerScoped": false,
+      "tags": [
+        "price",
+        "candles"
       ]
     }
   ]

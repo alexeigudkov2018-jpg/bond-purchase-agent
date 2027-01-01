@@ -411,7 +411,7 @@
   }
 
   function paramsKey() {
-    return [state.atrN, state.atrMult, state.dojiThr, state.haConfirm, state.zzMode, state.zzPct, state.zzAtr, state.dropPct, state.volMult, state.pivotTf, state.pivotPeriod].join("|");
+    return [state.chartTf, state.atrN, state.atrMult, state.dojiThr, state.haConfirm, state.zzMode, state.zzPct, state.zzAtr, state.dropPct, state.volMult, state.pivotTf, state.pivotPeriod].join("|");
   }
 
   function mark(ok, missing) {
@@ -483,14 +483,21 @@
       }
     }
     var impulse = atr14[i] != null && (bars[i].high - bars[i].low) > 1.5 * atr14[i];
+    var structBars = bars;
+    var structAtr = atr14;
+    if ((params.chartTf || state.chartTf) === "W1") {
+      structBars = chartWindow(chartBars({ bars: bars }), 120);
+      structAtr = atr(structBars, 14);
+    }
     var zzThr = function (idx) {
       if ((params.zzMode || state.zzMode) === "atr") {
-        var a = atr14[idx];
-        return a && close[idx] ? ((params.zzAtr || state.zzAtr) * a) / close[idx] : 0.05;
+        var a = structAtr[idx];
+        var c = structBars[idx] && structBars[idx].close;
+        return a && c ? ((params.zzAtr || state.zzAtr) * a) / c : 0.05;
       }
       return (params.zzPct || state.zzPct) / 100;
     };
-    var swings = zigzag(bars, zzThr);
+    var swings = zigzag(structBars, zzThr);
     var lows = swings.filter(function (s) { return s.kind === "L"; });
     var highs = swings.filter(function (s) { return s.kind === "H"; });
     var higherLow = lows.length >= 2 && lows[lows.length - 1].price > lows[lows.length - 2].price;

@@ -22,6 +22,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DERIVED = ROOT / "data" / "derived"
 OUT = DERIVED / "retail_flows.json"
+FLOW_HIST = DERIVED / "retail_flow_series.json"
 
 FUNDS = (
     {"ticker": "LQDT", "id": 5973, "kind": "cash", "label": "LQDT · денежный рынок"},
@@ -528,6 +529,49 @@ def write_payload(payload: dict[str, Any] | None = None) -> Path:
     return OUT
 
 
+def _load_flow_series() -> list[dict[str, Any]]:
+    if not FLOW_HIST.exists():
+        return []
+    try:
+        data = json.loads(FLOW_HIST.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    rows = data.get("history") if isinstance(data, dict) else data
+    return list(rows) if isinstance(rows, list) else []
+
+
+def _append_flow_series(funds: dict[str, Any], history: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    as_of = (funds or {}).get("as_of")
+    eq = (funds or {}).get("equity_flow")
+    cash = (funds or {}).get("cash_flow")
+    share = (funds or {}).get("equity_share")
+    if not as_of:
+        return history
+    ratio = None
+    if eq is not None and cash is not None and abs(float(cash)) > 1e-6:
+        ratio = float(eq) / abs(float(cash))
+    elif share is not None:
+        ratio = float(share)
+    if ratio is None or not math.isfinite(ratio):
+        return history
+    row = {"date": str(as_of)[:10], "ratio": round(ratio, 4), "equity_flow": eq, "cash_flow": cash}
+    if history and history[-1].get("date") == row["date"]:
+        history[-1] = row
+    else:
+        history.append(row)
+    if len(history) > 900:
+        history = history[-900:]
+    try:
+        FLOW_HIST.parent.mkdir(parents=True, exist_ok=True)
+        FLOW_HIST.write_text(
+            json.dumps({"history": history}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+    return history
+
+
 def build_payload() -> dict[str, Any]:
     cached = load_cached() or {}
     errors: list[str] = []
@@ -596,6 +640,9 @@ def build_payload() -> dict[str, Any]:
         if candidate:
             as_of = str(candidate)[:10]
             break
+    flow_hist = _load_flow_series()
+    if funds and funds.get("ok"):
+        flow_hist = _append_flow_series(funds, flow_hist)
     return {
         "ok": ok,
         "as_of": as_of,
@@ -604,6 +651,7 @@ def build_payload() -> dict[str, Any]:
         "cbr": cbr or {"ok": False},
         "funds": funds or {"ok": False},
         "rgbi": rgbi or {"ok": False},
+        "flowSeries": flow_hist,
         "errors": errors,
         "note": "Месячные потоки розницы и СЧА фондов. Физики и институционалы считаются отдельно.",
         "disclaimer": "Материал не является индивидуальной инвестиционной рекомендацией (не ИИР).",

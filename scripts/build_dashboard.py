@@ -105,6 +105,8 @@ CANDLE_TIERS_JS = ROOT / "candle-tiers.js"
 STRUCTURE_MARKUP_JS = ROOT / "structure-markup.js"
 TIME_ALIGN_JS = ROOT / "time-align.js"
 SERIES_RESOLVER_JS = ROOT / "series-resolver.js"
+CHART_LAB_JS = ROOT / "chart-lab.js"
+CHART_LAB_CSS = ROOT / "chart-lab.css"
 PIVOTS_JS = ROOT / "pivots.js"
 PIVOTS_CSS = ROOT / "pivots.css"
 ALMANAC_PUBLISH_JS = ROOT / "almanac-publish.js"
@@ -2492,6 +2494,54 @@ def build_ofz_curve_history() -> dict[str, dict[str, float]]:
     return history
 
 
+def build_curve_tenors_payload() -> dict:
+    """Параллельные ряды КБД для Конструктора графиков."""
+    hist = build_ofz_curve_history()
+    stamps = sorted(hist)
+    dates: list[str] = []
+    t1: list[float] = []
+    t10: list[float] = []
+    spr: list[float] = []
+    for stamp in stamps:
+        row = hist[stamp]
+        y1 = row.get("t_1y")
+        y10 = row.get("t_10y")
+        y2 = row.get("t_2y")
+        if y1 is None and y10 is None:
+            continue
+        dates.append(stamp)
+        t1.append(float(y1) if y1 is not None else float("nan"))
+        t10.append(float(y10) if y10 is not None else float("nan"))
+        if y10 is not None and y2 is not None:
+            spr.append(float(y10) - float(y2))
+        else:
+            spr.append(float("nan"))
+    return {"dates": dates, "t_1y": t1, "t_10y": t10, "spread_10_2": spr}
+
+
+def build_brent_rub_series(bars: dict[str, list[dict]], usdrub: dict[str, float]) -> dict:
+    """Brent₽ ≈ фьючерс BR × USDRUBF по датам."""
+    br_ticker = None
+    for candidate in ("BRF7", "BRG7", "BRH7", "BRM7", "BRZ6", "BR"):
+        if candidate in bars and bars[candidate]:
+            br_ticker = candidate
+            break
+    dates: list[str] = []
+    values: list[float] = []
+    if not br_ticker:
+        return {"dates": dates, "value": values, "ticker": None}
+    br_map = {row["time"]: _num(row.get("close")) for row in bars[br_ticker] if row.get("time")}
+    keys = sorted(set(br_map) & set(usdrub))
+    for stamp in keys:
+        b = br_map.get(stamp)
+        u = usdrub.get(stamp)
+        if b is None or u is None:
+            continue
+        dates.append(stamp)
+        values.append(round(b * u, 4))
+    return {"dates": dates, "value": values, "ticker": br_ticker}
+
+
 def build_key_rate_series() -> dict[str, float]:
     """Step series of CBR key rate from decision events + monthly backfill."""
     events = sorted(
@@ -2748,13 +2798,17 @@ def build_payload() -> dict:
     stock_div = build_stock_div_for_dashboard(ps_rows, bars)
     stock_fund = build_stock_fund_for_dashboard(ps_rows)
     macro_radar = build_macro_radar_payload(series, bars, curve)
+    curve_tenors = build_curve_tenors_payload()
+    brent_rub = build_brent_rub_series(bars, macro_radar.get("usdrub") or {})
     print(
         "macro radar "
         f"rate={len(macro_radar['keyRate'])} "
         f"slope={len(macro_radar['curve']['slope'])} "
         f"rgbi={len(macro_radar['rgbi'])} "
         f"imoex={len(macro_radar['imoex'])} "
-        f"usd={len(macro_radar['usdrub'])}"
+        f"usd={len(macro_radar['usdrub'])} "
+        f"curve_tenors={len(curve_tenors.get('dates') or [])} "
+        f"brent_rub={len(brent_rub.get('dates') or [])}"
     )
     # Индексы с обязательным OHLC (RGBITR10Y) остаются в пикере даже без ряда —
     # UI покажет «нет OHLC …», а не чужую серию.
@@ -2799,6 +2853,8 @@ def build_payload() -> dict:
         },
         "loops": parse_soros_loops(),
         "macroRadar": macro_radar,
+        "curveTenors": curve_tenors,
+        "brentRub": brent_rub,
         "curve": {
             "date": curve.get("date"),
             "points": [
@@ -3900,6 +3956,7 @@ def _inline_chart_lab_scripts() -> str:
         (TIME_ALIGN_JS, "TIME_ALIGN"),
         (STRUCTURE_MARKUP_JS, "STRUCTURE_MARKUP"),
         (SERIES_RESOLVER_JS, "SERIES_RESOLVER"),
+        (CHART_LAB_JS, "CHART_LAB"),
     ):
         if not path.exists():
             chunks.append(f"<!-- {tag}_MISSING -->")
@@ -4656,6 +4713,14 @@ def build() -> None:
     dm_css, dm_js = _inline_dalio_assets()
     wy_css, wy_js = _inline_wyckoff_assets()
     mv_css, mv_js = _inline_pair(MINERVINI_CSS, MINERVINI_JS, "MINERVINI")
+    cl_css = ""
+    if CHART_LAB_CSS.exists():
+        cl_css = (
+            f"/* CHART_LAB_CSS_BEGIN */\n{CHART_LAB_CSS.read_text(encoding='utf-8')}\n"
+            "/* CHART_LAB_CSS_END */"
+        )
+    else:
+        cl_css = "/* CHART_LAB_CSS_BEGIN */\n/* missing */\n/* CHART_LAB_CSS_END */"
     rw_css, rw_js = _inline_pair(ROWLAND_CSS, ROWLAND_JS, "ROWLAND")
     pv_css, pv_js = _inline_pair(PIVOTS_CSS, PIVOTS_JS, "PIVOTS")
     ap_css, ap_js = _inline_pair(ALMANAC_PUBLISH_CSS, ALMANAC_PUBLISH_JS, "ALMANAC_PUBLISH")
@@ -4665,6 +4730,7 @@ def build() -> None:
         HTML.replace("__DATA__", _json_blob(payload))
         .replace("__LWC_SCRIPT__", _inline_lwc_script())
         .replace("__CHART_LAB_SCRIPTS__", _inline_chart_lab_scripts())
+        .replace("__CHART_LAB_CSS__", cl_css)
         .replace("__BOND_AGENT_CSS__", ba_css)
         .replace("__BOND_AGENT_SCRIPT__", ba_js)
         .replace("__FINANCE_CALC_CSS__", fc_css)
@@ -5843,6 +5909,7 @@ __DALIO_CSS__
 __WYCKOFF_CSS__
 __MINERVINI_CSS__
 __PIVOTS_CSS__
+__CHART_LAB_CSS__
 __ROWLAND_CSS__
 __ALMANAC_PUBLISH_CSS__
 __SVG_LUPA_CSS__
@@ -5921,6 +5988,38 @@ __SVG_LUPA_CSS__
             <span class="draw-legend"><span><span class="swatch res"></span>сопротивление</span><span><span class="swatch sup"></span>поддержка</span></span>
           </p>
         </div>
+        <div class="chart-lab-bar" id="chartLabBar">
+          <span class="mode-label">Конструктор</span>
+          <button type="button" id="btnChartLab" title="Режим конструктора графиков">🧪 Конструктор</button>
+          <button type="button" id="btnChartLabAddInd" title="Добавить выбранный ряд">+ Индикатор</button>
+          <button type="button" id="btnChartLabTemplates" title="Применить шаблон индикаторов">📋 Шаблоны</button>
+          <button type="button" id="btnChartLabSaveStyle" title="Сохранить набор индикаторов">💾 Стиль</button>
+          <button type="button" id="btnChartLabSaveChart" title="Сохранить график в «Мои графики»">💾 Сохранить график</button>
+          <button type="button" id="btnChartLabChartsList" title="Открыть сохранённый график">Мои графики</button>
+          <input type="text" id="chartLabInstrument" placeholder="Тикер или формула · SBER / IMOEX" aria-label="Инструмент или соотношение" />
+          <button type="button" id="btnChartLabApplyInstrument" class="fs-btn">Построить</button>
+        </div>
+        <div id="chartLabPanel">
+          <div class="chart-lab-filters">
+            <button type="button" class="active" data-chart-lab-filter="all">Все</button>
+            <button type="button" data-chart-lab-filter="sentiment">Настроение и ширина</button>
+            <button type="button" data-chart-lab-filter="macro">Макро и ставки</button>
+            <button type="button" data-chart-lab-filter="commodity">Сырьё и валюта</button>
+            <button type="button" data-chart-lab-filter="technical">Технические</button>
+          </div>
+          <input type="search" class="chart-lab-search" id="chartLabSearch" placeholder="Поиск ряда в каталоге…" />
+          <div class="chart-lab-catalog" id="chartLabCatalog" data-filter="all"></div>
+          <div class="chart-lab-place">
+            <span>Размещение:</span>
+            <label><input type="radio" name="chartLabPlace" value="overlay" checked /> Наложить (Overlay)</label>
+            <label><input type="radio" name="chartLabPlace" value="panel" /> Подвал (Sub-panel)</label>
+          </div>
+          <div class="chart-lab-io">
+            <button type="button" id="btnChartLabExport">Экспорт в JSON</button>
+            <button type="button" id="btnChartLabImport">Импорт из JSON</button>
+          </div>
+        </div>
+        <div id="chartLabPanels"></div>
         <div class="ticker-picker">
           <div class="ticker-cats" id="tickerCats"></div>
           <div class="tickers" id="tickers"></div>
@@ -7905,7 +8004,8 @@ function paneCharts() {
   const orCh = window.OnlineRecursion && OnlineRecursion.getPaneChart ? OnlineRecursion.getPaneChart() : null;
   const roCh = window.RangeOscillator && RangeOscillator.getPaneChart ? RangeOscillator.getPaneChart() : null;
   const wyCh = window.Wyckoff && Wyckoff.getPaneChart ? Wyckoff.getPaneChart() : null;
-  return [priceChart, optChart, pctRChart, pctRChart20, macdChart, kennedyAdChart, volRocChart, rsiStochChart, rsxChart, haChart, madhChart, cciChart, leiCh, orCh, roCh, wyCh].filter(Boolean);
+  const labCharts = window.ChartLab && ChartLab.paneCharts ? ChartLab.paneCharts() : [];
+  return [priceChart, optChart, pctRChart, pctRChart20, macdChart, kennedyAdChart, volRocChart, rsiStochChart, rsxChart, haChart, madhChart, cciChart, leiCh, orCh, roCh, wyCh].concat(labCharts).filter(Boolean);
 }
 function paneSeriesOf(chart) {
   if (chart === priceChart) return priceSeries;
@@ -7932,6 +8032,10 @@ function paneSeriesOf(chart) {
   }
   if (window.RangeOscillator && RangeOscillator.getPaneChart && chart === RangeOscillator.getPaneChart()) {
     return RangeOscillator.getPaneSeries ? RangeOscillator.getPaneSeries() : null;
+  }
+  if (window.ChartLab && ChartLab.paneSeriesOf) {
+    const labSer = ChartLab.paneSeriesOf(chart);
+    if (labSer) return labSer;
   }
   return null;
 }
@@ -8105,6 +8209,17 @@ function allGroupTickers() {
 
 function renderTickerPicker() {
   if (!buttonRow || !tickerCatsEl) return;
+  const ae = document.activeElement;
+  let refocus = null;
+  let selStart = null;
+  let selEnd = null;
+  if (ae && ae.classList && ae.classList.contains("ticker-search")) {
+    refocus = ae.classList.contains("ticker-combo") ? "combo" : "filter";
+    if (typeof ae.selectionStart === "number") {
+      selStart = ae.selectionStart;
+      selEnd = ae.selectionEnd;
+    }
+  }
   const groups = candleData.groups || {};
   const groupKeys = Object.keys(groups);
   if (!groupKeys.includes(activeTickerGroup)) activeTickerGroup = groupKeys[0] || "equities";
@@ -8195,6 +8310,19 @@ function renderTickerPicker() {
     buttonRow.appendChild(button);
     buttons[ticker] = button;
   });
+  if (refocus === "filter") {
+    const inp = tickerCatsEl.querySelector(".ticker-search:not(.ticker-combo)");
+    if (inp) {
+      inp.focus();
+      if (selStart != null) inp.setSelectionRange(selStart, selEnd);
+    }
+  } else if (refocus === "combo") {
+    const combo = document.getElementById("tickerCombo");
+    if (combo) {
+      combo.focus();
+      if (selStart != null) combo.setSelectionRange(selStart, selEnd);
+    }
+  }
 }
 renderTickerPicker();
 
@@ -13287,6 +13415,7 @@ bindPivotButton("btnDemarkPivots", "demark");
 document.querySelectorAll("#strategyBar button[data-strategy]").forEach((btn) => {
   if (btn.getAttribute("data-strategy") === "clear") return;
   btn.addEventListener("click", () => {
+    if (window.ChartLab && ChartLab.isOpen && ChartLab.isOpen()) ChartLab.close(true);
     const name = btn.getAttribute("data-strategy");
     if (activeStrategy === name) clearAllIndicators();
     else applyStrategy(name);
@@ -14389,6 +14518,9 @@ function showTicker(ticker) {
     } catch (e) {}
     try { fitVisiblePriceScale(bars); } catch (e) {}
     try { if (activeStrategy && bars.length) renderStrategyCard(bars); } catch (e) {}
+    try {
+      if (window.ChartLab && ChartLab.isOpen && ChartLab.isOpen()) ChartLab.refresh();
+    } catch (e) {}
   });
   const feedHidden = radarNewsHidden
     ? `<p class="hint">Новости радара скрыты на свечах. Включите кнопку <span class="mono">📰 Новости</span> над графиком, чтобы снова показать флажки и ленту.</p>`
@@ -16513,6 +16645,9 @@ if (currentTicker) {
 } else {
   safeRun("refreshHeadBadges:empty", () => refreshHeadBadges("", []));
 }
+safeRun("ChartLab.attach", () => {
+  if (window.ChartLab && ChartLab.attach) ChartLab.attach();
+});
 </script>
 __LARRY_WILLIAMS_SCRIPT__
 __MACRO_RADAR_SCRIPT__

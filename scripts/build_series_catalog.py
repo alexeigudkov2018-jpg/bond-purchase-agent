@@ -7,6 +7,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "derived" / "series_catalog.json"
+BPI_PATH = ROOT / "data" / "derived" / "bullish_percent.json"
+
+SECTOR_META = [
+    ("MOEXOG", "Нефть и газ"),
+    ("MOEXFN", "Финансы"),
+    ("MOEXMM", "Металлы и добыча"),
+    ("MOEXCN", "Потребительский"),
+    ("MOEXTL", "Телеком"),
+    ("MOEXCH", "Химия"),
+    ("MOEXEU", "Электроэнергетика"),
+    ("MOEXTN", "Транспорт"),
+    ("MOEXIT", "ИТ"),
+]
 
 
 def _entry(
@@ -15,11 +28,16 @@ def _entry(
     *,
     role: str = "line",
     cadence: str = "D",
-    data_path: str,
+    data_path: str = "",
     value_field: str = "value",
     ticker_scoped: bool = False,
     tags: list[str] | None = None,
     series_key: str = "",
+    sector_id: str = "",
+    format: str = "",
+    date_field: str = "dates",
+    compute: str = "",
+    ticker: str = "",
 ) -> dict:
     row = {
         "id": id_,
@@ -33,6 +51,16 @@ def _entry(
     }
     if series_key:
         row["seriesKey"] = series_key
+    if sector_id:
+        row["sectorId"] = sector_id
+    if format:
+        row["format"] = format
+    if date_field and date_field != "dates":
+        row["dateField"] = date_field
+    if compute:
+        row["compute"] = compute
+    if ticker:
+        row["ticker"] = ticker
     return row
 
 
@@ -52,8 +80,10 @@ def build_catalog() -> dict:
             "bpi.market",
             "BPI · рынок терминала",
             cadence="D",
-            data_path="bullishPercent.market.history",
+            data_path="bullishPercent.market.series",
             value_field="bpi",
+            format="date_arrays",
+            date_field="dates",
             tags=["sentiment", "breadth", "overlay"],
         ),
         _entry(
@@ -97,6 +127,15 @@ def build_catalog() -> dict:
             tags=["sentiment", "panel"],
         ),
         _entry(
+            "retail.equity_vs_cash",
+            "Поток акции vs кэш (розница)",
+            cadence="D",
+            data_path="retailFlows.flowSeries",
+            value_field="ratio",
+            format="history",
+            tags=["sentiment", "breadth", "panel"],
+        ),
+        _entry(
             "macro.lei",
             "Российский LEI",
             cadence="M",
@@ -114,6 +153,45 @@ def build_catalog() -> dict:
             tags=["macro", "overlay"],
         ),
         _entry(
+            "macro.keyrate",
+            "Ключевая ставка ЦБ",
+            cadence="D",
+            data_path="macroRadar.keyRate",
+            value_field="value",
+            format="datedict",
+            tags=["macro", "overlay", "panel"],
+        ),
+        _entry(
+            "macro.curve_1y",
+            "КБД · доходность 1Y",
+            cadence="D",
+            data_path="curveTenors",
+            value_field="t_1y",
+            format="date_arrays",
+            date_field="dates",
+            tags=["macro", "overlay"],
+        ),
+        _entry(
+            "macro.curve_10y",
+            "КБД · доходность 10Y",
+            cadence="D",
+            data_path="curveTenors",
+            value_field="t_10y",
+            format="date_arrays",
+            date_field="dates",
+            tags=["macro", "overlay"],
+        ),
+        _entry(
+            "macro.curve_spread_10_2",
+            "КБД · спред 10Y−2Y",
+            cadence="D",
+            data_path="curveTenors",
+            value_field="spread_10_2",
+            format="date_arrays",
+            date_field="dates",
+            tags=["macro", "overlay", "panel"],
+        ),
+        _entry(
             "macro.yardeni",
             "Yardeni · макро",
             cadence="M",
@@ -128,6 +206,25 @@ def build_catalog() -> dict:
             data_path="macroPulse.verdict",
             value_field="score",
             tags=["macro"],
+        ),
+        _entry(
+            "fx.usdrub",
+            "USD/RUB",
+            cadence="D",
+            data_path="macroRadar.usdrub",
+            value_field="value",
+            format="datedict",
+            tags=["macro", "fx", "overlay", "commodity"],
+        ),
+        _entry(
+            "commodity.brent_rub",
+            "Brent₽ (нефть × USD/RUB)",
+            cadence="D",
+            data_path="brentRub",
+            value_field="value",
+            format="date_arrays",
+            date_field="dates",
+            tags=["macro", "fx", "commodity", "overlay"],
         ),
         _entry(
             "zweig.rf",
@@ -169,9 +266,72 @@ def build_catalog() -> dict:
             value_field="close",
             tags=["price", "benchmark"],
         ),
+        _entry(
+            "tech.rsi14",
+            "RSI(14)",
+            cadence="D",
+            compute="rsi14",
+            tags=["technical", "panel"],
+        ),
+        _entry(
+            "tech.mfi14",
+            "MFI(14)",
+            cadence="D",
+            compute="mfi14",
+            tags=["technical", "panel"],
+        ),
+        _entry(
+            "tech.rsx14",
+            "Jurik RSX(14)",
+            cadence="D",
+            compute="rsx14",
+            tags=["technical", "overlay", "panel"],
+        ),
+        _entry(
+            "tech.kst",
+            "KST",
+            cadence="D",
+            compute="kst",
+            tags=["technical", "panel"],
+        ),
+        _entry(
+            "tech.vixfix",
+            "VIXFIX",
+            cadence="D",
+            compute="vixfix",
+            tags=["technical", "sentiment", "panel"],
+        ),
     ]
+
+    for sec_id, title in SECTOR_META:
+        series.append(
+            _entry(
+                f"bpi.sector.{sec_id}",
+                f"BPI · {title}",
+                cadence="D",
+                data_path="bullishPercent.sectors",
+                sector_id=sec_id,
+                value_field="bpi",
+                format="sector_bpi",
+                date_field="dates",
+                tags=["sentiment", "breadth", "overlay"],
+            )
+        )
+
+    for tk in ("SBER", "GAZP", "LKOH", "MOEXFN", "IMOEX", "RGBITR", "USDRUBF", "GLDRUBF"):
+        series.append(
+            _entry(
+                f"ticker.{tk}",
+                f"Закрытие · {tk}",
+                cadence="D",
+                data_path=f"candles.bars.{tk}",
+                value_field="close",
+                tags=["price", "candles"],
+            )
+        )
+
     return {
-        "version": 1,
+        "version": 2,
         "built_for": "chart-constructor",
         "series": series,
     }

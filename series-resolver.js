@@ -3,7 +3,7 @@
   "use strict";
 
   function dataRoot() {
-    return global.DATA || global.window && global.window.DATA || null;
+    return global.DATA || (global.window && global.window.DATA) || null;
   }
 
   function catalog() {
@@ -25,10 +25,61 @@
     return String(path || "").replace(/\{ticker\}/g, (ctx && ctx.ticker) || "IMOEX");
   }
 
+  function pairedArrays(payload, spec) {
+    var dateKey = spec.dateField || "dates";
+    var valKey = spec.valueField || "value";
+    var dates = payload[dateKey] || payload.dates || [];
+    var values = payload[valKey] || payload.values || [];
+    var times = [];
+    var out = [];
+    for (var i = 0; i < dates.length; i++) {
+      if (dates[i] == null || values[i] == null) continue;
+      times.push(String(dates[i]));
+      out.push(Number(values[i]));
+    }
+    return { times: times, values: out };
+  }
+
+  function datedict(payload) {
+    var times = [];
+    var values = [];
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return { times: times, values: values };
+    }
+    Object.keys(payload)
+      .sort()
+      .forEach(function (k) {
+        if (payload[k] == null) return;
+        times.push(String(k));
+        values.push(Number(payload[k]));
+      });
+    return { times: times, values: values };
+  }
+
   function extractPoints(payload, spec) {
     if (!payload) return { times: [], values: [] };
     var times = [];
     var values = [];
+    var fmt = spec.format || "";
+
+    if (fmt === "datedict") return datedict(payload);
+
+    if (fmt === "date_arrays" || (payload.dates && Array.isArray(payload.dates))) {
+      return pairedArrays(payload, spec);
+    }
+
+    if (fmt === "history" && Array.isArray(payload)) {
+      payload.forEach(function (row) {
+        if (!row) return;
+        var t = row.date || row.time || row.as_of;
+        var v = row[spec.valueField || "value"];
+        if (t == null || v == null) return;
+        times.push(String(t));
+        values.push(Number(v));
+      });
+      return { times: times, values: values };
+    }
+
     if (Array.isArray(payload)) {
       payload.forEach(function (row) {
         if (!row) return;
@@ -67,9 +118,28 @@
       return s && s.id === id;
     });
     if (!spec) return { ok: false, error: "нет в каталоге: " + id };
+    if (spec.compute) {
+      return {
+        ok: true,
+        id: id,
+        label: spec.label || id,
+        role: spec.role || "line",
+        cadence: spec.cadence || "D",
+        compute: spec.compute,
+        spec: spec
+      };
+    }
     var d = dataRoot();
     var path = substitute(spec.dataPath, ctx);
     var node = getPath(d, path);
+
+    if (spec.format === "sector_bpi" && Array.isArray(node) && spec.sectorId) {
+      var sec = node.find(function (s) {
+        return s && s.id === spec.sectorId;
+      });
+      node = sec && sec.series ? sec.series : null;
+    }
+
     if (spec.tickerScoped && ctx && ctx.ticker && node && typeof node === "object" && !Array.isArray(node)) {
       node = node[ctx.ticker] || node[ctx.ticker.toUpperCase()];
     }
