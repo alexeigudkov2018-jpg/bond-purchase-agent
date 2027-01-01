@@ -470,12 +470,19 @@
     else refreshAll();
   }
 
+  function setLabHeadActive(on) {
+    ["btnChartLab", "btnChartLabAddInd", "btnChartLabTemplates", "btnChartLabSaveChart"].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      if (id === "btnChartLab") el.classList.toggle("active", on);
+    });
+  }
+
   function openLab() {
     state.open = true;
     var w = ws();
     if (w) w.classList.add("lab-open");
-    var btn = $("btnChartLab");
-    if (btn) btn.classList.add("active");
+    setLabHeadActive(true);
     if (window.Rowland && Rowland.close) try { Rowland.close(); } catch (e) {}
     renderCatalog();
   }
@@ -484,8 +491,7 @@
     state.open = false;
     var w = ws();
     if (w) w.classList.remove("lab-open");
-    var btn = $("btnChartLab");
-    if (btn) btn.classList.remove("active");
+    setLabHeadActive(false);
     if (!soft) {
       clearOverlays();
       destroyPanels();
@@ -511,6 +517,14 @@
       btnLab.addEventListener("click", function () {
         if (state.open) closeLab(true);
         else openLab();
+      });
+    }
+    var headCompact = $("chartLabHeadCompact");
+    if (headCompact) {
+      headCompact.addEventListener("click", function (ev) {
+        var t = ev.target;
+        if (!t || t.id !== "btnChartLabAddInd") return;
+        if (!state.open) openLab();
       });
     }
     var btnAdd = $("btnChartLabAddInd");

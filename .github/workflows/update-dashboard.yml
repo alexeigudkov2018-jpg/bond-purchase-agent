@@ -26,6 +26,13 @@ on:
       - "pcr-imoex-widget.js"
       - "chart-draw-overlay.js"
       - "chart-draw-overlay.css"
+      - "chart-lab.js"
+      - "chart-lab.css"
+      - "series-resolver.js"
+      - "time-align.js"
+      - "structure-markup.js"
+      - "candle-tiers.js"
+      - "scripts/build_series_catalog.py"
       - "masters-rf.js"
       - "masters-rf.css"
       - "yardeni-macro.js"
@@ -61,7 +68,7 @@ jobs:
       - name: Ensure dashboard assets present
         run: |
           missing=0
-          for f in vol-terrain.js vol-terrain.css bond-agent.js bond-agent.css trend-panel.js trend-panel.css rowland.js rowland.css pivots.js pivots.css sentiment-hub.js sentiment-hub.css pcr-imoex-widget.js chart-draw-overlay.js chart-draw-overlay.css; do
+          for f in vol-terrain.js vol-terrain.css bond-agent.js bond-agent.css trend-panel.js trend-panel.css rowland.js rowland.css pivots.js pivots.css sentiment-hub.js sentiment-hub.css pcr-imoex-widget.js chart-draw-overlay.js chart-draw-overlay.css chart-lab.js chart-lab.css series-resolver.js time-align.js structure-markup.js candle-tiers.js; do
             if [ ! -f "$f" ]; then
               echo "::error::missing required asset: $f"
               missing=1
@@ -304,14 +311,18 @@ jobs:
             echo "push attempt ${i}/3"
             if ! git pull --rebase origin main; then
               echo "rebase conflict: keep this job's dashboard.html, index.html, data/"
-              git checkout --theirs -- dashboard.html index.html data/ || true
-              git add -- dashboard.html index.html data/ || true
+              git checkout --theirs -- data/ || true
+              git add -- data/ || true
               if ! GIT_EDITOR=true git rebase --continue; then
                 git rebase --abort || true
                 sleep $((i * 8))
                 continue
               fi
             fi
+            export PYTHONPATH=.
+            SKIP_ISS_CANDLES=1 SKIP_FUNDAMENTALS_FETCH=1 SKIP_PAGES_PUBLISH=1 python -m scripts.build_dashboard
+            cp -f dashboard.html index.html
+            git add dashboard.html index.html
             if git push origin HEAD:main; then
               ok=1
               break

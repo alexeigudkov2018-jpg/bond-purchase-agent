@@ -37,6 +37,13 @@ def main() -> int:
         page.wait_for_timeout(1500)
         shot("01-candles-tab.png")
 
+        head = page.locator("#chartLabHeadCompact")
+        head.wait_for(state="visible", timeout=10_000)
+        assert head.locator("#btnChartLab").is_visible()
+        assert head.locator("#btnChartLabTemplates").is_visible()
+        assert head.locator("#btnChartLabSaveChart").is_visible()
+        shot("02-lab-head-visible.png")
+
         page.locator("#btnChartLab").click()
         page.wait_for_timeout(1000)
         shot("02-lab-open.png")

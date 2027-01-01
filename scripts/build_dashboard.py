@@ -5979,6 +5979,12 @@ __SVG_LUPA_CSS__
             <button type="button" id="btnClearDraw" class="fs-btn" title="Убрать одну линию рисования (последнюю) · жмите, пока все не снимете">✕ Линии</button>
             <button type="button" class="help-q" data-help="drawHelpPanel" title="Как рисовать" aria-expanded="false">?</button>
             <button type="button" id="btnCandlesJournal" class="fs-btn" title="Журнал меток и заметок на графике свечей">🗂 Журнал</button>
+            <div class="chart-lab-head-compact" id="chartLabHeadCompact" aria-label="Конструктор графиков">
+              <button type="button" id="btnChartLab" class="fs-btn" title="Режим конструктора графиков">🧪 Конструктор</button>
+              <button type="button" id="btnChartLabAddInd" class="fs-btn" title="Добавить выбранный ряд из каталога">+ Индикатор</button>
+              <button type="button" id="btnChartLabTemplates" class="fs-btn" title="Применить шаблон индикаторов">📋 Шаблоны</button>
+              <button type="button" id="btnChartLabSaveChart" class="fs-btn" title="Сохранить график в «Мои графики»">💾 Сохранить график</button>
+            </div>
             <button type="button" class="png-btn" data-png="chartWorkspace" data-png-name="candles">📷 PNG</button>
             <button type="button" id="btnFullscreen" class="fs-btn" title="Развернуть график">⛶ На весь экран</button>
           </div>
@@ -5989,15 +5995,11 @@ __SVG_LUPA_CSS__
           </p>
         </div>
         <div class="chart-lab-bar" id="chartLabBar">
-          <span class="mode-label">Конструктор</span>
-          <button type="button" id="btnChartLab" title="Режим конструктора графиков">🧪 Конструктор</button>
-          <button type="button" id="btnChartLabAddInd" title="Добавить выбранный ряд">+ Индикатор</button>
-          <button type="button" id="btnChartLabTemplates" title="Применить шаблон индикаторов">📋 Шаблоны</button>
-          <button type="button" id="btnChartLabSaveStyle" title="Сохранить набор индикаторов">💾 Стиль</button>
-          <button type="button" id="btnChartLabSaveChart" title="Сохранить график в «Мои графики»">💾 Сохранить график</button>
-          <button type="button" id="btnChartLabChartsList" title="Открыть сохранённый график">Мои графики</button>
+          <span class="mode-label">Конструктор · инструмент</span>
           <input type="text" id="chartLabInstrument" placeholder="Тикер или формула · SBER / IMOEX" aria-label="Инструмент или соотношение" />
           <button type="button" id="btnChartLabApplyInstrument" class="fs-btn">Построить</button>
+          <button type="button" id="btnChartLabSaveStyle" class="fs-btn" title="Сохранить набор индикаторов">💾 Стиль индикаторов</button>
+          <button type="button" id="btnChartLabChartsList" class="fs-btn" title="Открыть сохранённый график">Мои графики</button>
         </div>
         <div id="chartLabPanel">
           <div class="chart-lab-filters">

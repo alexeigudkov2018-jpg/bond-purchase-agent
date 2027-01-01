@@ -1,4 +1,21 @@
 /* Конструктор графиков · изолированный режим lab-open */
+.chart-lab-head-compact {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 4px;
+  border: 1px solid var(--rule);
+  background: var(--chip);
+  border-radius: 4px;
+}
+
+.chart-lab-head-compact .fs-btn.active,
+.chart-lab-head-compact button.active {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+
 #chartWorkspace.lab-open #strategyBar,
 #chartWorkspace.lab-open #manualIndicators,
 #chartWorkspace.lab-open #activeBadges,
@@ -43,8 +60,13 @@
   background: var(--paper);
 }
 
+#chartWorkspace.lab-open #chartLabBar,
 #chartWorkspace.lab-open #chartLabPanel {
   display: block;
+}
+
+#chartLabBar {
+  display: none;
 }
 
 .chart-lab-filters {
