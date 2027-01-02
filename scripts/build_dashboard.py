@@ -55,6 +55,8 @@ VOL_TERRAIN_CSS = ROOT / "vol-terrain.css"
 PUBLISH_SCRIPT = ROOT / "scripts" / "publish_github_pages.sh"
 BOND_AGENT_JS = ROOT / "bond-agent.js"
 BOND_AGENT_CSS = ROOT / "bond-agent.css"
+BOND_CALC_JS = ROOT / "bond-calculators.js"
+BOND_CALC_CSS = ROOT / "bond-calculators.css"
 BOND_FLOATERS_JS = ROOT / "bond-floaters-aaa.js"
 BOND_FLOATERS_CSS = ROOT / "bond-floaters-aaa.css"
 SIGNAL_BOARD_JS = ROOT / "signal-board.js"
@@ -3315,7 +3317,11 @@ def _inline_bond_agent_assets() -> tuple[str, str]:
     if not BOND_AGENT_CSS.exists() or not BOND_AGENT_JS.exists():
         raise FileNotFoundError("нет bond-agent.css / bond-agent.js в корне репозитория")
     css = BOND_AGENT_CSS.read_text(encoding="utf-8")
+    if BOND_CALC_CSS.exists():
+        css = css + "\n/* BOND_CALC_CSS */\n" + BOND_CALC_CSS.read_text(encoding="utf-8")
     js = BOND_AGENT_JS.read_text(encoding="utf-8")
+    if BOND_CALC_JS.exists():
+        js = js + "\n" + BOND_CALC_JS.read_text(encoding="utf-8")
     js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
     css_block = f"/* BOND_AGENT_CSS_BEGIN */\n{css}\n/* BOND_AGENT_CSS_END */"
     js_block = f"<!-- BOND_AGENT_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- BOND_AGENT_SCRIPT_END -->"
@@ -7595,6 +7601,7 @@ __SVG_LUPA_CSS__
       <div id="baYield"></div>
       <p class="ba-chart-status" id="baChartStatus"></p>
     </div>
+    <div class="ba-calc-suite" id="baCalcSuite" aria-label="Калькуляторы облигаций"></div>
     <div id="fcBondHost"></div>
     <div id="baScenarioHost" aria-label="Сценарии ОФЗ на 1 год"></div>
     <p class="ba-meta">Ликвидность: средний VALUE за торговые дни с оборотом &gt; 0 (ISS history, кеш 24ч). Корп.: LISTLEVEL 1|2 + объём ≥ 3 млрд ₽. Пресет «Только флоатеры» отключает жёсткую полосу YTM. Рейтинг — белый список (не ACRA API). Чистая YTM — налог на купон (+дисконт к номиналу, кроме ИИС-3/ЛДВ). TR 12м = YTM + (−ModDur×ΔКБД); при НДФЛ база — чистая YTM.</p>

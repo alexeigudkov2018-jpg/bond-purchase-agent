@@ -2495,6 +2495,9 @@
     renderBondChartParams(bond);
     renderScenarioTr(bond);
     if (global.FinanceCalc && typeof FinanceCalc.showBond === "function") FinanceCalc.showBond(bond);
+    if (global.BondCalculators && typeof BondCalculators.prefillFromBond === "function") {
+      BondCalculators.prefillFromBond(bond);
+    }
     if (note) note.textContent = bondSpreadNote(bond);
     document.querySelectorAll("#baChartRanges button").forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-ba-range") === bondChartRange);
@@ -2781,6 +2784,9 @@
 
   function init() {
     wireUi();
+    if (global.BondCalculators && typeof BondCalculators.mount === "function") {
+      BondCalculators.mount();
+    }
   }
 
   function startDefaultScan() {

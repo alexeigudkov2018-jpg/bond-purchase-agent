@@ -1,0 +1,148 @@
+#tab-bonds .ba-calc-suite {
+  margin: 1rem 0 0.75rem;
+  padding: 0.75rem 0.9rem 0.9rem;
+  border: 1px solid var(--rule, #b89856);
+  background: var(--surface-2, rgba(255, 252, 240, 0.85));
+  border-radius: var(--radius-sm, 4px);
+}
+
+#tab-bonds .ba-calc-head h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+#tab-bonds .ba-calc-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.65rem;
+}
+
+#tab-bonds .ba-calc-tabs button {
+  font-size: 0.78rem;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--border, rgba(120, 110, 90, 0.35));
+  background: var(--surface, #fffdf6);
+  cursor: pointer;
+}
+
+#tab-bonds .ba-calc-tabs button.active {
+  border-color: var(--accent, #1b6b3a);
+  background: rgba(27, 107, 58, 0.1);
+  font-weight: 600;
+}
+
+#tab-bonds .ba-calc-lead {
+  font-size: 0.8rem;
+  margin: 0 0 0.5rem;
+  color: var(--text-muted, #5c564c);
+  line-height: 1.4;
+}
+
+#tab-bonds .ba-calc-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: flex-end;
+  margin-bottom: 0.5rem;
+}
+
+#tab-bonds .ba-calc-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.75rem;
+  min-width: 7rem;
+}
+
+#tab-bonds .ba-calc-form input,
+#tab-bonds .ba-calc-form select {
+  padding: 0.3rem 0.45rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: inherit;
+  font-size: 0.82rem;
+}
+
+#tab-bonds .ba-calc-form label.ba-calc-check {
+  flex-direction: row;
+  align-items: center;
+  min-width: 12rem;
+  font-size: 0.72rem;
+}
+
+#tab-bonds .ba-calc-form label.ba-calc-toggle {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 100%;
+  font-weight: 600;
+  padding: 0.35rem 0.5rem;
+  border: 1px dashed var(--accent, #1b6b3a);
+  background: rgba(27, 107, 58, 0.06);
+}
+
+#tab-bonds .ba-calc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.45rem;
+}
+
+#tab-bonds .ba-calc-metric {
+  border: 1px solid var(--border);
+  padding: 0.4rem 0.5rem;
+  background: var(--surface, #fff);
+}
+
+#tab-bonds .ba-calc-metric .k {
+  display: block;
+  font-size: 0.68rem;
+  opacity: 0.85;
+}
+
+#tab-bonds .ba-calc-metric .v {
+  display: block;
+  margin-top: 0.15rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.88rem;
+}
+
+#tab-bonds .ba-calc-warn {
+  font-size: 0.76rem;
+  margin: 0.35rem 0;
+  padding: 0.35rem 0.5rem;
+  border-left: 3px solid var(--warn, #b86e00);
+  background: rgba(200, 120, 0, 0.08);
+}
+
+#tab-bonds .ba-calc-info {
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+#tab-bonds .ba-calc-info h4 {
+  margin: 0.65rem 0 0.25rem;
+  font-size: 0.88rem;
+}
+
+#tab-bonds .ba-calc-info ul {
+  margin: 0.25rem 0 0.5rem 1.1rem;
+  padding: 0;
+}
+
+#tab-bonds .ba-calc-howto {
+  margin-top: 0.65rem;
+  font-size: 0.78rem;
+}
+
+#tab-bonds .ba-calc-howto ol {
+  margin: 0.35rem 0 0 1.1rem;
+  padding: 0;
+}
+
+@media (max-width: 640px) {
+  #tab-bonds .ba-calc-form label {
+    min-width: 45%;
+  }
+}
