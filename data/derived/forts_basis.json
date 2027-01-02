@@ -1,7 +1,7 @@
 {
   "ok": true,
-  "as_of": "2027-01-01 20:44 UTC",
-  "today": "2027-01-01",
+  "as_of": "2027-01-02 00:07 UTC",
+  "today": "2027-01-02",
   "rusfar": 13.91,
   "rusfar_asof": "2026-12-29",
   "usd_spot": 84.17,
@@ -25,7 +25,7 @@
       "quarterly": {
         "secid": "MXH7",
         "expiry": "2027-03-18",
-        "days": 76,
+        "days": 75,
         "trading_days_left": 54,
         "rolled": false,
         "px": 223200.0,
@@ -33,8 +33,8 @@
         "asset": "MIX",
         "px_cmp": 2232.0,
         "basis_pct": 2.3304,
-        "implied_ann": 11.192,
-        "spread_rusfar": -2.718
+        "implied_ann": 11.341,
+        "spread_rusfar": -2.569
       },
       "verdict": {
         "code": "balanced",
@@ -61,7 +61,7 @@
       "quarterly": {
         "secid": "CRH7",
         "expiry": "2027-03-18",
-        "days": 76,
+        "days": 75,
         "trading_days_left": 54,
         "rolled": false,
         "px": 12.619,
@@ -69,13 +69,13 @@
         "asset": "CNY",
         "px_cmp": 12.619,
         "basis_pct": 1.5205,
-        "implied_ann": 7.302,
-        "spread_rusfar": -6.608
+        "implied_ann": 7.4,
+        "spread_rusfar": -6.51
       },
       "verdict": {
         "code": "hedge",
         "title": "Хедж-давление / бэквордация",
-        "text": "Вменённая ставка ниже RUSFAR на 6.6 п.п. — крупные игроки страхуют портфели; осторожно с агрессивным шортом."
+        "text": "Вменённая ставка ниже RUSFAR на 6.5 п.п. — крупные игроки страхуют портфели; осторожно с агрессивным шортом."
       },
       "errors": []
     },
@@ -97,7 +97,7 @@
       "quarterly": {
         "secid": "SiH7",
         "expiry": "2027-03-18",
-        "days": 76,
+        "days": 75,
         "trading_days_left": 54,
         "rolled": false,
         "px": 83800.0,
@@ -105,8 +105,8 @@
         "asset": "Si",
         "px_cmp": 83.8,
         "basis_pct": -0.4396,
-        "implied_ann": -2.111,
-        "spread_rusfar": -16.021
+        "implied_ann": -2.139,
+        "spread_rusfar": -16.049
       },
       "verdict": {
         "code": "hedge",
@@ -133,7 +133,7 @@
       "quarterly": {
         "secid": "GDH7",
         "expiry": "2027-03-19",
-        "days": 77,
+        "days": 76,
         "trading_days_left": 55,
         "rolled": false,
         "px": 3603.1,
@@ -141,8 +141,8 @@
         "asset": "GOLD",
         "px_cmp": 9750.451017103014,
         "basis_pct": 2.8583,
-        "implied_ann": 13.549,
-        "spread_rusfar": -0.361
+        "implied_ann": 13.727,
+        "spread_rusfar": -0.183
       },
       "verdict": {
         "code": "balanced",
