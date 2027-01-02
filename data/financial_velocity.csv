@@ -1,4 +1,4 @@
-# updated_at=2027-01-02 00:05 МСК phase=3
+# updated_at=2027-01-02 03:02 МСК phase=3
 month,m2_bn,gdp_nominal_bn,v_macro,v_macro_yoy,v_macro_yoy_smooth,gdp_yoy,m2_yoy,stock_turnover_bn,tqbr_bn,tqob_bn,tqcb_bn,mm_bn,imoex_proxy_bn,fin_liquidity_ratio,fin_pring_composite,fin_pring_net,cpi_yoy,ppi_yoy,gold_roc6,comm_roc6,comm_roc12
 2021-01,58652.1,134727.5,2.2971,nan,nan,nan,nan,1955.19,1955.19,0.0,0.0,0.0,32.77,0.0339,nan,nan,,,nan,nan,nan
 2021-02,57597.9,134727.5,2.3391,nan,nan,nan,nan,1927.76,1927.76,0.0,0.0,0.0,33.47,0.0341,nan,nan,,,nan,nan,nan
