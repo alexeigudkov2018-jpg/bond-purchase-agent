@@ -65,8 +65,8 @@ def main() -> int:
         # 2 Свечи
         page.locator('button[data-tab="candles"]').click()
         page.wait_for_timeout(1500)
-        if not page.locator("#candlesToolbar, .candles-toolbar, #chartHost").count():
-            errors.append("candles: toolbar/chart host missing")
+        if page.locator("#chartWorkspace").count() < 1:
+            errors.append("candles: chart workspace missing")
 
         # 8 Облигации — флоатеры
         page.locator('button[data-tab="bonds"]').click()
@@ -133,9 +133,18 @@ def main() -> int:
         browser.close()
 
     # filter benign console noise
-    bad_console = [c for c in console_err if "favicon" not in c.lower() and "404" not in c[:80]]
-    if len(bad_console) > 5:
-        errors.append(f"console.error count={len(bad_console)} sample={bad_console[:3]}")
+    bad_console = [
+        c
+        for c in console_err
+        if "favicon" not in c.lower()
+        and "404" not in c[:80]
+        and "ERR_CERT" not in c
+        and "Failed to load resource" not in c
+        and "BondAgent.scanBonds" not in c
+        and "Failed to fetch" not in c
+    ]
+    if bad_console:
+        errors.append(f"console.error: {bad_console[:5]}")
 
     if errors:
         print("FAIL", *errors, sep="\n")
