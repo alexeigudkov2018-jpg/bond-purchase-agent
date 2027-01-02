@@ -3304,7 +3304,7 @@
       nav +
       "</div>" +
       '<p class="pring-sentiment-link hint">Настроение · Swenlin (BPI, позиционирование, RVI, PCR) — ' +
-      '<a href="#isSentimentHub" id="pringGoSentiment">отдельный раздел ниже</a>.</p>' +
+      '<a href="#sentiment-breadth" id="pringGoSentiment">открыть вкладку 13 «Ширина и настроение»</a>.</p>' +
       '<div class="pring-range" id="pringRangeBar">' +
       '<button type="button" data-pring-range="6m">6м</button>' +
       '<button type="button" data-pring-range="1y">1г</button>' +

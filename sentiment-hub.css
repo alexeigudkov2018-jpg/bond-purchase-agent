@@ -308,10 +308,58 @@
 }
 
 :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-stack-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  max-width: 940px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: 0.45rem;
+  margin: 0 0 0.65rem;
+  max-width: 960px;
+}
+
+:is(#tab-indices,#tab-sentiment,#tab-candles) .sh-stack-card {
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--border, rgba(120, 110, 90, 0.28));
+  background: var(--surface, #fffdf6);
+  border-radius: 3px;
+}
+
+:is(#tab-indices,#tab-sentiment,#tab-candles) .sh-stack-k {
+  font-size: 0.68rem;
+  color: var(--text-muted, #5c564c);
+}
+
+:is(#tab-indices,#tab-sentiment,#tab-candles) .sh-stack-v {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+:is(#tab-indices,#tab-sentiment,#tab-candles) .sh-stack-s {
+  font-size: 0.68rem;
+  line-height: 1.35;
+  color: var(--text-muted, #5c564c);
+}
+
+:is(#tab-indices,#tab-sentiment,#tab-candles) .sh-verdict-punch {
+  font-size: 0.82rem;
+  line-height: 1.45;
+  margin: 0.35rem 0 0;
+}
+
+:is(#tab-indices,#tab-sentiment,#tab-candles) .sh-stack-toggle {
+  font-size: 0.72rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: 0.35rem;
+}
+
+:is(#tab-indices,#tab-sentiment,#tab-candles) .sentiment-hub--stack-all .sentiment-hub-panel {
+  margin-bottom: 1rem;
+  border-bottom: 1px dashed var(--border, rgba(120, 110, 90, 0.25));
+  padding-bottom: 0.75rem;
+}
+
+:is(#tab-indices,#tab-sentiment,#tab-candles) .sentiment-hub--stack-all .sentiment-hub-panel:last-child {
+  border-bottom: none;
 }
 
 :is(#tab-indices,#tab-sentiment,#tab-candles) .sh-position-charts {

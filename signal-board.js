@@ -299,13 +299,27 @@
     const summEl = wrap.querySelector(".sb-mcc-summ");
     if (!oscEl || !summEl) return;
     const ch1 = LightweightCharts.createChart(oscEl, { height: 120, layout: { attributionLogo: false } });
-    const osc = ch1.addHistogramSeries({ priceFormat: { type: "price", precision: 2 } });
+    const osc = ch1.addHistogramSeries({
+      priceFormat: { type: "price", precision: 2 },
+      lastValueVisible: false,
+      priceLineVisible: false,
+    });
     osc.setData(mcc.filter((r) => r.osc != null).map((r) => ({ time: r.date, value: r.osc, color: r.osc >= 0 ? "#1B6B3A" : "#A62626" })));
     const hl = pack().highLow || [];
     const ch2 = LightweightCharts.createChart(summEl, { height: 120, layout: { attributionLogo: false } });
-    const s1 = ch2.addLineSeries({ color: "#1D3E6E", lineWidth: 2 });
+    const s1 = ch2.addLineSeries({
+      color: "#1D3E6E",
+      lineWidth: 2,
+      lastValueVisible: false,
+      priceLineVisible: false,
+    });
     s1.setData(mcc.filter((r) => r.summ != null).map((r) => ({ time: r.date, value: r.summ })));
-    const s2 = ch2.addLineSeries({ color: "#8A5A12", lineWidth: 1 });
+    const s2 = ch2.addLineSeries({
+      color: "#8A5A12",
+      lineWidth: 1,
+      lastValueVisible: false,
+      priceLineVisible: false,
+    });
     s2.setData(hl.filter((r) => r.hlSma10 != null).map((r) => ({ time: r.date, value: r.hlSma10 })));
   }
 

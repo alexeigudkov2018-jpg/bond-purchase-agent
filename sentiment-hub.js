@@ -224,22 +224,105 @@
       now_do: v.now_do || "",
       avoid: v.avoid || "",
       as_of: b && b.as_of ? b.as_of : bp.as_of || (s && s.as_of) || "",
+      punch: composeContrarianPunch(bpiMarket(), s, rviSnap(), pcrPack()),
     };
+  }
+
+  function composeContrarianPunch(mkt, s, rviKpi, pcr) {
+    const bpi = mkt && mkt.bpi != null ? Number(mkt.bpi) : null;
+    const aaiiZ = s && s.aaii && s.aaii.zone && s.aaii.zone.id;
+    const rviZ = (rviPack() || {}).zone;
+    const pcrZ = pcr && pcr.zone;
+    if (bpi != null && bpi < 45 && (rviZ === "fear" || aaiiZ === "pessimism")) {
+      return "Экстремальный пессимизм и страх — контртрендовый контекст: ищите согласование сигналов перед разворотом, а не погоню за падением.";
+    }
+    if (bpi != null && bpi > 65 && (aaiiZ === "euphoria" || pcrZ === "call_heavy")) {
+      return "Эйфория и перекос в коллы — осторожность с новыми лонгами; ширина и опционы часто опережают разворот.";
+    }
+    if (bpi != null && bpi < 50 && s && s.naaim && s.naaim.zone && s.naaim.zone.id === "low") {
+      return "Слабая ширина при осторожных институционалах — рынок без кульминации, но уязвим к негативным новостям.";
+    }
+    if (pcrZ === "put_heavy" && bpi != null && bpi < 55) {
+      return "Put-перевес и слабый BPI — страх в опционах; контрцикл возможен, если ширина перестанет ухудшаться.";
+    }
+    return "Смешанный режим: читайте BPI, позиционирование FORTS, RVI и PCR вместе — один индикатор не даёт сигнала к сделке.";
+  }
+
+  function statusCardsHtml() {
+    const mkt = bpiMarket();
+    const s = sentimentPack();
+    const rvi = rviPack();
+    const pcr = pcrPack();
+    const plast =
+      pcr && pcr.history && pcr.history.length
+        ? pcr10Val(pcr.history[pcr.history.length - 1])
+        : null;
+    const card = function (k, v, sub) {
+      return (
+        '<div class="sh-stack-card"><div class="sh-stack-k">' +
+        esc(k) +
+        '</div><div class="sh-stack-v">' +
+        esc(v) +
+        '</div><div class="sh-stack-s">' +
+        esc(sub || "") +
+        "</div></div>"
+      );
+    };
+    return (
+      '<div class="sh-stack-cards" id="isSentimentStatusCards">' +
+      card(
+        "BPI MOEX",
+        mkt && mkt.bpi != null ? fmtNum(mkt.bpi, 1) + "%" : "—",
+        (mkt && mkt.regime) || "P&F buy %"
+      ) +
+      card(
+        "Физлица / Юрлица",
+        (s && s.aaii && s.aaii.value != null ? fmtShare(s.aaii.value) : "—") +
+          " · " +
+          (s && s.naaim && s.naaim.value != null ? fmtNum(s.naaim.value, 1) : "—"),
+        ((s && s.aaii && s.aaii.zone && s.aaii.zone.title) || "—") +
+          " / " +
+          ((s && s.naaim && s.naaim.zone && s.naaim.zone.title) || "—")
+      ) +
+      card(
+        "RVI · страх",
+        rvi && rvi.value != null ? fmtNum(rvi.value, 2) : (rviSnap() ? fmtNum(rviSnap().value, 2) : "—"),
+        rvi && rvi.zone === "fear"
+          ? "зона паники"
+          : rvi && rvi.zone === "complacency"
+            ? "самоуспокоение"
+            : "нейтрально"
+      ) +
+      card(
+        "MIX PCR(10)",
+        plast != null ? fmtNum(plast, 2) : "—",
+        pcr && pcr.zone === "put_heavy"
+          ? "Put-перевес"
+          : pcr && pcr.zone === "call_heavy"
+            ? "Call-перевес"
+            : "поток + OI"
+      ) +
+      "</div>"
+    );
   }
 
   function verdictHtml(ver) {
     if (!ver) return "";
     return (
+      statusCardsHtml() +
       '<div id="isSentimentVerdict" class="sh-verdict" data-code="' +
       esc(ver.code) +
       '">' +
-      '<div class="sh-verdict-code">Вердикт · ширина + настроение · IMOEX</div>' +
+      '<div class="sh-verdict-code">Вердикт сентимента · Swenlin · IMOEX</div>' +
       "<h3>" +
       esc(ver.title) +
       "</h3>" +
       "<p>" +
       esc(ver.text) +
       "</p>" +
+      (ver.punch
+        ? '<p class="sh-verdict-punch"><strong>Вывод:</strong> ' + esc(ver.punch) + "</p>"
+        : "") +
       (ver.focus
         ? '<p class="sh-verdict-focus"><strong>Как читать (DP-style):</strong> ' +
           esc(ver.focus) +
@@ -2206,9 +2289,60 @@
       '<button type="button" data-sh-hub-per="1y" class="active">1г</button>' +
       '<button type="button" data-sh-hub-per="all">всё</button>' +
       '<button type="button" data-sh-hub-per="reset" title="Сброс окна">↺</button>' +
-      '<span class="sh-hub-period-hint">окно истории · оси цены и индикаторов вместе</span>' +
+      '<label class="sh-stack-toggle"><input type="checkbox" id="shStackAll" /> Показать весь стек сразу</label>' +
+      '<button type="button" id="shHubPng" title="PNG всего раздела">📷 PNG</button>' +
+      '<span class="sh-hub-period-hint">перекрестие синхронно на всех панелях · значения в заголовке, без плашек на линиях</span>' +
       "</div>"
     );
+  }
+
+  function applyStackMode(hub, on) {
+    if (!hub) return;
+    hub.classList.toggle("sentiment-hub--stack-all", !!on);
+    hub._shStackAll = !!on;
+    if (on) {
+      hub.querySelectorAll(".sentiment-hub-panel").forEach(function (p) {
+        p.removeAttribute("hidden");
+      });
+    } else {
+      setPanel(hub, hub._shActivePanel || "breadth");
+    }
+    requestAnimationFrame(refreshPcrWidgetLayout);
+  }
+
+  function exportHubPng() {
+    const root =
+      document.getElementById("tabSentimentHome") || document.getElementById("isSentimentHub");
+    if (!root || !window.html2canvas) {
+      if (window.ChartDrawOverlay && window.ChartDrawOverlay.loadHtml2Canvas) {
+        /* noop */
+      }
+      const load = function (cb) {
+        if (window.html2canvas) {
+          cb();
+          return;
+        }
+        const s = document.createElement("script");
+        s.src = "https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js";
+        s.onload = cb;
+        document.head.appendChild(s);
+      };
+      load(function () {
+        exportHubPng();
+      });
+      return;
+    }
+    const themeBg =
+      document.documentElement.getAttribute("data-theme") === "dark" ? "#1a1814" : "#fffdf6";
+    window
+      .html2canvas(root, { scale: 2, backgroundColor: themeBg, useCORS: true })
+      .then(function (canvas) {
+        const a = document.createElement("a");
+        a.download = "swenlin-sentiment-stack.png";
+        a.href = canvas.toDataURL("image/png");
+        a.click();
+      })
+      .catch(function () {});
   }
 
   function wireHubPeriod(hub) {
@@ -2216,6 +2350,18 @@
     hub._shPeriodWired = true;
     const bar = hub.querySelector("#shHubPeriod");
     if (!bar) return;
+    const stackCb = bar.querySelector("#shStackAll");
+    if (stackCb) {
+      stackCb.addEventListener("change", function () {
+        applyStackMode(hub, stackCb.checked);
+      });
+    }
+    const pngBtn = bar.querySelector("#shHubPng");
+    if (pngBtn) {
+      pngBtn.addEventListener("click", function () {
+        exportHubPng();
+      });
+    }
     bar.addEventListener("click", function (ev) {
       const b =
         ev.target && ev.target.closest
@@ -2328,7 +2474,7 @@
         adW.innerHTML = adBreadthHtml(adPack(), { chartHostId: "pringShAdChartHost" });
         attachAllChartDraw(adW);
         try {
-          if (global.SignalBoard && SignalBoard.mountBreadthCharts) {
+          if (window.SignalBoard && SignalBoard.mountBreadthCharts) {
             var attachMccEmbed = function () {
               try {
                 SignalBoard.mountBreadthCharts(adW);
@@ -2422,42 +2568,48 @@
     });
   }
 
-  function openIndicesTab() {
+  function openSentimentTab() {
     if (typeof window.openTabByName === "function") {
-      window.openTabByName("indices");
+      window.openTabByName("sentiment");
       return;
     }
-    const btn = document.querySelector('button[data-tab="indices"]');
+    const btn = document.querySelector('button[data-tab="sentiment"]');
     if (btn) btn.click();
+  }
+
+  function panelFromHash(raw) {
+    if (!raw) return "";
+    if (raw === "sentiment" || raw === "isSentimentHub") return "breadth";
+    if (raw === "sentiment-position") return "position";
+    if (raw.indexOf("sentiment-") === 0) return raw.slice("sentiment-".length) || "breadth";
+    return "";
   }
 
   function navigateTo(panelId) {
     const panel = panelId || "breadth";
-    openIndicesTab();
+    openSentimentTab();
+    if (typeof parkSentimentHub === "function") {
+      try {
+        parkSentimentHub("home");
+      } catch (ePark) {
+        /* best-effort */
+      }
+    }
     const run = function () {
       let hub = document.getElementById("isSentimentHub");
-      if (!hub && window.IndicesStocks && typeof window.IndicesStocks.mount === "function") {
-        window.IndicesStocks.mount();
-        hub = document.getElementById("isSentimentHub");
-      }
       if (!hub) return;
-      if (!hub.dataset.shReady) mount();
+      mount();
       activatePanel(hub, panel);
     };
     requestAnimationFrame(function () {
-      setTimeout(run, 40);
+      setTimeout(run, 60);
     });
   }
 
   function applySentimentHash() {
     const raw = (location.hash || "").replace(/^#/, "");
-    if (raw === "sentiment") {
-      navigateTo("breadth");
-      return;
-    }
-    if (raw.indexOf("sentiment-") === 0) {
-      navigateTo(raw.slice("sentiment-".length) || "breadth");
-    }
+    const panel = panelFromHash(raw);
+    if (panel) navigateTo(panel);
   }
 
   function mount() {
@@ -2491,7 +2643,7 @@
       adHost.innerHTML = adBreadthHtml(adPack());
       attachAllChartDraw(adHost);
       try {
-        if (global.SignalBoard && SignalBoard.mountBreadthCharts) {
+        if (window.SignalBoard && SignalBoard.mountBreadthCharts) {
           var attachMcc = function () {
             try {
               SignalBoard.mountBreadthCharts(adHost);
@@ -2530,6 +2682,13 @@
     const initial = hashPanel || hub._shActivePanel || "breadth";
     hub._shActivePanel = initial;
     setPanel(hub, initial);
+    if (window.BullishPercent && typeof window.BullishPercent.mount === "function") {
+      try {
+        window.BullishPercent.mount();
+      } catch (eBpi) {
+        /* best-effort */
+      }
+    }
     hub.dataset.shReady = "1";
   }
 
@@ -2553,5 +2712,10 @@
   } else {
     bootIfVisible();
   }
+  window.addEventListener("load", function () {
+    const raw = (location.hash || "").replace(/^#/, "");
+    if (panelFromHash(raw)) navigateTo(panelFromHash(raw));
+    else bootIfVisible();
+  });
   window.addEventListener("hashchange", applySentimentHash);
 })();

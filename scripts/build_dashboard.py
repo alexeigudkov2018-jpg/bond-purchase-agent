@@ -7445,8 +7445,8 @@ __SVG_LUPA_CSS__
     <div id="tabSentimentHome">
       <section id="isSentimentHub" class="sentiment-hub">
         <div class="sentiment-hub-head">
-          <h3 class="is-section-title">Ширина и настроение · IMOEX</h3>
-          <p class="hint sentiment-hub-lead">Стек: BPI + A/D · AAII/NAAIM · RVI · PCR(10). Перекрестие встаёт на сессию. «Метка» и «Заметка» на графике, затем кнопка «Журнал» слева внизу.</p>
+          <h3 class="is-section-title">Настроение · Swenlin (BPI, позиционирование, RVI, PCR)</h3>
+          <p class="hint sentiment-hub-lead">Сверху IMOEX, ниже выбранная панель или весь стек сразу. Перекрестие синхронно по дате на всех графиках. «Метка» и «Заметка» на графике, затем «Журнал».</p>
           <button type="button" class="ga-open-inline" data-ga-open="1">Открыть журнал</button>
           <div class="sentiment-hub-tabs" role="tablist">
             <button type="button" class="sentiment-hub-tab active" data-sh-panel="breadth" role="tab" aria-selected="true">BPI · ширина</button>
