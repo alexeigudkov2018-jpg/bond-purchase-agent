@@ -69,6 +69,8 @@ PPTXGEN_VENDOR = ROOT / "vendor" / "pptxgen.bundle.js"
 HTML2CANVAS_VENDOR = ROOT / "vendor" / "html2canvas.min.js"
 FINANCE_CALC_JS = ROOT / "finance-calc.js"
 FINANCE_CALC_CSS = ROOT / "finance-calc.css"
+STOCK_CALC_JS = ROOT / "stock-calculators.js"
+STOCK_CALC_CSS = ROOT / "stock-calculators.css"
 RRG_AGENT_JS = ROOT / "rrg-agent.js"
 RRG_AGENT_CSS = ROOT / "rrg-agent.css"
 RISK_LADDER_JS = ROOT / "risk-ladder.js"
@@ -3305,7 +3307,11 @@ def _inline_finance_calc_assets() -> tuple[str, str]:
     if not FINANCE_CALC_CSS.exists() or not FINANCE_CALC_JS.exists():
         raise FileNotFoundError("нет finance-calc.css / finance-calc.js в корне репозитория")
     css = FINANCE_CALC_CSS.read_text(encoding="utf-8")
+    if STOCK_CALC_CSS.exists():
+        css = css + "\n/* STOCK_CALC_CSS */\n" + STOCK_CALC_CSS.read_text(encoding="utf-8")
     js = FINANCE_CALC_JS.read_text(encoding="utf-8")
+    if STOCK_CALC_JS.exists():
+        js = js + "\n" + STOCK_CALC_JS.read_text(encoding="utf-8")
     js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
     css_block = f"/* FINANCE_CALC_CSS_BEGIN */\n{css}\n/* FINANCE_CALC_CSS_END */"
     js_block = f"<!-- FINANCE_CALC_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- FINANCE_CALC_SCRIPT_END -->"
@@ -7728,8 +7734,10 @@ __SVG_LUPA_CSS__
 
 <section class="panel" id="tab-calc">
   <div class="board">
-    <h2>Калькуляторы</h2>
-    <p class="hint">Четыре расчёта с суммами в рублях. Это учебный счёт, не индивидуальная рекомендация.</p>
+    <h2>Калькуляторы по акциям</h2>
+    <p class="hint">Доходность продажи, дивиденды и ИИС-3. Это учебный счёт, не индивидуальная рекомендация (не ИИР).</p>
+    <div class="st-calc-suite" id="stCalcSuite" aria-label="Калькуляторы по акциям"></div>
+    <p class="fc-legacy-title">Дополнительно: усреднение, перекладка, цель по капиталу</p>
     <div class="fc-switch" id="fcTools">
       <button type="button" data-fc-tool="average" class="active">Усреднение и выход в ноль</button>
       <button type="button" data-fc-tool="switch">Перекладка</button>

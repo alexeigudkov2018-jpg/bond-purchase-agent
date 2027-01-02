@@ -947,6 +947,9 @@
       });
     }
     renderTools();
+    if (global.StockCalculators && typeof StockCalculators.mount === "function") {
+      StockCalculators.mount();
+    }
     renderBondCard();
     const bondsTab = document.querySelector('button[data-tab="bonds"]');
     if (bondsTab && !bondsTab.dataset.fcWired) {
