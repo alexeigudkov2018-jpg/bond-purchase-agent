@@ -2791,6 +2791,9 @@
 
   function startDefaultScan() {
     wireUi();
+    if (global.BondCalculators && typeof BondCalculators.mount === "function") {
+      BondCalculators.mount();
+    }
     renderScenarioTable();
     if (BA.scanning) return Promise.resolve(BA.lastScan);
     if (BA.lastScan && BA.lastScan.ok) return Promise.resolve(BA.lastScan);
