@@ -1,0 +1,59 @@
+{
+  "date": "2027-01-02",
+  "window_msk": "2027-01-01T06:05:00+03:00 — 2027-01-02T06:05:00+03:00",
+  "posts_total": 271,
+  "channels_budget": "25/25",
+  "channels_with_posts": 16,
+  "access": {
+    "P0": "cbr.ru ok (rates dated 31.12.2026); indices thru 30.12",
+    "P1": "25/25; dead TG: cbr_official,minfin_gov,moex",
+    "P2": "MAX partial: banksta, channel_Bond1",
+    "git": "pending"
+  },
+  "market_mode": "риск-офф",
+  "anchors": {
+    "IMOEX_iss_30.12": 2181.17,
+    "RGBI_iss_30.12": 110.02,
+    "USD_CBR_31.12": 83.0028,
+    "key_rate": 14.0,
+    "ceasefire_violations_01.01": 4007
+  },
+  "block0_top_posts": [
+    {"time_msk": "2027-01-02 00:10", "platform": "TG", "channel": "rian_ru", "thesis": "Перемирие завершилось", "heat": 5, "tone": -2, "url": "https://t.me/rian_ru/352724"},
+    {"time_msk": "2027-01-02 01:47", "platform": "TG", "channel": "markettwits", "thesis": "Удары по Ирану", "heat": 5, "tone": -3, "url": "https://t.me/markettwits/398878"},
+    {"time_msk": "2027-01-01 12:19", "platform": "TG", "channel": "kommersant", "thesis": "4007 нарушений", "heat": 5, "tone": -2, "url": "https://t.me/kommersant/122959"},
+    {"time_msk": "2027-01-01 14:12", "platform": "TG", "channel": "markettwits", "thesis": "СПГ ЕС + Ямал", "heat": 5, "tone": -2, "url": "https://t.me/markettwits/398872"},
+    {"time_msk": "2027-01-01 15:08", "platform": "TG", "channel": "vedomosti", "thesis": "Налоги 2027", "heat": 4, "tone": -2, "url": "https://t.me/vedomosti/91727"}
+  ],
+  "block1_heat_map": [
+    {"rank": 1, "topic": "Иран / нефть", "heat": 5, "tone": -3, "thesis": "удары США–Израиль", "tone_setter": "tass_agency", "market_link": "нефть/газ фон"},
+    {"rank": 2, "topic": "Перемирие конец", "heat": 5, "tone": -2, "thesis": "завершено 00:10", "tone_setter": "rian_ru", "market_link": "IMOEX гео"},
+    {"rank": 3, "topic": "СПГ ЕС", "heat": 5, "tone": -2, "thesis": "запрет + Ямал", "tone_setter": "markettwits", "market_link": "GAZP"},
+    {"rank": 4, "topic": "Налоги 2027", "heat": 4, "tone": -2, "thesis": "пассив 13–22%", "tone_setter": "vedomosti", "market_link": "доходность"},
+    {"rank": 5, "topic": "Обмены", "heat": 4, "tone": 1, "thesis": "Кушнер новые", "tone_setter": "kommersant", "market_link": "гео"},
+    {"rank": 6, "topic": "500k идеи", "heat": 4, "tone": 0, "thesis": "классы активов", "tone_setter": "selfinvestor", "market_link": "каникулы"},
+    {"rank": 7, "topic": "Газ Европа", "heat": 3, "tone": -1, "thesis": "+60% 2026", "tone_setter": "tass_agency", "market_link": "энерго"},
+    {"rank": 8, "topic": "TRNFP тарифы", "heat": 3, "tone": -1, "thesis": "+5%", "tone_setter": "markettwits", "market_link": "TRNFP"}
+  ],
+  "block1a_stocks": [
+    {"ticker": "GAZP", "heat": 5, "pole": "страх", "about": "СПГ ЕС Ямал", "channels": "markettwits", "trigger": "01.01"},
+    {"ticker": "IMOEX", "heat": 5, "pole": "страх", "about": "перемирие+Иран", "channels": "rian_ru; tass", "trigger": "02.01 ночь"},
+    {"ticker": "TRNFP", "heat": 3, "pole": "нейтраль", "about": "тарифы +5%", "channels": "markettwits", "trigger": "01.01"}
+  ],
+  "block1b_bonds": [
+    {"segment": "денежный рынок", "heat": 4, "tone": 1, "thesis": "хит 2026 в тексте 500k", "channels": "selfinvestor", "trigger": "01.01"},
+    {"segment": "корп облигации", "heat": 3, "tone": 0, "thesis": "слабый 2026 в сравнении", "channels": "selfinvestor", "trigger": "01.01"},
+    {"segment": "retail mood", "heat": 2, "tone": 2, "thesis": "первый купон", "channels": "channel_Bond1", "trigger": "01.01"}
+  ],
+  "block3_rhetoric_vs_fact": [
+    {"case": "Иран удары", "rhetoric": "не планирует ударов скоро", "fact": "удары ночью 02.01", "source": "vedomosti; tass"},
+    {"case": "Хаменеи", "rhetoric": "убит (слух)", "fact": "нет официального подтверждения", "source": "markettwits"},
+    {"case": "Перемирие", "rhetoric": "соблюдаем", "fact": "завершено 00:10", "source": "vedomosti; rian_ru"}
+  ],
+  "echo_chambers": [
+    "ВСУ 4007 нарушений прекращения огня",
+    "США и Израиль удары по Ирану",
+    "Налоги/НДФЛ 2027 пассивные доходы",
+    "Запрет СПГ ЕС с 1 января"
+  ]
+}
