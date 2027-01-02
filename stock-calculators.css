@@ -141,6 +141,56 @@
   opacity: 0.9;
 }
 
+#tab-calc .st-calc-subh {
+  margin: 0 0 0.35rem;
+  font-size: 0.95rem;
+}
+
+#tab-calc .st-calc-demo {
+  margin-top: 0.65rem;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.03);
+}
+
+#tab-calc .ldv-iis-grid,
+#tab-calc .ldv-iis-block .ldv-iis-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.45rem;
+  margin: 0.5rem 0;
+}
+
+#tab-calc .ldv-iis-metric {
+  border: 1px solid var(--border);
+  padding: 0.4rem 0.5rem;
+  background: var(--surface, #fff);
+}
+
+#tab-calc .ldv-iis-metric .k {
+  display: block;
+  font-size: 0.68rem;
+  opacity: 0.9;
+}
+
+#tab-calc .ldv-iis-metric .v {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+#tab-calc .ldv-iis-verdict {
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+#tab-calc .ldv-iis-verdict p {
+  margin: 0.35rem 0;
+}
+
 @media (max-width: 640px) {
   #tab-calc .st-calc-form label {
     min-width: 45%;

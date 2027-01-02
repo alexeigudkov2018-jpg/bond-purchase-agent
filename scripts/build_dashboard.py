@@ -71,6 +71,7 @@ FINANCE_CALC_JS = ROOT / "finance-calc.js"
 FINANCE_CALC_CSS = ROOT / "finance-calc.css"
 STOCK_CALC_JS = ROOT / "stock-calculators.js"
 STOCK_CALC_CSS = ROOT / "stock-calculators.css"
+LDV_IIS_COMPARE_JS = ROOT / "ldv-iis-compare.js"
 RRG_AGENT_JS = ROOT / "rrg-agent.js"
 RRG_AGENT_CSS = ROOT / "rrg-agent.css"
 RISK_LADDER_JS = ROOT / "risk-ladder.js"
@@ -3310,6 +3311,8 @@ def _inline_finance_calc_assets() -> tuple[str, str]:
     if STOCK_CALC_CSS.exists():
         css = css + "\n/* STOCK_CALC_CSS */\n" + STOCK_CALC_CSS.read_text(encoding="utf-8")
     js = FINANCE_CALC_JS.read_text(encoding="utf-8")
+    if LDV_IIS_COMPARE_JS.exists():
+        js = js + "\n" + LDV_IIS_COMPARE_JS.read_text(encoding="utf-8")
     if STOCK_CALC_JS.exists():
         js = js + "\n" + STOCK_CALC_JS.read_text(encoding="utf-8")
     js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
@@ -3326,6 +3329,8 @@ def _inline_bond_agent_assets() -> tuple[str, str]:
     if BOND_CALC_CSS.exists():
         css = css + "\n/* BOND_CALC_CSS */\n" + BOND_CALC_CSS.read_text(encoding="utf-8")
     js = BOND_AGENT_JS.read_text(encoding="utf-8")
+    if LDV_IIS_COMPARE_JS.exists():
+        js = js + "\n" + LDV_IIS_COMPARE_JS.read_text(encoding="utf-8")
     if BOND_CALC_JS.exists():
         js = js + "\n" + BOND_CALC_JS.read_text(encoding="utf-8")
     js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")

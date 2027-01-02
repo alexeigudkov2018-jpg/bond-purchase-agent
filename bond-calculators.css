@@ -141,6 +141,61 @@
   padding: 0;
 }
 
+#tab-bonds .ba-calc-subh {
+  margin: 0 0 0.35rem;
+  font-size: 0.95rem;
+}
+
+#tab-bonds .ba-calc-demo {
+  margin-top: 0.65rem;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.03);
+}
+
+#tab-bonds .ldv-iis-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.45rem;
+  margin: 0.5rem 0;
+}
+
+#tab-bonds .ldv-iis-metric {
+  border: 1px solid var(--border);
+  padding: 0.4rem 0.5rem;
+  background: var(--surface, #fff);
+}
+
+#tab-bonds .ldv-iis-metric .k {
+  display: block;
+  font-size: 0.68rem;
+  opacity: 0.9;
+}
+
+#tab-bonds .ldv-iis-metric .v {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+#tab-bonds .ldv-iis-verdict {
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+#tab-bonds .ldv-iis-verdict p {
+  margin: 0.35rem 0;
+}
+
+#tab-bonds .ba-calc-form label.ba-calc-check {
+  flex-direction: row;
+  align-items: center;
+  min-width: 14rem;
+}
+
 @media (max-width: 640px) {
   #tab-bonds .ba-calc-form label {
     min-width: 45%;

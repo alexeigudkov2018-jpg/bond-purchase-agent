@@ -42,7 +42,13 @@ def main() -> int:
         text = page.locator("#baIisOut").inner_text()
         if "52" not in text and "60" not in text and "возврат" not in text.lower():
             errors.append("IIS output missing refund hint")
-        page.screenshot(path=str(ART / "bond-calculators-iis.png"), full_page=False)
+        page.locator('[data-ba-calc-tab="compare"]').click()
+        page.wait_for_timeout(200)
+        if page.locator("#baCmpDedToggle").is_checked():
+            errors.append("compare deduction on by default")
+        if "Сценарий А" not in page.locator("#baCmpOut").inner_text():
+            errors.append("compare output missing")
+        page.screenshot(path=str(ART / "bond-calculators-compare.png"), full_page=False)
         browser.close()
 
     if errors:

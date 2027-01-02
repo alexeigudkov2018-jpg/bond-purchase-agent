@@ -171,7 +171,7 @@
     };
   }
 
-  const state = { panel: "sale", iisDeduction: false };
+  const state = { panel: "sale", iisDeduction: false, compareDeduction: false };
 
   function metric(k, v) {
     return `<div class="st-calc-metric"><span class="k">${esc(k)}</span><span class="v">${v}</span></div>`;
@@ -336,23 +336,59 @@
     </div>`;
   }
 
+  function paintCompare() {
+    const out = document.getElementById("stCmpOut");
+    const warn = document.getElementById("stCmpWarn");
+    if (!out || !global.LdvIisCompare) return;
+    const dedEl = document.getElementById("stCmpDedToggle");
+    const useDed = dedEl ? dedEl.checked : false;
+    state.compareDeduction = useDed;
+    const r = LdvIisCompare.compareLdvIis3({
+      profit: num(document.getElementById("stCmpProfit").value),
+      fullYears: num(document.getElementById("stCmpYears").value),
+      annualContrib: num(document.getElementById("stCmpContrib").value),
+      yieldPct: num(document.getElementById("stCmpYield").value),
+      taxRate: document.getElementById("stCmpTax").value,
+      useDeduction: useDed,
+      onIisEver: document.getElementById("stCmpIisEver").checked,
+    });
+    out.innerHTML = LdvIisCompare.buildCompareHtml(r, esc, rub);
+    if (warn) {
+      if (useDed) {
+        warn.hidden = false;
+        warn.textContent =
+          "Вычет на взнос — возврат из уплаченного НДФЛ. Требуется официальный доход и ежегодная подача 3-НДФЛ. При досрочном закрытии счёта вычет придётся вернуть.";
+      } else {
+        warn.hidden = true;
+        warn.textContent = "";
+      }
+    }
+    if (r && r.onIisEver) {
+      out.insertAdjacentHTML(
+        "beforeend",
+        '<p class="st-calc-warn">Если бумага хоть раз была на ИИС, ЛДВ к ней не применить (с 2025 года).</p>'
+      );
+    }
+  }
+
   function panelCompare() {
     return `<div class="st-calc-panel" data-st-panel="compare" hidden>
-      <div class="st-calc-info">
-        <h4>ЛДВ (брокерский счёт)</h4>
-        <ul>
-          <li>Освобождает <strong>прибыль от продажи</strong> (до 3 млн ₽ × полных лет).</li>
-          <li>Не действует на дивиденды и купоны.</li>
-          <li>С 2025 г. не применяется, если бумага хоть раз была на ИИС.</li>
-        </ul>
-        <h4>ИИС-3</h4>
-        <ul>
-          <li>Вычет на взнос до 52–60 тыс. ₽/год <strong>только при подаче 3-НДФЛ</strong> и наличии дохода.</li>
-          <li>Освобождение инвестдохода до 30 млн ₽ при закрытии после ≥5 лет (счета 2024–2026).</li>
-          <li>Вычет — не «лишняя доходность», а возврат уплаченного налога.</li>
-        </ul>
-        <p class="st-calc-lead">При большой прибыли и долгом владении сравните ЛДВ на брокере с ИИС-3 с вычетом 52 тыс. ₽ — иногда ЛДВ выгоднее.</p>
+      <h4 class="st-calc-subh">Что выгоднее: ЛДВ или ИИС-3?</h4>
+      <p class="st-calc-lead">Сравнение налога с <strong>прибыли от продажи</strong> (дивиденды и купоны — отдельно).</p>
+      <div class="st-calc-form">
+        <label>Прибыль от продажи, ₽<input id="stCmpProfit" type="number" value="5000000" step="10000"></label>
+        <label>Срок владения, лет<input id="stCmpYears" type="number" min="0" value="4"></label>
+        <label>Взнос ИИС в год, ₽<input id="stCmpContrib" type="number" max="400000" value="400000" step="10000"></label>
+        <label>Доходность портфеля, %<input id="stCmpYield" type="number" value="10" step="0.1"></label>
+        <label>НДФЛ<select id="stCmpTax"><option value="13">13%</option><option value="15">15%</option></select></label>
+        <label class="st-calc-check"><input type="checkbox" id="stCmpIisEver" /> Бумага хоть раз была на ИИС</label>
+        <label class="st-calc-toggle"><input type="checkbox" id="stCmpDedToggle" /> Учитывать вычет на взнос ИИС (52/60 тыс. ₽/год)</label>
       </div>
+      <p class="st-calc-warn" id="stCmpWarn" hidden></p>
+      <div id="stCmpOut" class="ldv-iis-block"></div>
+      <aside class="st-calc-demo">
+        <p><strong>Пример:</strong> При прибыли 5 млн ₽ и сроке владения 4 года: ЛДВ освобождает 12 млн ₽ — налог 0. ИИС-3 БЕЗ вычета на взнос освобождает доход до 30 млн ₽ при закрытии — налог 0. Если вы НЕ подаёте на вычет на взнос, сценарии А и Б сопоставимы. Если вы подаёте на вычет (есть официальный доход), ИИС-3 даёт дополнительно 52–60 тыс. ₽/год возврата — но это не «доходность», а возврат вашего же НДФЛ. При досрочном закрытии счёта вычет придётся вернуть.</p>
+      </aside>
     </div>`;
   }
 
@@ -374,6 +410,7 @@
         if (state.panel === "div") paintDiv();
         if (state.panel === "iis") paintIis();
         if (state.panel === "prog") paintProg();
+        if (state.panel === "compare") paintCompare();
       };
       el.addEventListener("input", run);
       el.addEventListener("change", run);
@@ -382,6 +419,11 @@
     if (ded) {
       ded.checked = false;
       ded.addEventListener("change", paintIis);
+    }
+    const cmpDed = host.querySelector("#stCmpDedToggle");
+    if (cmpDed) {
+      cmpDed.checked = false;
+      cmpDed.addEventListener("change", paintCompare);
     }
   }
 
@@ -399,6 +441,7 @@
     if (id === "div") paintDiv();
     if (id === "iis") paintIis();
     if (id === "prog") paintProg();
+    if (id === "compare") paintCompare();
   }
 
   function renderShell() {
@@ -413,7 +456,7 @@
       '<button type="button" data-st-calc-tab="div">Дивиденды</button>' +
       '<button type="button" data-st-calc-tab="iis">ИИС-3</button>' +
       '<button type="button" data-st-calc-tab="prog">Прогрессивный НДФЛ</button>' +
-      '<button type="button" data-st-calc-tab="compare">ЛДВ vs ИИС-3</button>' +
+      '<button type="button" data-st-calc-tab="compare">ЛДВ или ИИС-3?</button>' +
       "</nav></div>" +
       '<div id="stCalcBody">' +
       panelSale() +

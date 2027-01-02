@@ -221,7 +221,7 @@
     };
   }
 
-  const state = { panel: "ytm", iisDeduction: false };
+  const state = { panel: "ytm", iisDeduction: false, compareDeduction: false };
 
   function metric(k, v) {
     return `<div class="ba-calc-metric"><span class="k">${esc(k)}</span><span class="v">${v}</span></div>`;
@@ -428,6 +428,62 @@
     </div>`;
   }
 
+  function paintCompare() {
+    const out = document.getElementById("baCmpOut");
+    const warn = document.getElementById("baCmpWarn");
+    if (!out || !global.LdvIisCompare) return;
+    const dedEl = document.getElementById("baCmpDedToggle");
+    const useDed = dedEl ? dedEl.checked : false;
+    state.compareDeduction = useDed;
+    const r = LdvIisCompare.compareLdvIis3({
+      profit: num(document.getElementById("baCmpProfit").value),
+      fullYears: num(document.getElementById("baCmpYears").value),
+      annualContrib: num(document.getElementById("baCmpContrib").value),
+      yieldPct: num(document.getElementById("baCmpYield").value),
+      taxRate: document.getElementById("baCmpTax").value,
+      useDeduction: useDed,
+      onIisEver: document.getElementById("baCmpIisEver").checked,
+    });
+    out.innerHTML = LdvIisCompare.buildCompareHtml(r, esc, rub);
+    if (warn) {
+      if (useDed) {
+        warn.hidden = false;
+        warn.textContent =
+          "Вычет на взнос — возврат из уплаченного НДФЛ. Требуется официальный доход и ежегодная подача 3-НДФЛ. При досрочном закрытии счёта вычет придётся вернуть.";
+      } else {
+        warn.hidden = true;
+        warn.textContent = "";
+      }
+    }
+    if (r && r.onIisEver) {
+      out.insertAdjacentHTML(
+        "beforeend",
+        '<p class="ba-calc-warn">Если облигация хоть раз была на ИИС, ЛДВ к ней не применить (с 2025 года).</p>'
+      );
+    }
+  }
+
+  function panelCompare() {
+    return `<div class="ba-calc-panel" data-ba-calc-panel="compare" hidden>
+      <h4 class="ba-calc-subh">Что выгоднее: ЛДВ или ИИС-3?</h4>
+      <p class="ba-calc-lead">Сравнение налога с <strong>прибыли от продажи / погашения</strong> (купонный поток считается отдельно).</p>
+      <div class="ba-calc-form">
+        <label>Прибыль от продажи/погашения, ₽<input id="baCmpProfit" type="number" value="5000000" step="10000"></label>
+        <label>Срок владения, лет<input id="baCmpYears" type="number" min="0" value="4"></label>
+        <label>Взнос ИИС в год, ₽<input id="baCmpContrib" type="number" max="400000" value="400000" step="10000"></label>
+        <label>Доходность портфеля, %<input id="baCmpYield" type="number" value="10" step="0.1"></label>
+        <label>НДФЛ<select id="baCmpTax"><option value="13">13%</option><option value="15">15%</option></select></label>
+        <label class="ba-calc-check"><input type="checkbox" id="baCmpIisEver" /> Бумага хоть раз была на ИИС</label>
+        <label class="ba-calc-toggle"><input type="checkbox" id="baCmpDedToggle" /> Учитывать вычет на взнос ИИС (52/60 тыс. ₽/год)</label>
+      </div>
+      <p class="ba-calc-warn" id="baCmpWarn" hidden></p>
+      <div id="baCmpOut" class="ldv-iis-block"></div>
+      <aside class="ba-calc-demo">
+        <p><strong>Пример:</strong> При прибыли 5 млн ₽ и сроке владения 4 года: ЛДВ освобождает 12 млн ₽ — налог 0. ИИС-3 БЕЗ вычета на взнос освобождает доход до 30 млн ₽ при закрытии — налог 0. Если вы НЕ подаёте на вычет на взнос, сценарии А и Б сопоставимы. Если вы подаёте на вычет (есть официальный доход), ИИС-3 даёт дополнительно 52–60 тыс. ₽/год возврата — но это не «доходность», а возврат вашего же НДФЛ. При досрочном закрытии счёта вычет придётся вернуть.</p>
+      </aside>
+    </div>`;
+  }
+
   function panelHowto() {
     return `<details class="ba-calc-howto">
       <summary>Как пользоваться</summary>
@@ -447,12 +503,14 @@
         if (state.panel === "passive") paintPassive();
         if (state.panel === "reinvest") paintReinvest();
         if (state.panel === "iis") paintIis();
+        if (state.panel === "compare") paintCompare();
       });
       el.addEventListener("change", () => {
         if (state.panel === "ytm") paintYtm();
         if (state.panel === "passive") paintPassive();
         if (state.panel === "reinvest") paintReinvest();
         if (state.panel === "iis") paintIis();
+        if (state.panel === "compare") paintCompare();
       });
     });
     const ded = host.querySelector("#baIisDedToggle");
@@ -460,10 +518,16 @@
       ded.checked = state.iisDeduction;
       ded.addEventListener("change", paintIis);
     }
+    const cmpDed = host.querySelector("#baCmpDedToggle");
+    if (cmpDed) {
+      cmpDed.checked = false;
+      cmpDed.addEventListener("change", paintCompare);
+    }
     paintYtm();
     paintPassive();
     paintReinvest();
     paintIis();
+    paintCompare();
   }
 
   function setPanel(id) {
@@ -480,6 +544,7 @@
     if (id === "passive") paintPassive();
     if (id === "reinvest") paintReinvest();
     if (id === "iis") paintIis();
+    if (id === "compare") paintCompare();
   }
 
   function renderShell() {
@@ -495,6 +560,7 @@
       '<button type="button" data-ba-calc-tab="reinvest" role="tab">Реинвест купонов</button>' +
       '<button type="button" data-ba-calc-tab="taxinfo" role="tab">Налоговые льготы</button>' +
       '<button type="button" data-ba-calc-tab="iis" role="tab">ИИС-3</button>' +
+      '<button type="button" data-ba-calc-tab="compare" role="tab">ЛДВ или ИИС-3?</button>' +
       "</nav></div>" +
       '<div id="baCalcBody">' +
       panelYtm() +
@@ -502,6 +568,7 @@
       panelReinvest() +
       panelTaxInfo() +
       panelIis() +
+      panelCompare() +
       "</div>" +
       panelHowto();
     document.getElementById("baCalcTabs").addEventListener("click", (ev) => {

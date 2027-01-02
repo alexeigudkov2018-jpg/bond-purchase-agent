@@ -37,7 +37,13 @@ def main() -> int:
         page.locator("#stIisDedToggle").check()
         if not page.locator("#stIisWarn").is_visible():
             errors.append("missing IIS warning")
-        page.screenshot(path=str(ART / "stock-calculators-iis.png"), full_page=False)
+        page.locator('#stCalcTabs button[data-st-calc-tab="compare"]').click()
+        page.wait_for_timeout(200)
+        if page.locator("#stCmpDedToggle").is_checked():
+            errors.append("compare deduction on by default")
+        if not page.locator("#stCmpOut").inner_text().strip():
+            errors.append("compare block empty")
+        page.screenshot(path=str(ART / "stock-calculators-compare.png"), full_page=False)
         browser.close()
 
     if errors:
