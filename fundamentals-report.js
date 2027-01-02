@@ -357,6 +357,7 @@
       '<span id="frCounter">1 / ' + deckSlides.length + "</span>" +
       '<button type="button" id="frNext" aria-label="Вперёд">→</button>' +
       '<button type="button" class="png-btn" id="frPptx">⤓ PPTX</button>' +
+      '<button type="button" class="png-btn" id="frPdf">⤓ PDF</button>' +
       '<button type="button" class="png-btn" id="frPng">📷 PNG</button>' +
       "</div>" +
       '<div class="fr-stage" id="frStage"></div>' +
@@ -373,7 +374,9 @@
       deckIndex = Math.min(deckSlides.length - 1, deckIndex + 1);
       renderStage();
     };
-    document.getElementById("frPptx").onclick = () => downloadPptx(deckTicker);
+    document.getElementById("frPptx").onclick = () => { downloadPptx(deckTicker); };
+    const frPdf = document.getElementById("frPdf");
+    if (frPdf) frPdf.onclick = () => { downloadPdf(deckTicker); };
     document.getElementById("frPng").onclick = () => downloadPngSlides(deckTicker);
     document.getElementById("frThumbs").onclick = (ev) => {
       const b = ev.target.closest(".fr-thumb");
@@ -391,23 +394,67 @@
     }
   }
 
-  function downloadPptx(ticker) {
-    const PptxGenJS = global.PptxGenJS || global.pptxgen;
-    const slides = buildDeck(ticker);
-    if (!PptxGenJS || !slides.length) return;
+  async function captureSlideImages(ticker) {
+    if (!global.html2canvas) return [];
+    mountViewer(ticker);
+    const images = [];
     const pal = themePalette();
-    const pptx = new PptxGenJS();
-    pptx.layout = "LAYOUT_16x9";
-    slides.forEach((s) => {
-      const slide = pptx.addSlide();
-      slide.background = { color: pal.bg.replace("#", "") };
-      slide.addText(s.title, { x: 0.4, y: 0.25, w: 9, h: 0.6, fontSize: 20, bold: true, color: pal.ink.replace("#", "") });
-      slide.addText(s.html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 900), {
-        x: 0.4, y: 1, w: 9, h: 4.8, fontSize: 11, color: pal.ink.replace("#", ""),
+    for (let i = 0; i < deckSlides.length; i++) {
+      deckIndex = i;
+      renderStage();
+      await new Promise((r) => setTimeout(r, 180));
+      const el = document.getElementById("frActiveSlide");
+      if (!el) continue;
+      const canvas = await global.html2canvas(el, {
+        backgroundColor: pal.bg,
+        scale: 2,
+        useCORS: true,
+        logging: false,
       });
-      slide.addText("Не является ИИР · 39-ФЗ", { x: 0.4, y: 5.2, w: 9, h: 0.3, fontSize: 8 });
-    });
-    pptx.writeFile({ fileName: "fund-report-" + ticker + ".pptx" });
+      images.push(canvas.toDataURL("image/png"));
+    }
+    return images;
+  }
+
+  async function downloadPptx(ticker) {
+    const PptxGenJS = global.PptxGenJS || global.pptxgen;
+    if (!PptxGenJS) return;
+    const btn = document.getElementById("frPptx") || document.getElementById("btnFundPptx");
+    const prev = btn ? btn.textContent : "";
+    if (btn) btn.textContent = "⏳ PPTX…";
+    try {
+      const images = await captureSlideImages(ticker);
+      if (!images.length) return;
+      const pptx = new PptxGenJS();
+      pptx.layout = "LAYOUT_16x9";
+      images.forEach((data) => {
+        const slide = pptx.addSlide();
+        slide.addImage({ data: data, x: 0, y: 0, w: 10, h: 5.625 });
+      });
+      await pptx.writeFile({ fileName: "fund-report-" + ticker + ".pptx" });
+    } finally {
+      if (btn) btn.textContent = prev || "⤓ PPTX";
+    }
+  }
+
+  async function downloadPdf(ticker) {
+    const lib = global.jspdf && global.jspdf.jsPDF;
+    if (!lib || !global.html2canvas) return;
+    const btn = document.getElementById("frPdf") || document.getElementById("btnFundPdf");
+    const prev = btn ? btn.textContent : "";
+    if (btn) btn.textContent = "⏳ PDF…";
+    try {
+      const images = await captureSlideImages(ticker);
+      if (!images.length) return;
+      const pdf = new lib({ orientation: "landscape", unit: "px", format: [1920, 1080] });
+      images.forEach((data, idx) => {
+        if (idx > 0) pdf.addPage([1920, 1080], "landscape");
+        pdf.addImage(data, "PNG", 0, 0, 1920, 1080, undefined, "FAST");
+      });
+      pdf.save("fund-report-" + ticker + ".pdf");
+    } finally {
+      if (btn) btn.textContent = prev || "⤓ PDF";
+    }
   }
 
   async function downloadPngSlides(ticker) {
@@ -434,6 +481,8 @@
     mountViewer,
     buildViewer: mountViewer,
     downloadPptx,
+    downloadPdf,
     downloadPngSlides,
+    captureSlideImages,
   };
 })(typeof window !== "undefined" ? window : globalThis);

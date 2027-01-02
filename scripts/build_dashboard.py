@@ -67,6 +67,7 @@ FUNDAMENTALS_REPORT_JS = ROOT / "fundamentals-report.js"
 FUNDAMENTALS_TECH_JS = ROOT / "fundamentals-tech.js"
 PPTXGEN_VENDOR = ROOT / "vendor" / "pptxgen.bundle.js"
 HTML2CANVAS_VENDOR = ROOT / "vendor" / "html2canvas.min.js"
+JSPDF_VENDOR = ROOT / "vendor" / "jspdf.umd.min.js"
 FINANCE_CALC_JS = ROOT / "finance-calc.js"
 FINANCE_CALC_CSS = ROOT / "finance-calc.css"
 STOCK_CALC_JS = ROOT / "stock-calculators.js"
@@ -3374,6 +3375,7 @@ def _inline_fundamentals_assets() -> tuple[str, str]:
             FUNDAMENTALS_REPORT_JS,
             PPTXGEN_VENDOR,
             HTML2CANVAS_VENDOR,
+            JSPDF_VENDOR,
         )
         if not p.exists()
     ]
@@ -3381,6 +3383,9 @@ def _inline_fundamentals_assets() -> tuple[str, str]:
         raise FileNotFoundError(f"нет файлов вкладки Фундаментал: {', '.join(missing)}")
     css = FUNDAMENTALS_TAB_CSS.read_text(encoding="utf-8")
     h2c = HTML2CANVAS_VENDOR.read_text(encoding="utf-8").replace("</script>", "<\\/script>").replace(
+        "</Script>", "<\\/Script>"
+    )
+    jspdf_js = JSPDF_VENDOR.read_text(encoding="utf-8").replace("</script>", "<\\/script>").replace(
         "</Script>", "<\\/Script>"
     )
     pptx = PPTXGEN_VENDOR.read_text(encoding="utf-8").replace("</script>", "<\\/script>").replace(
@@ -3403,6 +3408,9 @@ def _inline_fundamentals_assets() -> tuple[str, str]:
         "<!-- FUNDAMENTALS_PPTX_BEGIN -->\n<script>\n"
         + pptx
         + "\n</script>\n<!-- FUNDAMENTALS_PPTX_END -->\n"
+        "<!-- FUNDAMENTALS_JSPDF_BEGIN -->\n<script>\n"
+        + jspdf_js
+        + "\n</script>\n<!-- FUNDAMENTALS_JSPDF_END -->\n"
         "<!-- FUNDAMENTALS_TECH_BEGIN -->\n<script>\n"
         + tech
         + "\n</script>\n<!-- FUNDAMENTALS_TECH_END -->\n"
@@ -6327,8 +6335,9 @@ __SVG_LUPA_CSS__
             <button type="button" data-interact="fibproj" id="btnFibProj" title="Проекция Фибоначчи · 3 клика A–B–C">Φ Проек.</button>
             <button type="button" data-interact="fibtime" id="btnFibTime" title="Проекция времени Фибоначчи · 2 клика">Φ Время</button>
             <button type="button" data-interact="move" id="btnDrawMove" title="Сдвинуть линии мышью · двойной клик — удалить">✥ Двигать</button>
-            <button type="button" id="btnDrawUndo" class="fs-btn" title="Удалить последний нарисованный объект">↩ Назад</button>
-            <button type="button" id="btnClearDraw" class="fs-btn" title="Стереть всю разметку рисования на этом графике">✕ Линии</button>
+            <button type="button" id="btnDrawUndo" class="fs-btn" title="Удалить последний объект (линии, метки, заметки)">↩ Назад</button>
+            <button type="button" id="btnClearAnnos" class="fs-btn" title="Удалить пользовательские метки и заметки на этом графике">✕ Метки</button>
+            <button type="button" id="btnClearDraw" class="fs-btn" title="Стереть весь пользовательский слой: линии и метки">✕ Линии</button>
             <button type="button" class="help-q" data-help="drawHelpPanel" title="Как рисовать" aria-expanded="false">?</button>
           </div>
         </div>
@@ -8101,6 +8110,9 @@ document.getElementById("tabs").addEventListener("click", (event) => {
   if (id === "candles") {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
+        safeRun("renderTickerPicker:candles-tab", () => {
+          if (typeof renderTickerPicker === "function") renderTickerPicker();
+        });
         safeRun("showTicker:candles-tab", () => {
           const bars = (ticker) => !!(candleData.bars && candleData.bars[ticker] && candleData.bars[ticker].length);
           if (!currentTicker || !bars(currentTicker)) {
@@ -8656,8 +8668,8 @@ function renderTickerPicker() {
   let refocus = null;
   let selStart = null;
   let selEnd = null;
-  if (ae && ae.classList && ae.classList.contains("ticker-search")) {
-    refocus = ae.classList.contains("ticker-combo") ? "combo" : "filter";
+  if (ae && ae.classList && ae.classList.contains("ticker-combo")) {
+    refocus = "combo";
     if (typeof ae.selectionStart === "number") {
       selStart = ae.selectionStart;
       selEnd = ae.selectionEnd;
@@ -8674,21 +8686,13 @@ function renderTickerPicker() {
     btn.classList.toggle("active", key === activeTickerGroup);
     btn.addEventListener("click", () => {
       activeTickerGroup = key;
+      const tickers = (groups[key] && groups[key].tickers) || [];
+      const pick = tickers.find((t) => candleTickerHasBars(t) || t === "RGBITR10Y") || tickers[0];
+      if (pick) showTicker(pick);
       renderTickerPicker();
     });
     tickerCatsEl.appendChild(btn);
   });
-  const search = document.createElement("input");
-  search.type = "search";
-  search.className = "ticker-search";
-  search.placeholder = "Фильтр кнопок…";
-  search.value = tickerSearchQuery;
-  search.addEventListener("input", () => {
-    tickerSearchQuery = search.value || "";
-    renderTickerPicker();
-    search.focus();
-  });
-  tickerCatsEl.appendChild(search);
   let combo = tickerCatsEl.querySelector("#tickerCombo");
   if (!combo) {
     combo = document.createElement("input");
@@ -8720,7 +8724,8 @@ function renderTickerPicker() {
   const datalist = document.getElementById("tickerDatalist");
   if (datalist) {
     datalist.innerHTML = "";
-    allGroupTickers().forEach((t) => {
+    const groupTickers = (groups[activeTickerGroup] && groups[activeTickerGroup].tickers) || allGroupTickers();
+    groupTickers.forEach((t) => {
       const opt = document.createElement("option");
       opt.value = tierPickerLabel(t);
       datalist.appendChild(opt);
@@ -8731,11 +8736,7 @@ function renderTickerPicker() {
 
   buttonRow.innerHTML = "";
   Object.keys(buttons).forEach((key) => { delete buttons[key]; });
-  const q = tickerSearchQuery.trim().toUpperCase();
-  let list = q
-    ? allGroupTickers().filter((t) => t.toUpperCase().includes(q))
-    : ((groups[activeTickerGroup] && groups[activeTickerGroup].tickers) || candleData.tickers || []);
-  if (!list.length && q) list = allGroupTickers().filter((t) => t.toUpperCase().includes(q));
+  let list = (groups[activeTickerGroup] && groups[activeTickerGroup].tickers) || candleData.tickers || [];
   list.forEach((ticker) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -8754,13 +8755,7 @@ function renderTickerPicker() {
     buttonRow.appendChild(button);
     buttons[ticker] = button;
   });
-  if (refocus === "filter") {
-    const inp = tickerCatsEl.querySelector(".ticker-search:not(.ticker-combo)");
-    if (inp) {
-      inp.focus();
-      if (selStart != null) inp.setSelectionRange(selStart, selEnd);
-    }
-  } else if (refocus === "combo") {
+  if (refocus === "combo") {
     const combo = document.getElementById("tickerCombo");
     if (combo) {
       combo.focus();
@@ -8768,7 +8763,7 @@ function renderTickerPicker() {
     }
   }
 }
-if (tickerGridExpanded && typeof renderTickerPicker === "function") renderTickerPicker();
+if (typeof renderTickerPicker === "function") renderTickerPicker();
 
 function eventsOf(ticker) {
   return (candleData.events || [])
@@ -10114,23 +10109,38 @@ function hitDrawing(pt, surf) {
   });
   return best;
 }
+function drawAnnotationHostKey(surf) {
+  const s = surf || activeDraw();
+  if (s.key === "main") return "candlesMain";
+  if (s.key === "chartlab") return "chartLabMain";
+  return "";
+}
+function drawingTs(item) {
+  if (!item) return 0;
+  if (item.ts != null) return Number(item.ts) || 0;
+  const id = String(item.id || "");
+  const m = /^d(\d+)$/.exec(id);
+  return m ? Number(m[1]) || 0 : 0;
+}
 function finishDraft() {
   if (!drawDraft) return;
   const s = activeDraw();
   const list = drawingsOf(s.ticker());
+  const stamp = Date.now();
   if (drawDraft.type === "trend" && drawDraft.points.length >= 2) {
-    list.push({ id: "d" + Date.now(), type: "trend", a: drawDraft.points[0], b: drawDraft.points[1] });
+    list.push({ id: "d" + stamp, ts: stamp, type: "trend", a: drawDraft.points[0], b: drawDraft.points[1] });
   } else if (drawDraft.type === "level" && drawDraft.points.length >= 1) {
     const price = drawDraft.points[0].price;
-    list.push({ id: "d" + Date.now(), type: "level", price, role: classifyLevel(price, s) });
+    list.push({ id: "d" + stamp, ts: stamp, type: "level", price, role: classifyLevel(price, s) });
   } else if (drawDraft.type === "channel" && drawDraft.points.length >= 3) {
-    list.push(buildChannelDrawing(drawDraft.points[0], drawDraft.points[1], drawDraft.points[2], s));
+    const ch = buildChannelDrawing(drawDraft.points[0], drawDraft.points[1], drawDraft.points[2], s);
+    if (ch) { ch.ts = stamp; list.push(ch); }
   } else if (drawDraft.type === "fibret" && drawDraft.points.length >= 2) {
-    list.push({ id: "d" + Date.now(), type: "fibret", a: drawDraft.points[0], b: drawDraft.points[1] });
+    list.push({ id: "d" + stamp, ts: stamp, type: "fibret", a: drawDraft.points[0], b: drawDraft.points[1] });
   } else if (drawDraft.type === "fibproj" && drawDraft.points.length >= 3) {
-    list.push({ id: "d" + Date.now(), type: "fibproj", a: drawDraft.points[0], b: drawDraft.points[1], c: drawDraft.points[2] });
+    list.push({ id: "d" + stamp, ts: stamp, type: "fibproj", a: drawDraft.points[0], b: drawDraft.points[1], c: drawDraft.points[2] });
   } else if (drawDraft.type === "fibtime" && drawDraft.points.length >= 2) {
-    list.push({ id: "d" + Date.now(), type: "fibtime", a: drawDraft.points[0], b: drawDraft.points[1] });
+    list.push({ id: "d" + stamp, ts: stamp, type: "fibtime", a: drawDraft.points[0], b: drawDraft.points[1] });
   } else {
     return;
   }
@@ -10236,10 +10246,17 @@ function onDrawPointerUp() {
     renderDrawings();
   }
 }
+function clearAnnosForActive() {
+  const hostKey = drawAnnotationHostKey();
+  if (hostKey && window.GannAnnotations && typeof GannAnnotations.clearForHost === "function") {
+    GannAnnotations.clearForHost(hostKey);
+  }
+}
 function clearDrawingsForActive() {
   const s = activeDraw();
   drawingsByTicker[s.ticker() || ""] = [];
   drawDraft = null;
+  clearAnnosForActive();
   saveDrawings();
   renderDrawings();
 }
@@ -10247,6 +10264,19 @@ function popLastDrawingForActive() {
   const s = activeDraw();
   const ticker = s.ticker() || "";
   const list = drawingsOf(ticker);
+  const hostKey = drawAnnotationHostKey(s);
+  const lastDraw = list.length ? list[list.length - 1] : null;
+  const drawTs = drawingTs(lastDraw);
+  const annoPeek = hostKey && window.GannAnnotations && GannAnnotations.peekLastForHost
+    ? GannAnnotations.peekLastForHost(hostKey)
+    : null;
+  const annoTs = annoPeek ? Number(annoPeek.ts) || 0 : 0;
+  if (annoTs > drawTs && window.GannAnnotations && GannAnnotations.popLastForHost) {
+    GannAnnotations.popLastForHost(hostKey);
+    drawDraft = null;
+    renderDrawings();
+    return true;
+  }
   if (!list.length) {
     drawDraft = null;
     renderDrawings();
@@ -10287,6 +10317,14 @@ function refreshLabStructureOverlay() {
     undoBtn.addEventListener("click", () => {
       setDrawActive("main");
       popLastDrawingForActive();
+    });
+  }
+  const clearAnnosBtn = document.getElementById("btnClearAnnos");
+  if (clearAnnosBtn) {
+    clearAnnosBtn.addEventListener("click", () => {
+      setDrawActive("main");
+      clearAnnosForActive();
+      renderDrawings();
     });
   }
   const clearBtn = document.getElementById("btnClearDraw");

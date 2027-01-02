@@ -992,7 +992,8 @@
       ".ga-exp button{font:11px 'JetBrains Mono',Consolas,monospace;padding:5px 9px;cursor:pointer;" +
       "border:1px solid var(--rule,#B89856);background:var(--card,#FCF8E3);color:var(--ink,#1C1915)}" +
       ".ga-exp button:hover{background:var(--chip,#F3E7B8)}" +
-      ".chart-draw-toolbar [data-anno-tool].active{background:var(--ink,#1C1915);color:var(--paper,#F7F1D5);border-color:var(--ink,#1C1915)}" +
+      ".chart-draw-toolbar [data-anno-tool].active{background:rgba(242,201,76,.55);color:#1a1a1a;border-color:var(--ink,#1C1915)}" +
+      ".chart-draw-toolbar [data-anno-tool]:hover{background:var(--chip,#F3E7B8);color:var(--ink,#1C1915)}" +
       ".chart-draw-host.mode-anno #price{cursor:crosshair}" +
       ".ga-dock.ga-inline{position:relative;margin:10px 0 0;z-index:4}" +
       ".ga-dock.ga-inline .ga-fab{display:none}" +
@@ -1009,6 +1010,47 @@
     st.textContent = css;
     document.head.appendChild(st);
   }
+
+  function entriesForHost(hostKey) {
+    var out = [];
+    ann.markers.forEach(function (m) {
+      if (m.host === hostKey) out.push({ kind: "marker", item: m, ts: m.ts || 0 });
+    });
+    ann.notes.forEach(function (n) {
+      if (n.host === hostKey) out.push({ kind: "note", item: n, ts: n.ts || 0 });
+    });
+    out.sort(function (a, b) { return a.ts - b.ts; });
+    return out;
+  }
+  function peekLastForHost(hostKey) {
+    var ents = entriesForHost(hostKey);
+    return ents.length ? ents[ents.length - 1] : null;
+  }
+  function popLastForHost(hostKey) {
+    var ents = entriesForHost(hostKey);
+    if (!ents.length) return false;
+    var last = ents[ents.length - 1];
+    if (last.kind === "marker") ann.markers = ann.markers.filter(function (x) { return x !== last.item; });
+    else ann.notes = ann.notes.filter(function (x) { return x !== last.item; });
+    save();
+    renderDock();
+    var host = document.querySelector('[data-chart-draw="' + hostKey + '"]');
+    if (host) repaintHost(host);
+    return true;
+  }
+  function clearForHost(hostKey) {
+    ann.markers = ann.markers.filter(function (m) { return m.host !== hostKey; });
+    ann.notes = ann.notes.filter(function (n) { return n.host !== hostKey; });
+    save();
+    renderDock();
+    var host = document.querySelector('[data-chart-draw="' + hostKey + '"]');
+    if (host) repaintHost(host);
+  }
+  window.GannAnnotations = {
+    peekLastForHost: peekLastForHost,
+    popLastForHost: popLastForHost,
+    clearForHost: clearForHost,
+  };
 
   /* ============ запуск ============ */
   injectStyles();

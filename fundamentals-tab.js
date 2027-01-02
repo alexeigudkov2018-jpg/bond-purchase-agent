@@ -377,6 +377,7 @@
       "<p class=\"hint\">P/E — цена к прибыли LTM; EV/EBITDA учитывает долг. ND/EBITDA &gt; 3 — стресс для небанков. FCF Yield — денежный поток к капитализации (оценка).</p></details>" +
       "<button type=\"button\" class=\"png-btn\" id=\"btnFundBuildReport\">⚙ Собрать отчёт</button>" +
       "<button type=\"button\" class=\"png-btn\" id=\"btnFundPptx\">⤓ PPTX</button>" +
+      "<button type=\"button\" class=\"png-btn\" id=\"btnFundPdf\">⤓ PDF</button>" +
       "<button type=\"button\" class=\"png-btn\" id=\"btnFundReportPng\">📷 PNG слайдов</button>";
     const btnR = document.getElementById("btnFundBuildReport");
     if (btnR) {
@@ -392,6 +393,14 @@
       btnP.onclick = () => {
         if (global.FundamentalsReport && global.FundamentalsReport.downloadPptx) {
           global.FundamentalsReport.downloadPptx(selectedTicker);
+        }
+      };
+    }
+    const btnPdf = document.getElementById("btnFundPdf");
+    if (btnPdf) {
+      btnPdf.onclick = () => {
+        if (global.FundamentalsReport && global.FundamentalsReport.downloadPdf) {
+          global.FundamentalsReport.downloadPdf(selectedTicker);
         }
       };
     }
