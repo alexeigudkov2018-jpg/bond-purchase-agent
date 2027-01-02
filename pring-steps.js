@@ -3323,6 +3323,10 @@
     if (goSh) {
       goSh.addEventListener("click", function (ev) {
         ev.preventDefault();
+        if (window.SentimentHub && typeof window.SentimentHub.navigateTo === "function") {
+          window.SentimentHub.navigateTo("breadth");
+          return;
+        }
         var hub = document.getElementById("isSentimentHub");
         if (hub) hub.scrollIntoView({ behavior: "smooth", block: "start" });
       });

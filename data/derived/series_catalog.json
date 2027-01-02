@@ -115,7 +115,7 @@
       "label": "Российский LEI",
       "role": "line",
       "cadence": "M",
-      "dataPath": "macroPulse.blocks",
+      "dataPath": "macroRadar",
       "valueField": "value",
       "tickerScoped": false,
       "tags": [
@@ -123,20 +123,22 @@
         "overlay",
         "panel"
       ],
-      "seriesKey": "lei_rf"
+      "format": "lei_compute"
     },
     {
       "id": "macro.composite",
       "label": "Композитный индекс РФ",
       "role": "line",
       "cadence": "M",
-      "dataPath": "compositeIndex.history",
-      "valueField": "index",
+      "dataPath": "compositeIndex.series",
+      "valueField": "composite",
       "tickerScoped": false,
       "tags": [
         "macro",
-        "overlay"
-      ]
+        "overlay",
+        "panel"
+      ],
+      "format": "dv_rows"
     },
     {
       "id": "macro.keyrate",
@@ -201,25 +203,32 @@
       "label": "Yardeni · макро",
       "role": "line",
       "cadence": "M",
-      "dataPath": "yardeniMacro.history",
-      "valueField": "score",
+      "dataPath": "yardeniMacro.indicators",
+      "valueField": "v",
       "tickerScoped": false,
       "tags": [
         "macro",
+        "overlay",
         "panel"
-      ]
+      ],
+      "seriesKey": "boom_bust",
+      "format": "macro_indicator_chart"
     },
     {
       "id": "macro.pulse",
       "label": "Macro Pulse",
       "role": "line",
       "cadence": "M",
-      "dataPath": "macroPulse.verdict",
-      "valueField": "score",
+      "dataPath": "macroPulse.indicators",
+      "valueField": "v",
       "tickerScoped": false,
       "tags": [
-        "macro"
-      ]
+        "macro",
+        "overlay",
+        "panel"
+      ],
+      "seriesKey": "rate_expectations",
+      "format": "macro_indicator_chart"
     },
     {
       "id": "fx.usdrub",
@@ -262,9 +271,12 @@
       "valueField": "zweig",
       "tickerScoped": false,
       "tags": [
+        "macro",
         "sentiment",
+        "overlay",
         "panel"
-      ]
+      ],
+      "format": "dv_rows"
     },
     {
       "id": "risk.ladder",

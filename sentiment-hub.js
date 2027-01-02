@@ -2424,10 +2424,10 @@
 
   function openIndicesTab() {
     if (typeof window.openTabByName === "function") {
-      window.openTabByName("sentiment");
+      window.openTabByName("indices");
       return;
     }
-    const btn = document.querySelector('button[data-tab="sentiment"]');
+    const btn = document.querySelector('button[data-tab="indices"]');
     if (btn) btn.click();
   }
 

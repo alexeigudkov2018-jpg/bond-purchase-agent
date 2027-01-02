@@ -401,10 +401,27 @@
     var ser = chart.addLineSeries({
       color: entry.color || lineColor(state.panelRows.length),
       lineWidth: 2,
-      title: entry.label || "",
+      title: "",
+      lastValueVisible: false,
+      priceLineVisible: false,
     });
     var bars = entry.ratioBars || mainBars();
     ser.setData(seriesToLineData(bars, entry.values));
+    var titleEl = wrap.querySelector(".title");
+    var lastV = null;
+    for (var vi = entry.values.length - 1; vi >= 0; vi--) {
+      if (entry.values[vi] != null && !Number.isNaN(entry.values[vi])) {
+        lastV = entry.values[vi];
+        break;
+      }
+    }
+    if (titleEl) {
+      var baseTitle = entry.label || entry.id || "";
+      titleEl.textContent =
+        lastV != null
+          ? baseTitle + " · сейчас: " + Number(lastV).toLocaleString("ru-RU", { maximumFractionDigits: 2 })
+          : baseTitle;
+    }
     var main = priceChart();
     if (main) {
       try {
@@ -420,7 +437,9 @@
       btn.addEventListener("click", function () {
         var act = btn.getAttribute("data-act");
         if (act === "remove") {
-          removePanel(panel);
+          var lid = panel.entry && panel.entry.id;
+          if (lid) removePanelById(lid);
+          else removePanel(panel);
         } else if (act === "collapse") {
           wrap.classList.toggle("collapsed");
         } else if (act === "up" || act === "down") {
@@ -431,11 +450,17 @@
   }
 
   function removePanel(panel) {
+    var layerId = panel && panel.entry && panel.entry.id;
+    if (layerId) {
+      removePanelById(layerId);
+      return;
+    }
     try {
-      panel.chart.remove();
+      if (panel.chart) panel.chart.remove();
     } catch (e) {}
     if (panel.el && panel.el.parentNode) panel.el.parentNode.removeChild(panel.el);
     state.panelRows = state.panelRows.filter(function (p) { return p !== panel; });
+    renderLayersPanel();
   }
 
   function movePanel(panel, dir) {
@@ -569,14 +594,6 @@
       return;
     }
     host.innerHTML = "<h4 class=\"chart-lab-layers-h\">Активные слои графика</h4>" + rows.join("");
-    host.querySelectorAll("button[data-layer-remove]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        var kind = btn.getAttribute("data-layer-remove");
-        var id = btn.getAttribute("data-layer-id");
-        if (kind === "overlay") removeOverlayById(id);
-        else if (kind === "panel") removePanelById(id);
-      });
-    });
   }
 
   function fillChartLabTickerCombo() {
@@ -763,6 +780,19 @@
         setLabLabel(pick);
         pushBarsToChart(mainBars());
         refreshAll();
+      });
+    }
+
+    var layersHost = $("chartLabLayers");
+    if (layersHost && !layersHost.dataset.layerWired) {
+      layersHost.dataset.layerWired = "1";
+      layersHost.addEventListener("click", function (ev) {
+        var btn = ev.target.closest("button[data-layer-remove]");
+        if (!btn) return;
+        var kind = btn.getAttribute("data-layer-remove");
+        var id = btn.getAttribute("data-layer-id");
+        if (kind === "overlay" && id) removeOverlayById(id);
+        else if (kind === "panel" && id) removePanelById(id);
       });
     }
 

@@ -822,8 +822,15 @@ def build_zweig_payload() -> dict[str, Any]:
         as_of=as_of,
     )
 
+    history = [
+        {"d": dates[i], "zweig": ema_disp[i]}
+        for i in range(len(dates))
+        if i < len(ema_disp) and ema_disp[i] is not None
+    ]
+
     return {
         "as_of": as_of,
+        "history": history,
         "source": "MOEX prices + CBR key rate + RGBITR/USDRUBF",
         "method": {
             "breadth": (

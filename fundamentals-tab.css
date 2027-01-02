@@ -122,9 +122,8 @@
   font-size: 0.8rem;
 }
 #tab-fundamentals .fund-company-sticky {
-  position: sticky;
-  top: 3.25rem;
-  z-index: 4;
+  position: static;
+  z-index: 1;
   margin: 0 0 0.65rem;
   padding: 0.45rem 0.65rem;
   border-radius: var(--radius-sm, 4px);

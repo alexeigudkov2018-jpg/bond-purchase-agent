@@ -7641,8 +7641,10 @@ __SVG_LUPA_CSS__
               <th>Эмитент</th>
               <th>ACRA / Эксперт</th>
               <th class="num">YTM</th>
+              <th class="num">Спред к ОФЗ-ПК</th>
               <th class="num">Спред к ключ.</th>
-              <th class="num">Спред к RUONIA</th>
+              <th class="num">Дата оферты</th>
+              <th class="num">Скоринг (0–100)</th>
               <th class="num">Дюрация, лет</th>
               <th class="num">Оборот 20д, млрд</th>
               <th>Прогноз</th>
@@ -8766,7 +8768,7 @@ function renderTickerPicker() {
     }
   }
 }
-renderTickerPicker();
+if (tickerGridExpanded && typeof renderTickerPicker === "function") renderTickerPicker();
 
 function eventsOf(ticker) {
   return (candleData.events || [])
@@ -12133,7 +12135,7 @@ function ensureMadhChart() {
     color: "rgba(28, 25, 21, 0.01)",
     lineWidth: 1,
     priceLineVisible: false,
-    lastValueVisible: true,
+    lastValueVisible: false,
     priceFormat: { type: "price", precision: 2, minMove: 0.01 },
   });
   madhZeroLine = madhChart.addLineSeries({
@@ -12663,13 +12665,14 @@ function ensureVolRocChart() {
     color: "#1C1915",
     lineWidth: 2,
     priceLineVisible: false,
-    lastValueVisible: true,
+    lastValueVisible: false,
   });
   rocLineSeries = volRocChart.addLineSeries({
     priceScaleId: "left",
     color: "#2563eb",
     lineWidth: 2,
     priceLineVisible: false,
+    lastValueVisible: false,
     priceFormat: { type: "price", precision: 2, minMove: 0.01 },
   });
   rocZeroSeries = volRocChart.addLineSeries({
@@ -15747,9 +15750,9 @@ function ensurePsScreen() {
   if (!psCandleChart) {
     psCandleChart = LightweightCharts.createChart(candleEl, Object.assign(chartBase(380), psChartHands()));
     psCandleSeries = psCandleChart.addCandlestickSeries(candleOptions());
-    psSmaLines.s20 = psCandleChart.addLineSeries({ color: "#1d4ed8", lineWidth: 1, priceLineVisible: false, lastValueVisible: true });
-    psSmaLines.s50 = psCandleChart.addLineSeries({ color: "#b45309", lineWidth: 1, priceLineVisible: false, lastValueVisible: true });
-    psSmaLines.s200 = psCandleChart.addLineSeries({ color: "#1C1915", lineWidth: 2, priceLineVisible: false, lastValueVisible: true });
+    psSmaLines.s20 = psCandleChart.addLineSeries({ color: "#1d4ed8", lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
+    psSmaLines.s50 = psCandleChart.addLineSeries({ color: "#b45309", lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
+    psSmaLines.s200 = psCandleChart.addLineSeries({ color: "#1C1915", lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
     psStockChart = LightweightCharts.createChart(stockEl, Object.assign(chartBase(210), psChartHands()));
     const psFmt = { type: "price", precision: 3, minMove: 0.001 };
     psStockLine = psStockChart.addLineSeries({ color: "#1d4ed8", lineWidth: 2, priceFormat: psFmt });

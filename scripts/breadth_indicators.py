@@ -100,9 +100,11 @@ def build_breadth_pack(candles: dict[str, Any], *, include_series: bool = False)
         last = len(bars) - 1
         obv_trend = "neutral"
         if obv_sma[last] is not None:
-            if obv[last] > obv_sma[last]:
+            slope_up = last >= 5 and obv[last] is not None and obv[last - 5] is not None and obv[last] > obv[last - 5]
+            slope_down = last >= 5 and obv[last] is not None and obv[last - 5] is not None and obv[last] < obv[last - 5]
+            if obv[last] > obv_sma[last] and slope_up:
                 obv_trend = "up"
-            elif obv[last] < obv_sma[last]:
+            elif obv[last] < obv_sma[last] or slope_down:
                 obv_trend = "down"
         row = {
             "obvTrend": obv_trend,

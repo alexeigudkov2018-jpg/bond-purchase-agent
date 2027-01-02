@@ -71,7 +71,20 @@
 
   function psFloorPaper(ticker) {
     const t = String(ticker || "").toUpperCase();
-    return ((data().ps_floor && data().ps_floor.papers) || []).find((p) => p && p.t === t);
+    let paper = ((data().ps_floor && data().ps_floor.papers) || []).find((p) => p && p.t === t);
+    if (paper) return paper;
+    const scan = data().ps_screener;
+    if (!Array.isArray(scan)) return null;
+    const row =
+      scan.find((r) => String(r.ticker || "").toUpperCase() === t) ||
+      scan.find((r) => String(r.tickers || "").toUpperCase().split(/[\s,;/]+/).includes(t));
+    if (!row) return null;
+    return {
+      t,
+      ps: row.ps,
+      floor: row.ps_floor != null ? row.ps_floor : null,
+      depth: row.window || row.depth || "",
+    };
   }
 
   function atrSeries(bars, period) {

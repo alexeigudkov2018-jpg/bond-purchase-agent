@@ -228,9 +228,25 @@
     });
   }
 
+  function ensureControlsWired() {
+    const host = $("signalBoard");
+    if (!host || host.dataset.sbWired === "1") return;
+    host.dataset.sbWired = "1";
+    host.addEventListener("change", (ev) => {
+      const t = ev.target;
+      if (!t || (t.id !== "sbSort" && t.id !== "sbCat")) return;
+      const prefs = readPrefs();
+      if (t.id === "sbSort") prefs.sort = t.value;
+      if (t.id === "sbCat") prefs.cat = t.value;
+      writePrefs(prefs);
+      render();
+    });
+  }
+
   function render() {
     const host = $("signalBoard");
     if (!host) return;
+    ensureControlsWired();
     if (!packReady()) {
       host.innerHTML = '<p class="hint">СВЕТОФОР: нет breadthPack — пересоберите дашборд.</p>';
       return;
@@ -255,8 +271,7 @@
     const sortEl = $("sbSort");
     const catEl = $("sbCat");
     if (sortEl) sortEl.value = prefs.sort || "green";
-    if (sortEl) sortEl.addEventListener("change", () => { writePrefs(Object.assign(prefs, { sort: sortEl.value })); render(); });
-    if (catEl) catEl.addEventListener("change", () => { writePrefs(Object.assign(prefs, { cat: catEl.value })); render(); });
+    if (catEl) catEl.value = prefs.cat || "";
     host.querySelectorAll(".sb-row").forEach((tr) => {
       tr.addEventListener("click", () => {
         const tk = tr.getAttribute("data-sb-ticker");

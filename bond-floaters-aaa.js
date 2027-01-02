@@ -63,6 +63,40 @@
     return null;
   }
 
+  function isIssAnomaly(row) {
+    const agent = BA();
+    if (!agent) return false;
+    const ytm = agent.num(row.EFFECTIVEYIELD != null ? row.EFFECTIVEYIELD : row.YIELD);
+    if (ytm != null && (ytm <= 5 || ytm >= 25)) return true;
+    const blob = agent.textOf(row.SHORTNAME, row.NAME, row.SECNAME).toUpperCase();
+    return blob.includes("СУБ");
+  }
+
+  function floaterScore(b) {
+    const agent = BA();
+    let score = 50;
+    const sp = agent ? agent.num(b.spread_key_bp) : Number(b.spread_key_bp);
+    if (sp != null && Number.isFinite(sp)) {
+      if (sp <= 120) score += 25;
+      else if (sp <= 220) score += 8;
+      else if (sp > 350) score -= 28;
+    }
+    const vol = agent ? agent.num(b.AVG_VOLUME_20D_BLN) : Number(b.AVG_VOLUME_20D_BLN);
+    if (vol != null && vol >= 0.5) score += 12;
+    if (normGrade(b.acra) === "AAA" || normGrade(b.expert_ra) === "AAA") score += 8;
+    return Math.max(0, Math.min(100, Math.round(score)));
+  }
+
+  function fmtOfferDate(row) {
+    const raw = row.OFFERDATE || row.offerdate || row.NEXTCOUPON || "";
+    if (!raw) return "—";
+    const s = String(raw).slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+      return s.split("-").reverse().join(".");
+    }
+    return s || "—";
+  }
+
   function spreadClass(bp) {
     const agent = BA();
     const n = agent ? agent.num(bp) : Number(bp);
@@ -223,6 +257,7 @@
           ytm = agent.num(row.YIELD);
         }
         if (ytm == null) continue;
+        if (isIssAnomaly(row)) continue;
         const spreadKey = keyRate != null ? (ytm - keyRate) * 100 : null;
         const spreadRuonia = ruonia != null ? (ytm - ruonia) * 100 : null;
         if (BFA.hideWide && spreadKey != null && spreadKey > 350) continue;
@@ -301,7 +336,7 @@
     const body = document.getElementById("bfaBody");
     if (!body) return;
     if (!rows.length) {
-      body.innerHTML = '<tr><td colspan="11" class="hint">Нет строк — нажмите «Сканировать флоатеры» или ослабьте фильтры.</td></tr>';
+      body.innerHTML = '<tr><td colspan="14" class="hint">Нет строк — нажмите «Сканировать флоатеры» или ослабьте фильтры.</td></tr>';
       return;
     }
     body.innerHTML = rows
@@ -336,6 +371,12 @@
           sr +
           '">' +
           fmtBp(b.spread_ruonia_bp) +
+          "</td>" +
+          '<td class="num">' +
+          fmtOfferDate(b) +
+          "</td>" +
+          '<td class="num">' +
+          floaterScore(b) +
           "</td>" +
           '<td class="num">' +
           (b.DURATION != null ? (b.DURATION / 365.25).toFixed(2) : "—") +
