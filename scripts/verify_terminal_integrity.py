@@ -35,6 +35,8 @@ ROOT_ASSETS = (
     "indices-stocks.js",
     "chart-draw-overlay.js",
     "pring-strategy.js",
+    "bond-strategy-constructor.js",
+    "bond-strategy-constructor.css",
 )
 
 DASH_MARKERS = (
@@ -45,6 +47,8 @@ DASH_MARKERS = (
     "gann-annotations.js",
     "Архив 1954",
     "btnStratSentiment",
+    "bscSuite",
+    "Конструктор облигационных стратегий",
 )
 
 MIN_DASH_BYTES = 5_000_000
@@ -77,6 +81,12 @@ def main() -> int:
         ok(f"build_dashboard.py — {n} строк")
 
     text = "\n".join(lines)
+    if '"SPIN"' in text or "'SPIN'" in text:
+        fail("в build_dashboard.py найден фиктивный тикер SPIN — удалите из справочников")
+        errors += 1
+    else:
+        ok("нет фиктивного тикера SPIN в сборке")
+
     for m in BUILD_MARKERS:
         if m not in text:
             fail(f"в build_dashboard.py нет маркера «{m}»")

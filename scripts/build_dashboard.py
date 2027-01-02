@@ -72,6 +72,8 @@ FINANCE_CALC_JS = ROOT / "finance-calc.js"
 FINANCE_CALC_CSS = ROOT / "finance-calc.css"
 STOCK_CALC_JS = ROOT / "stock-calculators.js"
 STOCK_CALC_CSS = ROOT / "stock-calculators.css"
+BOND_STRATEGY_JS = ROOT / "bond-strategy-constructor.js"
+BOND_STRATEGY_CSS = ROOT / "bond-strategy-constructor.css"
 LDV_IIS_COMPARE_JS = ROOT / "ldv-iis-compare.js"
 RRG_AGENT_JS = ROOT / "rrg-agent.js"
 RRG_AGENT_CSS = ROOT / "rrg-agent.css"
@@ -3316,6 +3318,10 @@ def _inline_finance_calc_assets() -> tuple[str, str]:
         js = js + "\n" + LDV_IIS_COMPARE_JS.read_text(encoding="utf-8")
     if STOCK_CALC_JS.exists():
         js = js + "\n" + STOCK_CALC_JS.read_text(encoding="utf-8")
+    if BOND_STRATEGY_CSS.exists():
+        css = css + "\n/* BOND_STRATEGY_CSS */\n" + BOND_STRATEGY_CSS.read_text(encoding="utf-8")
+    if BOND_STRATEGY_JS.exists():
+        js = js + "\n" + BOND_STRATEGY_JS.read_text(encoding="utf-8")
     js = js.replace("</script>", "<\\/script>").replace("</Script>", "<\\/Script>")
     css_block = f"/* FINANCE_CALC_CSS_BEGIN */\n{css}\n/* FINANCE_CALC_CSS_END */"
     js_block = f"<!-- FINANCE_CALC_SCRIPT_BEGIN -->\n<script>\n{js}\n</script>\n<!-- FINANCE_CALC_SCRIPT_END -->"
@@ -7750,7 +7756,8 @@ __SVG_LUPA_CSS__
 
 <section class="panel" id="tab-calc">
   <div class="board">
-    <h2>Калькуляторы по акциям</h2>
+    <h2>15. Калькуляторы</h2>
+    <h3 class="calc-section-k">Акции</h3>
     <p class="hint">Доходность продажи, дивиденды и ИИС-3. Это учебный счёт, не индивидуальная рекомендация (не ИИР).</p>
     <div class="st-calc-suite" id="stCalcSuite" aria-label="Калькуляторы по акциям"></div>
     <p class="fc-legacy-title">Дополнительно: усреднение, перекладка, цель по капиталу</p>
@@ -7761,6 +7768,7 @@ __SVG_LUPA_CSS__
       <button type="button" data-fc-tool="goal">Пассивный доход</button>
     </div>
     <div id="fcToolBody"></div>
+    <div class="bsc-suite" id="bscSuite" aria-label="Конструктор облигационных стратегий"></div>
   </div>
 </section>
 
